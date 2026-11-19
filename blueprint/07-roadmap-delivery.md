@@ -119,18 +119,18 @@ Derived from the assumptions and non-goals above.
 | S1, S2 | Relation vocabulary is its own side-panel entry; Slice has node and question modes |
 | Domains | Side-panel group; Organization org chart; Strategy wiki; other five keep the generic dashboard |
 | Extras | Ingest batch history with revert and Run scan; Review diff, per-kind accept labels, "Open the note"; Working memory add item and working edges; Health 30-day trend and top problems |
+| Blueprint alignment (Nov 19, 2026) | Header shows rev 4.1; Explore entry renamed Connectors; Front matter, Graph explorer, Connectors and Workspace views designed; Settings shows the full autonomy matrix and every settings key with its default, and writes `workspace.yaml` only after a diff; Ingest header defaults to `propose`; Review adds Unclassified and Model proposal kinds, and edge acceptance writes the graph, not front matter; Health lists all 23 checks in ok / warn / fail; Completeness bands read ok / warn / fail; working priorities follow the formula (C25); IN-04 is a note (C27); type labels in views (C12); catalog-only relations with *Propose model change* in diagrams and dashboards (C16); impact computed from vocabulary direction with `inverse` markers and a direction toggle (C17, C18); the question pipeline lists only saved viewpoints that name a question (C22); starter automation catalog complete; selection and focus accents follow `studio.highlight_color`; American spelling in the source, not only at runtime |
 
 Still open in the design:
 
-- C12 type labels and C13 ID format in mock data; C14 now partly met; C16 catalog-filtered edge creation; C17 impact direction recomputation; C18 `inverse` markers; C22 viewpoint required for the pipeline; C25 working priorities from the formula; C27 IN-04 as a note.
-- Settings: the full autonomy matrix and the remaining settings keys.
-- Health: the 12 missing checks as stubs.
-- Review kinds Unclassified and Model proposals; the Front matter, Graph explorer, Connectors and Workspace views (still placeholders).
-- Some static label text may still contain British spelling in places not touched; the runtime conversion covers everything the script produces.
+- C13 ID format in mock data: the prototype keeps short IDs (`AP-0021`) for readability instead of `XYZ-a1b2c3d4-e5f6`.
+- Empty, error and loading states beyond the ones specified in 02 · States (to design with the gap list).
 
 Further detail is in `cai-v4-design-gap-analysis.md`.
 
 **Deployment diagram** (`design/cai-deployment-architecture.html`, aligned with 03 to 06 on Nov 19, 2026). The diagram now cites rev 4.1; shows `workspace.yaml`, `checks/` and `automations/` in the workspace; lists caid's model loading and schema generation, named query catalog and review queue; draws the org chart as a local file import rather than network traffic; notes agent search of Confluence; limits the 5-second vault poll to when the Studio is open; lists the full operational CLI; and labels the hosted model API as serving embeddings and agent steps. No blueprint change was needed.
+
+**Studio canvas support files** (Nov 19, 2026). The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`) are aligned with 02: the Studio is framed as the VS Code extension rather than a web app to migrate, the command palette lists `CAI: Open domain`, the Domains group follows the workspace model instead of a fixed seven domains and names the Organization and Strategy dashboards, and the map adds the hosted-provider indicator, diff before writing, the conflict prompt, MCP registration and the hand-off of questions to the IDE's agent. Remaining differences in `Main.dc.html` are listed in that change's pull request.
 
 ## 9. Revision history
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Studio in VS Code</title>
+<title>Studio as a VS Code extension</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -11,17 +11,17 @@
 <style>body{margin:0;background:#ffffff}</style>
 </helmet>
 <div style="min-height:900px;box-sizing:border-box;padding:48px 56px;background:#ffffff;color:#1f2328;font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.5">
-  <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#b3510a">Migration map</div>
-  <h1 style="margin:4px 0 8px;font-size:28px;font-weight:600">The Studio shell is already a VS Code layout</h1>
-  <p style="margin:0 0 28px;max-width:720px;color:#4b5258">Every region of the web app has one VS Code counterpart. The views themselves are plain web pages that talk to the engine over HTTP, so they move into webviews unchanged.</p>
+  <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#b3510a">Extension map</div>
+  <h1 style="margin:4px 0 8px;font-size:28px;font-weight:600">The Studio is a VS Code extension</h1>
+  <p style="margin:0 0 28px;max-width:720px;color:#4b5258">The interactive prototype draws a VS Code window so the views can be reviewed in the canvas. Every region it draws maps to one VS Code extension API. The views themselves are webviews that call caid over HTTP and subscribe to its event stream, so they hold no vault logic and run unchanged inside the extension.</p>
 
   <div style="border:1px solid #d8dee4;border-radius:10px;overflow:hidden">
     <div style="display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1fr);background:#f6f8fa;font-size:12px;color:#4b5258;font-weight:600">
-      <div style="padding:10px 14px">Web app region</div>
+      <div style="padding:10px 14px">Prototype region</div>
       <div style="padding:10px 14px">VS Code extension</div>
-      <div style="padding:10px 14px">What changes</div>
+      <div style="padding:10px 14px">What the extension does differently</div>
     </div>
-    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="15">
       <div style="display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1fr);border-top:1px solid #d8dee4">
         <div style="padding:12px 14px;font-weight:600">{{ r.region }}</div>
         <div style="padding:12px 14px"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#8a3f08">{{ r.api }}</span><div style="color:#4b5258;margin-top:2px">{{ r.how }}</div></div>
@@ -31,15 +31,17 @@
   </div>
 
   <h2 style="margin:32px 0 8px;font-size:18px;font-weight:600">The file browser switch</h2>
-  <p style="margin:0 0 8px;max-width:760px;color:#4b5258">In both the web app and VS Code the switch is the activity bar: the CAI icon shows the CAI views and the Explorer icon shows the vault tree. There is no second toggle in the sidebar, so the web app already behaves the way the extension will.</p>
-  <p style="margin:0;max-width:760px;color:#4b5258">Notes opened from either side use the normal text editor. The graph node linked to the note shows in a side panel contributed by the extension, so the Markdown stays editable with all of VS Code's tooling.</p>
+  <p style="margin:0 0 8px;max-width:760px;color:#4b5258">In both the prototype and VS Code the switch is the activity bar: the CAI icon shows the CAI views and the Explorer icon shows the vault tree. There is no second toggle in the sidebar, so the prototype already behaves the way the extension does.</p>
+  <p style="margin:0;max-width:760px;color:#4b5258">Notes opened from either side use the normal text editor. The graph node linked to the note shows in a side panel contributed by the extension, so the Markdown stays editable with all of VS Code's tooling. Model files (<span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px">model/*.yaml</span>) and domain overlays (<span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px">model/domains/*.md</span>) are files too, edited in the same editor with diagnostics.</p>
 
-  <h2 style="margin:32px 0 8px;font-size:18px;font-weight:600">Design rules that keep the move cheap</h2>
+  <h2 style="margin:32px 0 8px;font-size:18px;font-weight:600">Design rules that keep the views portable</h2>
   <ul style="margin:0;padding-left:20px;max-width:760px;color:#4b5258">
-    <li>Views read their data only from the engine API and the event stream, never from the page they sit in.</li>
-    <li>Colors come from theme variables, so webviews follow the user's VS Code theme.</li>
+    <li>Views read their data only from the caid API and the event stream, never from the page they sit in, so every agent and the Studio see the same graph.</li>
+    <li>Colors and fonts come from the editor's theme variables, so webviews follow the user's light, dark or high-contrast theme. The one accent, <span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px">studio.highlight_color</span>, follows the theme's focus color by default and colors selection, focus rings and primary buttons.</li>
     <li>Tabs never hold state the engine does not know about, so closing and reopening a tab loses nothing.</li>
-    <li>Problems, status bar and command palette entries are plain data from the health endpoint, with no UI of their own in the web app beyond a mock.</li>
+    <li>Anything that writes shows a diff first and applies only on the user's confirmation.</li>
+    <li>The Studio never calls a model. Where it offers to build something from a question, it hands the question to the IDE's agent session through MCP.</li>
+    <li>Problems, status bar and command palette entries are plain data from caid (health and workspace), with no UI of their own in the prototype beyond a mock.</li>
   </ul>
 </div>
 </x-dc>
@@ -48,18 +50,21 @@ class Component extends DCLogic {
   renderVals() {
     return {
       rows: [
-        { region: 'Activity bar', api: 'viewsContainers.activitybar', how: 'One CAI icon. VS Code supplies Explorer, Search and Source Control.', change: 'Remove the bar and the two icons that duplicate built-ins.' },
-        { region: 'Sidebar, CAI views', api: 'views + TreeDataProvider', how: 'The grouped list becomes a tree view with badges from the engine.', change: 'Rows become tree items. Clicking runs a command that opens the tab.' },
-        { region: 'Sidebar, vault files', api: 'Built-in Explorer', how: 'No code. Optionally hide non-vault folders with files.exclude.', change: 'Delete the custom file tree.' },
-        { region: 'Editor tabs', api: 'createWebviewPanel', how: 'Each view is one webview panel, keyed by view id so it reopens in place.', change: 'Delete the tab strip. VS Code draws tabs, close buttons and groups.' },
-        { region: 'Notes', api: 'Text editor + custom panel', how: 'Markdown opens in the normal editor with a linked-node side panel.', change: 'Replace the note preview with the real editor.' },
-        { region: 'Status bar', api: 'window.createStatusBarItem', how: 'Workspace name and health score, click to open Health overview.', change: 'Delete the footer. Keep the data.' },
-        { region: 'Title bar search', api: 'commands.registerCommand', how: 'CAI: Run check, CAI: Switch workspace and CAI: Review next item.', change: 'Delete the mock search box.' },
-        { region: 'Domains view', api: 'TreeDataProvider + createWebviewPanel', how: 'Seven domain nodes in the CAI tree; each opens a webview with the hierarchy, entities by type and cross-domain links.', change: 'Drift markers link to the built-in Explorer to move the folder after an edge change.' },
-        { region: 'Viewpoints', api: 'Tree view button + webview panel', how: 'A Create new viewpoint button in the sidebar view title; the Edit query panel is a webview above the viewpoint view.', change: 'Save writes model/viewpoints/<id>.yaml; Open as YAML uses the normal text editor.' },
-        { region: 'Completeness lenses', api: 'createWebviewPanel', how: 'Matrix, Slice and Gap join By type and Grouped as lenses of one webview.', change: 'Cell clicks run commands that open nodes in the Graph explorer panel.' },
-        { region: 'Automations question panel', api: 'Webview + commands', how: 'The question-driven pipeline shows its question, target viewpoint and missing evidence in the Automations webview.', change: 'Run ingest-for-question is a command palette entry as well as a button.' },
-        { region: 'Health checks', api: 'DiagnosticCollection', how: 'Errors and warnings appear in the Problems panel and as squiggles in notes.', change: 'Keep the Health tab as the summary view.' }
+        { region: 'Activity bar', api: 'viewsContainers.activitybar', how: 'One CAI icon. VS Code supplies Explorer, Search and Source Control.', change: 'Draws no activity bar of its own and drops the icons that duplicate built-ins.' },
+        { region: 'Sidebar, CAI views', api: 'views + TreeDataProvider', how: 'The six groups (Workflow, Domains, Explore, Viewpoints, Operate, Configure) become one tree view with badges from caid.', change: 'Rows are tree items. Clicking runs a command that opens the view in an editor tab.' },
+        { region: 'Sidebar, vault files', api: 'Built-in Explorer', how: 'No code. Optionally hide non-vault folders with files.exclude.', change: 'Uses the built-in Explorer instead of a custom file tree.' },
+        { region: 'Editor tabs', api: 'createWebviewPanel', how: 'Each view is one webview panel, keyed by view id so it reopens in place. Each domain and each viewpoint opens as its own tab.', change: 'VS Code draws tabs, close buttons and groups; the prototype tab strip is only a mock.' },
+        { region: 'Notes and model files', api: 'Text editor + custom panel', how: 'Markdown opens in the normal editor with a linked-node side panel. model/*.yaml and domain overlays open as plain files.', change: 'Uses the real editor instead of the note preview.' },
+        { region: 'Status bar', api: 'window.createStatusBarItem', how: 'Active workspace and health score, click to open Health overview. A hosted-provider indicator shows when the workspace uses a hosted embedding or model provider.', change: 'Draws no footer of its own. Keeps the data.' },
+        { region: 'Title bar search', api: 'commands.registerCommand', how: 'CAI: Run check, CAI: Switch workspace and CAI: Open domain.', change: 'Uses the command palette instead of the mock search box.' },
+        { region: 'Domains group', api: 'TreeDataProvider + createWebviewPanel', how: 'One node per domain in the workspace model, plus Relation vocabulary. Each domain opens its dashboard in a webview: the default one (hierarchy, entities by type, cross-domain links), the org chart for Organization, the wiki browser for Strategy.', change: 'After a hierarchy edge change the dashboard offers to move the folder and shows the diff first; drift markers reveal the folder in the built-in Explorer.' },
+        { region: 'Viewpoints', api: 'Tree view button + webview panel', how: 'A Create new viewpoint button in the sidebar view title; the Edit query panel is a webview above the viewpoint view. Ask an agent hands the question to the IDE agent session through MCP.', change: 'Save writes model/viewpoints/<id>.yaml; Open as YAML uses the normal text editor. Diagram edits stay pending until Apply to model shows the diff.' },
+        { region: 'Completeness lenses', api: 'createWebviewPanel', how: 'By type, Grouped, Matrix, Slice and Gap are lenses of one webview.', change: 'A cell click lists the failing nodes and the missing path; a command opens them in the Graph explorer.' },
+        { region: 'Automations question panel', api: 'Webview + commands', how: 'The question-driven pipeline shows its question, target viewpoint and missing evidence in the Automations webview. Its agent step goes to the IDE agent session through MCP.', change: 'Run ingest-for-question is a command palette entry as well as a button, and starts with a dry-run diff.' },
+        { region: 'Health checks', api: 'DiagnosticCollection', how: 'Front matter and model errors and warnings appear in the Problems panel and inline in notes and model files.', change: 'Keeps the Health overview tab as the summary view.' },
+        { region: 'Diff before writing', api: 'vscode.diff command', how: 'Ingest plans, model changes, settings and diagram edits open in the built-in diff editor before they are written.', change: 'Uses the built-in diff editor instead of the mock diff panels.' },
+        { region: 'Export conflict prompt', api: 'window.showWarningMessage (modal)', how: 'When graph/ and the database both changed since the last sync, a blocking prompt asks which to keep.', change: 'Uses a modal message instead of an in-page dialog.' },
+        { region: 'MCP registration', api: 'lm.registerMcpServerDefinitionProvider', how: 'The extension registers the CAI MCP server in the IDE it runs in.', change: 'No prototype counterpart. Agents in the IDE get the same tools as every other agent.' }
       ]
     };
   }
