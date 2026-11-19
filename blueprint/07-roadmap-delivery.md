@@ -128,6 +128,8 @@ Still open in the design:
 
 Further detail is in `cai-v4-design-gap-analysis.md`.
 
+**Studio canvas support files** (Nov 19, 2026). The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`) are aligned with 02: the Studio is framed as the VS Code extension rather than a web app to migrate, the command palette lists `CAI: Open domain`, the Domains group follows the workspace model instead of a fixed seven domains and names the Organization and Strategy dashboards, and the map adds the hosted-provider indicator, diff before writing, the conflict prompt, MCP registration and the hand-off of questions to the IDE's agent. Remaining differences in `Main.dc.html` are listed in that change's pull request.
+
 ## 9. Revision history
 
 - **4.1 (cleanup, Nov 19, 2026).** The temporary single-file `CAI Platform Specification v4.md` is removed from the repository root; the blueprint documents (00 to 07) are now the only source. No design change.
