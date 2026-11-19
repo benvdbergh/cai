@@ -279,7 +279,7 @@ Operational handling of employer data is in 06 · Operational security.
 - *Two kinds of tables.* Typed tables give validated, type-specific columns and precise completeness queries; generic projections give one search surface. The cost is keeping them in step, handled by writing both in one transaction and by the Projection in sync check.
 - *Git first, no always-on watcher.* Near-zero idle cost and simple recovery, at the price of not seeing unsaved editor buffers.
 - *Single writer.* One caid owns the database; simple and safe, at the price that a second instance must defer.
-- *Local first.* No accounts, no cloud; the price is that sharing with a team is deferred to Phase 6.
+- *Local first.* No accounts, no cloud; the price is that sharing with a team is left to the optional Phase 6, decided after Phase 5 (→ 07).
 - *Thin front end.* All logic in caid so every agent and the Studio behave identically; the Studio cannot work without caid.
 
 ## 21. Decisions owned by this document

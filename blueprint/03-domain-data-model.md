@@ -264,7 +264,7 @@ One database holds a graph, a vector index and a full-text index (technology and
 
 - **Typed tables are the primary store of core entities and edges.** At model load a node table is generated for each entity type (the common columns plus one column per declared property, with column types taken from the type's JSON Schema) and a relationship table for each catalog relation (spanning the from and to types it allows). Type-specific attributes are real, validated columns. Note and Source are fixed engine tables.
 - **Generic Node and Edge tables serve search and type-agnostic traversal.** They hold one row per node or edge of any kind with the common columns only, the original type in `type`, and `props` (JSON). For core entities, notes and sources they are a projection, written in the same transaction as the typed row so the two cannot disagree (D8). **Working items have no typed table and live only in the generic tables.**
-- **Vector and full-text indexes** sit on the generic tables only: one on `Node.embedding` and one on `Chunk.embedding`, plus full-text indexes on Node (title, summary, aliases) and on Chunk.
+- **One vector index on `Node.embedding` and one on `Chunk.embedding`**, plus full-text indexes on Node (title, summary, aliases) and on Chunk, serve every type and domain. Embeddings live only in the generic tables.
 
 The engine itself contains no company type: every table is generated from `model/`.
 
@@ -299,7 +299,7 @@ The engine itself contains no company type: every table is generated from `model
 
 ## 14. IDs
 
-Core IDs carry the type's prefix, for example `XYZ-a1b2c3d4-e5f6` (prefix, 8 hex, 4 hex). Working IDs start with MEM-, notes with NOTE-, sources with SRC-, edges with EDG-. IDs never change; a renamed or moved note keeps its NOTE- ID, so a folder move leaves every reference intact. Legacy IDs go into `aliases`.
+Core IDs carry the type's prefix, for example `XYZ-a1b2c3d4-e5f6` (prefix, 8 hex, 4 hex). Working IDs start with MEM-, notes with NOTE-, sources with SRC-, edges with EDG-. IDs never change; a renamed or moved note keeps its NOTE- ID (rename detection and the move tools), so a folder move leaves every reference intact. Legacy IDs go into `aliases`.
 
 ## 15. Links and ownership
 
@@ -359,7 +359,7 @@ Validation never blocks a vault that is still being migrated. There are two tier
 
 ### 19.1 Node status
 
-`draft` → `active` → `deprecated` → `archived`. Status is a column, edited in the graph (except where a primary note supplies title and summary).
+Status is one of `draft`, `active`, `deprecated` or `archived`; retiring sets it to `deprecated` or `archived` (section 19.4). Status is a column, edited in the graph (except where a primary note supplies title and summary).
 
 ### 19.2 Edge status and validity
 
@@ -479,7 +479,7 @@ Invariants the model upholds, each defined in the section named.
 | Core never depends on working; baseline never depends on target | Layers, Baseline and target |
 | Cardinality, expectations and checks evaluate within one state | Baseline and target |
 | One edge per cross-domain fact, in the catalog's direction | Cross-domain references |
-| Core edges respect the catalog's from, to and cardinality | Relations |
+| Core edges respect the catalog's from, to and cardinality (a mismatch is a warning below confidence 0.7 and an error at 0.7 or above) | Relations |
 | Generic rows equal the typed rows for core entities, notes and sources | Storage structure |
 | Front matter is authoritative for the links it declares; rejected proposals are not revived | Front matter |
 | Evidence names vault files, source locators or session IDs, never Git | Columns |

@@ -39,7 +39,7 @@ The single-writer rule (a second caid on the same workspace refuses to start) is
 | `workspaces/<name>/.state/` | Live database (`db/`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | No: rebuilt from `graph/` and the vault; usage counters reset |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
 
-**Git layout.** History, diffs and undo cover notes, model and graph. `.gitignore` excludes `.state/`. The workspace file tree is defined in 03 · Workspace folder layout.
+**Git layout.** History, diffs and undo cover notes, model and graph. `.gitignore` excludes `.state/`. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
 
 ## 5. Network
 
@@ -93,7 +93,7 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 - The Engine hygiene lint and release scripts live in `tools/`.
 - Each roadmap phase ends with an exit gate that must be met before the next starts (→ 07).
 
-A continuous-integration pipeline, versioning scheme and release cadence for the platform are not defined in v4.1 (→ 07 · Open questions).
+A continuous-integration pipeline, versioning scheme and release cadence for the platform are not defined in v4.1 (→ 07 · Open questions, Gaps noted while splitting).
 
 ## 9. Monitoring, logging and observability
 
@@ -124,21 +124,21 @@ Architecture-level controls are in 04 · Security architecture. Operating practi
 - Keep workspaces outside the platform repository and outside personal cloud sync. Back up workspaces only to an employer-approved location.
 - Never commit company data to the platform repository; fixtures derived from a real vault are anonymized first.
 - Confirm with the employer what may be copied or kept after leaving; wipe removes the folder and keychain entries.
-- Use a hosted embedding or model provider only if the employer agrees (open question, → 07); the default is local only.
+- Whether the employer is comfortable with Jira content or notes being embedded by a hosted provider is an open question (→ 07 · Open questions, Q5). Default: local only.
 - Revisit this section before sharing the platform with other teams, when accounts and permissions become necessary.
 
 ## 12. Scalability and performance
 
 - **Expected size:** under 20,000 nodes. At that size search is fast. The Git-based change check takes milliseconds at the current vault size and idle CPU is effectively zero.
 - **Targets** are in 00 · Success metrics (source change to refreshed index in under 10 seconds with the Studio open and under 15 minutes for remote sources while caid runs).
-- **Connector cadence:** Jira every 15 minutes while caid runs; Git repositories hourly or on pull; vault on change (→ 05 · Connector catalog).
+- **Connector cadence:** Jira every 15 minutes while caid runs or on a scheduled one-shot; Git repositories on pull, manual or hourly; vault on change (→ 05 · Connector catalog).
 - **Embedding load:** lazy and batched; the local model stops after 10 minutes idle.
 - **Concurrency:** one writer per workspace; one active workspace per caid.
 - **Not covered:** behavior well above the expected size; if the generic tables prove costly to keep in step they can shrink (→ 04 · Storage architecture).
 
 ## 13. Scheduled maintenance
 
-The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. Schedules are per automation (`schedules.*`). Recurring work: connector syncs; the daily source link report and priority recompute; weekly vault review, working memory digest and improvement review; monthly completeness report and domain tree review (catalog and triggers → 01 · Automations). After a platform update, run `cai migrate`.
+The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. Schedules are per automation (`schedules.*`). Recurring work: connector syncs; the daily source link report, priority recompute and promotion-candidate pass; weekly vault review, working memory digest and improvement review; monthly completeness report and domain tree review (catalog and triggers → 01 · Automations). After a platform update, run `cai migrate`.
 
 ## 14. Settings owned by this document
 
