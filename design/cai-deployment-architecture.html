@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAI Deployment</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one wide figure, left to right: clients, caid, workspace files; connected platforms on the far right. */
+:root {
+  --bg: #f4f6f8; --fg: #18222e; --fg2: #4a586a; --line: #7d8a9c; --ink: #34414f; --surface: #ffffff;
+  --eng: #e3eef8; --engc: #edf3f9; --eng-line: #2e6da4; --ws: #f8efe0; --ws-line: #a8793a; --accent: #b3510a;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
+    --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
+    --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
+  --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
+  --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047; color-scheme: dark;
+}
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans);
+  padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.kicker { font: 600 12px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); margin: 0 0 8px; }
+h1 { font: 600 28px/1.15 var(--font-sans); margin: 0 0 8px; text-wrap: balance; }
+.lead { margin: 0; max-width: 72ch; color: var(--fg2); font-size: 15px; line-height: 1.5; }
+.lead a { color: var(--eng-line); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.scroll svg { display: block; min-width: 900px; width: 100%; height: auto; }
+figcaption { color: var(--fg2); font-size: 13px; line-height: 1.5; max-width: 90ch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 28px; margin: 0; padding: 0; list-style: none; }
+.notes li { min-width: 0; font-size: 14px; line-height: 1.5; color: var(--fg2); }
+.notes b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 2px; }
+.notes code { font: 500 12.5px var(--font-mono); color: var(--fg); }
+
+/* SVG parts */
+.zone { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.box { stroke-width: 1.4; }
+.neutral { fill: var(--surface); stroke: var(--line); }
+.eng { fill: var(--eng); stroke: var(--eng-line); }
+.engc { fill: var(--engc); stroke: var(--eng-line); stroke-width: 1.8; }
+.engi { fill: var(--surface); stroke: var(--eng-line); stroke-width: 1; }
+.engz { fill: none; stroke: var(--eng-line); stroke-width: 1; stroke-dasharray: 4 3; }
+.ws { fill: var(--ws); stroke: var(--ws-line); }
+.ws2 { fill: var(--surface); stroke: var(--ws-line); stroke-width: 1; }
+.ln { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.lna { fill: none; stroke: var(--accent); stroke-width: 1.8; }
+.dash { stroke-dasharray: 6 4; }
+.mk-ink { fill: var(--ink); }
+.mk-amb { fill: var(--accent); }
+.nm { font: 600 12px var(--font-mono); fill: var(--fg); }
+.tt { font: 600 13px var(--font-mono); fill: var(--fg); }
+.sb { font: 400 11px var(--font-sans); fill: var(--fg2); }
+.lb { font: 500 11px var(--font-sans); fill: var(--fg2); }
+.lba { font: 500 11px var(--font-sans); fill: var(--accent); }
+.zl { font: 600 11px var(--font-sans); letter-spacing: .09em; fill: var(--fg2); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head><body>
+
+<div class="wrap">
+  <header>
+    <p class="kicker">CAI · Corporate AI Infrastructure</p>
+    <h1>Deployment architecture</h1>
+    <p class="lead">Everything runs on one workstation. One local service owns the graph database, three kinds of client talk to it, and a company's content sits in a single workspace folder that can be swapped. The graph is the source of truth for structure and memory: a typed enterprise-architecture core, organized into domains, plus a free-form working layer. Notes in the vault and connected platforms hold the detail that nodes link to. The model itself (domains, entity types, relations, expectations) belongs to the workspace; the engine ships only the mechanisms and the methods for building it. Every graph change is written through to a Git-tracked export in the workspace folder. Companion to the platform specification, revision 4.0.</p>
+  </header>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1100 745" role="img" aria-label="Deployment diagram. On one workstation, the agent edits note files in the vault directly and also calls caid through cai-mcp to search, remember and validate, while the Studio extension in VS Code and the operational cai CLI call the caid service on port 7421. caid owns one embedded graph database with typed tables per entity type and relation, generic Node and Edge tables, a Chunk table, and vector and full-text indexes. The database holds a typed core layer and a free-form working layer. caid writes every change through to a Git-tracked graph export in the workspace folder, reads and writes the notes in the vault folder through the vault connector, loads the workspace's own model, keeps the live database and usage counters in the ignored state folder, loads code and methods from the cai-platform clone, reads tokens from the OS keychain and calls an embedding model. Its connectors read from Jira, Git remotes and an org chart in the v1 reference set, and link notes to Confluence pages without calling Confluence; further platforms are added the same way. v1 makes no external writes. Only connector reads and an optional hosted embedding API leave the machine.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-ink"/></marker>
+          <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-amb"/></marker>
+        </defs>
+
+        <!-- zones -->
+        <rect class="zone" x="16" y="40" width="868" height="660" rx="10"/>
+        <text class="zl" x="32" y="62">THE WORKSTATION · SERVICES LISTEN ON 127.0.0.1 ONLY</text>
+        <rect class="zone" x="904" y="40" width="180" height="660" rx="10"/>
+        <text class="zl" x="920" y="62">CONNECTED PLATFORMS</text>
+
+        <!-- column A: clients -->
+        <rect class="box neutral" x="36" y="84" width="190" height="214" rx="8"/>
+        <text class="tt" x="48" y="104">VS Code</text>
+        <rect class="box eng" x="50" y="118" width="162" height="70" rx="6"/>
+        <text class="nm" x="62" y="146">Studio extension</text>
+        <text class="sb" x="62" y="162">ingest, review, domains,</text>
+        <text class="sb" x="62" y="176">viewpoints, settings</text>
+        <rect class="box neutral" x="50" y="214" width="162" height="70" rx="6"/>
+        <text class="nm" x="62" y="242">Agent</text>
+        <text class="sb" x="62" y="258">Claude Code, Cursor, MCP</text>
+        <text class="sb" x="62" y="272">hooks log touched notes</text>
+
+        <line class="ln" x1="131" y1="284" x2="131" y2="336" marker-end="url(#ah)"/>
+        <text class="lb" x="140" y="312">search, remember,</text>
+        <text class="lb" x="140" y="324">validate, stdio</text>
+        <polyline class="ln" points="200,84 200,72 771,72 771,84" marker-end="url(#ah)"/>
+        <text class="lb" x="486" y="67" text-anchor="middle">agent edits note files directly</text>
+
+        <rect class="box eng" x="36" y="336" width="190" height="60" rx="8"/>
+        <text class="nm" x="48" y="360">cai-mcp</text>
+        <text class="sb" x="48" y="378">stateless proxy, one per session</text>
+
+        <rect class="box neutral" x="36" y="424" width="190" height="120" rx="8"/>
+        <text class="tt" x="48" y="444">Hooks, OS scheduler</text>
+        <rect class="box eng" x="50" y="458" width="162" height="70" rx="6"/>
+        <text class="nm" x="62" y="486">cai CLI</text>
+        <text class="sb" x="62" y="502">operational: ingest run, check,</text>
+        <text class="sb" x="62" y="516">run, test, serve, setup</text>
+
+        <!-- clients to caid -->
+        <line class="ln" x1="212" y1="158" x2="316" y2="158" marker-end="url(#ah)"/>
+        <text class="lb" x="264" y="150" text-anchor="middle">HTTP + SSE</text>
+        <line class="ln" x1="226" y1="366" x2="316" y2="366" marker-end="url(#ah)"/>
+        <text class="lb" x="271" y="358" text-anchor="middle">HTTP</text>
+        <line class="ln" x1="212" y1="493" x2="316" y2="493" marker-end="url(#ah)"/>
+        <text class="lb" x="264" y="471" text-anchor="middle">HTTP, or</text>
+        <text class="lb" x="264" y="483" text-anchor="middle">one-shot</text>
+
+        <!-- column B: caid -->
+        <rect class="box engc" x="316" y="84" width="250" height="496" rx="10"/>
+        <text class="tt" x="332" y="108">caid</text>
+        <text class="sb" x="332" y="124">127.0.0.1:7421 · single writer · token</text>
+
+        <rect class="box engi" x="332" y="132" width="218" height="36" rx="6"/>
+        <text class="nm" x="344" y="148">HTTP API + SSE events</text>
+        <text class="sb" x="344" y="161">search, settings, ingest, run</text>
+
+        <rect class="box engi" x="332" y="174" width="218" height="36" rx="6"/>
+        <text class="nm" x="344" y="190">Search + ranking</text>
+        <text class="sb" x="344" y="203">vector + full-text, layer, priority</text>
+
+        <rect class="box engi" x="332" y="216" width="218" height="36" rx="6"/>
+        <text class="nm" x="344" y="232">Ingestion + classifier</text>
+        <text class="sb" x="344" y="245">domain first, then type, then link</text>
+
+        <rect class="box engi" x="332" y="258" width="218" height="36" rx="6"/>
+        <text class="nm" x="344" y="274">Working memory</text>
+        <text class="sb" x="344" y="287">remember, resolve, promote</text>
+
+        <rect class="box engi" x="332" y="300" width="218" height="40" rx="6"/>
+        <text class="nm" x="344" y="318">Connectors</text>
+        <text class="sb" x="344" y="332">vault, Jira, Git, org chart, links</text>
+
+        <rect class="box engi" x="332" y="346" width="218" height="40" rx="6"/>
+        <text class="nm" x="344" y="364">Checks + automations</text>
+        <text class="sb" x="344" y="378">autonomy levels, dry-run first</text>
+
+        <rect class="box engi" x="332" y="392" width="218" height="36" rx="6"/>
+        <text class="nm" x="344" y="408">Vault change check</text>
+        <text class="sb" x="344" y="421">git diff + status, polled every 5 s</text>
+
+        <rect class="engz" x="332" y="438" width="218" height="130" rx="6"/>
+        <text class="sb" x="342" y="453">Embedded, in-process</text>
+        <rect class="box engi" x="344" y="460" width="194" height="58" rx="6"/>
+        <text class="nm" x="352" y="478">Graph database</text>
+        <text class="sb" x="352" y="492">typed tables + generic Node, Edge</text>
+        <text class="sb" x="352" y="506">Chunk · core + working · indexes</text>
+        <rect class="box engi" x="344" y="526" width="194" height="34" rx="6"/>
+        <text class="nm" x="352" y="541">Export writer</text>
+        <text class="sb" x="352" y="554">write-through, sorted JSONL</text>
+
+        <!-- column C: workspace + platform -->
+        <rect class="box ws" x="676" y="84" width="190" height="172" rx="8"/>
+        <text class="tt" x="690" y="104">workspaces/acme/</text>
+        <text class="sb" x="690" y="118">one Git repo per company</text>
+        <rect class="box ws2" x="690" y="124" width="162" height="42" rx="6"/>
+        <text class="nm" x="700" y="141">vault/</text>
+        <text class="sb" x="700" y="156">notes, inbox, other files</text>
+        <rect class="box ws2" x="690" y="172" width="162" height="42" rx="6"/>
+        <text class="nm" x="700" y="189">graph/</text>
+        <text class="sb" x="700" y="204">nodes, edges, decisions</text>
+        <rect class="box ws2" x="690" y="220" width="162" height="28" rx="6"/>
+        <text class="nm" x="700" y="238">model/</text>
+        <text class="sb" x="756" y="238">domains, types, relations</text>
+
+        <rect class="box ws" x="676" y="340" width="190" height="150" rx="8"/>
+        <text class="tt" x="690" y="362">.state/</text>
+        <text class="sb" x="690" y="378">git-ignored, rebuilt from graph/</text>
+        <text class="nm" x="690" y="404">db/  usage.jsonl</text>
+        <text class="nm" x="690" y="422">cache/  health/</text>
+        <text class="nm" x="690" y="440">logs/  sessions/</text><text class="nm" x="690" y="458">last-commit</text>
+
+        <rect class="box eng" x="676" y="530" width="190" height="72" rx="8"/>
+        <text class="nm" x="690" y="552">cai-platform/</text>
+        <text class="sb" x="690" y="568">Git clone: engine, methods,</text>
+        <text class="sb" x="690" y="582">built-in workflows</text>
+
+        <!-- caid to column C -->
+        <line class="ln" x1="676" y1="140" x2="566" y2="140" marker-end="url(#ah)"/>
+        <text class="lb" x="621" y="133" text-anchor="middle">reads notes</text>
+        <line class="ln" x1="566" y1="156" x2="676" y2="156" marker-end="url(#ah)"/>
+        <text class="lb" x="621" y="169" text-anchor="middle">writes notes</text>
+        <line class="ln" x1="566" y1="193" x2="676" y2="193" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="lb" x="621" y="186" text-anchor="middle">export, reload</text>
+        <line class="ln" x1="676" y1="234" x2="566" y2="234" marker-end="url(#ah)"/>
+        <text class="lb" x="621" y="227" text-anchor="middle">loads model</text>
+        <line class="ln" x1="538" y1="470" x2="676" y2="470" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="lb" x="613" y="462" text-anchor="middle">database files</text>
+        <line class="ln" x1="676" y1="566" x2="566" y2="566" marker-end="url(#ah)"/>
+        <text class="lb" x="621" y="548" text-anchor="middle">loads methods,</text>
+        <text class="lb" x="621" y="559" text-anchor="middle">checks, built-ins</text>
+
+        <!-- connectors out -->
+        <line class="lna" x1="550" y1="320" x2="916" y2="320"/>
+        <text class="lba" x="741" y="298" text-anchor="middle">read-only over HTTPS with API tokens</text>
+        <text class="lba" x="741" y="311" text-anchor="middle">v1: Jira, Git, org chart · no external writes</text>
+        <line class="lna" x1="916" y1="109" x2="916" y2="357"/>
+        <line class="lna dash" x1="916" y1="109" x2="930" y2="109" marker-end="url(#aha)"/>
+        <line class="lna" x1="916" y1="171" x2="930" y2="171" marker-end="url(#aha)"/>
+        <line class="lna" x1="916" y1="233" x2="930" y2="233" marker-end="url(#aha)"/>
+        <line class="lna" x1="916" y1="295" x2="930" y2="295" marker-end="url(#aha)"/>
+        <line class="lna dash" x1="916" y1="357" x2="930" y2="357" marker-end="url(#aha)"/>
+
+        <rect class="box neutral" x="930" y="84" width="136" height="50" rx="6"/>
+        <text class="nm" x="942" y="106">Confluence</text>
+        <text class="sb" x="942" y="122">links only, no calls</text>
+        <rect class="box neutral" x="930" y="146" width="136" height="50" rx="6"/>
+        <text class="nm" x="942" y="168">Jira</text>
+        <text class="sb" x="942" y="184">work items, read-only</text>
+        <rect class="box neutral" x="930" y="208" width="136" height="50" rx="6"/>
+        <text class="nm" x="942" y="230">Git remotes</text>
+        <text class="sb" x="942" y="246">repositories</text>
+        <rect class="box neutral" x="930" y="270" width="136" height="50" rx="6"/>
+        <text class="nm" x="942" y="292">Org chart</text>
+        <text class="sb" x="942" y="308">CSV or JSON export</text>
+        <rect class="box neutral" x="930" y="332" width="136" height="50" rx="6" stroke-dasharray="5 4"/>
+        <text class="nm" x="942" y="354">Next platform</text>
+        <text class="sb" x="942" y="370">SharePoint, DevOps…</text>
+
+        <!-- bottom row -->
+        <rect class="box neutral" x="316" y="624" width="118" height="60" rx="6"/>
+        <text class="nm" x="326" y="648">OS keychain</text>
+        <text class="sb" x="326" y="664">connector tokens</text>
+        <line class="ln" x1="375" y1="624" x2="375" y2="580" marker-end="url(#ah)"/>
+        <text class="lb" x="383" y="608">tokens</text>
+
+        <rect class="box neutral" x="446" y="624" width="130" height="60" rx="6"/>
+        <text class="nm" x="456" y="642">Embeddings</text>
+        <text class="sb" x="456" y="656">local model :11434</text>
+        <text class="sb" x="456" y="670">or hosted API</text>
+        <line class="ln" x1="511" y1="624" x2="511" y2="580" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="lb" x="519" y="608">chunks, vectors</text>
+
+        <line class="lna dash" x1="576" y1="654" x2="930" y2="654" marker-end="url(#aha)"/>
+        <text class="lba" x="753" y="646" text-anchor="middle">only if a hosted provider is chosen</text>
+        <rect class="box neutral" x="930" y="624" width="136" height="60" rx="6"/>
+        <text class="nm" x="942" y="648">Hosted model API</text>
+        <text class="sb" x="942" y="664">optional</text>
+
+        <!-- legend -->
+        <rect class="box eng" x="36" y="714" width="18" height="12" rx="2"/>
+        <text class="lb" x="62" y="724">Engine, kept by the user</text>
+        <rect class="box ws" x="206" y="714" width="18" height="12" rx="2"/>
+        <text class="lb" x="232" y="724">Workspace, swapped per company</text>
+        <line class="ln" x1="452" y1="720" x2="482" y2="720" marker-end="url(#ah)"/>
+        <text class="lb" x="490" y="724">call on this machine</text>
+        <line class="lna" x1="660" y1="720" x2="690" y2="720" marker-end="url(#aha)"/>
+        <text class="lb" x="698" y="724">leaves the machine</text>
+        <line class="lna dash" x1="850" y1="720" x2="880" y2="720" marker-end="url(#aha)"/>
+        <text class="lb" x="888" y="724">optional or link only</text>
+      </svg>
+    </div>
+    <figcaption>The agent edits note prose in the vault directly and uses cai-mcp to search, remember and validate. The Studio (a VS Code extension) and the small operational CLI are also clients of caid, which is the only process that writes the graph database. The database holds a typed table per entity type and per relation, generic Node and Edge tables for search and traversal, and a Chunk table; a layer column separates the typed core from the free-form working layer. Each change is written through to the tracked <code>graph/</code> export. Blue parts are the platform the user keeps. The warm boxes are the only company data on disk, including the company's own model in <code>model/</code>. Amber lines are the only traffic that leaves the machine; v1 reads from platforms and makes no external writes, and Confluence is linked from notes without any calls. Connectors share one interface (the vault itself is one), so the reference platforms are examples: any further platform joins the same graph by adding a connector.</figcaption>
+  </figure>
+
+  <ul class="notes">
+    <li><b>Graph first, notes for detail</b>Entities, relations, review decisions and working memory live in the graph. Notes and platform pages hold the detail that nodes link to, and the graph never stores note bodies.</li>
+    <li><b>Two layers, one store</b>Core holds the entities and relations defined by the workspace's own model, organized into domains. Working holds free-form nodes and relations, ranked by recency and use, and promoted into core under autonomy levels set in the Studio. Core never depends on working.</li>
+    <li><b>Model in the workspace, method in the engine</b>Domains, entity types, relations and completeness expectations are files in <code>model/</code>. The engine ships guidance on how to model an enterprise and how to turn raw input into entities and relations, never a company's structure.</li>
+    <li><b>Agents are interchangeable</b>Swapping one agent for another changes only who spawns <code>cai-mcp</code>. The agent keeps editing plain note files, and the Studio, the daemon and the database stay as they are.</li>
+    <li><b>A job change is a folder change</b>Archive or wipe <code>workspaces/acme/</code>, create a new workspace and point the connectors at the new employer's platforms and vault. Nothing blue is touched.</li>
+    <li><b>Git decides, nothing idles</b>No watcher runs between checks. <code>caid</code> compares the last indexed commit with Git and reloads the database if the export changed; with caid stopped nothing runs, and scheduled work goes through the OS scheduler. A lost <code>.state/</code> is rebuilt from <code>graph/</code> and the vault; only usage counters reset.</li>
+    <li><b>Confidence, not gates</b>Each note is linked to an entity node, waits in the review queue, or is ignored by decision. Edges and classifications keep a confidence score, so the graph fills fast and low-confidence items are validated later. Agents act freely on routine changes and need approval only for risky ones, as configured in Settings.</li>
+  </ul>
+</div>
+
+</body></html>

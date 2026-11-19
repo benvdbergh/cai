@@ -1,0 +1,43 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "Studio, interactive prototype",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "VSCode.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Migration to a VS Code extension",
+      "w": 1000,
+      "x": 1520,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-18T15:50:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {},
+  "order": [
+    "Main.dc.html",
+    "VSCode.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Studio Overview"
+    }
+  ],
+  "title": "CAI Studio"
+}
