@@ -66,7 +66,7 @@ Two modes.
 - **Inbox:** files waiting in watched folders and pasted text. Each item shows the proposed domain, type, folder and link, confidence, the front matter that would be written, extracted items with destinations, and evidence.
 - **Bulk adoption:** the five steps (scan, plan, apply, review, graduate) and a per-folder table of notes, linked, planned, in review and coverage, groupable by domain.
 
-Interactions. Inbox: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files or paste text. Bulk: run scan, preview the plan as a diff, apply a folder plan, graduate a folder. Both: open batch history and revert a batch. The header shows the autonomy level of *Apply ingest items* (from the Studio design canvas, → 07 · Delivery status, C3). Behavior → 01 · Ingest.
+Interactions. Inbox: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files or paste text. Bulk: run scan, preview the plan as a diff, apply a folder plan, graduate a folder. Both: open batch history and revert a batch. The header shows the autonomy level of *Apply ingest items* (from the Studio design canvas, → 07 · Design status, C3). Behavior → 01 · Ingest.
 
 ### 5.2 Domains
 
@@ -104,7 +104,7 @@ Interactions: confirm, reject, merge or reassign (accept labels are specific to 
 
 ### 5.6 Working memory
 
-Working nodes and edges by priority, with evidence, last seen and use count. The header shows the autonomy level of promotion (from the Studio design canvas, → 07 · Delivery status, C3). Interactions: promote, merge into a core node, archive, add an item. Rules → 01 · Remember.
+Working nodes and edges by priority, with evidence, last seen and use count. The header shows the autonomy level of promotion (from the Studio design canvas, → 07 · Design status, C3). Interactions: promote, merge into a core node, archive, add an item. Rules → 01 · Remember.
 
 ### 5.7 Health overview
 
@@ -191,11 +191,11 @@ Specified:
 - **Empty:** a Completeness cell is empty when no nodes exist; Completeness without expectations falls back to model-agnostic facts; a workspace with no domains and no types is valid and starts that way (→ 03 · Model files).
 - **Progress and refresh:** views subscribe to server-sent events for ingest, health, review and run status.
 
-Not yet specified in v4.1 (to design): empty and error states for the other views, behavior when caid is unreachable or refuses to start on an invalid model, loading and long-running-task feedback, and copy for common errors. These are tracked with the design gap list (→ 07 · Delivery status).
+Not yet specified in v4.1 (to design): empty and error states for the other views, behavior when caid is unreachable or refuses to start on an invalid model, loading and long-running-task feedback, and copy for common errors. These are tracked as gap G4 (→ 07 · Open questions and gaps).
 
 ## 9. Responsive behavior and accessibility
 
-The Studio inherits the VS Code theme variables, including high-contrast themes, and the editor's keyboard and command palette conventions. No further responsive or accessibility requirements are specified in v4.1: focus rings follow `studio.highlight_color`, and views are webviews in editor tabs and the side panel. Explicit accessibility criteria (keyboard paths, screen reader labels, contrast of tints) are a gap noted while splitting (→ 07 · Open questions).
+The Studio inherits the VS Code theme variables, including high-contrast themes, and the editor's keyboard and command palette conventions. No further responsive or accessibility requirements are specified in v4.1: focus rings follow `studio.highlight_color`, and views are webviews in editor tabs and the side panel. Explicit accessibility criteria (keyboard paths, screen reader labels, contrast of tints) are part of gap G4 (→ 07 · Open questions and gaps).
 
 ## 10. Settings owned by this document
 

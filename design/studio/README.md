@@ -6,7 +6,7 @@ The Studio is the VS Code extension of CAI (→ `blueprint/00-product-core.md` �
 illustrates it; the blueprint is the source of truth. Views, navigation, interaction patterns and
 appearance are specified in `blueprint/02-ux-design.md`; where the canvas and the blueprint differ,
 the blueprint wins. Which canvas items are done or still open is tracked in
-`blueprint/07-roadmap-delivery.md` · Delivery status.
+`blueprint/07-roadmap-delivery.md` · Design status.
 
 | File | What it is |
 | --- | --- |
