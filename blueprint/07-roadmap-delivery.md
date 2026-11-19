@@ -130,6 +130,8 @@ Still open in the design:
 
 Further detail is in `cai-v4-design-gap-analysis.md`.
 
+**Deployment diagram** (`design/cai-deployment-architecture.html`, aligned with 03 to 06 on Nov 19, 2026). The diagram now cites rev 4.1; shows `workspace.yaml`, `checks/` and `automations/` in the workspace; lists caid's model loading and schema generation, named query catalog and review queue; draws the org chart as a local file import rather than network traffic; notes agent search of Confluence; limits the 5-second vault poll to when the Studio is open; lists the full operational CLI; and labels the hosted model API as serving embeddings and agent steps. No blueprint change was needed.
+
 ## 9. Revision history
 
 - **4.1 (cleanup, Nov 19, 2026).** The temporary single-file `CAI Platform Specification v4.md` is removed from the repository root; the blueprint documents (00 to 07) are now the only source. No design change.
