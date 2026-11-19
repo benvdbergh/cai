@@ -128,6 +128,8 @@ Still open in the design:
 
 Further detail is in `cai-v4-design-gap-analysis.md`.
 
+**Deployment diagram** (`design/cai-deployment-architecture.html`, aligned with 03 to 06 on Nov 19, 2026). The diagram now cites rev 4.1; shows `workspace.yaml`, `checks/` and `automations/` in the workspace; lists caid's model loading and schema generation, named query catalog and review queue; draws the org chart as a local file import rather than network traffic; notes agent search of Confluence; limits the 5-second vault poll to when the Studio is open; lists the full operational CLI; and labels the hosted model API as serving embeddings and agent steps. No blueprint change was needed.
+
 **Studio canvas support files** (Nov 19, 2026). The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`) are aligned with 02: the Studio is framed as the VS Code extension rather than a web app to migrate, the command palette lists `CAI: Open domain`, the Domains group follows the workspace model instead of a fixed seven domains and names the Organization and Strategy dashboards, and the map adds the hosted-provider indicator, diff before writing, the conflict prompt, MCP registration and the hand-off of questions to the IDE's agent. Remaining differences in `Main.dc.html` are listed in that change's pull request.
 
 ## 9. Revision history
