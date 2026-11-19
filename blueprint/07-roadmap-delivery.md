@@ -17,9 +17,9 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Current phase** | Phase 0 (Separate), not started |
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
 | **Before Phase 0 can finish** | Pick the first three stakeholder questions (D39); review the first model |
-| **Before Phase 1 can start** | Decide the core ID format (G5); decision requested Nov 19, 2026 |
+| **Before Phase 1 can start** | Phase 0 exit gate met; no open decision blocks Phase 1 |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
-| **Open gaps** | G2 to G5 (section 3) |
+| **Open gaps** | G2 to G4 (section 3) |
 | **Last updated** | Nov 19, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
@@ -50,7 +50,6 @@ Gaps noted while splitting the specification: rev 4.1 does not specify these yet
 | G2 | **CI and release.** No continuous-integration pipeline, versioning scheme or release cadence for the platform. | CI for the hygiene lint and `cai test` is a Phase 0 task; versioning and release cadence before the first install is documented | Phase 0 (CI); Phase 5 (release) | 06 |
 | G3 | **Interface details.** Request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, the exact connector mapping syntax in `workspace.yaml`. | Phase 1 task for the HTTP API and MCP tools; Phase 4 task for connector retry, rate limits and mapping syntax | Phase 1, Phase 4 | 05 |
 | G4 | **UX states and accessibility.** Empty and error states for the other views, behavior when caid is unreachable or refuses to start on an invalid model, loading and long-running-task feedback, copy for common errors; explicit accessibility criteria (keyboard paths, screen reader labels, contrast of tints). | Phase 3 design task | Phase 3 | 02 |
-| G5 | **Core ID format in the design canvas (C13).** The prototype keeps short IDs (`AP-0021`) for readability instead of the `XYZ-a1b2c3d4-e5f6` format in 03 · IDs. *Decision requested Nov 19, 2026: keep the 03 format or change it.* | Settle the format before Phase 1 generates IDs; align the canvas or 03 accordingly | Before Phase 1 | 03, design |
 
 ## 4. Roadmap overview and v1 definition
 
@@ -88,7 +87,6 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Set up continuous integration that runs the hygiene lint and `cai test` (G2)
 - [ ] Save 30 benchmark questions with known answer nodes and record today's top-5 hit rate *(exit gate)*
 - [ ] Create anonymized fixtures from the vault under `tests/fixtures/` (D7)
-- [ ] Settle G5 (ID format) before Phase 1 starts
 
 ### Phase 1 — Engine
 
@@ -230,6 +228,7 @@ Done (from the v4.1 amendments review and the blueprint alignment of Nov 19, 202
 | C19 | Supersede item RV-0314 lowered to 0.66 so it stays a proposal |
 | C20, C21 | `_domain.md` hub names; tree has `TO BE SORTED`, `automations/`, `checks/`, `workspace.yaml` |
 | C23, C24, C26 | Header shows rev 4.0; scan counts match the private migration baseline; ambiguity example 0.52 / 0.46 |
+| C13 | ID format settled (D42): the spec keeps `XYZ-a1b2c3d4-e5f6`; the prototype's short IDs (`AP-0021`) are an accepted illustrative shortening, noted in the design README |
 | C28 | Theme variables with a highlight color picker in Settings |
 | S1, S2 | Relation vocabulary is its own side-panel entry; Slice has node and question modes |
 | Domains | Side-panel group; Organization org chart; Strategy wiki; other five keep the generic dashboard |
@@ -238,7 +237,6 @@ Done (from the v4.1 amendments review and the blueprint alignment of Nov 19, 202
 
 Still open in the design (tracked in section 3.2):
 
-- C13 ID format in mock data: the prototype keeps short IDs (`AP-0021`) for readability instead of `XYZ-a1b2c3d4-e5f6` (G5).
 - Empty, error and loading states beyond the ones specified in 02 · States (G4).
 
 ### 10.2 Deployment diagram
@@ -253,6 +251,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 19, 2026.** G5 decided by the user: keep the hash ID format (D42); C13 closed.
 - **Nov 19, 2026.** G1 decided by the user: Windows first (D41).
 - **Nov 19, 2026.** Q5 decided by the user: local only for v1 (D40).
 - **Nov 19, 2026.** Resolved Q1 (D36), Q3 (D37), Q6 (D38) and the timing of Q10 (D39) against 00 · Product Core; requested decisions on Q5, G1 and G5. Restructured this document into a tracker: status at a glance, per-phase task checklists, open questions and gaps with a "needed by" phase, numbered assumptions with status, decision log and change log. The references to the design-gap analysis and migration baseline files, which are not in the repository, are resolved: gaps are tracked in section 3.2, and the migration baseline is a private file outside the repository (→ 00 · About this specification).
@@ -286,6 +285,7 @@ Open questions decided since rev 4.1, with the reason. 00 · Product Core is the
 | Nov 19, 2026 | Q6 Preferences | **D38.** Agent and user preferences are working nodes with the label `preference`. They rank and sink like other working items and are never deleted; there is no separate pinned file. | 00 job 2 (Remember) puts free-form knowledge in working memory ranked by recency and use; principle 8 (Rank, don't delete) and the non-goal "no automatic expiry of working memory" mean an unused preference sinks but stays. A pinned file would be a second memory store outside the graph, against 04's graph-as-source-of-truth principle. | 01 |
 | Nov 19, 2026 | Q5 Hosted providers | **D40.** Local only for v1: embeddings and agent steps run on the workstation; `embedding.provider` stays `local` and `agent.provider` stays `none`. The provider settings remain, so a hosted provider can be enabled later once the employer approves it. | Decided by the user. Matches 00 principle 11 (Local first) and the employer data constraint in 06 · Operational security. | 05 |
 | Nov 19, 2026 | G1 Supported operating systems | **D41.** Windows first: v1 supports Windows and uses Windows Credential Manager as the OS keychain, Task Scheduler as the OS scheduler and a Windows login item for `cai serve`. macOS and Linux come later. | Decided by the user; v1 serves one person on one workstation (00 · Target users). | 06 |
+| Nov 19, 2026 | G5 Core ID format (C13) | **D42.** Core IDs keep the 03 · IDs format `XYZ-a1b2c3d4-e5f6` (type prefix, 8 hex, 4 hex). The Studio prototype keeps short IDs such as `AP-0021` as an illustrative shortening for readability; the blueprint wins. | Decided by the user. Hash IDs can be minted by any agent or batch without a central counter and do not clash on Git merges; readable type labels cover display (03 · Entity types and human-readable labels). | 03 |
 | Nov 19, 2026 | Q10 First viewpoints (timing) | **D39.** The first three stakeholder questions are chosen in Phase 0, alongside the first model, and steer it; they are saved as viewpoints once the model is applied. Which questions is the user's choice, tracked as a Phase 0 task. | 00 strategy and goals: "Question first. Work starts from a stakeholder question; the platform models and ingests just what answers it." Waiting until the model is applied (the old default) would model before asking. | 07 |
 
 ### 13.2 Decisions owned by this document
@@ -299,4 +299,4 @@ Decisions are numbered as in the original log (D1 to D35): decisions taken in th
 | D35 (part) | The Relation vocabulary view and the impact query's Studio surface are Phase 3 scope. (Other parts of D35: 01, 02.) |
 | D39 | The first three stakeholder questions are chosen in Phase 0 with the first model and saved as viewpoints once it is applied (was Q10). |
 
-**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7, D41 → 06 · D14, D15, D26, D31, D36, D40 → 05 · D33, D34 → 02 · D28, D29, D39 → 07 · D35 → split across 01, 02 and 07.
+**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32, D42 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7, D41 → 06 · D14, D15, D26, D31, D36, D40 → 05 · D33, D34 → 02 · D28, D29, D39 → 07 · D35 → split across 01, 02 and 07.
