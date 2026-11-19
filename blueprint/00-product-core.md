@@ -21,13 +21,13 @@ The CAI specification is maintained as eight modular documents, each owning one 
 
 **Ownership rule.** Every fact has exactly one owning document. Other documents point to it and never restate it. A pointer reads `→ 03 · Layers` (document number, then section title).
 
-**How to read.** All sections are *normative* unless marked otherwise. Examples (YAML snippets, example type and relation names), the reference domain set, prior art and the assumptions and open questions in 07 are *informative*. Defaults are assumptions to tune on the real vault; each default sits in the document that owns the behavior (the settings index in 06 maps every key to its owner).
+**How to read.** All sections are *normative* unless marked otherwise, including the assumptions and open questions in 07 (each open question's default applies until decided). The roadmap in 07 (phases, sequencing, risks, delivery status and revision history) is not normative. Examples (YAML snippets, example type and relation names) and prior art are *informative*. Defaults are assumptions to tune on the real vault; each default sits in the document that owns the behavior (the settings index in 06 maps every key to its owner).
 
 **Conventions.**
 
 - American spelling throughout (D23).
 - Decisions keep their original numbers (D1 to D35). Each document ends with the decisions it owns.
-- Personal facts about the current vault (note counts, scan results, source files) live outside this set, in `cai-migration-baseline.md`. The companion diagram is `cai-deployment-architecture.html`; the open design-gap list is `cai-v4-design-gap-analysis.md`.
+- Personal facts about the current vault (note counts, scan results, source files) live outside this set, in `cai-migration-baseline.md`. The companion diagram is `design/cai-deployment-architecture.html`; the open design-gap list is `cai-v4-design-gap-analysis.md`.
 
 ## 2. Vision, mission and purpose
 
@@ -58,8 +58,6 @@ Everything runs on the user's local PC.
 - **AI agents** (any agent that speaks MCP) read and write the same graph as the user. They are first-class consumers of the model, the domain skills and the viewpoints.
 - **Stakeholders** see the company through viewpoints the user builds to answer their questions.
 - **Team leads** are a possible later audience for selected views (Phase 6, → 07).
-
-The source specification defines no further personas.
 
 ## 5. Customer needs: jobs to be done
 
@@ -128,8 +126,8 @@ Benchmark for retrieval quality: 30 benchmark questions with known answer nodes,
 
 Each principle points to the document that holds the rule.
 
-1. **The engine owns mechanism, the workspace owns the model.** The engine knows only the structural kinds and mechanisms; domains, types, relations, ID prefixes, templates, folders and expectations are declared in the workspace (→ 03 · Model files).
-2. **Methods, not models.** The engine ships guidance on how to model enterprise entities and how to get from unfiltered input to entities and relations. It does not ship a company's structure (→ 01 · Model).
+1. **The engine owns mechanism, the workspace owns the model.** The engine knows only entity, note and source nodes, the relations DESCRIBES and HAS_SOURCE, the common columns, the relation vocabulary and the state mechanism. Domains, types, relations, ID prefixes, templates, folders and expectations are declared in `model/` (→ 03 · Node kinds and engine relations, Model files).
+2. **Methods, not models.** The engine ships guidance on how to model enterprise entities and how to get from unfiltered input to entities and relations, including working rules from enterprise-architecture practice (→ 01 · Model, working rules). It does not ship a company's structure (→ 01 · Model).
 3. **No company names or type names in the engine.** Everything company-specific is read from the workspace at runtime. A hygiene check scans the engine repository (→ 01 · Health checks).
 4. **Domains organize the model; hierarchy inside a domain, references across domains.** Anything that connects two domains is a relation in the graph, never a folder nesting, a path convention or a copy of content (→ 03 · Domains, Cross-domain references).
 5. **Entities have notes and sources.** Every note links to an entity node or sits in the review queue; source links connect an entity to where its detail lives (→ 03 · Links and ownership).
@@ -140,7 +138,7 @@ Each principle points to the document that holds the rule.
 10. **Work question first** and iterate in short cycles (→ 01 · Model, working rules).
 11. **Local first, no accounts.** Everything runs on one workstation; network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 04 · Security architecture, 06 · Network).
 
-Architectural principles (graph as source of truth, typed storage, native versus skill, thin front end, agent-agnostic contract) are in 04.
+Architectural principles (graph as source of truth, typed storage, native versus skill, one workspace is one folder tree and one Git repository, thin front end, agent-agnostic contract) are in 04.
 
 ## 10. Terminology and foundational concepts
 

@@ -106,8 +106,6 @@ One interface for every platform: **authenticate, list changes since a cursor, f
 
 **Vault connector.** Change detection mechanics are in 04 · Change detection. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. Whether the vault should always live inside the workspace is open (→ 07).
 
-**Git connector.** Anything it imports becomes vault notes, so evidence points at those notes (D32).
-
 **Jira scope.** All work items in the configured projects become nodes; scope is set by JQL. Which projects and statuses come first is open (→ 07).
 
 ## 10. Source links
@@ -164,7 +162,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 
 ## 16. Not yet specified
 
-v4.1 defines the endpoint and tool inventory above but not: request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are to be specified during Phase 1 and Phase 4 (→ 07).
+v4.1 defines the endpoint and tool inventory above but not: request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are gaps noted while splitting, to be specified (→ 07 · Open questions).
 
 ## 17. Settings owned by this document
 
@@ -179,7 +177,7 @@ v4.1 defines the endpoint and tool inventory above but not: request and response
 
 | # | Decision |
 | --- | --- |
-| D14 | Confluence is link-only in v1: no automatic sync, no publish. An agent may search Confluence in the linked spaces and cite page links as evidence; nothing is copied into the vault (reworded by D31). |
+| D14 | Confluence is link-only in v1: no sync and no publish; automation of sync comes later. Amended by D31: agents may search it for evidence. |
 | D15 | The CLI is reduced to an operational set (hooks, scheduler, install, tests). Agents use MCP; ad hoc user commands are dropped. |
 | D26 | The vault (local file system) is a configurable connector pointing at the vault root. |
 | D31 | Confluence evidence may come from an agent's search in the linked spaces; there is still no sync, and nothing is copied into the vault (amends D14). The question-driven pipeline searches Confluence in its agent step and has no Confluence pull. |

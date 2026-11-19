@@ -84,7 +84,7 @@ Every entity can be linked to where its detail lives. v1 connectors read; none w
 | Vault (local file system) | Notes are the primary source; changes are picked up automatically |
 | Confluence | Links only. An agent may search the linked spaces and cite page links as evidence. No sync, no publish, nothing copied into the vault |
 | Jira | All work items in configured projects become lightweight nodes, read-only; Jira stays the system of record |
-| Git repositories | Markdown and decision records from configured external repositories become vault notes |
+| Git repositories | Markdown and decision records from configured external repositories are linked to nodes and notes by Git path |
 | Org chart | Manual import from a CSV or JSON export |
 
 Connector behavior, source link semantics and sync cadence are in 05. External writes of any kind are blocked in v1 (section 12, autonomy levels).
@@ -106,12 +106,12 @@ Connector behavior, source link semantics and sync cadence are in 05. External w
 5. **Traceability is the value.** A cross-domain link is worth more than an extra attribute inside a domain.
 6. **Iterate in short cycles:** question, ingest for it, check completeness, review the queue, adjust the model.
 
-**Methods shipped with the engine** (agent-neutral, no company facts):
+**Methods shipped with the engine** (`methods/`, agent-neutral, no company facts):
 
 - *Modeling enterprise entities:* how to choose and define entity types and relations, how granular to be, how to tell similar concepts apart (what a company sells versus what exists in code), naming, ID and template conventions, human-readable labels, how to group types into domains, how to choose a domain's hierarchy relation, the reference domain set, the relation vocabulary and the working rules above.
 - *From input to model:* how to go from unfiltered input (notes, emails, meeting notes, pages) to entities and relations: decide the domain, extract candidates, resolve against existing nodes, assign a type from that domain (or another when the content spans several), relate, score confidence, record evidence, and route to the core, the working layer or the review queue.
-- *Domain methods:* one generic method per reference domain, plus a template for domains the workspace invents.
-- *Cross-references:* the procedure in section 12.
+- *Domain methods* (`methods/domains/`): one generic method per reference domain, plus a template for domains the workspace invents.
+- *Cross-references* (`methods/cross-references.md`): the procedure in section 12.3.
 
 **Notes are nodes too.** Hub notes, meetings, decks, documents and similar files are note nodes, not entity nodes. Each is linked by a DESCRIBES edge to the entity it describes (hub notes excepted, → 03 · Workspace folder layout).
 
@@ -175,7 +175,7 @@ The processing steps are in 04 · Ingestion pipeline.
 
 ### 7.6 Items, batches and undo
 
-An ingest item is one file or one pasted text. Items are derived, not stored: they are the note nodes in watched folders without an entity link, plus notes in a plan, with their cached proposals. The Inbox is a filtered view of the review queue plus cached proposals. An ignored item is marked on the note node and recorded in the decisions export, so it is not proposed again and the mark survives a rebuild.
+An ingest item is one file or one pasted text. Items are derived, not stored: they are the note nodes in watched folders without an entity link, plus notes in a plan, with their cached proposals in `.state/cache/`. The Inbox is a filtered view of the review queue plus cached proposals. An ignored item is marked in the note node's `props` and recorded in the decisions export, so it is not proposed again and the mark survives a rebuild.
 
 An applied batch is one Git commit with the file moves, front matter changes and resulting `graph/` changes, with the trailer `CAI-Batch: <id>`. Reverting a batch reverts that commit; caid then reloads the database from the export. Whether any past batch can be reverted or only the latest is an open question (→ 07).
 
@@ -363,7 +363,7 @@ An **intent-router skill** picks the domain first (or asks `where_does_this_belo
 
 ### 12.3 Cross-reference procedure
 
-Shared by every domain skill. It applies the rules in 03 · Cross-domain references:
+Shared by every domain skill and shipped as the method `methods/cross-references.md`. It applies the rules in 03 · Cross-domain references:
 
 1. Decide whether the link is real: does one entity of this domain relate to a specific entity of another domain, with evidence?
 2. Look up the catalog (`get_model`, or the header's cross-domain table) for a relation between the two types.

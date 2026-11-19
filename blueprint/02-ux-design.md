@@ -12,7 +12,7 @@ This document defines how users interact with and experience the product through
 4. **Confidence is visible.** Proposals show their confidence and evidence; the user can apply what is sure in bulk and inspect the rest (levels → 03 · Confidence).
 5. **The user's own actions are not agent actions.** Edits made in the Studio need no autonomy level (→ 01 · Autonomy levels).
 6. **Hand-edited views are the agents' blueprint.** The Domains group and the agents' domain skills read the same data, so what the user edits by hand is what agents sort by.
-7. **Domain first.** Navigation and health are organized by domain; the graph explorer is for quick neighborhoods, not the primary way in.
+7. **Domain first.** Navigation and health are organized by domain; the Graph explorer is a quick neighborhood browser.
 8. **Files stay files.** Model files (`model/*.yaml`) and domain overlays (`model/domains/*.md`) are edited as files in the editor, with diagnostics. Model proposals arrive in the Review queue.
 
 ## 2. Information architecture and navigation
@@ -38,7 +38,7 @@ Each domain and each viewpoint opens as its own editor tab. The Domains group ho
 
 ## 3. Visual language and appearance
 
-The Studio has no design system of its own. It follows the configured VS Code theme through the editor's theme variables, so it matches light, dark and high-contrast themes (D34).
+The Studio follows the configured VS Code theme through the editor's theme variables, so it matches light, dark and high-contrast themes (D34).
 
 - One setting, `studio.highlight_color`, chooses the accent used for selection, focus rings and primary buttons. Default `theme` follows the theme's focus color; a hex value overrides it.
 - **Health and score bands** are shown as ok, warn and fail everywhere, with the thresholds owned by 01 · Health checks.
@@ -66,11 +66,11 @@ Two modes.
 - **Inbox:** files waiting in watched folders and pasted text. Each item shows the proposed domain, type, folder and link, confidence, the front matter that would be written, extracted items with destinations, and evidence.
 - **Bulk adoption:** the five steps (scan, plan, apply, review, graduate) and a per-folder table of notes, linked, planned, in review and coverage, groupable by domain.
 
-Interactions. Inbox: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files or paste text. Bulk: run scan, preview the plan as a diff, apply a folder plan, graduate a folder. Both: open batch history and revert a batch. The header shows the autonomy level of *Apply ingest items*. Behavior → 01 · Ingest.
+Interactions. Inbox: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files or paste text. Bulk: run scan, preview the plan as a diff, apply a folder plan, graduate a folder. Both: open batch history and revert a batch. The header shows the autonomy level of *Apply ingest items* (from the Studio design canvas, → 07 · Delivery status, C3). Behavior → 01 · Ingest.
 
 ### 5.2 Domains
 
-Each domain opens as its own editor tab with the dashboard suited to it.
+A **domain dashboard** is the generated view of one domain in the Studio's Domains group; it is not a viewpoint. Each domain opens as its own editor tab with the dashboard suited to it.
 
 - **Default dashboard.** The domain's hierarchy as a tree (graph hierarchy beside the folder tree, with drift marked), its entities grouped by type with their labels, and a panel of cross-domain links in and out, grouped by the other domain.
 - **Organization.** An org chart explorer: the hierarchy as a chart; select a box for the unit's details and what other domains assign to it; collapse and expand branches.
@@ -81,7 +81,7 @@ Interactions:
 
 - Add an entity (creates the node and a note from the type's template, placed in the tree).
 - Move an entity under another parent (edits the hierarchy edge, then offers to move the folder).
-- Retire an entity (status deprecated, edges superseded). Hard delete only through a propose-level confirmation.
+- Retire an entity (status deprecated, edges superseded). Hard delete exists only as an explicit action at autonomy level `propose` (D2, → 03 · Retire versus delete).
 - Confirm or add a cross-domain edge (section 4).
 - Open the domain overlay, the hub note or the assembled domain skill.
 - Jump to the Completeness view filtered to the domain.
@@ -100,11 +100,11 @@ Interactions: create, edit, duplicate, rename, delete; save writes the viewpoint
 
 Shows unclassified notes, ambiguous classifications (domain or type), proposed edges including cross-domain ones, promotion candidates, merge proposals, realization candidates and model proposals, with confidence and evidence.
 
-Interactions: confirm, reject, merge or reassign (accept labels are specific to each kind); bulk-accept above a chosen confidence; open the note. A model proposal opens a diff of the model files with *Apply*, which bumps the model version. Queue semantics → 01 · Review queue.
+Interactions: confirm, reject, merge or reassign (accept labels are specific to each kind, from the Studio design canvas); bulk-accept above a chosen confidence; open the note. A model proposal opens a diff of the model files with *Apply*, which bumps the model version. Queue semantics → 01 · Review queue.
 
 ### 5.6 Working memory
 
-Working nodes and edges by priority, with evidence, last seen and use count. The header shows the autonomy level of promotion. Interactions: promote, merge into a core node, archive, add an item. Rules → 01 · Remember.
+Working nodes and edges by priority, with evidence, last seen and use count. The header shows the autonomy level of promotion (from the Studio design canvas, → 07 · Delivery status, C3). Interactions: promote, merge into a core node, archive, add an item. Rules → 01 · Remember.
 
 ### 5.7 Health overview
 
@@ -195,7 +195,7 @@ Not yet specified in v4.1 (to design): empty and error states for the other view
 
 ## 9. Responsive behavior and accessibility
 
-The Studio inherits the VS Code theme variables, including high-contrast themes, and the editor's keyboard and command palette conventions. No further responsive or accessibility requirements are specified in v4.1: focus rings follow `studio.highlight_color`, and views are webviews in editor tabs and the side panel. Explicit accessibility criteria (keyboard paths, screen reader labels, contrast of tints) are a gap to close before Phase 3 exit (→ 07).
+The Studio inherits the VS Code theme variables, including high-contrast themes, and the editor's keyboard and command palette conventions. No further responsive or accessibility requirements are specified in v4.1: focus rings follow `studio.highlight_color`, and views are webviews in editor tabs and the side panel. Explicit accessibility criteria (keyboard paths, screen reader labels, contrast of tints) are a gap noted while splitting (→ 07 · Open questions).
 
 ## 10. Settings owned by this document
 
@@ -209,4 +209,4 @@ The Studio inherits the VS Code theme variables, including high-contrast themes,
 | --- | --- |
 | D33 | The default domain views become domain dashboards in a Domains group of the side panel; they are not viewpoints. Organization uses an org chart explorer and Strategy a wiki-style browser. |
 | D34 | The Studio follows the VS Code theme; `studio.highlight_color` sets the accent. |
-| D35 (part) | Slice has a node mode and a question mode. The Relation vocabulary view is a Domains-group entry. The Studio hands questions to the IDE's agent and never calls a model itself. Model proposals, entity retirement and the export conflict prompt get Studio surfaces. (Phase placement → 07; health checks → 01.) |
+| D35 (part) | Slice has a node mode and a question mode. The Studio hands questions to the IDE's agent and never calls a model itself. Model proposals, entity retirement and the export conflict prompt get Studio surfaces. (Phase placement → 07; health checks → 01.) |

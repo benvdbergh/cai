@@ -49,7 +49,6 @@ Facts stay with their owning document; this list tracks what is still an assumpt
 | The first model is drawn from the user's CAI skill and/or an agent reading the current vault, and reviewed before it is applied | 01 · Model | Phase 0 |
 | The embedded database's vector and full-text extensions work as described, including filtered vector search; relationship tables can span several node tables (otherwise one is generated per pair of endpoint types) | 04 · Technology stack | Phase 1 |
 | Typed storage is worth the cost of keeping generic tables in step; if not, they shrink to the search columns only | 04 · Storage architecture | Phase 1 |
-| Impact direction defaults per vocabulary term | 03 · Relations and vocabulary | Phase 1, against the benchmark questions |
 | Ports 7421 and 11434 are defaults and changeable | 06 · Environment configuration | Phase 1 |
 | Agents run with the vault as their working directory | Stated here only | Phase 2 |
 | The vault lives inside the workspace repository by default; a referenced vault outside it is supported, with its own repository or a content-hash scan | 05 · Connector catalog | Phase 1 |
@@ -144,7 +143,7 @@ Further detail is in `cai-v4-design-gap-analysis.md`.
 
 ## 10. Decisions owned by this document
 
-Decisions are numbered as in the original log (D1 to D35); each is held by its owning document. This document holds:
+Decisions are numbered as in the original log (D1 to D35): decisions taken in the revision 3.4 review (Nov 18 to 19, 2026), earlier defaults now settled, and the 4.1 amendments (D31 to D35). Each is held by its owning document. This document holds:
 
 | # | Decision |
 | --- | --- |
