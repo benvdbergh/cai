@@ -18,7 +18,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
 | **Before Phase 0 can finish** | Pick the first three stakeholder questions (D39); review the first model |
 | **Before Phase 1 can start** | Decide supported operating systems (G1) and the core ID format (G5); decision requested Nov 19, 2026 |
-| **Open questions** | 9 open (Q2, Q4, Q5, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0; Q5 decision requested |
+| **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G1 to G5 (section 3) |
 | **Last updated** | Nov 19, 2026 |
 
@@ -34,7 +34,6 @@ Only items still open are listed. Each open question's default applies until dec
 | --- | --- | --- | --- | --- |
 | Q2 | **Jira scope.** Which projects and statuses are in scope first? | All items in the projects named | Phase 4 | 05 |
 | Q4 | **First views.** If only two Studio views could be built first, which? | Review queue and Health overview (the Ingest view may compete) | Phase 3 | 02 |
-| Q5 | **Hosted providers.** Is the employer comfortable with Jira content or notes being embedded by a hosted provider? *Decision requested Nov 19, 2026; only the user can confirm with the employer.* | Local only | Before a hosted provider is configured; Phase 1 builds the local path either way | 05, 06 |
 | Q7 | **Exclusions.** Should mail and meeting content be excludable per sender before it is embedded? | Folder exclusion only | Phase 2 | 01 |
 | Q8 | **Transcripts.** How should long meeting transcripts be handled? | Extraction per heading section, no size limit | Phase 2 | 01 |
 | Q9 | **Batch revert.** Can any past ingest batch be reverted, or only the latest? | Any, as long as later changes do not conflict | Phase 2 | 01 |
@@ -255,6 +254,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 19, 2026.** Q5 decided by the user: local only for v1 (D40).
 - **Nov 19, 2026.** Resolved Q1 (D36), Q3 (D37), Q6 (D38) and the timing of Q10 (D39) against 00 · Product Core; requested decisions on Q5, G1 and G5. Restructured this document into a tracker: status at a glance, per-phase task checklists, open questions and gaps with a "needed by" phase, numbered assumptions with status, decision log and change log. The references to the design-gap analysis and migration baseline files, which are not in the repository, are resolved: gaps are tracked in section 3.2, and the migration baseline is a private file outside the repository (→ 00 · About this specification).
 - **Nov 19, 2026.** Studio canvas support files (README, `canvas.json`, `VSCode.dc.html`) aligned with 02 (section 10.3).
 - **Nov 19, 2026.** Deployment diagram aligned with 03 to 06 (section 10.2).
@@ -284,6 +284,7 @@ Open questions decided since rev 4.1, with the reason. 00 · Product Core is the
 | Nov 19, 2026 | Q1 Vault location | **D36.** The vault lives inside the workspace repository by default and for every new workspace. A referenced vault outside it stays supported as a fallback for a vault that cannot move. | 00 · Terminology defines the workspace as one folder and Git repository that contains the vault, and job 7 (Move) needs the workspace to be one unit. An ingest batch is one Git commit with file moves and `graph/` changes (01 · Items, batches and undo), which only works atomically when both are in one repository. | 05 |
 | Nov 19, 2026 | Q3 Agent profiles | **D37.** v1 starts with one general agent profile that uses the default autonomy levels of 01 · Autonomy levels. Further profiles (such as a curator) are added when a skill needs one; the override mechanism is built in Phase 1 regardless. | 00 asks for graduated agent autonomy "with sensible defaults" and v1 serves one person; extra profiles add tuning work without a known need. | 01 |
 | Nov 19, 2026 | Q6 Preferences | **D38.** Agent and user preferences are working nodes with the label `preference`. They rank and sink like other working items and are never deleted; there is no separate pinned file. | 00 job 2 (Remember) puts free-form knowledge in working memory ranked by recency and use; principle 8 (Rank, don't delete) and the non-goal "no automatic expiry of working memory" mean an unused preference sinks but stays. A pinned file would be a second memory store outside the graph, against 04's graph-as-source-of-truth principle. | 01 |
+| Nov 19, 2026 | Q5 Hosted providers | **D40.** Local only for v1: embeddings and agent steps run on the workstation; `embedding.provider` stays `local` and `agent.provider` stays `none`. The provider settings remain, so a hosted provider can be enabled later once the employer approves it. | Decided by the user. Matches 00 principle 11 (Local first) and the employer data constraint in 06 · Operational security. | 05 |
 | Nov 19, 2026 | Q10 First viewpoints (timing) | **D39.** The first three stakeholder questions are chosen in Phase 0, alongside the first model, and steer it; they are saved as viewpoints once the model is applied. Which questions is the user's choice, tracked as a Phase 0 task. | 00 strategy and goals: "Question first. Work starts from a stakeholder question; the platform models and ingests just what answers it." Waiting until the model is applied (the old default) would model before asking. | 07 |
 
 ### 13.2 Decisions owned by this document
@@ -297,4 +298,4 @@ Decisions are numbered as in the original log (D1 to D35): decisions taken in th
 | D35 (part) | The Relation vocabulary view and the impact query's Studio surface are Phase 3 scope. (Other parts of D35: 01, 02.) |
 | D39 | The first three stakeholder questions are chosen in Phase 0 with the first model and saved as viewpoints once it is applied (was Q10). |
 
-**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7 → 06 · D14, D15, D26, D31, D36 → 05 · D33, D34 → 02 · D28, D29, D39 → 07 · D35 → split across 01, 02 and 07.
+**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7 → 06 · D14, D15, D26, D31, D36, D40 → 05 · D33, D34 → 02 · D28, D29, D39 → 07 · D35 → split across 01, 02 and 07.

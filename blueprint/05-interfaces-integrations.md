@@ -131,7 +131,7 @@ Confluence makes no calls from caid. An agent may search the linked spaces throu
 | Embedding | Embeds note summaries and chunks | Default local: Ollama-compatible API on 127.0.0.1:11434; replaceable by a hosted API (`embedding.provider`). The Studio shows an indicator for a hosted provider |
 | Model (agent steps) | Agent steps in automations | `agent.provider`, default none |
 
-Whether the employer accepts Jira content or notes being embedded by a hosted provider is open; the default is local only (→ 07 · Open questions and gaps, Q5).
+v1 is local only: no hosted embedding or model provider is configured, and the settings stay at their defaults until the employer approves a hosted provider (D40).
 
 ## 14. Agent adapters and hooks
 
@@ -182,3 +182,4 @@ v4.1 defines the endpoint and tool inventory above but not: request and response
 | D26 | The vault (local file system) is a configurable connector pointing at the vault root. |
 | D31 | Confluence evidence may come from an agent's search in the linked spaces; there is still no sync, and nothing is copied into the vault (amends D14). The question-driven pipeline searches Confluence in its agent step and has no Confluence pull. |
 | D36 | The vault lives inside the workspace repository by default and for every new workspace; a referenced vault outside it stays supported as a fallback (was Q1). |
+| D40 | v1 is local only: embeddings and agent steps run on the workstation, and no hosted provider is configured until the employer approves one (was Q5). |

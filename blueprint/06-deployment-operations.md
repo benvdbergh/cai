@@ -124,7 +124,7 @@ Architecture-level controls are in 04 · Security architecture. Operating practi
 - Keep workspaces outside the platform repository and outside personal cloud sync. Back up workspaces only to an employer-approved location.
 - Never commit company data to the platform repository; fixtures derived from a real vault are anonymized first.
 - Confirm with the employer what may be copied or kept after leaving; wipe removes the folder and keychain entries.
-- Whether the employer is comfortable with Jira content or notes being embedded by a hosted provider is an open question (→ 07 · Open questions and gaps, Q5). Default: local only.
+- v1 is local only: no Jira content or notes are embedded by a hosted provider until the employer approves one (→ 05 · Providers, D40).
 - Revisit this section before sharing the platform with other teams, when accounts and permissions become necessary.
 
 ## 12. Scalability and performance
