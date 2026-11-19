@@ -17,7 +17,7 @@ The CAI specification is maintained as eight modular documents, each owning one 
 | 04 | Architecture & Technology | Components, technology, backend mechanics, security architecture, architecture decisions |
 | 05 | Interfaces & Integrations | HTTP API, MCP tools, CLI, connectors, source links, providers, agent adapters |
 | 06 | Deployment & Operations | Processes, storage locations, install and upgrade, configuration, monitoring, backup and recovery, operational security, performance |
-| 07 | Roadmap & Delivery | Phases, exit gates, assumptions to verify, open questions, delivery status, revision history |
+| 07 | Roadmap & Delivery | Phases, exit gates, task checklists, assumptions to verify, open questions and gaps, delivery status, decision and change logs, revision history |
 
 **Ownership rule.** Every fact has exactly one owning document. Other documents point to it and never restate it. A pointer reads `→ 03 · Layers` (document number, then section title).
 
@@ -26,8 +26,8 @@ The CAI specification is maintained as eight modular documents, each owning one 
 **Conventions.**
 
 - American spelling throughout (D23).
-- Decisions keep their original numbers (D1 to D35). Each document ends with the decisions it owns.
-- Personal facts about the current vault (note counts, scan results, source files) live outside this set, in `cai-migration-baseline.md`. The companion diagram is `design/cai-deployment-architecture.html`; the open design-gap list is `cai-v4-design-gap-analysis.md`.
+- Decisions keep their original numbers (D1 to D35); new decisions continue from D36 and are logged in 07 · Decision log. Each document ends with the decisions it owns.
+- Personal facts about the current vault (note counts, scan results, source files) are company data and are kept out of this repository, in a private migration baseline next to the workspace (→ 06 · Operational security). The companion diagram is `design/cai-deployment-architecture.html`; the open design gaps are tracked in 07 · Open questions and gaps.
 
 ## 2. Vision, mission and purpose
 

@@ -13,7 +13,7 @@ Owns: the deployment model, processes and start-up, storage locations and backup
 - **One workstation.** Everything runs on the user's local PC. There is no cloud hosting, sync or multi-tenant service in v1 (→ 00 · Scope and boundaries).
 - **One platform, many workspaces.** One platform checkout serves any number of workspaces; caid holds one active workspace at a time (→ 04 · Workspace isolation).
 - **Runtime dependencies.** The engine and the Studio extension (both TypeScript), VS Code as the first IDE (Cursor verified after v1), Git, an OS keychain and an OS scheduler, and a local Ollama-compatible embedding runtime unless a hosted provider is chosen.
-- **Operating systems.** v4.1 does not name supported operating systems; it relies on OS facilities (keychain, scheduler, login item). The supported list is to be stated before the first install is documented (→ 07).
+- **Operating systems.** v1 supports Windows first: the OS keychain is Windows Credential Manager, the OS scheduler is Task Scheduler, and `cai serve` starts from a Windows login item. macOS and Linux come later (D41).
 
 ## 3. Processes and start-up
 
@@ -93,7 +93,7 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 - The Engine hygiene lint and release scripts live in `tools/`.
 - Each roadmap phase ends with an exit gate that must be met before the next starts (→ 07).
 
-A continuous-integration pipeline, versioning scheme and release cadence for the platform are not defined in v4.1 (→ 07 · Open questions, Gaps noted while splitting).
+A continuous-integration pipeline, versioning scheme and release cadence for the platform are not defined in v4.1 (→ 07 · Open questions and gaps, G2). Phase 0 sets up continuous integration for the Engine hygiene lint and `cai test`.
 
 ## 9. Monitoring, logging and observability
 
@@ -124,7 +124,7 @@ Architecture-level controls are in 04 · Security architecture. Operating practi
 - Keep workspaces outside the platform repository and outside personal cloud sync. Back up workspaces only to an employer-approved location.
 - Never commit company data to the platform repository; fixtures derived from a real vault are anonymized first.
 - Confirm with the employer what may be copied or kept after leaving; wipe removes the folder and keychain entries.
-- Whether the employer is comfortable with Jira content or notes being embedded by a hosted provider is an open question (→ 07 · Open questions, Q5). Default: local only.
+- v1 is local only: no Jira content or notes are embedded by a hosted provider until the employer approves one (→ 05 · Providers, D40).
 - Revisit this section before sharing the platform with other teams, when accounts and permissions become necessary.
 
 ## 12. Scalability and performance
@@ -153,3 +153,4 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 | # | Decision |
 | --- | --- |
 | D7 | Fixtures for tests live under `tests/fixtures/`, are fictional or anonymized, and are excluded from the hygiene lint. Examples taken from the real vault are anonymized first. |
+| D41 | v1 supports Windows first (Credential Manager, Task Scheduler, login item); macOS and Linux come later. |

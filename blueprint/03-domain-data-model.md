@@ -533,3 +533,4 @@ Invariants the model upholds, each defined in the section named.
 | D27 | The platform's relation vocabulary is not described in-app in terms of an external framework; the design basis is noted once (→ 04). The optional external element mapping and its query placeholder are dropped. |
 | D30 | Systems and applications is a domain of its own in the reference set. |
 | D32 | Evidence points to files in the vault; Git is how the vault is tracked, not an evidence kind. |
+| D42 | Core IDs keep the `XYZ-a1b2c3d4-e5f6` format (prefix, 8 hex, 4 hex); short IDs in the Studio prototype are illustrative only. |

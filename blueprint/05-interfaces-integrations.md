@@ -104,7 +104,7 @@ One interface for every platform: **authenticate, list changes since a cursor, f
 | Git repositories | Markdown and decision records in configured external repositories | Nothing | Nodes and notes to Git path | On pull, manual or hourly |
 | Org chart | CSV or JSON export from the HR system | Nothing | Nodes of the mapped types | Manual import |
 
-**Vault connector.** Change detection mechanics are in 04 · Change detection. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. Whether the vault should always live inside the workspace is open (→ 07).
+**Vault connector.** Change detection mechanics are in 04 · Change detection. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. The vault lives inside the workspace repository by default and for every new workspace, so an ingest batch is one commit; a referenced vault is a fallback for a vault that cannot move (D36).
 
 **Jira scope.** All work items in the configured projects become nodes; scope is set by JQL. Which projects and statuses come first is open (→ 07).
 
@@ -131,7 +131,7 @@ Confluence makes no calls from caid. An agent may search the linked spaces throu
 | Embedding | Embeds note summaries and chunks | Default local: Ollama-compatible API on 127.0.0.1:11434; replaceable by a hosted API (`embedding.provider`). The Studio shows an indicator for a hosted provider |
 | Model (agent steps) | Agent steps in automations | `agent.provider`, default none |
 
-Whether the employer accepts Jira content or notes being embedded by a hosted provider is open; the default is local only (→ 07).
+v1 is local only: no hosted embedding or model provider is configured, and the settings stay at their defaults until the employer approves a hosted provider (D40).
 
 ## 14. Agent adapters and hooks
 
@@ -162,7 +162,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 
 ## 16. Not yet specified
 
-v4.1 defines the endpoint and tool inventory above but not: request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are gaps noted while splitting, to be specified (→ 07 · Open questions).
+v4.1 defines the endpoint and tool inventory above but not: request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are gap G3, to be specified with the Phase 1 interfaces and, for connectors, Phase 4 (→ 07 · Open questions and gaps).
 
 ## 17. Settings owned by this document
 
@@ -181,3 +181,5 @@ v4.1 defines the endpoint and tool inventory above but not: request and response
 | D15 | The CLI is reduced to an operational set (hooks, scheduler, install, tests). Agents use MCP; ad hoc user commands are dropped. |
 | D26 | The vault (local file system) is a configurable connector pointing at the vault root. |
 | D31 | Confluence evidence may come from an agent's search in the linked spaces; there is still no sync, and nothing is copied into the vault (amends D14). The question-driven pipeline searches Confluence in its agent step and has no Confluence pull. |
+| D36 | The vault lives inside the workspace repository by default and for every new workspace; a referenced vault outside it stays supported as a fallback (was Q1). |
+| D40 | v1 is local only: embeddings and agent steps run on the workstation, and no hosted provider is configured until the employer approves one (was Q5). |

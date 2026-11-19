@@ -50,6 +50,8 @@ The working layer holds short-term and unproven knowledge and connections on top
 
 **Writing.** An agent calls `remember` with a title, optional label, summary and optional free-text relations. The user can add items in the Studio. Optionally, ingestion extracts working items from notes without usable front matter (`working.extract_from_notes`, default off). Every working item stores its evidence and writer.
 
+**Preferences.** Agent and user preferences are working nodes with the label `preference`, written with `remember` like any other working item. They rank by use and age like every working item, so an unused preference sinks in priority but is never deleted (D38).
+
 **Resolution against core.** Before a working node is created:
 
 - An exact match on title or alias (case-insensitive) reuses the core node; the relation attaches to it.
@@ -404,7 +406,7 @@ Four levels, set per action class in the Settings panel (stored in `workspace.ya
 | Realize a target element (flip it to baseline) | propose |
 | External writes of any kind | blocked in v1 (Jira writes and Confluence publishing included) |
 
-**Overrides.** A level can be overridden per agent profile (a skill declares the profile it runs under, for example a curator profile with `auto` for bulk edge confirmation), per domain, per input type (for example email) and per target type. Actions the user performs in the Studio are not agent actions and need no level. Which profiles exist first is an open question (→ 07). The defaults are assumptions to tune.
+**Overrides.** A level can be overridden per agent profile (a skill declares the profile it runs under, for example a curator profile with `auto` for bulk edge confirmation), per domain, per input type (for example email) and per target type. Actions the user performs in the Studio are not agent actions and need no level. v1 starts with one general profile that uses the defaults above; further profiles (such as a curator) are added when a skill needs one (D37). The defaults are assumptions to tune.
 
 ## 13. Workspace lifecycle
 
@@ -481,3 +483,5 @@ Sequencing and phase gates → 07.
 | D13 | The first model is inspired by the CAI skill and/or proposed by an agent from the current vault; this is the first migration step. |
 | D20 | Default search returns core baseline nodes, flags those below the trusted score, and excludes proposed edges unless asked. |
 | D35 (part) | Edges missing evidence and Unmapped relations become health checks (23 in total). The Slice lens, the Relation vocabulary view and Studio surfaces from the same decision are in 02. |
+| D37 | v1 starts with one general agent profile that uses the default autonomy levels; further profiles are added when a skill needs one (was Q3). |
+| D38 | Agent and user preferences are working nodes with the label `preference`; they rank and sink like other working items and are never deleted, and there is no separate pinned file (was Q6). |
