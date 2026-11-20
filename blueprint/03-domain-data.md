@@ -1,3 +1,12 @@
+---
+id: "03"
+title: Domain & Data
+status: approved
+owner: Architecture
+last_reviewed: 2026-11-19
+ai_workflows: [WF-03, WF-06]
+---
+
 # 03 — Domain & Data Model
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben

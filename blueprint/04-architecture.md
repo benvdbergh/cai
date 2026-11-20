@@ -1,3 +1,12 @@
+---
+id: "04"
+title: Architecture & Technology
+status: approved
+owner: Architecture
+last_reviewed: 2026-11-19
+ai_workflows: [WF-03, WF-06]
+---
+
 # 04 — Architecture & Technology
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben

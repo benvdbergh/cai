@@ -32,7 +32,7 @@
       ]
     },
     "03": {
-      "file": "blueprint/03-domain-data-model.md",
+      "file": "blueprint/03-domain-data.md",
       "title": "Domain & Data",
       "authority": "Architecture",
       "aiWorkflows": [
@@ -42,7 +42,7 @@
       ]
     },
     "04": {
-      "file": "blueprint/04-architecture-technology.md",
+      "file": "blueprint/04-architecture.md",
       "title": "Architecture & Technology",
       "authority": "Architecture",
       "aiWorkflows": [
@@ -52,7 +52,7 @@
       ]
     },
     "05": {
-      "file": "blueprint/05-interfaces-integrations.md",
+      "file": "blueprint/05-interfaces.md",
       "title": "Interfaces & Integrations",
       "authority": "API / Engineering",
       "aiWorkflows": [
@@ -62,7 +62,7 @@
       ]
     },
     "06": {
-      "file": "blueprint/06-deployment-operations.md",
+      "file": "blueprint/06-deployment.md",
       "title": "Deployment & Operations",
       "authority": "Engineering / Operations",
       "aiWorkflows": [
@@ -72,7 +72,7 @@
       ]
     },
     "07": {
-      "file": "blueprint/07-roadmap-delivery.md",
+      "file": "blueprint/07-roadmap.md",
       "title": "Roadmap & Delivery",
       "authority": "Product management",
       "aiWorkflows": [
@@ -238,7 +238,7 @@
       "src/**/*.tsx"
     ],
     "ignoreGlobs": [
-      "blueprint/03-domain-data-model.md",
+      "blueprint/03-domain-data.md",
       "node_modules/**"
     ]
   }

@@ -19,7 +19,7 @@ You are **defining**, not implementing. Write no application code.
 4. Create `blueprint/features/FEAT-nnn-<kebab-name>.md` from `_TEMPLATE.md` (next free number; check existing files). Set `status: proposed`, fill `docs:` and `source:`. Write testable acceptance criteria `AC-nnn.1…` in Given/When/Then form. Each criterion must be observable from outside the code.
    - Extending an existing feature: add new criteria with the next free numbers. If that feature is `approved`, don't change its existing criteria; list the proposed changes under *Open questions* instead.
 5. If the feature adds or changes screens, add a minimal prototype to `blueprint/prototypes/FEAT-nnn-<name>.md` (layout description + states; a static HTML file if useful) and add rows to the screen inventory in 02 with status `designed`.
-6. Add the feature to `blueprint/01-product.md` (capability map) and to the **Next** section of `blueprint/07-roadmap-delivery.md`. Don't reorder existing priorities. If the feature should displace something, say so under *Open questions*.
+6. Add the feature to `blueprint/01-product.md` (capability map) and to the **Next** section of `blueprint/07-roadmap.md`. Don't reorder existing priorities. If the feature should displace something, say so under *Open questions*.
 7. Run `node scripts/governance/check-blueprint.mjs` and fix what it reports.
 8. Summarise: feature ID, classification, affected documents, dependencies/conflicts, and open questions for the product owner.
 

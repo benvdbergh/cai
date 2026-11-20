@@ -7,11 +7,11 @@ The product's agreed intent: **what** we build and **why**. Code, tests and cont
 | 00 | [Product Core](00-product-core.md) | Product owner | WF-01 (issue only, never edits) |
 | 01 | [Product](01-product.md) | Product management | WF-01, WF-06 |
 | 02 | [UX & Design](02-ux-design.md) | UX / Product | WF-02, WF-06 |
-| 03 | [Domain & Data](03-domain-data-model.md) | Architecture | WF-03, WF-06 |
-| 04 | [Architecture & Technology](04-architecture-technology.md) | Architecture | WF-03, WF-06 |
-| 05 | [Interfaces & Integrations](05-interfaces-integrations.md) | API / Engineering | WF-04, WF-06 |
-| 06 | [Deployment & Operations](06-deployment-operations.md) | Engineering / Operations | WF-03, WF-06 |
-| 07 | [Roadmap & Delivery](07-roadmap-delivery.md) | Product management | WF-01, WF-06 |
+| 03 | [Domain & Data](03-domain-data.md) | Architecture | WF-03, WF-06 |
+| 04 | [Architecture & Technology](04-architecture.md) | Architecture | WF-03, WF-06 |
+| 05 | [Interfaces & Integrations](05-interfaces.md) | API / Engineering | WF-04, WF-06 |
+| 06 | [Deployment & Operations](06-deployment.md) | Engineering / Operations | WF-03, WF-06 |
+| 07 | [Roadmap & Delivery](07-roadmap.md) | Product management | WF-01, WF-06 |
 
 Supporting folders:
 
