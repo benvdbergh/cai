@@ -2,6 +2,7 @@
 // The only module that imports the database or writes Cypher for storage.
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import lbug from "lbug";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { acquireLock } from "./lock.ts";
@@ -39,8 +40,9 @@ export interface OpenOptions {
   dimensions?: number;
   /**
    * Folder with locally built extensions (`libvector.lbug_extension`, `libfts.lbug_extension`,
-   * directly or under `vector/build/` and `fts/build/`). Defaults to `CAI_LBUG_EXTENSION_DIR`;
-   * without either, the extensions are installed from the vendor's server (07 · A9).
+   * directly or under `vector/build/` and `fts/build/`). Defaults to `CAI_LBUG_EXTENSION_DIR`,
+   * then to `.lbug-extensions/<os>-<arch>/` in the platform repository (`npm run build:extensions`);
+   * without any, the extensions are installed from the vendor's server (07 · A9).
    */
   extensionDir?: string;
   /** Buffer pool size in bytes; the database's default when omitted. */
@@ -52,6 +54,13 @@ type Params = Record<string, unknown>;
 
 const TIMESTAMP_NODE = new Set(NODE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 const TIMESTAMP_EDGE = new Set(EDGE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
+
+const BUNDLED_EXTENSIONS = fileURLToPath(new URL(`../../.lbug-extensions/${process.platform}-${process.arch}/`, import.meta.url));
+
+function defaultExtensionDir(): string | undefined {
+  if (process.env.CAI_LBUG_EXTENSION_DIR) return process.env.CAI_LBUG_EXTENSION_DIR;
+  return existsSync(join(BUNDLED_EXTENSIONS, "libvector.lbug_extension")) ? BUNDLED_EXTENSIONS : undefined;
+}
 
 function extensionPath(dir: string, name: "vector" | "fts"): string {
   const flat = join(dir, `lib${name}.lbug_extension`);
@@ -502,7 +511,7 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
     conn = new lbug.Connection(db);
     const c = conn;
 
-    const extDir = options.extensionDir ?? process.env.CAI_LBUG_EXTENSION_DIR;
+    const extDir = options.extensionDir ?? defaultExtensionDir();
     for (const name of ["vector", "fts"] as const) {
       try {
         if (extDir) await runRaw(c, `LOAD EXTENSION ${quote(extensionPath(extDir, name))}`);

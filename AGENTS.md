@@ -36,8 +36,8 @@ Plain instructions an agent can follow, on demand or as a scheduled task (for ex
 <!-- Project-specific additions (stack, commands, conventions) go below this line. Keep them short and in this one file. -->
 ## Project specifics
 
-- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture.md` § Technology stack. Phase 1 (Engine) has started, with the Phase 0 model tasks running alongside it (D48); the project skeleton, the synthetic benchmark, the model loader (`engine/model/`) and the storage adapters (`engine/store/`) exist. Store tests download the LadybugDB extensions; set `CAI_LBUG_EXTENSION_DIR` to use local builds instead.
-- Install: Node.js 26 LTS (minimum 22.18), then `npm install`. Checks: `npm run typecheck`, `npm test`. Benchmark: `npm run benchmark:keyword`.
+- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture.md` § Technology stack. Phase 1 (Engine) has started, with the Phase 0 model tasks running alongside it (D48); the project skeleton, the synthetic benchmark, the model loader (`engine/model/`) and the storage adapters (`engine/store/`) exist. The store tests need those extensions.
+- Install: Node.js 26 LTS (minimum 22.18), then `npm install` and `npm run build:extensions` (CMake and a C++ compiler; builds LadybugDB's vector and fts extensions, about 5 minutes, once per `lbug` version). Checks: `npm run typecheck`, `npm test`. Benchmark: `npm run benchmark:keyword`.
 - Load context in layers: always `00-product-core.md`, then only the 01–06 documents the task needs (see `CLAUDE.md`).
 - `blueprint/07-roadmap.md` is the active implementation tracker. After every task, update its status, phase table, task checkboxes and change log as described in its "How to update" note. Moving an open question to the decision log still needs the product owner's decision.
 - Where the workflows name a section by its generic name, use these: the *glossary* in 03 is § Terminology; the *delivery log* in 07 is § Change log; *Now* / *Next* in 07 are § Phases and § Phase task checklists.

@@ -80,3 +80,4 @@ Implemented in `engine/store/` (Nov 20, 2026); tests in `engine/store/store.test
 - The single-writer guard is a lock file, `.state/db.lock`, because opening the same database twice in one process crashes it. A lock left by a process that ended is taken over.
 - Every query result is closed after it is read: with `lbug` 0.14.3, a result still open when the database closes crashes the process at exit.
 - The generic Node table has a helper column `aliases_text` (aliases joined by spaces), because the full-text index takes text columns only.
+- Extensions: behaviour expected the vendor's download (07 · A9), but the server returns 404 for `lbug` 0.14.3's build. The engine loads local builds from `npm run build:extensions` (or `CAI_LBUG_EXTENSION_DIR`) and only falls back to the download.

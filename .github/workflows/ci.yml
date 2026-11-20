@@ -25,5 +25,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The vendor's extension server does not serve lbug 0.14.3's build (07 · A9),
+      # so the vector and fts extensions are built from the package's source and cached.
+      - uses: actions/cache@v4
+        with:
+          path: .lbug-extensions
+          key: lbug-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm run build:extensions
       - run: npm run typecheck
       - run: npm test

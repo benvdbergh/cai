@@ -66,7 +66,7 @@ Environment and behavior are configured in the workspace's `workspace.yaml`, edi
 
 Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.yaml`.
 
-The graph database's vector and full-text extensions are downloaded from the vendor's extension server the first time a database opens (07 · A9). On a machine that cannot reach it, the environment variable `CAI_LBUG_EXTENSION_DIR` points the engine at locally built extensions instead (`tools/spikes/ladybug/README.md` shows the build).
+The graph database's vector and full-text extensions are built from the source in the `lbug` package with `npm run build:extensions` (needs CMake and a C++ compiler), into `.lbug-extensions/<os>-<arch>/`, because the vendor's extension server does not serve the build `lbug` 0.14.3 asks for (07 · A9). The engine loads those builds; `CAI_LBUG_EXTENSION_DIR` points it at another folder, and without either it tries the vendor's server.
 
 **Settings index.** Every key, with the document that owns its meaning and default.
 
