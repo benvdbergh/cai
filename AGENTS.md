@@ -28,6 +28,7 @@ Plain instructions an agent can follow, on demand or as a scheduled task (for ex
 |---|---|---|
 | `blueprint/workflows/sync.md` | Updates the blueprint to match recent code changes; opens a PR | daily, or after merges |
 | `blueprint/workflows/audit.md` | Reports where blueprint and code disagree; changes nothing | weekly |
+| `blueprint/workflows/align.md` | Reports where 01–07 disagree with the product core or each other; changes nothing | on demand, or after a specification change |
 | `blueprint/workflows/review.md` | Checks a branch or PR against the blueprint | on demand, or on open PRs |
 | `blueprint/workflows/define-feature.md` | Turns a request into a feature spec | on demand |
 | `blueprint/workflows/onboard.md` | Drafts the blueprint from an existing codebase | once |
@@ -41,3 +42,4 @@ Plain instructions an agent can follow, on demand or as a scheduled task (for ex
 - `blueprint/07-roadmap.md` is the active implementation tracker. After every task, update its status, phase table, task checkboxes and change log as described in its "How to update" note. Moving an open question to the decision log still needs the product owner's decision.
 - Where the workflows name a section by its generic name, use these: the *glossary* in 03 is § Terminology; the *delivery log* in 07 is § Change log; *Now* / *Next* in 07 are § Phases and § Phase task checklists.
 - Visual designs live in `design/`; it is not part of the blueprint. The Studio canvas status is tracked in 07 § Design status.
+- `/blueprint-align` follows `blueprint/workflows/align.md`.
