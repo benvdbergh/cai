@@ -1,0 +1,37 @@
+# Marrowfield Water: fictional fixture workspace (D7, D43). Not a real company.
+- name: RegulatoryCommitment
+  prefix: RC
+  domain: regulation
+  label: Commitment
+- name: CapitalScheme
+  prefix: CX
+  domain: regulation
+  label: Capital scheme
+- name: UtilityUnit
+  prefix: UU
+  domain: organization
+  label: Unit
+  label_by:
+    hierarchy_level:
+      1: Directorate
+      2: Team
+- name: TreatmentWorks
+  prefix: TW
+  domain: assets
+  label: Treatment works
+- name: ServiceReservoir
+  prefix: SV
+  domain: assets
+  label: Service reservoir
+- name: SupplyZone
+  prefix: SZ
+  domain: network
+  label: Supply zone
+- name: UtilityProcess
+  prefix: UP
+  domain: processes
+  label: Process
+- name: ControlSystem
+  prefix: CT
+  domain: technology
+  label: System

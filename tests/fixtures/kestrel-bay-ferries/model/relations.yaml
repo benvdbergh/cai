@@ -1,0 +1,86 @@
+# Kestrel Bay Ferries: fictional fixture workspace (D7, D43). Not a real company.
+- type: SUBGOAL_OF
+  from:
+  - FerryGoal
+  to:
+  - FerryGoal
+  cardinality: one
+  vocabulary: composition
+- type: ADVANCES
+  from:
+  - FerryInitiative
+  to:
+  - FerryGoal
+  cardinality: many
+  vocabulary: influence
+- type: REPORTS_INTO
+  from:
+  - FerryCrewUnit
+  to:
+  - FerryCrewUnit
+  cardinality: one
+  vocabulary: composition
+- type: HELD_IN
+  from:
+  - FerryRole
+  to:
+  - FerryCrewUnit
+  cardinality: many
+  vocabulary: aggregation
+- type: RUN_BY
+  from:
+  - FerryRoute
+  - MarineProcedure
+  - ShoreSystem
+  - FerryInitiative
+  to:
+  - FerryCrewUnit
+  cardinality: one
+  vocabulary: assignment
+  inverse: true
+- type: SAILS
+  from:
+  - FleetVessel
+  to:
+  - FerryRoute
+  cardinality: many
+  vocabulary: serving
+- type: CALLS_AT
+  from:
+  - FerryRoute
+  to:
+  - BerthTerminal
+  cardinality: many
+  vocabulary: association
+- type: VALID_ON
+  from:
+  - FareProduct
+  to:
+  - FerryRoute
+  cardinality: many
+  vocabulary: association
+- type: STEP_OF
+  from:
+  - MarineProcedure
+  to:
+  - MarineProcedure
+  cardinality: one
+  vocabulary: composition
+- type: USES_SYSTEM
+  from:
+  - MarineProcedure
+  - FareProduct
+  to:
+  - ShoreSystem
+  cardinality: many
+  vocabulary: serving
+  inverse: true
+- type: REPLACES
+  from:
+  - FleetVessel
+  - ShoreSystem
+  to:
+  - FleetVessel
+  - ShoreSystem
+  cardinality: one
+  vocabulary: realization

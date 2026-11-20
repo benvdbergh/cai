@@ -1,0 +1,45 @@
+# Kestrel Bay Ferries: fictional fixture workspace (D7, D43). Not a real company.
+- name: FerryGoal
+  prefix: FG
+  domain: strategy
+  label: Goal
+- name: FerryInitiative
+  prefix: FI
+  domain: strategy
+  label: Initiative
+- name: FerryCrewUnit
+  prefix: FC
+  domain: organization
+  label: Unit
+  label_by:
+    hierarchy_level:
+      1: Department
+      2: Crew pool
+- name: FerryRole
+  prefix: FR
+  domain: organization
+  label: Role
+- name: FerryRoute
+  prefix: RT
+  domain: services
+  label: Route
+- name: FareProduct
+  prefix: FP
+  domain: services
+  label: Fare product
+- name: MarineProcedure
+  prefix: MP
+  domain: operations
+  label: Procedure
+- name: FleetVessel
+  prefix: FV
+  domain: fleet
+  label: Vessel
+- name: BerthTerminal
+  prefix: BT
+  domain: fleet
+  label: Terminal
+- name: ShoreSystem
+  prefix: SS
+  domain: fleet
+  label: Shore system

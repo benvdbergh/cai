@@ -1,0 +1,2 @@
+# LF everywhere, so hashes of frozen benchmark files match on Windows and Linux (D43)
+* text=auto eol=lf

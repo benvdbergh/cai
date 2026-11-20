@@ -60,6 +60,7 @@ The user or an agent edits a note, or a source changes. The vault connector's ch
 | Concern | Choice |
 | --- | --- |
 | Engine and extension language | TypeScript; connectors may wrap native or Python libraries |
+| Runtime and tooling | Node.js 26 LTS for development and CI, code limited to the Node 22 API so it also runs in the VS Code extension host; npm; Vitest for unit tests (D45) |
 | Storage | One embedded database holding a graph, a vector index and a full-text index, behind two interfaces (GraphStore, VectorStore); an embedded graph database with vector and full-text extensions (LadybugDB) is the first implementation of both |
 | Query language | Cypher templates from a named catalog (→ Query layer) |
 | Agent interface | MCP over stdio |
@@ -75,10 +76,12 @@ Technology assumptions to verify in Phase 1 (vector and full-text extension beha
 
 The platform repository is portable and never contains company data; the workspace repository is per company and disposable. Test fixtures are fictional or anonymized.
 
-**Platform repository: `cai-platform/`**
+**Platform repository.** The platform code lives in this repository (`cai`), next to the blueprint and the designs, so the blueprint and the code it describes change in the same pull request.
 
 ```text
-cai-platform/
+cai/
+  blueprint/        the product knowledge base (documents 00 to 07, feature specs)
+  design/           Studio and deployment designs (not part of the blueprint)
   schema/           engine schemas: node, edge, front matter, model file formats
   engine/           caid: model loader, graph and vector adapters, ingestion pipeline
                     (scan, plan, classify, extract, apply), ranking, promotion,
@@ -92,7 +95,7 @@ cai-platform/
   mcp/              cai-mcp server
   cli/              cai operational CLI
   studio/           VS Code extension
-  tools/            engine hygiene lint, release scripts
+  tools/            engine hygiene lint (hygiene/), benchmark tools (benchmark/), release scripts
   tests/fixtures/   fictional or anonymized sample workspaces for tests (excluded from the hygiene lint)
 ```
 
@@ -291,3 +294,4 @@ Operational handling of employer data is in 06 · Operational security.
 | --- | --- |
 | D6 | "No auth" means no accounts or permissions; a per-session token is required. |
 | D24 | VS Code is the first Studio target; Cursor follows after v1. |
+| D45 | Node.js 26 LTS (minimum Node 22.18, so TypeScript runs with built-in type stripping and in the VS Code extension host), npm as the package manager, Vitest as the test runner. |

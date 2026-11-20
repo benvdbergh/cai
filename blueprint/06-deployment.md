@@ -42,7 +42,7 @@ The single-writer rule (a second caid on the same workspace refuses to start) is
 
 | Location | Contents | Backed up |
 | --- | --- | --- |
-| `cai-platform/` | Engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
+| Platform repository (`cai/`) | Blueprint, designs, engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
 | `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
 | `workspaces/<name>/.state/` | Live database (`db/`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
@@ -98,10 +98,10 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 - `cai test` runs fixture tests against sample workspaces under `tests/fixtures/`.
 - Fixtures are fictional or anonymized, and are excluded from the Engine hygiene lint (D7). Examples taken from the real vault are anonymized first.
 - Each automation ships with a fixture-based test (→ 01 · Automations).
-- The Engine hygiene lint and release scripts live in `tools/`.
+- The Engine hygiene lint and release scripts live in `tools/`. The lint reads company strings from the git-ignored `tools/hygiene/denylist.local.txt` and type names from the active workspace's model; it runs in full as a pre-push hook, and in CI without the local list (D44, → features/FEAT-001).
 - Each roadmap phase ends with an exit gate that must be met before the next starts (→ 07).
 
-A continuous-integration pipeline, versioning scheme and release cadence for the platform are not defined in v4.1 (→ 07 · Open questions and gaps, G2). Phase 0 sets up continuous integration for the Engine hygiene lint and `cai test`.
+Continuous integration (`.github/workflows/ci.yml`) runs on every pull request and on `main`, on Windows and Linux: typecheck, the Engine hygiene lint in CI mode, and the unit tests; `cai test` joins it once the CLI exists. A versioning scheme and release cadence are not defined yet (→ 07 · Open questions and gaps, G2).
 
 ## 9. Monitoring, logging and observability
 
