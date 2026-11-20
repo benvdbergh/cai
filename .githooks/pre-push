@@ -1,4 +1,0 @@
-#!/bin/sh
-# Full Engine hygiene lint before every push (D44). Needs tools/hygiene/denylist.local.txt
-# and, for type names, CAI_WORKSPACE pointing at the active workspace.
-exec node tools/hygiene/cli.ts

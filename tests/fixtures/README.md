@@ -1,6 +1,6 @@
 # tests/fixtures/
 
-Fictional sample workspaces for tests and the synthetic retrieval benchmark (D7, D43). Every company, person, place and number here is invented. This folder is excluded from the Engine hygiene lint, but the fixtures' type names are checked everywhere else in the repository, so keep them distinctive.
+Fictional sample workspaces for tests and the synthetic retrieval benchmark (D7, D43). Every company, person, place and number here is invented. This folder is excluded from the Engine hygiene check (→ blueprint/01-product.md § Health checks); keep the fixtures' type names distinctive so they never collide with a real model.
 
 | Folder | What |
 | --- | --- |

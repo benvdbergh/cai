@@ -8,12 +8,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "prepare": "node tools/install-hooks.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint:hygiene": "node tools/hygiene/cli.ts",
-    "lint:hygiene:ci": "node tools/hygiene/cli.ts --ci",
     "benchmark:keyword": "node tools/benchmark/cli.ts"
   },
   "devDependencies": {
