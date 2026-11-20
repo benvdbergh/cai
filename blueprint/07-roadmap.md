@@ -110,7 +110,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Typed node and relationship tables generated from the model
 - [ ] Generic Node and Edge tables (layer, validity, ranking and label columns)
 - [ ] Chunk table and vocabulary-aware Cypher templates
-- [ ] Model loader and validation, including domains, roots and hierarchy relations (spec FEAT-002, proposed)
+- [x] Model loader and validation, including domains, roots and hierarchy relations (FEAT-002, implemented in `engine/model/`; model file schemas in `schema/model/`)
 - [ ] Daily or manual graph backups and restore
 - [ ] Generic edge model with confidence and reconciliation
 - [ ] Hybrid search with ranking and domain filter
@@ -270,6 +270,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** FEAT-002 Model loader and validation approved by the user, with a missing type label as a warning and no prefix format check, and implemented: `engine/model/load.ts`, JSON Schemas for the three model files in `schema/model/`, tests for AC-002.1 to AC-002.11. The three fixture models load with no findings.
 - **Nov 20, 2026.** Phase 1 started by the user's choice (D48): the Phase 0 exit gate is met for the benchmark, and the first model review moves to Phase 2's entry, so the workspace, `methods/`, stakeholder-question and model tasks continue alongside Phase 1. First Phase 1 spec: FEAT-002 Model loader and validation (proposed). LadybugDB spike (`tools/spikes/ladybug/`): A2 holds on Linux; new assumption A9 on shipping the search extensions, which the npm package downloads at runtime.
 - **Nov 20, 2026.** Engine hygiene health check removed from the specification by the user's choice (D47): the check leaves 01 · Health checks (now twenty-one checks), the matching target leaves 00 · Success metrics, principle 3 in 00 no longer names a check, and the references in 04, 06, `methods/README.md` and `tests/fixtures/README.md` are gone. The D44 follow-up for 01 and 06 is moot. Phase status unchanged.
 - **Nov 20, 2026.** Engine hygiene lint removed by the user's choice (D46, supersedes D44): `tools/hygiene/`, the local deny list, the pre-push hook and `tools/install-hooks.ts`, the CI lint step, the `lint:hygiene` scripts and spec FEAT-001 are gone; the Phase 0 task is dropped and the lint leaves the Phase 0 exit gate. The TypeScript project, CI typecheck and unit tests, and the benchmark fixtures stay. Revisit before real vault data enters this repository.
