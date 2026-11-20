@@ -69,9 +69,9 @@ The specification does not name an MVP or MLP separately. **v1 is the scope deli
 
 | Phase | Scope | Exit gate | Status |
 | --- | --- | --- | --- |
-| 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Add the Engine hygiene lint; save 30 benchmark questions with known answer nodes and record today's top-5 hit rate; create anonymized fixtures from the vault for tests | Engine repository passes the lint with zero company strings and type names; benchmark recorded; first model reviewed | Not started |
-| 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | Restoring a graph backup, then `cai check`, reaches a top-5 hit rate on the benchmark at least equal to Phase 0's | Not started |
-| 2. Model and ingest | Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains | Not started |
+| 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Add the Engine hygiene lint with a local deny list (D44); generate the synthetic benchmark: two or three fictional company workspaces under `tests/fixtures/`, each with 30 questions and known answer notes, and record the keyword-search baseline (D43) | Engine repository passes the lint with zero company strings and type names; synthetic benchmark baseline recorded; first model reviewed | Not started |
+| 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI After restoring a graph backup, caid search reaches a top-5 hit rate on the synthetic benchmark at least equal to the Phase 0 keyword baseline, on the same question version (D43) | Not started |
+| 2. Model and ingest | Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | Not started |
 | 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Notifications, Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
 | 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
 | 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent | Second workspace runs with zero engine changes | Not started |
@@ -91,10 +91,19 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Pick the first three stakeholder questions (D39)
 - [ ] Draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays, from the CAI skill and/or an agent reading the current vault (D13), steered by the first stakeholder questions
 - [ ] Review the first model *(exit gate)*
-- [ ] Add the Engine hygiene lint in `tools/` *(exit gate: zero company strings and type names)*
-- [ ] Set up continuous integration that runs the hygiene lint and `cai test` (G2)
-- [ ] Save 30 benchmark questions with known answer nodes and record today's top-5 hit rate *(exit gate)*
-- [ ] Create anonymized fixtures from the vault under `tests/fixtures/` (D7)
+- [ ] Add the Engine hygiene lint in `tools/` (D44) *(exit gate: zero company strings and type names)*
+  - Company names, people and product names come from a git-ignored local list, `tools/hygiene/denylist.local.txt`, which is never committed; the repository holds an empty `denylist.example.txt` that shows the format
+  - Entity type names are read from the active workspace's `model/types.yaml`, so they are never copied into the engine repository
+  - Scans the whole repository, including `blueprint/` and `design/`; excluded are `tests/fixtures/` and the reference domain names under `methods/`
+  - Runs in full locally as a pre-push hook; fails when the local list is missing or empty
+- [ ] Set up continuous integration that runs the hygiene lint and `cai test` (G2). CI never sees the local list: it runs the lint's structural checks and the fixture workspaces' type names only (D44)
+- [ ] Generate the synthetic benchmark under `tests/fixtures/` (D7, D43) *(exit gate)*
+  - Two or three fictional companies that differ in industry and size, each a complete fixture workspace with a vault of Markdown notes
+  - 30 questions per company, with 1 to 3 known answer notes each (vault-relative paths). In Phase 1 each path maps to its note node or entity node, so both phases use the same answer key
+  - A fixed mix per company: about 10 direct lookups, 8 relation or impact questions, 6 cross-domain questions, 3 target-state questions and 3 about recent work
+  - Questions are phrased the way a person would ask them, not copied from note titles; at least a third are written by a different model than the one that generated the vault, or by hand
+  - The question set is versioned and frozen once its baseline is recorded; a change means a new version and a new baseline run
+- [ ] Record the keyword baseline on the synthetic benchmark *(exit gate)*: a ranked keyword search (BM25) over each fixture vault returns its top 5 notes; a hit is at least one known answer note in the top 5; the score per company and overall is hits out of 30, logged with the question version in `tests/fixtures/`
 
 ### Phase 1 — Engine
 
@@ -115,8 +124,9 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] MCP server
 - [ ] Operational CLI
 - [ ] Specify payload schemas, error codes, pagination and API versioning for the HTTP API and MCP tools in 05 (G3)
+- [ ] Benchmark runner in `tools/` that scores caid search against the synthetic benchmark's answer key (D43)
 - [ ] Verify the Phase 1 assumptions A2, A3, A4 and A6 (section 8)
-- [ ] Exit gate: restoring a graph backup, then `cai check`, reaches a top-5 hit rate at least equal to Phase 0's
+- [ ] Exit gate: after restoring a graph backup, caid search reaches a top-5 hit rate on the synthetic benchmark at least equal to the Phase 0 keyword baseline, on the same question version
 
 ### Phase 2 — Model and ingest
 
@@ -131,7 +141,8 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Per-folder enforcement
 - [ ] Domain methods, cross-reference method and generated domain skills
 - [ ] Verify assumption A5 and start tuning defaults (A8)
-- [ ] Exit gate: every in-scope note of the current vault resolved under a reviewed model with domains
+- [ ] Email replay on the real vault (D43): take a set of real day-to-day emails, let an agent working through cai draft a response with cited node IDs, compare each with the user's own response and score it correct, partly correct or wrong. Results stay in the private migration baseline; they feed the tuning of defaults (A8)
+- [ ] Exit gate: every in-scope note of the current vault resolved under a reviewed model with domains; the first email replay recorded
 
 ### Phase 3 — Studio v1 (VS Code)
 
@@ -165,7 +176,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 5 — Portability proof
 
-- [ ] Create a second, fictional workspace with a different domain set and model end to end
+- [ ] Create a second, fictional workspace with a different domain set and model end to end (it may start from one of the synthetic benchmark companies, D43)
 - [ ] Agent adapters for a second agent
 - [ ] Define the versioning scheme and release cadence (G2)
 - [ ] Exit gate: second workspace runs with zero engine changes
@@ -207,8 +218,9 @@ Derived from the assumptions and non-goals above.
 
 - **Technology fit.** The storage layer depends on extension behavior not yet verified (section 8). Mitigation: adapters hide the database, Phase 1 verifies first.
 - **Untuned defaults.** Thresholds, ranking and autonomy are assumptions. Mitigation: all are settings; the benchmark and the Completeness view provide feedback.
+- **Synthetic benchmark bias.** Questions generated together with the vault they are asked about can be easy for that generator's wording, and a benchmark tuned against can stop measuring. Mitigation: several fictional companies, questions partly written by another model or by hand, frozen versions, and the email replay on the real vault from Phase 2 (D43). Real questions the user writes down before then stay in a private held-out file next to the workspace, never in this repository or in the context of agents building the platform.
 - **Single maintainer.** v1 serves one person who also maintains the model, so review backlog is the delivery bottleneck. Mitigation: confidence thresholds, bulk accept, graduation per folder and the promotion and inbox backlog checks.
-- **Employer data constraints.** Company content may not be copyable or hostable externally (→ 06 · Operational security). Mitigation: local-first, anonymized fixtures, hosted providers off by default.
+- **Employer data constraints.** Company content may not be copyable or hostable externally (→ 06 · Operational security). Mitigation: local-first, fictional fixtures and a synthetic benchmark (D43), a local deny list for the hygiene lint (D44), hosted providers off by default.
 - **Scope creep toward replacing platforms.** Held back by the non-goals (→ 00 · Scope and boundaries).
 - **Studio dependence on caid.** The thin front end cannot work without the service (→ 04 · Architecture decisions and trade-offs).
 
@@ -259,6 +271,8 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** Phase 0 benchmark and hygiene lint made concrete (D43, D44): a synthetic benchmark of fictional companies with a keyword-search baseline replaces "30 questions and today's top-5 hit rate"; the anonymized-vault fixtures task is dropped in favor of fictional fixtures; Phase 1's exit gate compares caid search with that baseline instead of naming `cai check`; Phase 2 adds an email replay on the real vault; the lint reads company strings from a git-ignored local list. Phase status unchanged.
+
 - **Nov 20, 2026.** Studio prototype reconciled with the approved UX spec after parallel edits (section 10.1). Status at a glance, the phase table and the task checklists are unchanged: a mock alignment does not meet a phase exit gate.
 - **Nov 20, 2026.** Added `blueprint/workflows/align.md` (`/blueprint-align`): a read-only pass for contradictions between 01–07 and the product core. Sync, audit and review stay the blueprint-to-code checks.
 - **Nov 20, 2026.** Drift-review decisions applied in 01 to 07: generic dashboard view kinds, notifications separate from the review queue, note kind chosen at ingestion, evidence locators, edge confidence without a confirmed status, working-node exact match, vault file edits as ingestion, graph backups instead of a live git export, and the Git repositories connector removed from v1 scope.
@@ -300,6 +314,8 @@ Open questions decided since rev 4.1, with the reason. 00 · Product Core is the
 | Nov 19, 2026 | Q6 Preferences | **D38.** Agent and user preferences are working nodes with the label `preference`. They rank and sink like other working items and are never deleted; there is no separate pinned file. | 00 job 2 (Remember) puts free-form knowledge in working memory ranked by recency and use; principle 8 (Rank, don't delete) and the non-goal "no automatic expiry of working memory" mean an unused preference sinks but stays. A pinned file would be a second memory store outside the graph, against 04's graph-as-source-of-truth principle. | 01 |
 | Nov 19, 2026 | Q5 Hosted providers | **D40.** Local only for v1: embeddings and agent steps run on the workstation; `embedding.provider` stays `local` and `agent.provider` stays `none`. The provider settings remain, so a hosted provider can be enabled later once the employer approves it. | Decided by the user. Matches 00 principle 11 (Local first) and the employer data constraint in 06 · Operational security. | 05 |
 | Nov 19, 2026 | G1 Supported operating systems | **D41.** Windows first: v1 supports Windows and uses Windows Credential Manager as the OS keychain, Task Scheduler as the OS scheduler and a Windows login item for `cai serve`. macOS and Linux come later. | Decided by the user; v1 serves one person on one workstation (00 · Target users). | 06 |
+| Nov 20, 2026 | Phase 0 benchmark and baseline (vague in rev 4.1) | **D43.** The retrieval benchmark is synthetic: two or three fictional company workspaces under `tests/fixtures/`, 30 questions each with known answer notes. The Phase 0 baseline is ranked keyword search (BM25, top 5) over those vaults; Phase 1 compares caid search on the same question version. Performance on the user's real knowledge base is measured from Phase 2 by an email replay: real emails, cai's cited draft against the user's own response. | Decided by the user. In Phase 0 there is no graph, so answer keys use note paths; keyword search is repeatable and has the same shape as caid search, where an agent run varies between attempts. Real questions written now could bias platform development; a synthetic set keeps company data out of the repository and doubles as fixtures and as a start for Phase 5. | 07 |
+| Nov 20, 2026 | Hygiene lint input (vague in rev 4.1) | **D44.** Company strings for the Engine hygiene lint come from a git-ignored local list in `tools/hygiene/`; type names are read from the active workspace's model. The full lint runs locally as a pre-push hook; CI runs it without the local list. The lint scans the whole repository, including `blueprint/` and `design/`, since platform code lives next to them. | Decided by the user. A committed list, or one kept in a CI secret, would itself put company strings outside the user's machine (00 · Boundaries). Follow-up: 01 · Health checks and 06 · Testing and release do not describe the list yet. | 07 (follow-up 01, 06) |
 | Nov 19, 2026 | G5 Core ID format (C13) | **D42.** Core IDs keep the 03 · IDs format `XYZ-a1b2c3d4-e5f6` (type prefix, 8 hex, 4 hex). The Studio prototype keeps short IDs such as `AP-0021` as an illustrative shortening for readability; the blueprint wins. | Decided by the user. Hash IDs can be minted by any agent or batch without a central counter and do not clash on Git merges; readable type labels cover display (03 · Entity types and human-readable labels). | 03 |
 | Nov 19, 2026 | Q10 First viewpoints (timing) | **D39.** The first three stakeholder questions are chosen in Phase 0, alongside the first model, and steer it; they are saved as viewpoints once the model is applied. Which questions is the user's choice, tracked as a Phase 0 task. | 00 strategy and goals: "Question first. Work starts from a stakeholder question; the platform models and ingests just what answers it." Waiting until the model is applied (the old default) would model before asking. | 07 |
 
@@ -314,4 +330,4 @@ Decisions are numbered as in the original log (D1 to D35): decisions taken in th
 | D35 (part) | The Relation vocabulary view and the impact query's Studio surface are Phase 3 scope. (Other parts of D35: 01, 02.) |
 | D39 | The first three stakeholder questions are chosen in Phase 0 with the first model and saved as viewpoints once it is applied (was Q10). |
 
-**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32, D42 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7, D41 → 06 · D14, D15, D26, D31, D36, D40 → 05 · D33, D34 → 02 · D28, D29, D39 → 07 · D35 → split across 01, 02 and 07.
+**Decision index.** D1, D2, D3, D8, D10, D11, D12, D16, D17, D18, D19, D21, D22, D27, D30, D32, D42 → 03 · D4, D9, D13, D20, D37, D38 → 01 · D5, D23, D25 → 00 · D6, D24 → 04 · D7, D41 → 06 · D14, D15, D26, D31, D36, D40 → 05 · D33, D34 → 02 · D28, D29, D39, D43, D44 → 07 · D35 → split across 01, 02 and 07.
