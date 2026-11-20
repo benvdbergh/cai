@@ -4,7 +4,6 @@ title: Domain & Data
 status: approved
 owner: Architecture
 last_reviewed: 2026-11-19
-ai_workflows: [WF-03, WF-06]
 ---
 
 # 03 — Domain & Data Model

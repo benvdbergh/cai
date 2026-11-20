@@ -4,7 +4,6 @@ title: Product Core
 status: approved
 owner: Product owner
 last_reviewed: 2026-11-19
-ai_workflows: [WF-01]
 ---
 
 # 00 — Product Core

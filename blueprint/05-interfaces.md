@@ -4,7 +4,6 @@ title: Interfaces & Integrations
 status: approved
 owner: API / Engineering
 last_reviewed: 2026-11-19
-ai_workflows: [WF-04, WF-06]
 ---
 
 # 05 — Interfaces & Integrations

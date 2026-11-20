@@ -1,0 +1,28 @@
+{
+  "$comment": "Written by `blueprint init`. Hashes of the files it installed, so `blueprint upgrade` can update files you haven't changed. Commit this file.",
+  "version": "0.3.0",
+  "providers": [
+    "claude"
+  ],
+  "installedAt": "2026-11-20",
+  "updatedAt": "2026-11-20",
+  "files": {
+    ".claude/commands/blueprint-audit.md": "a261f786205d72bddcae195e23fbcdd3c306258db605c78d6ba535634313853d",
+    ".claude/commands/blueprint-define-feature.md": "91da8e5bdaf208425311ea89c977c0de28964e64b6a0a8a67a3f6418b217a924",
+    ".claude/commands/blueprint-onboard.md": "7e5a7a0b6029a923e7c52b93bf73810ca0d797d3559ab68e1ba187cc3d2d1d53",
+    ".claude/commands/blueprint-review.md": "88e0c1df39d65bdd1bfc3d9d4fb95c28a151058a3c8b57bf3b538f5547645dc5",
+    ".claude/commands/blueprint-sync.md": "494c7cdf5df9b97610b5f70334cfa260448264d100e2bf3516a6add520e8bef7",
+    "AGENTS.md": "800dabf5105f9c19f30f9e0bdb3d4aecfce8af9291ec919d44e829934f50a276",
+    "blueprint/03-domain-data.md": "1521d284ae51635bd22a7430ae0755a381637a4a8148f2a93d9e5e880605f25c",
+    "blueprint/04-architecture.md": "815c7d0d1a8d175dec1f29f3b02ddd5d7549417d479ea8b63222388eb7031394",
+    "blueprint/05-interfaces.md": "2f9ff5200253b6471480e03fc279a84f7098b9a11c39134260953e42872df55c",
+    "blueprint/06-deployment.md": "ef2f3951cc7d88ce5a21f7c8cbcafba9681ac9d2d8fe98dc718d349e5ba499c2",
+    "blueprint/07-roadmap.md": "35537f76e38c40815fae2a04cda0238c31ac70b04ce38c1d5308c13d3219fb81",
+    "blueprint/README.md": "9b9fac8693deb0b76c2c03d5adace4a8773dde69c2525c868e6baa57a89b36be",
+    "blueprint/workflows/audit.md": "d5c90e0d5169278e5630c1b7e683a991827786a25f15304490fd999bf37d8fc3",
+    "blueprint/workflows/define-feature.md": "67fa7c01935bea2fbb6b1d0f90edb3b1e5f83a5c7ef6af62600913f10c81ae7e",
+    "blueprint/workflows/onboard.md": "3ef7b6a52ff63fdc8c49b630606fdc7e16e59507ccbc8bec55aa3a782b4c4eda",
+    "blueprint/workflows/review.md": "d19f73059a0a1dd38de387afa962e5ea843a8b55ef17bcc9f0595153455f1462",
+    "blueprint/workflows/sync.md": "a1225aa57638317eda377a27e6a83bbc0195cd6b0449e3d382e1eae35fc762cf"
+  }
+}
