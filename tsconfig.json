@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["tools/**/*.ts", "engine/**/*.ts", "cli/**/*.ts", "mcp/**/*.ts", "connectors/**/*.ts", "checks/**/*.ts", "automations/**/*.ts", "schema/**/*.ts", "vitest.config.ts"]
+}

@@ -1,0 +1,9 @@
+# Engine hygiene deny list: format example (FEAT-001, D44).
+#
+# Copy this file to tools/hygiene/denylist.local.txt and list, one per line, every string
+# that must never appear in this repository: your employer's name and its variants,
+# colleagues, customers, partners, product and project names, internal system names.
+# The local file is git-ignored and never leaves your machine. Matching ignores case and
+# respects word boundaries. Lines starting with # are comments.
+#
+# This example must stay without entries; the lint fails if it holds one.

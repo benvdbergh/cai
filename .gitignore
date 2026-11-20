@@ -7,3 +7,6 @@ test-results/
 .env.*
 !.env.example
 .DS_Store
+
+# Engine hygiene: the local deny list never leaves this machine (D44)
+tools/hygiene/denylist.local.txt

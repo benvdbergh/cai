@@ -1,0 +1,27 @@
+{
+  "name": "cai",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CAI platform: engine (caid), connectors, methods, MCP server, CLI and Studio extension",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prepare": "node tools/install-hooks.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint:hygiene": "node tools/hygiene/cli.ts",
+    "lint:hygiene:ci": "node tools/hygiene/cli.ts --ci",
+    "benchmark:keyword": "node tools/benchmark/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}

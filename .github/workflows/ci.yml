@@ -1,0 +1,31 @@
+# CI-light for Phase 0 (G2, D44): typecheck, the Engine hygiene lint without the local
+# deny list, and the unit tests. `cai test` replaces the unit-test step once the CLI exists.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Windows first (D41); Linux keeps the lint honest about path handling.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Engine hygiene lint (CI mode, no local list)
+        run: npm run lint:hygiene:ci
+      - run: npm test
