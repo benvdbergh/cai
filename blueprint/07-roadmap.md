@@ -106,9 +106,9 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 - [ ] caid service, single writer to the graph database
 - [ ] Autonomy-level enforcement, with one general agent profile (D29, D37)
-- [ ] Storage adapters
-- [ ] Typed node and relationship tables generated from the model
-- [ ] Generic Node and Edge tables (layer, validity, ranking and label columns)
+- [ ] Storage adapters (spec FEAT-003, proposed)
+- [ ] Typed node and relationship tables generated from the model (spec FEAT-003, proposed)
+- [ ] Generic Node and Edge tables (layer, validity, ranking and label columns) (spec FEAT-003, proposed)
 - [ ] Chunk table and vocabulary-aware Cypher templates
 - [x] Model loader and validation, including domains, roots and hierarchy relations (FEAT-002, implemented in `engine/model/`; model file schemas in `schema/model/`)
 - [ ] Daily or manual graph backups and restore
@@ -209,13 +209,13 @@ Facts stay with their owning document; this list tracks what is still an assumpt
 | A6 | The vault lives inside the workspace repository by default; a referenced vault outside it is supported, with its own repository or a content-hash scan. The default is now decided (D36); what remains to verify is that the referenced-vault fallback works | 05 · Connector catalog | Phase 1 | Default decided; fallback to verify |
 | A7 | All Jira work items in the configured projects become nodes; scope is set by JQL | 05 · Connector catalog | Phase 4 | Open |
 | A8 | Defaults chosen to be tuned on the real vault (thresholds, ranking, autonomy levels, promotion) | Settings in 01, 03, 06 | Phases 2 and 3 | Open |
-| A9 | The vector and full-text extensions can ship with the install. The `lbug` npm package does not bundle them: `INSTALL` downloads them from the vendor's extension server at runtime, which a locked-down workstation may block. Building them from the package's source works (`tools/spikes/ladybug/`); a static link into the engine's build is the other option | 04 · Technology stack, 06 · Network | Phase 1 | Open (found in the A2 spike) |
+| A9 | The vector and full-text extensions can ship with the install. The `lbug` npm package does not bundle them: `INSTALL` downloads them from the vendor's extension server at runtime, which a locked-down workstation may block. Building them from the package's source works (`tools/spikes/ladybug/`); a static link into the engine's build is the other option | 04 · Technology stack, 06 · Network | Phase 1 | Accepted for now by the user (Nov 20, 2026): the runtime download works on the user's workstation, so the engine keeps it. Revisit if an install is blocked |
 
 ## 9. Risks and delivery constraints
 
 Derived from the assumptions and non-goals above.
 
-- **Technology fit.** The storage layer depends on extension behavior verified on Linux only, and on shipping the extensions without a runtime download (section 8, A2 and A9). Mitigation: adapters hide the database, Phase 1 verifies first.
+- **Technology fit.** The storage layer depends on extension behavior verified on Linux only, and on a runtime download of the extensions that is accepted for now (section 8, A2 and A9). Mitigation: adapters hide the database, Phase 1 verifies first.
 - **Untuned defaults.** Thresholds, ranking and autonomy are assumptions. Mitigation: all are settings; the benchmark and the Completeness view provide feedback.
 - **Synthetic benchmark bias.** Questions generated together with the vault they are asked about can be easy for that generator's wording, and a benchmark tuned against can stop measuring. Mitigation: several fictional companies, questions partly written by another model or by hand, frozen versions, and the email replay on the real vault from Phase 2 (D43). Real questions the user writes down before then stay in a private held-out file next to the workspace, never in this repository or in the context of agents building the platform.
 - **Single maintainer.** v1 serves one person who also maintains the model, so review backlog is the delivery bottleneck. Mitigation: confidence thresholds, bulk accept, graduation per folder and the promotion and inbox backlog checks.
@@ -270,6 +270,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** A9 accepted for now by the user: the engine keeps the runtime download of the LadybugDB extensions. Spec FEAT-003 Storage adapters and generated tables proposed, with three open questions (embedding size, relation properties, the Chunk full-text index).
 - **Nov 20, 2026.** FEAT-002 Model loader and validation approved by the user, with a missing type label as a warning and no prefix format check, and implemented: `engine/model/load.ts`, JSON Schemas for the three model files in `schema/model/`, tests for AC-002.1 to AC-002.11. The three fixture models load with no findings.
 - **Nov 20, 2026.** Phase 1 started by the user's choice (D48): the Phase 0 exit gate is met for the benchmark, and the first model review moves to Phase 2's entry, so the workspace, `methods/`, stakeholder-question and model tasks continue alongside Phase 1. First Phase 1 spec: FEAT-002 Model loader and validation (proposed). LadybugDB spike (`tools/spikes/ladybug/`): A2 holds on Linux; new assumption A9 on shipping the search extensions, which the npm package downloads at runtime.
 - **Nov 20, 2026.** Engine hygiene health check removed from the specification by the user's choice (D47): the check leaves 01 · Health checks (now twenty-one checks), the matching target leaves 00 · Success metrics, principle 3 in 00 no longer names a check, and the references in 04, 06, `methods/README.md` and `tests/fixtures/README.md` are gone. The D44 follow-up for 01 and 06 is moot. Phase status unchanged.
