@@ -34,6 +34,8 @@ Points elsewhere for: data structures and thresholds on confidence (→ 03), scr
 | C10 | Agent work: domain skills, contract, autonomy | Understand, Remember, Ingest | Section 12 |
 | C11 | Workspace lifecycle | Move | Section 13 |
 
+Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (proposed).
+
 ## 3. Understand: search and grounded answers
 
 **Default visibility.** Default search returns core, baseline nodes across all domains (D20).
