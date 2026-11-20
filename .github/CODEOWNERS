@@ -1,0 +1,37 @@
+# Replace the placeholder teams/users with real GitHub handles (e.g. @alice or @acme/product).
+# Combined with "Require review from Code Owners" this enforces the ownership model
+# in governance/README.md. A single-person project can put one handle everywhere.
+
+*                                   @benvdbergh
+
+# Product knowledge
+/blueprint/00-product-core.md       @benvdbergh
+/blueprint/01-product.md            @benvdbergh
+/blueprint/07-roadmap-delivery.md            @benvdbergh
+/blueprint/features/                @benvdbergh
+
+# UX
+/blueprint/02-ux-design.md          @benvdbergh
+/blueprint/prototypes/              @benvdbergh
+
+# Architecture & domain
+/blueprint/03-domain-data-model.md        @benvdbergh
+/blueprint/04-architecture-technology.md       @benvdbergh
+/blueprint/decisions/               @benvdbergh
+/supabase/migrations/               @benvdbergh
+
+# Interfaces
+/blueprint/05-interfaces-integrations.md         @benvdbergh
+/contracts/                         @benvdbergh
+
+# Operations
+/blueprint/06-deployment-operations.md         @benvdbergh
+
+# Governance itself: agents must not change their own rules
+/AGENTS.md                          @benvdbergh
+/CLAUDE.md                          @benvdbergh
+/governance/                        @benvdbergh
+/scripts/                           @benvdbergh
+/.github/                           @benvdbergh
+/.claude/                           @benvdbergh
+/.cursor/                           @benvdbergh
