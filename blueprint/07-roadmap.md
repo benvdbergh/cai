@@ -47,7 +47,7 @@ Only items still open are listed. Each open question's default applies until dec
 | Q9 | **Batch revert.** Can any past ingest batch be reverted, or only the latest? | Any, as long as later changes do not conflict | Phase 2 | 01 |
 | Q11 | **Later connectors.** Which platforms come after the v1 set (for example SharePoint, Azure DevOps, Miro, Productboard), and when does Confluence sync start? | None until phase 5 | After Phase 5 | 05 |
 | Q12 | **Diagram export.** Should a diagram viewpoint export as an image? | Not in v1; an image export is a small later addition | After v1 | 02 |
-| Q13 | **Specific domain dashboards.** Which other domains besides Organization and Strategy get a specific dashboard first (for example a process map for Processes, a product tree for Portfolio)? | The generic dashboard | Phase 3 | 02 |
+| Q13 | **Domain dashboards.** Which domains use a view kind other than the default? | The default dashboard | Phase 3 | 02 |
 
 ### 3.2 Open gaps
 
@@ -70,11 +70,11 @@ The specification does not name an MVP or MLP separately. **v1 is the scope deli
 | Phase | Scope | Exit gate | Status |
 | --- | --- | --- | --- |
 | 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Add the Engine hygiene lint; save 30 benchmark questions with known answer nodes and record today's top-5 hit rate; create anonymized fixtures from the vault for tests | Engine repository passes the lint with zero company strings and type names; benchmark recorded; first model reviewed | Not started |
-| 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; write-through export (`nodes`, `edges`, `decisions`) and reload; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | From an empty `.state/` and the `graph/` export, `cai ingest run` and `cai check` reach a top-5 hit rate on the benchmark at least equal to Phase 0's | Not started |
+| 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | Restoring a graph backup, then `cai check`, reaches a top-5 hit rate on the benchmark at least equal to Phase 0's | Not started |
 | 2. Model and ingest | Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains | Not started |
-| 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (including the org chart and wiki-style dashboards) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
-| 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, Git repositories, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
-| 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent; verify the Studio package in Cursor | Second workspace runs with zero engine changes | Not started |
+| 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Notifications, Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
+| 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
+| 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent | Second workspace runs with zero engine changes | Not started |
 | 6. Share and sync (optional) | Confluence pull and publish; further connectors; accounts and permissions, packaging, docs, selected views for team leads | Decided after phase 5, based on demand | Not decided |
 
 Which document specifies each deliverable: engine and storage → 04 and 03; MCP tools, CLI and connectors → 05; Studio views → 02; ingest, review, health and automations behavior → 01; install and recovery → 06.
@@ -105,7 +105,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Generic Node and Edge tables (layer, validity, ranking and label columns)
 - [ ] Chunk table and vocabulary-aware Cypher templates
 - [ ] Model loader and validation, including domains, roots and hierarchy relations
-- [ ] Write-through export (`nodes`, `edges`, `decisions`) and reload
+- [ ] Daily or manual graph backups and restore
 - [ ] Generic edge model with confidence and reconciliation
 - [ ] Hybrid search with ranking and domain filter
 - [ ] Baseline or target state, the relation vocabulary and the `impact` query; confirm the impact defaults against the benchmark (D21)
@@ -116,7 +116,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Operational CLI
 - [ ] Specify payload schemas, error codes, pagination and API versioning for the HTTP API and MCP tools in 05 (G3)
 - [ ] Verify the Phase 1 assumptions A2, A3, A4 and A6 (section 8)
-- [ ] Exit gate: from an empty `.state/` and the `graph/` export, `cai ingest run` and `cai check` reach a top-5 hit rate at least equal to Phase 0's
+- [ ] Exit gate: restoring a graph backup, then `cai check`, reaches a top-5 hit rate at least equal to Phase 0's
 
 ### Phase 2 — Model and ingest
 
@@ -135,11 +135,12 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 3 — Studio v1 (VS Code)
 
-- [ ] Decide which views come first (Q4) and which domains get a specific dashboard (Q13)
+- [ ] Decide which views come first (Q4) and which domains use a view kind other than the default (Q13)
 - [ ] Ingest view (inbox and bulk adoption)
-- [ ] Domains group with domain dashboards (org chart, wiki-style) and the Relation vocabulary view with impact query (D35)
+- [ ] Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query (D35)
 - [ ] Viewpoints (create, edit, agent tools, editable diagram layout)
 - [ ] Review queue view (including model proposals)
+- [ ] Notifications list
 - [ ] Working memory view
 - [ ] Settings (including the autonomy matrix and highlight color)
 - [ ] Health overview
@@ -155,7 +156,6 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Connector interface; specify connector retry, rate limits and mapping syntax (G3)
 - [ ] Jira work items connector (decide Q2; verify A7)
 - [ ] Confluence links connector
-- [ ] Git repositories connector
 - [ ] Org chart import
 - [ ] Source link integrity
 - [ ] Connector status in the Studio
@@ -167,7 +167,6 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 - [ ] Create a second, fictional workspace with a different domain set and model end to end
 - [ ] Agent adapters for a second agent
-- [ ] Verify the Studio package in Cursor
 - [ ] Define the versioning scheme and release cadence (G2)
 - [ ] Exit gate: second workspace runs with zero engine changes
 
@@ -259,6 +258,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** Drift-review decisions applied in 01 to 07: generic dashboard view kinds, notifications separate from the review queue, note kind chosen at ingestion, evidence locators, edge confidence without a confirmed status, working-node exact match, vault file edits as ingestion, graph backups instead of a live git export, and the Git repositories connector removed from v1 scope.
 - **Nov 20, 2026.** Blueprint setup slimmed to `product-blueprint` 0.3.0: the GitHub Actions, `.github/actions/`, PR template, issue forms, `scripts/`, `templates/`, `governance/`, `contracts/README.md` and the `_TEMPLATE.md` files are removed. The workflows are now plain instructions in `blueprint/workflows/` (sync, audit, review, define-feature, onboard), run on demand as `/blueprint-*` commands; no scheduled tasks are set up yet. `AGENTS.md`, the `CLAUDE.md` block and `blueprint/README.md` follow the new setup; the old `ai_workflows` front matter field is dropped. This also lands the renames and front matter from the previous entry, which had not reached `main`.
 - **Nov 20, 2026.** Blueprint documents renamed to the installer's file names (`03-domain-data.md`, `04-architecture.md`, `05-interfaces.md`, `06-deployment.md`, `07-roadmap.md`; 00 to 02 unchanged) and given the installer's front matter: 00 to 06 `approved` (normative), this tracker `proposed` (not normative, changes after every task). Governance config, CODEOWNERS, the AI command prompts and the agent instructions now use the installer defaults; the blueprint structure check reports 0 errors.
 - **Nov 20, 2026.** Governance and workflows added from the `product-blueprint` installer (0.2.0): `AGENTS.md`, `governance/` (ownership model, WF-00 to WF-07 specs), deterministic checks in `scripts/`, the GitHub workflows, PR template, issue forms and CODEOWNERS. The checks run in report mode and point at the existing 00 to 07 file names; the eight documents have no front matter yet, so the blueprint structure check reports them.

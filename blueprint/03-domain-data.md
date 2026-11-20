@@ -14,7 +14,7 @@ This document is the canonical source of truth for the domain model and data str
 
 ## 1. Scope
 
-Owns: node kinds, domains, entity types, relations and the relation vocabulary, cross-domain rules, layers, baseline and target, expectations, the viewpoint file format, the table and column structure, IDs, links, front matter, confidence, validation tiers, lifecycle and state rules, the priority value, the export format, the workspace folder layout.
+Owns: node kinds, domains, entity types, relations and the relation vocabulary, cross-domain rules, layers, baseline and target, expectations, the viewpoint file format, the table and column structure, IDs, links, front matter, confidence, validation tiers, lifecycle and state rules, the priority value, the workspace folder layout.
 
 **The model belongs to the workspace.** A company's architecture, processes and organization are unique, so the engine imposes no domains, types, relations, roots or folder structure. The workspace declares them in `model/`.
 
@@ -25,7 +25,7 @@ The engine knows only these structural kinds and relations. Everything else is w
 | Kind | What it is | Layer |
 | --- | --- | --- |
 | Entity node | A typed enterprise entity (core) or a free-form item (working) | core or working |
-| Note node | One Markdown file | always core |
+| Note node | Content the ingestion pipeline classified as a note; a plain note is the likely case | always core |
 | Source node | An external location (for example a Confluence page link) | always core |
 
 | Engine relation | From → to | Meaning |
@@ -89,7 +89,7 @@ Physical infrastructure is usually left out. Decisions, meetings and similar fil
 
 ## 5. Entity types and human-readable labels
 
-A type's `name` is a stable identifier that the model, queries and the export use (for example `OrgUnit`). It is not always the word people use, so each type declares a human-readable `label`, and every node carries one in its `type_label` column. Views and agents' answers say "Business unit" or "Team", not `OrgUnit`.
+A type's `name` is a stable identifier that the model and queries use (for example `OrgUnit`). It is not always the word people use, so each type declares a human-readable `label`, and every node carries one in its `type_label` column. Views and agents' answers say "Business unit" or "Team", not `OrgUnit`.
 
 ```yaml
 - name: OrgUnit
@@ -102,7 +102,7 @@ A type's `name` is a stable identifier that the model, queries and the export us
 ```
 
 1. `type_label` is set from `label_by` when a rule applies, otherwise from the type's `label`. A `hierarchy_level` rule uses the node's depth in its domain's hierarchy; a property rule maps a value instead (`label_by: { property: unit_kind, map: { bu: Business unit, team: Team } }`). It is recomputed when the node is written, when the node's position in the hierarchy changes, and when the model changes. Working nodes use their free-form label; note and source nodes use the fixed labels "Note" and "Source".
-2. Labels are for people. Queries, expectations and the export use the type `name`; the label never decides what is valid. A viewpoint may still filter on `type_label` (`where: { type_label: Team }`).
+2. Labels are for people. Queries and expectations use the type `name`; the label never decides what is valid. A viewpoint may still filter on `type_label` (`where: { type_label: Team }`).
 3. Renaming a label or adding a rule is a model change that touches no identity, edge or type (D22: formerly `kind_label`).
 4. Prefixes must be unique and must not collide with the reserved engine prefixes; model load enforces this.
 
@@ -171,7 +171,7 @@ How named queries use the vocabulary is in 04 · Query layer; the read-only view
 Domains connect only through relations in the graph. These rules are normative; the agent procedure that applies them is in 01 · Cross-reference procedure.
 
 1. **A cross-domain relation** is a catalog relation whose allowed from and to types lie in different domains (a process OWNED_BY a team, a team ORGANIZED_AROUND a product, an initiative SUPPORTS a strategy, a process RUNS_ON an application). The engine derives within-domain or cross-domain from the endpoints' domains; nothing is flagged by hand and nothing is stored.
-2. **Reference by node ID, never by path.** Folder names, file names and note bodies carry no cross-domain meaning. A note that mentions an entity of another domain lists it in `related_entity_ids`, which becomes a supporting DESCRIBES edge or a proposed edge.
+2. **Reference by node ID, never by path.** Folder names, file names and note bodies carry no cross-domain meaning. A note that mentions an entity of another domain lists it in `related_entity_ids`, which becomes a supporting DESCRIBES edge or an edge that waits in the review queue.
 3. **Link, don't copy.** Content lives once, in the folder tree of its own domain. Other domains reach it through edges.
 4. **One direction per fact.** A cross-domain fact is stored as one edge in the direction the catalog defines; the reverse reading is a query, not a second edge.
 5. **Same confidence rules** as other core edges (→ Confidence). The classifier proposes cross-domain edges with confidence and evidence; they appear in the review queue below the trust threshold.
@@ -200,7 +200,7 @@ Every entity node and every edge belongs to exactly one layer. Note and source n
 
 1. A core edge connects two core nodes. A working edge may connect any two nodes.
 2. Core never depends on working. Archiving every working item changes no core node or edge.
-3. A new working node is resolved against core first (→ 01 · Remember) and never duplicates a core node it can be matched to.
+3. An exact title or alias match reuses the core node. A similarity match creates the working node and a merge proposal (→ 01 · Remember).
 4. A working item moves into core only by promotion (→ Lifecycle).
 
 ## 9. Baseline and target
@@ -228,7 +228,7 @@ An expectation says what a well-formed model looks like for one type. It feeds t
   group_by: OrgUnit        # optional: type to group results by in the Completeness view
 ```
 
-A node satisfies the expectation when it reaches at least `min` nodes of the target type along the path through current, confirmed edges of the evaluated state. Proposed and rejected edges do not count. The score of an expectation is the share of nodes of type `for` that satisfy it. The domains of `for` and `to` are derived, so the Completeness view can group expectations by domain and show which ones are cross-domain.
+A node satisfies the expectation when it reaches at least `min` nodes of the target type along the path through current edges of the evaluated state whose confidence meets the threshold in settings (→ Edge confidence and validity). Edges waiting in the review queue, and rejected edges, do not count. The score of an expectation is the share of nodes of type `for` that satisfy it. The domains of `for` and `to` are derived, so the Completeness view can group expectations by domain and show which ones are cross-domain.
 
 ## 11. Viewpoint definition
 
@@ -279,27 +279,27 @@ The engine itself contains no company type: every table is generated from `model
 | Table | One row is | Columns |
 | --- | --- | --- |
 | One node table per entity type (generated) | An entity of that type | The common node columns plus one column per property declared for the type |
-| Note, Source (engine, fixed) | A Markdown file; an external location | The common node columns, plus `path`, `content_hash` and front matter keys (notes) or `source_kind`, `locator`, `content_hash`, `last_synced` (sources) |
+| Note, Source (engine, fixed) | Content classified as a note; an external location | The common node columns, plus `path`, `content_hash` and front matter keys (notes) or `source_kind`, `locator`, `content_hash`, `last_synced` (sources) |
 | Node (generic) | Any entity, note, source or working item | The common node columns, `type`, and `props`; holds `embedding` |
 | One relationship table per catalog relation (generated), plus DESCRIBES and HAS_SOURCE | A directed relation of that type | The common edge columns plus one column per property declared for the relation |
 | Edge (generic) | Any relation, including working edges | The common edge columns, `type`, and `props` |
 | Chunk | One heading section of a note | `id`, `node_id` (the note node), `heading_path`, `text_ref` (file and line range), `embedding`, plus the IDs, types and domains of the entity nodes the note describes |
 
-**The schema follows the model.** The typed schema is derived from `model/`, so it changes when the model changes. `graph/` stays the durable record in one generic format (a JSON line per node and edge, with `type` and `props`), so the export never changes shape and a rebuild from it always produces the current schema. How a model change is applied to a live database is in 04 · Schema generation and migration.
+**The schema follows the model.** The typed schema is derived from `model/`, so it changes when the model changes. How a model change is applied to a live database is in 04 · Schema generation and migration.
 
 ## 13. Columns
 
 **Common node columns:** `id`, `kind` (entity, note, source), `layer` (core, working), `type`, `type_label`, `domain` (derived), `state` (baseline, target; empty for notes, sources and working nodes), `title`, `summary`, `aliases` (names and former IDs), `confidence`, `status`, `evidence`, `created_by`, `created_at`, `last_modified`, `last_seen`, `use_count`, `priority`. The generic table adds `embedding` and `props`.
 
 - `status` is draft, active, deprecated or archived.
-- `type_label` is the human-readable form of the type (→ Entity types). Derived, shown by the Studio and agents, not exported.
-- `domain` is derived (→ Domains, rule 4), recomputed on load and when a type, link or file moves, and not exported. It is empty for working and source nodes and for notes that sit in no domain root and describe nothing.
-- Type-specific attributes are columns of the type's own table; the generic Node row and the export carry the same values as `props` (JSON). Note nodes carry `path`, `content_hash` and the front matter keys; unknown front matter keys are kept in `props`.
-- `evidence` lists the references that justify the node: vault file path (relative to the vault root), source locator (for example a Confluence page link an agent found, or a Jira key) or session ID, each counted once. Git is how the vault is tracked, never an evidence kind: evidence always names the file in the vault (D32).
+- `type_label` is the human-readable form of the type (→ Entity types). Derived, shown by the Studio and agents.
+- `domain` is derived (→ Domains, rule 4), recomputed on load and when a type, link or file moves. It is empty for working and source nodes and for notes that sit in no domain root and describe nothing.
+- Type-specific attributes are columns of the type's own table; the generic Node row carries the same values as `props` (JSON). Note nodes carry `path`, `content_hash` and the front matter keys; unknown front matter keys are kept in `props`.
+- `evidence` lists the references that justify the node: vault file path (relative to the vault root), source locator (for example a Confluence page link an agent found, or a Jira key) or session ID, each counted once. Git is how the vault is tracked, never an evidence kind (D32).
 - `last_modified` changes with content. It, not an `updated_at` or a front matter `confidence`, drives staleness (D10). `last_seen` and `use_count` change when a node is retrieved or mentioned. `priority` is derived (→ Priority).
 - `embedding` comes from title and summary for entity and note nodes; source nodes have none.
 
-**Common edge columns:** `id`, `from`, `to`, `type`, `layer`, `state` (baseline, target), `confidence`, `status` (proposed, confirmed, rejected), `valid_from`, `valid_to`, `recorded_at`, `evidence`, `created_by`. The generic table adds `props`.
+**Common edge columns:** `id`, `from`, `to`, `type`, `layer`, `state` (baseline, target), `confidence`, `status` (`rejected` when a person rejected it; otherwise empty), `valid_from`, `valid_to`, `recorded_at`, `evidence`, `created_by`. The generic table adds `props`.
 
 - `valid_from` and `valid_to` say when the relation held in the real world; an edge is current when `valid_to` is empty. `recorded_at` says when the graph learned it; when `valid_from` is unknown it equals `recorded_at`. Both are engine-managed: superseding an edge and realizing a target element set them, and `as_of` queries read them.
 - `props` carries the role (primary, supporting) on DESCRIBES edges and the direction (pulled, linked, both) on HAS_SOURCE edges.
@@ -323,13 +323,13 @@ Core IDs carry the type's prefix, for example `XYZ-a1b2c3d4-e5f6` (prefix, 8 hex
 
 ## 16. Front matter
 
-A note's front matter describes the note and declares links. It is an input to the graph, not a copy. Typed edges between entities are **not** written in front matter; they are written to the graph through caid (Studio, `set_edges`, classifier) and exported to `graph/` (D3).
+A note's front matter describes the note and declares links. It is an input to the graph, not a copy. Typed edges between entities are **not** written in front matter; they are written to the graph through caid (Studio, `set_edges`, classifier; D3).
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | title, note_kind, status, summary | yes | Name, kind (defined by the workspace, for example `meeting`; `hub` is reserved for folder hubs), draft/active/deprecated/archived, one-line description |
 | entity_id | for primary notes | The entity node this note defines; its prefix must match the node's type |
-| related_entity_ids | optional | Weak links, including links to entities of other domains; become supporting DESCRIBES edges, or proposed edges when the target type is unclear |
+| related_entity_ids | optional | Weak links, including links to entities of other domains; become supporting DESCRIBES edges, or edges in the review queue when the target type is unclear |
 | source_refs, jira_key, confluence | optional | References to external sources (URL, page ID, issue key). Each becomes a source node and a HAS_SOURCE link |
 | tags, template/* | optional | Taxonomy and template classification |
 
@@ -337,10 +337,10 @@ There is no `domain` field: a note's domain follows from its primary entity or i
 
 **Rules between front matter and graph** (D18)
 
-- When a note changes, the links it declares (`entity_id`, `related_entity_ids`, `source_refs`, `jira_key`, `confluence`) are written to the graph as confirmed links. **Front matter is authoritative for the links it declares**: removing a declared link retires the corresponding confirmed edge (superseded).
+- When a note changes, the links it declares (`entity_id`, `related_entity_ids`, `source_refs`, `jira_key`, `confluence`) are written to the graph. **Front matter is authoritative for the links it declares**: removing a declared link retires the corresponding edge (superseded).
 - Everything else about a node (type, status, typed edges, layer, props) is edited in the graph. Where a node has a primary note, the node's title and summary follow that note.
 - Links created in the graph by the classifier or the user are written back to the note as `entity_id`.
-- A rejected proposal stays as a `rejected` edge. Automated classification never revives it; a person re-adding the link in front matter confirms it explicitly.
+- A rejected proposal stays as a `rejected` edge. Automated classification never revives it; a person re-adding the link in front matter writes it again.
 - Legacy keys `confidence`, `graph_table` and `classification_method` are read once during the first ingest, written to the graph, and removed from the front matter by the ingest apply step. Other unknown keys are warnings only.
 
 ## 17. Confidence
@@ -348,7 +348,7 @@ There is no `domain` field: a note's domain follows from its primary entity or i
 Scores run from 0 to 1. Defaults, tunable in the Settings panel:
 
 - 0.7 and above (`confidence.trusted`) is trusted; agents use core items at this level by default.
-- 0.4 (`confidence.floor`) up to 0.7 is created as proposed (edges) or flagged (nodes, classifications) and queued for validation.
+- 0.4 (`confidence.floor`) up to 0.7 is stored at that confidence and queued for validation (edges wait in the review queue; nodes and classifications are flagged).
 - Below 0.4 is not created.
 - An item is **ambiguous** when its two best candidates score within 0.1 (`confidence.ambiguity_margin`). Ambiguous items are not created; they go to the review queue. This applies to the choice of domain as well as of type.
 
@@ -369,9 +369,9 @@ Validation never blocks a vault that is still being migrated. There are two tier
 
 Status is one of `draft`, `active`, `deprecated` or `archived`; retiring sets it to `deprecated` or `archived` (section 19.4). Status is a column, edited in the graph (except where a primary note supplies title and summary).
 
-### 19.2 Edge status and validity
+### 19.2 Edge confidence and validity
 
-An edge is `proposed`, `confirmed` or `rejected`. A fact that stops being true is **superseded**: its edge gets a `valid_to` and the newer edge is added. Superseded edges stay. Rejected edges stay and block automated revival (→ Front matter).
+An edge stores a confidence and has no confirmed or proposed status. Views and functions apply their own confidence thresholds from settings to decide what is confirmed enough. An edge waiting on a person is in the review queue. A rejected edge stays and blocks automated revival (→ Front matter). A fact that stops being true is **superseded**: its edge gets a `valid_to` and the newer edge is added. Superseded edges stay.
 
 ### 19.3 Reconciliation outcomes
 
@@ -379,7 +379,7 @@ When a new edge or node is compared with the graph, exactly one outcome follows 
 
 - *Add:* nothing matching exists.
 - *Update:* the same edge exists; evidence and confidence are updated.
-- *Supersede:* the relation has cardinality `one` and a different current edge exists in the same state. At confidence 0.7 or above the old edge gets a `valid_to` equal to the new edge's `valid_from` and the new edge is added; below 0.7 the new edge is stored as proposed and the old one stays current until the user decides.
+- *Supersede:* the relation has cardinality `one` and a different current edge exists in the same state. At confidence 0.7 or above the old edge gets a `valid_to` equal to the new edge's `valid_from` and the new edge is added; below 0.7 the new edge waits in the review queue and the old one stays current until the user decides.
 - *Ignore:* an identical edge exists with equal or higher confidence.
 
 ### 19.4 Retire versus delete
@@ -396,7 +396,7 @@ When a working item is promoted (rules and settings → 01 · Remember):
 
 - **Create:** a new core node with the classified type (which fixes its domain) and typed ID, written to that type's table and mirrored in the generic Node table. The working ID goes into the new node's `aliases`; the working node is archived with `props.promoted_to`.
 - **Merge:** the working node becomes an alias of an existing core node; its evidence is appended, it is archived, and `props.merged_into` records the target.
-- **Working edges follow the item.** If both endpoints are now core, the classifier maps the free-text relation to a catalog relation allowed between the endpoint types (within a domain or across domains) and creates a core edge at its confidence (proposed below 0.7); the working edge is closed with a `valid_to` and `props.promoted_to`. If the other endpoint is still working, the edge stays working and is re-pointed.
+- **Working edges follow the item.** If both endpoints are now core, the classifier maps the free-text relation to a catalog relation allowed between the endpoint types (within a domain or across domains) and creates a core edge at its confidence (in the review queue below 0.7); the working edge is closed with a `valid_to` and `props.promoted_to`. If the other endpoint is still working, the edge stays working and is re-pointed.
 
 ## 20. Priority (derived ranking value)
 
@@ -418,20 +418,7 @@ priority = min(1, max(floor, decay) + min(use_count × use_bonus, max_bonus))
 
 The core floor keeps stable architecture from decaying; the working floor lets unused items fade to a low but non-zero priority. Final rank is `fused_score × layer_weight × priority` (retrieval steps → 04 · Search and retrieval). Search returns current edges; `as_of` returns the edges valid on a date.
 
-## 21. Export format (`graph/`)
-
-The Git-tracked export is the durable record; the database is the live copy.
-
-| File | Holds |
-| --- | --- |
-| `nodes.jsonl` | One node per line (entity, note, source, working), sorted by ID, with `type` and `props` |
-| `edges.jsonl` | One edge per line, sorted by ID |
-| `decisions.jsonl` | Review decisions: confirmed, rejected, merged and reassigned items, rejected promotion candidates (with the evidence count at rejection) and ignore marks (D17) |
-| `version.json` | Export format version |
-
-The export excludes embeddings, chunks, derived columns such as `domain` and `type_label`, and usage counters. `last_modified` is exported; `last_seen` and `use_count` are not. Write-through timing, reload and conflict handling are in 04 · Persistence and reload; recovery is in 06.
-
-## 22. Workspace folder layout
+## 21. Workspace folder layout
 
 One workspace is one folder tree and one Git repository (→ 04 · Architectural principles).
 
@@ -452,17 +439,12 @@ workspaces/acme/
     <domain root>/  one folder tree per declared domain; names come from domains.yaml
     TO BE SORTED/   inbox: classified by ingest (name configurable)
     (other folders) neutral folders that belong to no domain, for example reviews
-  graph/            Git-tracked export, written through by caid
-    nodes.jsonl
-    edges.jsonl
-    decisions.jsonl
-    version.json
   automations/      workspace-specific workflows
   checks/           workspace-specific health checks
   .state/           git-ignored: db/, usage.jsonl, cache/, sessions/, logs/, health/, last-commit
 ```
 
-The **vault** is the root folder of the company's text and Markdown files; it can also be opened as an Obsidian vault and may contain other file types. The vault connector (→ 05) points at that root. By default the vault is the `vault/` folder inside the workspace repository. What lives in `.state/` and how it is backed up → 06 · Storage locations.
+The **vault** is the root folder of the company's text and Markdown files; it can also be opened as an Obsidian vault and may contain other file types. The vault connector (→ 05) points at that root. By default the vault is the `vault/` folder inside the workspace repository. What lives in `.state/` → 06 · Storage locations.
 
 **Folder rules.** These make "hierarchy inside a domain, references across domains" concrete.
 
@@ -474,7 +456,7 @@ The **vault** is the root folder of the company's text and Markdown files; it ca
 
 **Folder hubs.** Every folder that contains notes has one hub note named `_{folder-name}.md` with `note_kind: hub`, stating the folder's scope (D16). A domain's root hub is also the domain's landing note: it states the domain's scope, its hierarchy levels and the overlay it uses. Hub notes need no entity link and are ignored by the entity-link checks. The engine generates the member list inside a hub from the graph so it cannot go stale. Templates use the same underscore prefix but live only in `model/templates/`.
 
-## 23. Integrity constraints
+## 22. Integrity constraints
 
 Invariants the model upholds, each defined in the section named.
 
@@ -492,13 +474,12 @@ Invariants the model upholds, each defined in the section named.
 | Front matter is authoritative for the links it declares; rejected proposals are not revived | Front matter |
 | Evidence names vault files, source locators or session IDs, never Git | Columns |
 | Facts are superseded, not overwritten; core nodes are retired, not deleted | Lifecycle |
-| The export never changes shape; embeddings, chunks and usage counters are never exported | Export format |
 | Nodes have no owner field; ownership is a relation | Links and ownership |
 
-## 24. Terminology
+## 23. Terminology
 
 - **Entity node:** a typed enterprise entity (core) or a free-form item (working).
-- **Note node / source node:** a Markdown file; an external location. Both belong to the engine, not the model.
+- **Note node / source node:** content the ingestion pipeline classified as a note; an external location. Both belong to the engine, not the model.
 - **Domain:** a named part of the model with its own types, one folder tree and at most one hierarchy relation.
 - **Hierarchy relation:** the one catalog relation a domain uses for its drill-down, child to parent, declared in `domains.yaml`.
 - **Cross-domain relation:** a catalog relation whose endpoints are in different domains.
@@ -511,7 +492,7 @@ Invariants the model upholds, each defined in the section named.
 - **Type label (`type_label`):** the human-readable name of a node's type, for people only.
 - **Supersede:** close an edge with a `valid_to` and add its successor; the old edge stays.
 
-## 25. Settings owned by this document
+## 24. Settings owned by this document
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -521,7 +502,7 @@ Invariants the model upholds, each defined in the section named.
 | `validation.enforced_folders` | none | Folders where Tier 1 errors block |
 | `ranking.*` | table in Priority | Layer weight, half-life, floor, bonuses |
 
-## 26. Decisions owned by this document
+## 25. Decisions owned by this document
 
 | # | Decision |
 | --- | --- |
@@ -533,12 +514,12 @@ Invariants the model upholds, each defined in the section named.
 | D11 | A domain's hierarchy is declared only in `domains.yaml`; `hierarchy_of` is dropped from `relations.yaml`. |
 | D12 | Cardinality, expectations and checks evaluate within one state; baseline by default. |
 | D16 | Hub notes (`note_kind: hub`) are exempt from entity-link checks; their member lists are generated. |
-| D17 | Review decisions are exported in `graph/decisions.jsonl`. |
+| D17 | Review decisions are stored in the graph. |
 | D18 | Front matter is authoritative for the links it declares; rejected proposals are not revived by automation. |
 | D19 | Enforcement of validation is per folder; the workspace-wide adoption flag is dropped. |
 | D21 | Impact direction per vocabulary term is fixed (see Relations); a catalog entry may declare `inverse: true`. |
 | D22 | `kind_label` is renamed `type_label`. |
 | D27 | The platform's relation vocabulary is not described in-app in terms of an external framework; the design basis is noted once (→ 04). The optional external element mapping and its query placeholder are dropped. |
 | D30 | Systems and applications is a domain of its own in the reference set. |
-| D32 | Evidence points to files in the vault; Git is how the vault is tracked, not an evidence kind. |
+| D32 | Git is how the vault is tracked, not an evidence kind. A source locator or session ID remains valid evidence. |
 | D42 | Core IDs keep the `XYZ-a1b2c3d4-e5f6` format (prefix, 8 hex, 4 hex); short IDs in the Studio prototype are illustrative only. |

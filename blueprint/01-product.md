@@ -39,7 +39,7 @@ Points elsewhere for: data structures and thresholds on confidence (→ 03), scr
 **Default visibility.** Default search returns core, baseline nodes across all domains (D20).
 
 - Nodes below the trusted confidence score are returned and marked as flagged.
-- Proposed edges are excluded unless `include_proposed` is set.
+- Edges below `confidence.trusted` are excluded unless a lower minimum confidence is set.
 - Working items are returned only with `include_working`, ranked by priority.
 - Target elements are returned only with `include_target`.
 - `as_of` returns the edges that were valid on a date.
@@ -94,7 +94,6 @@ Every entity can be linked to where its detail lives. v1 connectors read; none w
 | Vault (local file system) | Notes are the primary source; changes are picked up automatically |
 | Confluence | Links only. An agent may search the linked spaces and cite page links as evidence. No sync, no publish, nothing copied into the vault |
 | Jira | All work items in configured projects become lightweight nodes, read-only; Jira stays the system of record |
-| Git repositories | Markdown and decision records from configured external repositories are linked to nodes and notes by Git path |
 | Org chart | Manual import from a CSV or JSON export |
 
 Connector behavior, source link semantics and sync cadence are in 05. External writes of any kind are blocked in v1 (section 12, autonomy levels).
@@ -135,11 +134,11 @@ One workflow, shown in the Ingest view (→ 02), serves two situations: in a new
 | --- | --- | --- |
 | Existing folders | Notes already in the vault | Bulk adoption: scan, plan, apply by folder |
 | Inbox folder | Files in a watched folder (`ingest.watch_folders`, default `TO BE SORTED`) | Classified on arrival; listed in the Inbox |
-| Meeting notes | Markdown or text file in the inbox, or pasted text | Handled as a note; decisions, named entities and follow-ups are extracted |
-| Emails | Saved as Markdown or text in the inbox | Handled as a note, with sender, date and subject kept as source metadata; no mail connector in v1 |
-| Pasted text | Pasted into the Studio | Written to the inbox as a note, then handled like any file |
+| Meeting notes | Markdown or text file in the inbox, or pasted text | The ingestion pipeline decides the node kind; a plain note is likely to become a note node. Decisions, named entities and follow-ups are extracted |
+| Emails | Saved as Markdown or text in the inbox | The ingestion pipeline decides the node kind; a plain note is the likely case. Sender, date and subject are kept as source metadata |
+| Pasted text | Pasted into the Studio | Written to the inbox, then ingested like any other file |
 | Session output | Session recorder touch-list | Notes a session touched are listed first |
-| Connector pulls | Jira, Git, org chart | Same items and review objects; already typed, so rarely need sorting |
+| Connector pulls | Jira, org chart | Same items and review objects; already typed, so rarely need sorting |
 
 Files that are not text (images, PDFs, Office files) are listed as "needs text" and are not classified in v1; they are outside the *resolved* count and tracked separately.
 
@@ -173,30 +172,30 @@ The processing steps are in 04 · Ingestion pipeline.
 1. **Scan:** inventory every note: parseable front matter, missing keys, legacy aliases, existing `entity_id`, folder, template tags. Excluded folders are skipped.
 2. **Plan:** for each note, propose a domain, minimal front matter, a type from that domain, a placement in the domain's tree and links (including cross-domain links), each with a confidence and the evidence used. The plan is a dry-run diff.
 3. **Apply by folder:** create note nodes, entity nodes and links for the approved part, and write `entity_id` and minimal front matter into those notes. Ambiguous items go to the review queue.
-4. **Review:** the user and agents resolve the queue in the Studio or through MCP. Decisions are written to the graph and survive a rebuild (→ 03 · Export format).
+4. **Review:** the user and agents resolve the queue in the Studio or through MCP. Decisions are written to the graph.
 5. **Graduate:** when a folder reaches its coverage target, switch it from adoption to enforced validation (enforcement rules → 03 · Validation tiers).
 
 ### 7.5 Everyday sorting (inbox)
 
-1. **Arrive:** a file lands in a watched folder, or text is pasted. It is picked up at the next change check.
+1. **Arrive:** a file lands in a watched folder, text is pasted, or a note file is changed by hand. It is picked up at the next change check.
 2. **Classify:** the classifier proposes a domain, then a type from that domain, a folder, the entity the note belongs to and the items found, each with a confidence and method.
 3. **Decide:** the user applies the item, edits its placement, leaves it or ignores it. *Apply all trusted* applies every item at or above `confidence.trusted`; at autonomy level `auto`, items at or above `confidence.auto` are applied without a decision.
 4. **Done:** the note is resolved: linked to an entity, in the review queue, or ignored by decision.
 
 ### 7.6 Items, batches and undo
 
-An ingest item is one file or one pasted text. Items are derived, not stored: they are the note nodes in watched folders without an entity link, plus notes in a plan, with their cached proposals in `.state/cache/`. The Inbox is a filtered view of the review queue plus cached proposals. An ignored item is marked in the note node's `props` and recorded in the decisions export, so it is not proposed again and the mark survives a rebuild.
+An ingest item is one file or one pasted text. Items are derived, not stored: they are the note nodes in watched folders without an entity link, plus notes in a plan, with their cached proposals in `.state/cache/`. The Inbox is a filtered view of the review queue plus cached proposals. An ignored item is marked in the note node's `props` and recorded in the graph, so it is not proposed again.
 
-An applied batch is one Git commit with the file moves, front matter changes and resulting `graph/` changes, with the trailer `CAI-Batch: <id>`. Reverting a batch reverts that commit; caid then reloads the database from the export. Whether any past batch can be reverted or only the latest is an open question (→ 07).
+An applied batch is one Git commit with the file moves and front matter changes, with the trailer `CAI-Batch: <id>`. Reverting a batch reverts that commit; the vault change check then ingests the difference. Whether any past batch can be reverted or only the latest is an open question (→ 07).
 
 ### 7.7 What is extracted and where it goes
 
 | What was found | Destination |
 | --- | --- |
 | The note belongs to an existing entity | Note node linked to that entity; `entity_id` written to the note; the file is placed under the entity's domain root |
-| A new entity or relation that fits the model, with enough evidence | Core layer as `proposed` in the review queue; confirmed directly at autonomy level `auto` at or above `confidence.auto` |
-| A relation between entities of different domains | Cross-domain edge in the core layer, proposed or confirmed by confidence; never a folder move |
-| Content describing something planned or desired | Target element (state `target`) in the core layer, proposed; never replaces a baseline element until realized |
+| A new entity or relation that fits the model, with enough evidence | Core layer, in the review queue while it waits on a person; applied at autonomy level `auto` at or above `confidence.auto` |
+| A relation between entities of different domains | Cross-domain edge in the core layer at its confidence; in the review queue below the trust threshold; never a folder move |
+| Content describing something planned or desired | Target element (state `target`) in the core layer, in the review queue while it waits on a person; never replaces a baseline element until realized |
 | A free-form fact, action, question or idea | Working layer, with `created_by` set to the ingest run |
 | Matches an existing working item | Updates that item (evidence, `last_seen`) instead of duplicating |
 | Ambiguous domain, type or target (two candidates within 0.1) | Review queue as an unlinked note; nothing is written to the file |
@@ -210,14 +209,14 @@ An applied batch is one Git commit with the file moves, front matter changes and
 
 The review queue is a query over the graph, not a separate store. It holds:
 
-- proposed edges, including cross-domain ones
+- edges waiting for a decision, including cross-domain ones
 - unlinked and unclassified notes
 - ambiguous classifications (domain or type)
 - promotion candidates and merge proposals
 - model proposals
 - realization candidates (a baseline match for a target element; on confirmation the element flips to baseline, → 03 · Baseline and target)
 
-Decisions are confirm, reject, merge or reassign, written to the graph and the decisions export. Bulk-accept above a chosen confidence is available. A rejected proposal is never revived by automated classification (→ 03 · Front matter). Screens → 02 · Review queue.
+Decisions are confirm, reject, merge or reassign, written to the graph. Bulk-accept above a chosen confidence is available. A rejected proposal is never revived by automated classification (→ 03 · Front matter). Screens → 02 · Review queue.
 
 ## 9. Keep quality visible: health checks
 
@@ -236,7 +235,7 @@ Each check runs graph or file queries and returns a score from 0 to 100 plus the
 | Dangling references | `entity_id`, `related_entity_ids` or connector keys pointing at nothing | any | above 10 |
 | Edges missing evidence | Core edges with an empty `evidence` list | any | above 5% |
 | Unmapped relations | Catalog relations with no `vocabulary` term | any | not applicable |
-| Low-confidence edges | Share of core edges still proposed; oldest age in the review queue | above 20% or older than 30 days | above 40% |
+| Low-confidence edges | Share of core edges below `confidence.trusted`; oldest age of edges waiting in the review queue | above 20% or older than 30 days | above 40% |
 | Cardinality conflicts | Nodes with two current edges of a relation whose cardinality is `one`, within one state | any | above 5 |
 | Staleness | Core notes with `last_modified` older than the limit, weighted by type | above 10% | above 25% |
 | Source freshness | Time since last successful sync per scheduled connector (manual connectors excluded) | above 1 day | above 7 days |
@@ -245,11 +244,10 @@ Each check runs graph or file queries and returns a score from 0 to 100 plus the
 | Working duplicates | Working nodes with similarity of 0.9 or higher to a core node, not yet merged or archived | above 10 | above 50 |
 | Promotion backlog | Candidates and merge proposals waiting in the review queue | above 50 or older than 30 days | above 200 or older than 90 days |
 | Inbox age | Files in watched folders without a decision | any older than 7 days | any older than 30 days |
-| Export in sync | `graph/` matches the database | not applicable | any difference not covered by a pending write |
 | Projection in sync | Generic Node and Edge rows for core entities, notes and sources match the typed tables (same IDs, types, labels, common columns and props); working items excluded | not applicable | any difference |
 | Engine hygiene | Company-specific strings or model type names in the engine repository. Allowed: reference domain names under `methods/`, and anything under `tests/fixtures/` (fictional or anonymized only) | not applicable | any |
 
-Twenty-three checks in total. Each check is one file in `checks/` (engine built-ins, or workspace additions; → 03 · Workspace folder layout).
+Twenty-two checks in total. Each check is one file in `checks/` (engine built-ins, or workspace additions; → 03 · Workspace folder layout).
 
 **Overall score.** A weighted mean of the check scores, with weights per node type, and optionally per domain, in `workspace.yaml`. A failed check turns its card red; it does not block agents from reading the vault.
 
@@ -264,7 +262,7 @@ Twenty-three checks in total. Each check is one file in `checks/` (engine built-
 - The user creates, edits and deletes viewpoints in the Studio; agents use the viewpoint tools (→ 05). A viewpoint change alters no node, edge or type, so agents act on it at autonomy level `notify` by default.
 - A diagram viewpoint is also an editor in the Studio. Edits are staged and applied to the model together after a diff (→ 02). Agents do not draw: they can create a diagram viewpoint and change the model through the usual tools and autonomy levels.
 
-**Domain dashboards.** Each domain gets a default dashboard generated from `domains.yaml`: the hierarchy tree plus the cross-domain links panel. Dashboards are not viewpoints and are not listed with them. A workspace or the engine may give a domain a more specific dashboard (for example an org chart for Organization, a wiki-style page browser for Strategy). A dashboard can be duplicated into a viewpoint, and cannot be deleted while the domain exists. Screens → 02 · Domains.
+**Domain dashboards.** Each domain gets a default dashboard generated from `domains.yaml`: the hierarchy tree plus the cross-domain links panel. Dashboards are not viewpoints and are not listed with them. The engine ships generic view kinds (an org-chart view, a wiki-style browser) that render domain data loaded from the workspace; company data stays in the workspace. A dashboard can be duplicated into a viewpoint, and cannot be deleted while the domain exists. Screens → 02 · Domains.
 
 **Agents use the same views.** What the user edits by hand in a domain dashboard is the blueprint agents sort new content by (section 12).
 
@@ -337,10 +335,10 @@ Agents use the vault through one contract, `cai-mcp` (tools → 05), so commands
 - **Orient:** before working in a domain, the agent loads that domain's skill (12.2). `get_domain` supplies the live facts the skill refers to.
 - **Read:** agents call `search_context` and `traverse` instead of grepping the vault. Results follow the default visibility in section 3; `get_model` tells the agent which domains, types, relations and vocabulary terms exist.
 - **Answer a question:** the agent first looks for a viewpoint that fits. If none fits it creates one, so the next person or agent asking the same question reuses it.
-- **Write, notes:** agents edit the prose of Markdown notes directly.
+- **Write, notes:** agents (Claude Code, Cursor, and others) and the user edit note files directly. Those edits do not go through cai-mcp.
 - **Write, graph:** everything structural goes through MCP tools. `create_node` assigns the prefixed ID, applies the template and fills required fields. Changes to the model, including domains, go through `propose_model_change`.
 - **Validation feedback:** after editing notes the agent calls `validate_notes`, which returns each error with field and rule. The Studio shows the same errors as diagnostics.
-- **Commit gate:** a pre-commit hook flushes the export and runs a check on staged notes. It blocks Tier 1 schema errors only in enforced folders; warnings never block (→ 03 · Validation tiers).
+- **Commit gate:** a pre-commit hook runs a check on staged notes. It blocks Tier 1 schema errors only in enforced folders; warnings never block (→ 03 · Validation tiers).
 - **Grounding:** every agent answer cites node IDs and marks each as core or working.
 - **Without a running caid:** the MCP server starts caid on demand, so a terminal-only agent session works.
 
@@ -378,7 +376,7 @@ Shared by every domain skill and shipped as the method `methods/cross-references
 1. Decide whether the link is real: does one entity of this domain relate to a specific entity of another domain, with evidence?
 2. Look up the catalog (`get_model`, or the header's cross-domain table) for a relation between the two types.
 3. Reference both ends by node ID, never by path or title. Use `set_edges` for the edge; use `related_entity_ids` in front matter for weak links from a note.
-4. Set confidence and evidence honestly. Below the trust threshold the edge is proposed; do not raise confidence to avoid review.
+4. Set confidence and evidence honestly. Below the trust threshold the edge waits in the review queue; do not raise confidence to avoid review.
 5. Store one edge per fact, in the catalog's direction.
 6. If no relation exists, call `propose_model_change` for a new relation (pick its vocabulary term first, then a company name), or `remember` a free-text working edge while waiting. Never invent a core edge type.
 7. Do not copy content into another domain's folder tree and do not nest folders across domains. Put the content where its own domain says and link to it.
@@ -390,20 +388,22 @@ Four levels, set per action class in the Settings panel (stored in `workspace.ya
 
 | Level | Behavior |
 | --- | --- |
-| auto | The agent acts; the action is logged and reversible through Git or the review queue |
-| notify | The agent acts; the action also appears in a review feed in the Studio |
+| auto | The agent acts; the action is logged and reversible |
+| notify | The agent acts; the action is reported in notifications |
 | propose | The action is queued as a proposal until the user approves it |
 | blocked | Not available to agents |
+
+Follow-on work after a completed review decision is reported as a notification.
 
 | Action class | Default |
 | --- | --- |
 | Edit notes in the vault | auto |
 | Create, rename or move nodes and notes (up to 25 files) | auto |
-| Agent writes to the core through MCP (`create_node`, `update_node`, `set_edges`) | auto; edges and classifications below the trust threshold are stored as proposed |
+| Agent writes to the core through MCP (`create_node`, `update_node`, `set_edges`) | auto; edges and classifications below the trust threshold wait in the review queue |
 | Write working-layer nodes and edges (`remember`) | auto |
 | Classify and queue proposals (write proposed items to the review queue) | auto |
-| Apply ingest items without a person deciding (file moves, front matter, confirmed nodes and edges) | propose; at level `auto`, items at or above `confidence.auto` are applied and the rest queued |
-| Confirm or reject proposed edges | notify |
+| Apply ingest items without a person deciding (file moves, front matter, nodes and edges) | propose; at level `auto`, items at or above `confidence.auto` are applied and the rest queued |
+| Decide edges waiting in the review queue | notify |
 | Supersede a core edge | notify at confidence 0.7 or above, propose below |
 | Promote a working item to core | propose; at level `auto`, candidates at or above `promotion.auto_confidence` are promoted |
 | Merge a working node into a core node | propose (never auto) |
@@ -414,19 +414,19 @@ Four levels, set per action class in the Settings panel (stored in `workspace.ya
 | Realize a target element (flip it to baseline) | propose |
 | External writes of any kind | blocked in v1 (Jira writes and Confluence publishing included) |
 
-**Overrides.** A level can be overridden per agent profile (a skill declares the profile it runs under, for example a curator profile with `auto` for bulk edge confirmation), per domain, per input type (for example email) and per target type. Actions the user performs in the Studio are not agent actions and need no level. v1 starts with one general profile that uses the defaults above; further profiles (such as a curator) are added when a skill needs one (D37). The defaults are assumptions to tune.
+**Overrides.** A level can be overridden per agent profile (a skill declares the profile it runs under, for example a curator profile with `auto` for bulk acceptance of queued edges), per domain, per input type (for example email) and per target type. Actions the user performs in the Studio are not agent actions and need no level. v1 starts with one general profile that uses the defaults above; further profiles (such as a curator) are added when a skill needs one (D37). The defaults are assumptions to tune.
 
 ## 13. Workspace lifecycle
 
 A job change is a sequence of seven operations, each available from the Studio wizard and, where listed in 05 · Operational CLI, the CLI.
 
 1. **Create:** scaffold `workspaces/<name>/` from a template with an empty `model/`, initialize a Git repository that ignores `.state/`, and write a starter `workspace.yaml`.
-2. **Connect:** declare connectors (the vault root, Jira projects, Git repositories, the org chart, Confluence link settings), excluded folders and connector mappings in `workspace.yaml`; store credentials in the OS keychain under a workspace-scoped name.
+2. **Connect:** declare connectors (the vault root, Jira projects, the org chart, Confluence link settings), excluded folders and connector mappings in `workspace.yaml`; store credentials in the OS keychain under a workspace-scoped name.
 3. **Model:** propose, in order, domains (starting from the reference set and adapted to the material), types per domain, relations (each domain's hierarchy relation and the cross-domain relations) and expectations, from a sample of existing content following the modeling method (section 6). The user reviews and applies it, then writes or generates the domain overlays. First stakeholder questions are added as viewpoints; they steer what to ingest next. Ingest refines the model later.
 4. **Ingest:** fit existing content into the model (section 7). This step matters most.
-5. **Build:** run the ingest (`cai ingest run`): connectors, validation, graph and indexes, the first `graph/` export and the first health snapshot.
+5. **Build:** run the ingest (`cai ingest run`): connectors, validation, graph and indexes, and the first health snapshot.
 6. **Work:** activate the workspace; agents and the Studio see only that company's context. `cai sync-agents` generates the domain skills. Work runs in short cycles: a stakeholder question, a question-driven ingest for it, a look at the Completeness view, a pass through the review queue, and a model adjustment where the evidence calls for one.
-7. **Retire:** `cai workspace archive <name>` zips the folder including `graph/` and drops `.state/`; `cai workspace wipe <name>` deletes the folder and its keychain entries, after confirmation.
+7. **Retire:** `cai workspace archive <name>` zips the workspace folder, including a graph backup, and drops `.state/`; `cai workspace wipe <name>` deletes the folder and its keychain entries, after confirmation.
 
 Workspaces are isolated from each other (→ 04 · Workspace isolation). Cross-company learnings enter the platform repository only as generic methods, checked by the Engine hygiene check.
 
@@ -489,7 +489,7 @@ Sequencing and phase gates → 07.
 | D4 | The autonomy table is the single authority on automatic behavior, set from the Settings panel with sensible defaults. The separate `ingest.mode` and `promotion.mode` settings are removed; their behavior is autonomy levels plus an `auto` confidence threshold. |
 | D9 | "Stale owner sweep" becomes "Ownership sweep" (nodes whose owning unit was retired). |
 | D13 | The first model is inspired by the CAI skill and/or proposed by an agent from the current vault; this is the first migration step. |
-| D20 | Default search returns core baseline nodes, flags those below the trusted score, and excludes proposed edges unless asked. |
-| D35 (part) | Edges missing evidence and Unmapped relations become health checks (23 in total). The Slice lens, the Relation vocabulary view and Studio surfaces from the same decision are in 02. |
+| D20 | Default search returns core baseline nodes, flags those below the trusted score, and excludes edges below `confidence.trusted` unless a lower minimum confidence is set. |
+| D35 (part) | Edges missing evidence and Unmapped relations become health checks (22 in total). The Slice lens, the Relation vocabulary view and Studio surfaces from the same decision are in 02. |
 | D37 | v1 starts with one general agent profile that uses the default autonomy levels; further profiles are added when a skill needs one (was Q3). |
 | D38 | Agent and user preferences are working nodes with the label `preference`; they rank and sink like other working items and are never deleted, and there is no separate pinned file (was Q6). |

@@ -27,7 +27,7 @@ Owns: the deployment model, processes and start-up, storage locations and backup
 
 | Process | Started by | Listens on | Notes |
 | --- | --- | --- | --- |
-| caid | Studio on IDE start, `cai serve`, a login item, or on demand by cai-mcp, a Git hook or the CLI | 127.0.0.1:7421 | Single writer to the in-process graph database; writes through to `graph/` |
+| caid | Studio on IDE start, `cai serve`, a login item, or on demand by cai-mcp, a Git hook or the CLI | 127.0.0.1:7421 | Single writer to the in-process graph database |
 | cai-mcp | The agent, as a stdio child process | none | Starts caid on demand if it is not running |
 | Session recorder hooks | The agent's hook events | none | Append touched paths and graph calls to `.state/sessions/`; no file contents stored |
 | Studio extension host | VS Code | none | Client of caid |
@@ -36,24 +36,24 @@ Owns: the deployment model, processes and start-up, storage locations and backup
 
 The single-writer rule (a second caid on the same workspace refuses to start) is in 04 · Single writer.
 
-**Idle behavior.** Nothing runs when caid is stopped. Scheduled work (connector syncs, daily and weekly automations) runs through the OS scheduler calling the CLI one-shot, so it also works with the IDE closed. On start, caid compares the last indexed commit with `HEAD`, re-ingests only the difference and reloads the database if the export changed. With the Studio open, a timer polls the vault for changes (→ 04 · Change detection).
+**Idle behavior.** Nothing runs when caid is stopped. Scheduled work (connector syncs, daily and weekly automations) runs through the OS scheduler calling the CLI one-shot, so it also works with the IDE closed. On start, caid compares the last indexed commit with `HEAD` and re-ingests only the difference. With the Studio open, a timer polls the vault for changes (→ 04 · Change detection).
 
 ## 4. Storage locations
 
 | Location | Contents | Backed up |
 | --- | --- | --- |
 | `cai-platform/` | Engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
-| `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `graph/`, `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
-| `workspaces/<name>/.state/` | Live database (`db/`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | No: rebuilt from `graph/` and the vault; usage counters reset |
+| `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
+| `workspaces/<name>/.state/` | Live database (`db/`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
 
-**Git layout.** History, diffs and undo cover notes, model and graph. `.gitignore` excludes `.state/`. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
+**Git layout.** History, diffs and undo cover notes and model. `.gitignore` excludes `.state/`. The vault is local Git for rollback, with no remote. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
 
 ## 5. Network
 
 | Outbound connection | Purpose | Required |
 | --- | --- | --- |
-| Connected platforms (v1: Jira and Git remotes; Confluence links make no calls from caid) | Read access over HTTPS with API tokens | Per workspace |
+| Connected platforms (v1: Jira; Confluence links make no calls from caid) | Read access over HTTPS with API tokens | Per workspace |
 | Agent search of Confluence | An agent may search the linked spaces through its own tools, outside caid, and cite page links as evidence | Optional |
 | Model or embedding provider API | Embeddings and agent steps | Optional |
 | Package registries | Installing the engine and extension | Install time only |
@@ -83,7 +83,7 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 | `health.thresholds.*`, `health.weights.*` | 01 · Settings |
 | `studio.highlight_color` | 02 · Settings |
 
-**Fixed defaults (not settings):** the 5-second vault poll and write-through window, and the embedding batch of 16 chunks (→ 04 · Change detection, Persistence and reload, Embedding).
+**Fixed defaults (not settings):** the 5-second vault poll and the embedding batch of 16 chunks (→ 04 · Change detection, Embedding).
 
 ## 7. Install and upgrade
 
@@ -91,7 +91,7 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 
 **Provision a workspace.** Create, connect, model, ingest, build, work and retire are the lifecycle operations (→ 01 · Workspace lifecycle); the commands are in 05 · Operational CLI.
 
-**Update.** `git pull` plus `cai migrate`, which upgrades schema and export format versions in a workspace with a dry-run diff first. The export format version is in `graph/version.json` (→ 03 · Export format).
+**Update.** Update the platform checkout, then run `cai migrate`, which upgrades the schema in a workspace with a dry-run diff first.
 
 ## 8. Testing and release
 
@@ -114,21 +114,19 @@ A continuous-integration pipeline, versioning scheme and release cadence for the
 
 ## 10. Backup and recovery
 
-Only the Git repositories need backup. `.state/` is disposable.
+Restore the graph from a backup (→ 04 · Persistence). Usage counters reset.
 
 | Situation | Recovery |
 | --- | --- |
-| `.state/` lost or corrupted | `cai ingest run --rebuild` loads the export, regenerates the typed schema, re-embeds, derives domains and labels, and sets `last_seen` to `last_modified`. Nodes, edges, review decisions and working items are restored in full; only usage counters reset |
-| Export changed outside caid (pull, checkout) | caid reloads the database at the next check |
-| Export and database both changed | caid stops and asks which to keep (→ 04 · Persistence and reload) |
-| A bad ingest batch | Revert the batch's commit; caid reloads the database from the export (→ 01 · Items, batches and undo) |
-| Retiring a workspace | `cai workspace archive` zips the folder including `graph/` and drops `.state/`; `wipe` deletes the folder and keychain entries (→ 01 · Workspace lifecycle) |
+| `.state/` lost or corrupted | Restore the graph from a backup. Usage counters reset |
+| A bad ingest batch | Revert the batch's commit; the vault change check ingests the difference (→ 01 · Items, batches and undo) |
+| Retiring a workspace | `cai workspace archive` zips the workspace folder, including a graph backup, and drops `.state/`; `wipe` deletes the folder and keychain entries (→ 01 · Workspace lifecycle) |
 
 ## 11. Operational security
 
 Architecture-level controls are in 04 · Security architecture. Operating practices:
 
-- **Employer data.** Company content and credentials may be subject to the user's employment agreement. Notes, the `graph/` export (titles, summaries, relations and the company's structure), `model/` and domain overlays all count as company data.
+- **Employer data.** Company content and credentials may be subject to the user's employment agreement. Notes, the graph (titles, summaries, relations and the company's structure), `model/` and domain overlays all count as company data.
 - Keep workspaces outside the platform repository and outside personal cloud sync. Back up workspaces only to an employer-approved location.
 - Never commit company data to the platform repository; fixtures derived from a real vault are anonymized first.
 - Confirm with the employer what may be copied or kept after leaving; wipe removes the folder and keychain entries.
@@ -139,7 +137,7 @@ Architecture-level controls are in 04 · Security architecture. Operating practi
 
 - **Expected size:** under 20,000 nodes. At that size search is fast. The Git-based change check takes milliseconds at the current vault size and idle CPU is effectively zero.
 - **Targets** are in 00 · Success metrics (source change to refreshed index in under 10 seconds with the Studio open and under 15 minutes for remote sources while caid runs).
-- **Connector cadence:** Jira every 15 minutes while caid runs or on a scheduled one-shot; Git repositories on pull, manual or hourly; vault on change (→ 05 · Connector catalog).
+- **Connector cadence:** Jira every 15 minutes while caid runs or on a scheduled one-shot; vault on change (→ 05 · Connector catalog).
 - **Embedding load:** lazy and batched; the local model stops after 10 minutes idle.
 - **Concurrency:** one writer per workspace; one active workspace per caid.
 - **Not covered:** behavior well above the expected size; if the generic tables prove costly to keep in step they can shrink (→ 04 · Storage architecture).

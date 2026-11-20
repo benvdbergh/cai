@@ -37,20 +37,23 @@ The MCP tools mirror the API for agent use. Tools that change settings, autonomy
 | Area | HTTP endpoint (Studio, cai-mcp) | MCP tool |
 | --- | --- | --- |
 | Workspace | `GET /workspace`, `POST /workspace/activate` | none (Studio and CLI) |
-| Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_proposed`, `include_target`, `as_of`; returns nodes and chunks with rank | `search_context` |
+| Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`, `as_of`; returns nodes and chunks with rank | `search_context` |
 | Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
 | Named queries | `POST /graph/query`: read-only parameterized queries from a catalog of Cypher templates (for example `completeness`, `domain-tree`, `impact`, `gap`) | `impact` (others through viewpoints and the Studio) |
 | Node writes | `POST /nodes`, `PATCH /nodes/{id}`, `PUT /nodes/{id}/edges` | `create_node`, `update_node`, `set_edges` |
+| Hard delete | `DELETE /nodes/{id}` | `delete_node` |
 | Sources | `GET /sources/{node}`, `PUT /nodes/{id}/sources` | `link_source` |
 | Working memory | `POST /working`, `POST /working/{id}/promote` | `remember`, `promote` |
 | Review | `GET /review`, `POST /review/{id}/decide` | `list_review_items`, `resolve_review_item` |
+| Notifications | `GET /notifications` | none |
 | Model | `GET /model`, `POST /model/propose`, `POST /model/apply` (applying migrates the typed schema; approval is a person's decision in the Studio) | `get_model`, `propose_model_change` |
 | Domains | `GET /domains`, `GET /domains/{id}`, `POST /place` | `get_domain`, `where_does_this_belong` |
 | Viewpoints | `GET /viewpoints`, `GET/PUT/DELETE /viewpoints/{id}`, `POST /viewpoints/{id}/run` | `list_viewpoints`, `get_viewpoint`, `save_viewpoint`, `delete_viewpoint`, `run_viewpoint` |
 | Notes | `POST /notes/validate`, `POST /notes/{id}/rename`, `POST /notes/{id}/move` | `validate_notes`, `rename_note`, `move_note` |
-| Ingest | `POST /ingest/run` (`rebuild` reloads the database from `graph/`), `POST /ingest/scan`, `/ingest/plan`, `/ingest/apply` (dry run by default), `GET/POST /ingest/items`, `POST /ingest/items/{id}/decide`, `GET /ingest/batches`, `POST /ingest/batches/{id}/revert` | `ingest_plan`, `ingest_apply`, `list_ingest_items`, `decide_ingest_item`, `revert_ingest_batch` |
+| Ingest | `POST /ingest/run`, `POST /ingest/scan`, `/ingest/plan`, `/ingest/apply` (dry run by default), `GET/POST /ingest/items`, `POST /ingest/items/{id}/decide`, `GET /ingest/batches`, `POST /ingest/batches/{id}/revert` | `ingest_plan`, `ingest_apply`, `list_ingest_items`, `decide_ingest_item`, `revert_ingest_batch` |
 | Health | `GET /health`, `GET /health/{check}` (optionally per domain) | `health_summary` |
+| Connectors | `GET /connectors`: per connector, last sync, error counts and skipped items | none |
 | Automations | `GET /automations`, `POST /automations/{id}/run` | `run_automation` |
 | Settings | `GET /settings`, `PUT /settings` | none |
 | Events | `GET /events`: server-sent events for ingest, health, review and run status | none |
@@ -63,8 +66,9 @@ The MCP tools mirror the API for agent use. Tools that change settings, autonomy
 - `save_viewpoint` validates a definition and writes `model/viewpoints/<id>.yaml`. `run_viewpoint` returns the same result the Studio shows: tree, rows, matrix, heatmap, or for a diagram the elements, relations and laid-out positions.
 - `impact` takes a node ID and returns what depends on it, grouped by vocabulary term (semantics → 03 · Relations and vocabulary).
 - `create_node` assigns the prefixed ID, applies the template and fills required fields.
+- `delete_node` removes the node, its edges and its note links. Agent calls are gated at autonomy level `propose`. Retire is a status change through `PATCH /nodes/{id}`.
 - `validate_notes` returns each error with field and rule.
-- All other graph writes go through caid; agents never write the export by hand.
+- All other graph writes go through caid.
 - `/ingest/apply` is a dry run by default.
 
 ## 5. Authentication and authorization
@@ -87,8 +91,8 @@ The CLI is deliberately small: it exists for hooks, the OS scheduler, install an
 | `cai setup`, `cai migrate` | Install and update (→ 06) |
 | `cai serve` | Login item, manual start |
 | `cai workspace new`, `use`, `archive`, `wipe` | Lifecycle (the Studio wizard calls the same operations; → 01 · Workspace lifecycle) |
-| `cai ingest run [--rebuild]` | Git hooks, OS scheduler, recovery from a lost `.state/` |
-| `cai check [--staged]`, `cai export --flush` | Pre-commit hook |
+| `cai ingest run` | Git hooks, OS scheduler |
+| `cai check [--staged]` | Pre-commit hook |
 | `cai run <automation> [--dry-run]` | OS scheduler |
 | `cai test` | Fixture tests against sample workspaces |
 | `cai sync-agents` | Generating agent adapters and domain skills |
@@ -109,7 +113,6 @@ One interface for every platform: **authenticate, list changes since a cursor, f
 | Vault (local file system) | The configured vault root: Git diff and status, or a hash scan; the inbox and excluded folders | Notes (agents and the user, as plain files) | Note node to entity node | On change; configured by `connectors.vault.root` (D26) |
 | Confluence (v1: links only) | Nothing automatically. An agent may search the linked spaces through its own tools and cite page links as evidence | Nothing | Entity node to a page, through a source node of kind `confluence_page` | A link is created when a note declares `confluence` or an agent calls `link_source`; no sync and no publish in v1, both come later |
 | Jira | All work items in configured projects (JQL) | Nothing | Nodes of the mapped type with key and URL; relations as mapped | Incremental by updated timestamp, every 15 minutes while caid runs or on a scheduled one-shot |
-| Git repositories | Markdown and decision records in configured external repositories | Nothing | Nodes and notes to Git path | On pull, manual or hourly |
 | Org chart | CSV or JSON export from the HR system | Nothing | Nodes of the mapped types | Manual import |
 
 **Vault connector.** Change detection mechanics are in 04 · Change detection. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. The vault lives inside the workspace repository by default and for every new workspace, so an ingest batch is one commit; a referenced vault is a fallback for a vault that cannot move (D36).
@@ -153,7 +156,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 
 **Hooks and schedulers.**
 
-- Git hooks: post-commit, post-merge and post-checkout call `cai ingest run`; pre-commit calls `cai export --flush` and `cai check --staged`.
+- Git hooks: post-commit, post-merge and post-checkout call `cai ingest run`; pre-commit calls `cai check --staged`.
 - Session recorder: the agent's hook events call `cai session record`, which appends touched paths and graph calls to `.state/sessions/`; no file contents are stored.
 - The OS scheduler calls `cai run` and `cai ingest run` one-shot.
 - The Studio registers the MCP server in the IDE it runs in.
@@ -164,7 +167,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 - Non-local origins and calls without the session token are rejected.
 - `validate_notes` returns each validation error with its field and rule; the Studio shows the same as diagnostics.
 - Tool calls at autonomy level `propose` are queued, not executed; at `blocked` they are refused.
-- Connector status reports last sync, error counts and skipped items (→ 02 · Connectors).
+- Connector status is `GET /connectors` (→ 02 · Connectors).
 - Source freshness and Source link integrity are the health checks that surface connector problems (→ 01).
 - v1 connectors perform no writes, so no write-failure handling exists.
 

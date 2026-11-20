@@ -29,7 +29,7 @@ The side panel has these groups:
 
 | Group | Entries |
 | --- | --- |
-| Workflow | Ingest, Review queue, Working memory |
+| Workflow | Ingest, Review queue, Notifications, Working memory |
 | **Domains** | One entry per domain, plus Relation vocabulary |
 | Explore | Graph explorer, Completeness, Front matter, Connectors |
 | Viewpoints | The user's and agents' viewpoints |
@@ -56,12 +56,11 @@ The Studio follows the configured VS Code theme through the editor's theme varia
 
 ## 4. Common interaction patterns
 
-- **Apply and diff.** Bulk adoption, model changes, settings and diagram edits show the resulting diff before writing. Notes and `graph/` changes appear as an ordinary Git diff afterwards.
+- **Apply and diff.** Bulk adoption, model changes, settings and diagram edits show the resulting diff before writing. Note changes appear as an ordinary Git diff afterwards.
 - **Apply all trusted.** One action applies every proposal at or above `confidence.trusted`; the rest stays for inspection.
 - **Edit before applying.** Domain, type, folder and link of a proposal are editable before it is applied.
 - **Batch history.** Applied batches are listed with their files and graph changes, and can be reverted.
 - **Offer, don't invent.** When a user draws or adds a cross-domain edge, the allowed relations between the two types are offered from the catalog with their vocabulary term. If no relation fits, the Studio offers *Propose model change*.
-- **Blocking prompt.** If `graph/` and the database both changed since the last sync, the Studio shows a blocking prompt asking which to keep (conflict rules → 04 · Persistence and reload).
 - **Hosted provider indicator.** The Studio shows an indicator when the active workspace uses a hosted embedding or model provider.
 - **Jump links.** Failing cells, problems and review items open the offending nodes, notes or files.
 
@@ -90,7 +89,7 @@ Interactions:
 - Add an entity (creates the node and a note from the type's template, placed in the tree).
 - Move an entity under another parent (edits the hierarchy edge, then offers to move the folder).
 - Retire an entity (status deprecated, edges superseded). Hard delete exists only as an explicit action at autonomy level `propose` (D2, → 03 · Retire versus delete).
-- Confirm or add a cross-domain edge (section 4).
+- Add a cross-domain edge (section 4).
 - Open the domain overlay, the hub note or the assembled domain skill.
 - Jump to the Completeness view filtered to the domain.
 
@@ -106,23 +105,27 @@ Interactions: create, edit, duplicate, rename, delete; save writes the viewpoint
 
 ### 5.5 Review queue
 
-Shows unclassified notes, ambiguous classifications (domain or type), proposed edges including cross-domain ones, promotion candidates, merge proposals, realization candidates and model proposals, with confidence and evidence.
+Shows unclassified notes, ambiguous classifications (domain or type), edges waiting for a decision including cross-domain ones, promotion candidates, merge proposals, realization candidates and model proposals, with confidence and evidence.
 
 Interactions: confirm, reject, merge or reassign (accept labels are specific to each kind, from the Studio design canvas); bulk-accept above a chosen confidence; open the note. A model proposal opens a diff of the model files with *Apply*, which bumps the model version. Queue semantics → 01 · Review queue.
 
-### 5.6 Working memory
+### 5.6 Notifications
+
+A list distinct from the Review queue. It shows the result of work the agent or platform does after a decision, and where a notify-level action is reported.
+
+### 5.7 Working memory
 
 Working nodes and edges by priority, with evidence, last seen and use count. The header shows the autonomy level of promotion (from the Studio design canvas, → 07 · Design status, C3). Interactions: promote, merge into a core node, archive, add an item. Rules → 01 · Remember.
 
-### 5.7 Health overview
+### 5.8 Health overview
 
 Score per node type and per domain, a 30-day trend and the top 10 problems. Click a problem to open the offending nodes. Checks → 01 · Health checks.
 
-### 5.8 Front matter
+### 5.9 Front matter
 
 Validity by tier and node type, an error list with field and rule. Quick fixes: add a missing field, fix a prefix. Rules → 03 · Front matter, Validation tiers.
 
-### 5.9 Completeness
+### 5.10 Completeness
 
 Measures the model against its own expectations (→ 03 · Expectations). Four headline numbers: expectations met, nodes failing at least one expectation, expectations below target, types with no expectation. Cells use the ok, warn and fail bands of the Expectations check (→ 01 · Health checks), and are empty when no nodes exist.
 
@@ -136,23 +139,23 @@ Measures the model against its own expectations (→ 03 · Expectations). Four h
 
 Interactions: click a cell to list the failing nodes and the missing path; create stubs (a note from the type's template plus a proposed core node); open nodes in the Graph explorer; open `expectations.yaml`. Without declared expectations the view falls back to model-agnostic facts.
 
-### 5.10 Graph explorer
+### 5.11 Graph explorer
 
-Neighborhood of a node, filtered by type, domain, layer, relation, minimum confidence and as-of date; its notes and sources. Interactions: open note, copy node ID, show path between two nodes, confirm an edge.
+Neighborhood of a node, filtered by type, domain, layer, relation, minimum confidence and as-of date; its notes and sources. Interactions: open note, copy node ID, show path between two nodes.
 
-### 5.11 Connectors
+### 5.12 Connectors
 
 Per connector (including the vault): configuration, status, last sync, error counts, skipped items, source link integrity. Interactions: trigger sync, view skipped items, link a node to a source, edit the vault root and mappings. Connector behavior → 05.
 
-### 5.12 Automations
+### 5.13 Automations
 
-Catalog, run history, logs, last output, pending proposals. Interactions: run, dry-run, view diff, approve a proposal. Catalog → 01 · Automations.
+Catalog, last output, pending proposals. Interactions: run, dry-run, view diff, approve a proposal. Catalog → 01 · Automations.
 
-### 5.13 Settings
+### 5.14 Settings
 
 All settings with the effective default beside each value, including the **autonomy matrix** (one level per action class, with optional overrides per agent profile, domain, input type and target type) and the Studio appearance (highlight color). Editing a value shows the diff before writing `workspace.yaml`. The settings index is in 06 · Environment configuration.
 
-### 5.14 Workspace
+### 5.15 Workspace
 
 Active workspace, switch, create, archive, wipe, with the new-workspace wizard (lifecycle → 01 · Workspace lifecycle).
 
@@ -195,7 +198,6 @@ Specified:
 
 - **Validation errors** show as diagnostics with the field and rule (rules → 03 · Validation tiers).
 - **Viewpoint errors** are reported inline on save.
-- **Conflict** between `graph/` and the database is a blocking prompt (section 4).
 - **Empty:** a Completeness cell is empty when no nodes exist; Completeness without expectations falls back to model-agnostic facts; a workspace with no domains and no types is valid and starts that way (→ 03 · Model files).
 - **Progress and refresh:** views subscribe to server-sent events for ingest, health, review and run status.
 
@@ -215,6 +217,6 @@ The Studio inherits the VS Code theme variables, including high-contrast themes,
 
 | # | Decision |
 | --- | --- |
-| D33 | The default domain views become domain dashboards in a Domains group of the side panel; they are not viewpoints. Organization uses an org chart explorer and Strategy a wiki-style browser. |
+| D33 | The default domain views become domain dashboards in a Domains group of the side panel; they are not viewpoints. |
 | D34 | The Studio follows the VS Code theme; `studio.highlight_color` sets the accent. |
-| D35 (part) | Slice has a node mode and a question mode. The Studio hands questions to the IDE's agent and never calls a model itself. Model proposals, entity retirement and the export conflict prompt get Studio surfaces. (Phase placement → 07; health checks → 01.) |
+| D35 (part) | Slice has a node mode and a question mode. The Studio hands questions to the IDE's agent and never calls a model itself. Model proposals and entity retirement get Studio surfaces. (Phase placement → 07; health checks → 01.) |

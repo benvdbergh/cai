@@ -20,10 +20,10 @@ Owns: architectural principles, components, technology stack, the engine and wor
 
 Product principles are in 00. The principles that shape the technical design:
 
-1. **The graph is the source of truth for structure and memory; notes and platforms hold the detail.** The graph never stores note bodies. It is written through to a Git-tracked export. Embeddings, chunks, usage counters and caches are derived and rebuildable (→ Persistence and reload).
+1. **The graph is the source of truth for structure and memory; notes and platforms hold the detail.** The graph never stores note bodies. The live graph is the database. Embeddings, chunks, usage counters and caches are derived (→ Persistence).
 2. **Typed storage, one search surface.** The workspace's types and relations generate the database schema; generic tables serve search and type-agnostic traversal (→ Storage architecture).
 3. **Native or skill, by a simple rule.** Deterministic work that needs state, indexes or identical behavior in every agent is native; judgment and writing quality stay in skills (→ Native versus skill).
-4. **One workspace is one folder tree and one Git repository** for notes, model, graph export and settings; indexes, caches and logs sit in an ignored `.state/` (layout → 03 · Workspace folder layout).
+4. **One workspace is one folder tree and one Git repository** for notes, model and settings; the live graph, indexes, caches and logs sit in an ignored `.state/` (layout → 03 · Workspace folder layout).
 5. **Thin front end, fat service.** The Studio renders views; all logic sits in a local service used by agents, the Studio and the operational CLI (→ Frontend architecture).
 6. **Agent-agnostic by contract.** Agents edit note prose as plain files and use the MCP tools for everything structural (contract → 01 · Agent work; tools → 05).
 7. **Loopback only, token required.** Services bind to loopback only and require a per-session token (→ Security architecture). This implements the local-first principle in 00.
@@ -40,10 +40,10 @@ Everything runs on one workstation. Network traffic leaves only for the company'
 | caid (engine service) | Single local process and the only writer of the graph database: query, validate, classify, ingest, rank, promote, run checks and automations; hosts the review queue and the connectors | HTTP on 127.0.0.1:7421 |
 | cai-mcp | Context search, graph, working-memory, review, model, domain, viewpoint, ingest and structural tools for any agent | MCP over stdio, stateless proxy to caid; one instance per agent session |
 | cai (operational CLI) | The few commands that hooks, the OS scheduler, install and tests need | Command line; uses caid, or runs one-shot |
-| Connectors | Pull or link knowledge from company platforms into notes and nodes. v1: vault (local file system), Confluence (links only), Jira, Git repositories, org chart | Run inside caid, one interface; credentials from the OS keychain |
+| Connectors | Pull or link knowledge from company platforms into notes and nodes. v1: vault (local file system), Confluence (links only), Jira, org chart | Run inside caid, one interface; credentials from the OS keychain |
 | Session recorder | Agent hooks that log which notes a chat read or edited, as context for classification | Hook scripts calling `cai session record` |
 | Local embedding model | Embeds note summaries and chunks | Ollama-compatible API on 127.0.0.1:11434; replaceable by a hosted API |
-| Workspace store | One company's notes, model, graph export and settings (Git), plus the live database, caches and logs (`.state/`, ignored) | Files under `workspaces/<name>/` |
+| Workspace store | One company's notes, model and settings (Git), plus the live graph database, caches and logs (`.state/`, ignored) | Files under `workspaces/<name>/` |
 
 Tool, endpoint and command catalogs are in 05. The processes, ports and start-up behavior are in 06.
 
@@ -53,7 +53,7 @@ The embedded database allows one writer, so one caid instance owns `.state/db/`.
 
 ### 3.3 Typical flow
 
-The user or an agent edits a note, or a source changes. The vault connector's change check or another connector hands it to the ingestion pipeline (→ Ingestion pipeline), which parses the note, decides its domain, links it to an entity node (or proposes a link with a confidence score), reconciles the result with the graph, updates indexes, writes through to `graph/` and emits an event. Ambiguous items land in the review queue. A file in a watched inbox folder, or text pasted into the Studio, takes the same route. An agent can call `remember` at any time to add working-layer knowledge. The Studio refreshes, and the next agent query sees the new context.
+The user or an agent edits a note, or a source changes. The vault connector's change check or another connector hands it to the ingestion pipeline (→ Ingestion pipeline), which parses the file, decides its domain, links a note to an entity node (or records a link with a confidence score), reconciles the result with the graph, updates indexes and emits an event. Ambiguous items land in the review queue. A file in a watched inbox folder, or text pasted into the Studio, takes the same route. An agent can call `remember` at any time to add working-layer knowledge. The Studio refreshes, and the next agent query sees the new context.
 
 ## 4. Technology stack
 
@@ -82,8 +82,8 @@ cai-platform/
   schema/           engine schemas: node, edge, front matter, model file formats
   engine/           caid: model loader, graph and vector adapters, ingestion pipeline
                     (scan, plan, classify, extract, apply), ranking, promotion,
-                    review queue, export writer
-  connectors/       vault/, confluence/ (links), jira/, git/, orgchart/
+                    review queue
+  connectors/       vault/, confluence/ (links), jira/, orgchart/
   checks/           built-in health checks (one file per check)
   automations/      built-in workflows, versioned, with tests
   methods/          agent-neutral skills: modeling method, input-to-model method,
@@ -106,12 +106,12 @@ cai-platform/
 | This company's way of working in a domain | Never | `model/domains/<domain>.md` |
 | Saved viewpoints | Never (the domain dashboards are generated) | `model/viewpoints/` |
 | Org chart, products, notes, folder structure | Never | Always |
-| Nodes, edges, review decisions, working memory | Never | `graph/` (tracked), live copy in `.state/db/` |
+| Nodes, edges, review decisions, working memory | Never | `.state/db/` (the live graph) |
 | Connector configuration (vault root, project keys, mappings), excluded folders, folder names | Never | `workspace.yaml` |
 | Ranking, promotion, resolution, ingest, autonomy and Studio appearance settings | Defaults | `workspace.yaml`, edited in the Studio Settings panel |
 | Credentials | Never | OS keychain entry reference only |
 | Embeddings, chunks, usage counters | Never | `.state/`, rebuilt or reset when lost |
-| Typed tables, generic tables, labels | The generator and the projection mechanism | Declared in `model/`; built in `.state/db/` and rebuilt from `graph/` |
+| Typed tables, generic tables, labels | The generator and the projection mechanism | Declared in `model/`; built in `.state/db/` |
 | Health checks and automations | Built-ins | Additions in `checks/` and `automations/` |
 
 The Engine hygiene check (→ 01 · Health checks) enforces the left column. The workspace layout itself is in 03.
@@ -124,7 +124,7 @@ caid serves one active workspace at a time on 127.0.0.1:7421. It:
 - Generates the typed schema from the model and keeps the generic projections in step.
 - Runs the vault change check and scheduled connector syncs while it runs.
 - Runs ingestion, classification, validation, ranking, promotion, health checks and automations.
-- Owns the review queue: a query over the graph (proposed edges, unlinked notes, ambiguous classifications, promotion candidates, merge proposals, model proposals, realization candidates). Decisions are written to the graph and `decisions.jsonl`.
+- Owns the review queue: a query over the graph (edges waiting for a decision, unlinked notes, ambiguous classifications, promotion candidates, merge proposals, model proposals, realization candidates). Decisions are written to the graph.
 - Turns arriving inbox files and pasted text into ingest items with proposals, and records each applied batch so it can be reverted.
 - Enforces autonomy levels (table → 01 · Autonomy levels) and logs each action.
 - Serves search, graph queries, domain views and health data, and streams events.
@@ -135,16 +135,16 @@ Eight steps. Product behavior around them (inbox, bulk adoption, batches) is in 
 
 1. **Detect a change:** the vault connector's change check, and scheduled delta queries for remote sources.
 2. **Normalize:** connectors write or update notes under the vault with a source link, or upsert nodes of the type named in their mapping.
-3. **Parse:** read front matter, create or update the note node, assign a validation tier. Excluded folders are skipped; non-text files are listed as "needs text".
+3. **Parse:** read front matter, decide the node kind (→ 03 · Node kinds), assign a validation tier. Excluded folders are skipped; non-text files are listed as "needs text".
 4. **Link or classify:** a note with `entity_id` is linked to that entity. Otherwise the classifier works top-down (domain, then type and target entity) as specified in 01 · Classification behavior.
 5. **Reconcile:** each new edge or node is compared with the graph; exactly one outcome follows: add, update, supersede or ignore (→ 03 · Lifecycle).
-6. **Resolve edges:** `related_entity_ids`, connector keys and source references become edges at their confidence, including cross-domain edges. Those below the floor are dropped, those between floor and trust are proposed. A hierarchy relation inside a domain is resolved the same way.
+6. **Resolve edges:** `related_entity_ids`, connector keys and source references become edges at their confidence, including cross-domain edges. Those below the floor are dropped, those between floor and trust wait in the review queue. A hierarchy relation inside a domain is resolved the same way.
 7. **Embed:** changed notes and node summaries only; delete vectors of removed notes (→ Embedding).
-8. **Export and emit:** write through to `graph/` and emit an event.
+8. **Emit:** emit an event.
 
 ## 8. Change detection
 
-Git first, no always-on watcher. For a vault inside a Git repository, caid stores the last indexed commit in `.state/last-commit`. A check runs `git diff --name-status <last>..HEAD` and `git status --porcelain` scoped to the vault, then re-ingests only the files listed. Deleted and renamed files update their nodes and links. A moved folder is a set of renames, so nodes keep their IDs, and the domain is re-derived from the new location only for notes without a primary link. A vault that is not in a Git repository falls back to a content-hash scan.
+Git first, no always-on watcher, so a manual vault-file change is knowledge ingestion (→ 01 · Everyday sorting). For a vault inside a Git repository, caid stores the last indexed commit in `.state/last-commit`. A check runs `git diff --name-status <last>..HEAD` and `git status --porcelain` scoped to the vault, then re-ingests only the files listed. Deleted and renamed files update their nodes and links. A moved folder is a set of renames, so nodes keep their IDs, and the domain is re-derived from the new location only for notes without a primary link. A vault that is not in a Git repository falls back to a content-hash scan.
 
 - **Triggers:** post-commit, post-merge and post-checkout hooks call the CLI. While the Studio is open, a poll every 5 seconds picks up saved but uncommitted edits, including new files in the inbox. When caid is stopped nothing runs; the next start catches up from the diff.
 - **Cost:** milliseconds at the current size; idle CPU is effectively zero.
@@ -187,16 +187,11 @@ The typed schema is derived from `model/`, so it changes when the model changes.
 2. migrates the live database, adding tables and columns in place where the database supports it and rebuilding the affected tables to rename or retype;
 3. regenerates the projections.
 
-`graph/` stays in one generic format, so a rebuild from it always produces the current schema (→ 03 · Storage structure). Upgrading the platform itself is `cai migrate` (→ 06 · Install and upgrade).
+Upgrading the platform itself is `cai migrate` (→ 06 · Install and upgrade).
 
-## 13. Persistence and reload
+## 13. Persistence
 
-Every write goes to the database and through to the export within 5 seconds. Export contents are defined in 03 · Export format.
-
-- The pre-commit hook flushes pending writes first.
-- If the export changed outside caid (pull, checkout), caid reloads the database at the next check.
-- If both changed since the last sync, caid stops, reports the conflict and asks which to keep (the Studio shows a blocking prompt, → 02).
-- If `.state/` is lost, the database is rebuilt from the export (procedure → 06 · Backup and recovery).
+The live graph is the database. Backups of the graph are daily or manual. If `.state/` is lost, restore the graph from a backup (→ 06 · Backup and recovery). Embeddings, chunks, usage counters and caches are derived.
 
 ## 14. Embedding
 
@@ -245,7 +240,7 @@ Deterministic work that needs state, indexes or identical behavior in every agen
 | Graph reads and writes, search | All of it, through MCP | Query language stays out of agents entirely |
 | Connector sync | All of it | None |
 | Session intel | Recorder, touch-list, classification packet | The improvement review's judgment |
-| Drafting documents | Templates and structure checks | The writing itself, called through cai-mcp |
+| Drafting documents | Templates and structure checks | The writing itself, by editing the note file |
 
 ## 18. Workspace isolation
 
@@ -258,7 +253,7 @@ v1 has no accounts or permissions (D6), so safety comes from keeping everything 
 - **Loopback only.** caid binds to 127.0.0.1, rejects non-local origins and requires a random per-session token in a user-only file. The Studio, cai-mcp and the CLI read the token from that file.
 - **Secrets in the keychain.** `workspace.yaml` holds only a keychain entry name; logs redact tokens.
 - **Read-only queries.** Graph queries run from a named catalog with parameters; no free-form write queries are exposed to agents.
-- **Writes are visible.** Notes change as files; graph and model changes go through caid and appear in Git history as diffs. The pre-commit hook blocks Tier 1 schema errors in enforced folders.
+- **Writes are visible.** Notes and model files change as files and appear in Git history; graph changes go through caid. The pre-commit hook blocks Tier 1 schema errors in enforced folders.
 - **Working memory is untrusted by default.** Working items carry writer and evidence and are excluded from default search, so content from an untrusted source cannot reach default answers until promoted.
 - **Autonomy levels bound agents.** Every action is logged with the level that allowed it (table → 01 · Autonomy levels). Hard deletes, bulk changes, folder moves above the file limit, model changes (including domains) and merges into core need approval by default. External writes are blocked in v1; a later external write needs a previewed diff and approval.
 - **Skills are data, not authority.** Autonomy levels apply regardless of what a skill says; agents cannot change settings. Tools that change settings, autonomy or the workspace are not exposed to agents (→ 05).
@@ -268,7 +263,7 @@ Operational handling of employer data is in 06 · Operational security.
 
 ## 20. Architecture decisions and trade-offs
 
-**Why not an existing agent-memory layer.** Those layers extract free-form entities and own their store, while this platform needs a typed core defined by each workspace and a graph exported to Git. It adopts these ideas instead:
+**Why not an existing agent-memory layer.** Those layers extract free-form entities and own their store, while this platform needs a typed core defined by each workspace and a live graph in the local database. It adopts these ideas instead:
 
 | System | Idea adopted | Where it lands |
 | --- | --- | --- |
