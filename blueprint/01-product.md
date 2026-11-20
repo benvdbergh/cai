@@ -245,9 +245,8 @@ Each check runs graph or file queries and returns a score from 0 to 100 plus the
 | Promotion backlog | Candidates and merge proposals waiting in the review queue | above 50 or older than 30 days | above 200 or older than 90 days |
 | Inbox age | Files in watched folders without a decision | any older than 7 days | any older than 30 days |
 | Projection in sync | Generic Node and Edge rows for core entities, notes and sources match the typed tables (same IDs, types, labels, common columns and props); working items excluded | not applicable | any difference |
-| Engine hygiene | Company-specific strings or model type names in the engine repository. Allowed: reference domain names under `methods/`, and anything under `tests/fixtures/` (fictional or anonymized only) | not applicable | any |
 
-Twenty-two checks in total. Each check is one file in `checks/` (engine built-ins, or workspace additions; → 03 · Workspace folder layout).
+Twenty-one checks in total. Each check is one file in `checks/` (engine built-ins, or workspace additions; → 03 · Workspace folder layout).
 
 **Overall score.** A weighted mean of the check scores, with weights per node type, and optionally per domain, in `workspace.yaml`. A failed check turns its card red; it does not block agents from reading the vault.
 
@@ -428,7 +427,7 @@ A job change is a sequence of seven operations, each available from the Studio w
 6. **Work:** activate the workspace; agents and the Studio see only that company's context. `cai sync-agents` generates the domain skills. Work runs in short cycles: a stakeholder question, a question-driven ingest for it, a look at the Completeness view, a pass through the review queue, and a model adjustment where the evidence calls for one.
 7. **Retire:** `cai workspace archive <name>` zips the workspace folder, including a graph backup, and drops `.state/`; `cai workspace wipe <name>` deletes the folder and its keychain entries, after confirmation.
 
-Workspaces are isolated from each other (→ 04 · Workspace isolation). Cross-company learnings enter the platform repository only as generic methods, checked by the Engine hygiene check.
+Workspaces are isolated from each other (→ 04 · Workspace isolation). Cross-company learnings enter the platform repository only as generic methods.
 
 **Acceptance.** New company workspace to first useful search in under 1 working day (→ 00 · Success metrics).
 

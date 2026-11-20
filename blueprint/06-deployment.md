@@ -96,9 +96,9 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 ## 8. Testing and release
 
 - `cai test` runs fixture tests against sample workspaces under `tests/fixtures/`.
-- Fixtures are fictional or anonymized, and are excluded from the Engine hygiene check (D7). Examples taken from the real vault are anonymized first.
+- Fixtures are fictional or anonymized (D7). Examples taken from the real vault are anonymized first.
 - Each automation ships with a fixture-based test (→ 01 · Automations).
-- Benchmark tools and release scripts live in `tools/`. Phase 0 has no Engine hygiene lint and no pre-push hook (D46); the Engine hygiene check itself arrives with the health checks (→ 01 · Health checks).
+- Benchmark tools and release scripts live in `tools/`. There is no Engine hygiene lint, pre-push hook or Engine hygiene health check (D46, D47).
 - Each roadmap phase ends with an exit gate that must be met before the next starts (→ 07).
 
 Continuous integration (`.github/workflows/ci.yml`) runs on every pull request and on `main`, on Windows and Linux: typecheck and the unit tests; `cai test` joins it once the CLI exists. A versioning scheme and release cadence are not defined yet (→ 07 · Open questions and gaps, G2).
@@ -158,5 +158,5 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 
 | # | Decision |
 | --- | --- |
-| D7 | Fixtures for tests live under `tests/fixtures/`, are fictional or anonymized, and are excluded from the hygiene check. Examples taken from the real vault are anonymized first. |
+| D7 | Fixtures for tests live under `tests/fixtures/`, are fictional or anonymized. Examples taken from the real vault are anonymized first. |
 | D41 | v1 supports Windows first (Credential Manager, Task Scheduler, login item); macOS and Linux come later. |
