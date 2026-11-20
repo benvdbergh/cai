@@ -1,7 +1,7 @@
 ---
 id: FEAT-002
 title: Model loader and validation
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [03, 04, 05]
 source: Phase 1 task "Model loader and validation, including domains, roots and hierarchy relations" (07 · Phase 1 — Engine)
@@ -43,13 +43,13 @@ Outcome: one engine module that reads a workspace's model files, checks them aga
    - two domain roots that are equal, or one inside the other;
    - a type without a domain, or with a domain that `domains.yaml` does not list;
    - a duplicate type name or prefix, or a prefix equal to a reserved engine prefix (NOTE, SRC, MEM, EDG);
-   - a type without a `label`;
    - a relation whose from or to list names a type that `types.yaml` does not list;
    - a relation whose `cardinality` is not `one` or `many`, or a duplicate relation type;
    - a relation whose `vocabulary` is not one of the standard terms in 03 · Relations and the relation vocabulary;
    - a `hierarchy_relation` that is not in the catalog, or whose from or to types are not all types of that domain.
 5. Warnings (the model stays valid):
    - a relation without a vocabulary term (it is listed as unmapped);
+   - a type without a `label` (views and agents fall back to the type `name`);
    - a domain whose `overlay` file does not exist, or whose `method` is not in `methods/domains/`;
    - an unknown key in any model file entry.
 6. The loader never reads note contents and contains no company or type names of its own (00 · Boundaries).
@@ -66,8 +66,11 @@ Outcome: one engine module that reads a workspace's model files, checks them aga
 - AC-002.8: Given a relation without a vocabulary term, when the model is loaded, then the result is valid and has a warning that lists the relation as unmapped.
 - AC-002.9: Given a model file with a YAML syntax error, when the model is loaded, then the result is invalid, the error names the file and line, and findings from the other model files are still reported.
 - AC-002.10: Given the same model files, when the model is loaded twice, then both results list the same findings in the same order.
+- AC-002.11: Given a type without a `label`, when the model is loaded, then the result is valid, has a warning naming the type, and the loaded type uses its `name` as label.
 
-## Open questions
+## Decisions
 
-- Is a type without a `label` an error (proposed here) or a warning with the type `name` as fallback? 03 says each type declares a label but does not say what model load does without one.
-- Should the prefix format be checked (for example 2 to 5 capital letters)? 03 gives the ID format but no rule for the prefix itself, so this spec does not check it.
+Answered by the product owner on Nov 20, 2026, before approval:
+
+- A type without a `label` is a warning, not an error; the type `name` is used as its label (AC-002.11).
+- ID prefixes have no fixed format. Model load checks only that they are unique and not reserved.
