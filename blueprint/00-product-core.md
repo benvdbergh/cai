@@ -119,7 +119,6 @@ Targets are acceptance goals for v1. The checks named here are defined in 01 · 
 | New company workspace to first useful search | under 1 working day |
 | Existing vault resolved without manual pre-cleaning | 100% of in-scope text notes resolved (linked, in the review queue, or ignored by decision) |
 | Inbox backlog | No file waits in a watched folder longer than 7 days (Inbox age check) |
-| Company-specific strings and entity type names in the engine repository | 0 (Engine hygiene check; test fixtures excluded) |
 | Front matter validity | Reported per tier; 95% target for entity notes once migrated |
 | Source change to refreshed index | under 10 seconds while the Studio is open; under 15 minutes for remote sources while caid runs |
 | Graph recovery | Deleting `.state/` and restoring the graph from a backup, with the vault intact, restores 100% of nodes, edges, review decisions and working items; only usage counters reset |
@@ -136,7 +135,7 @@ Each principle points to the document that holds the rule.
 
 1. **The engine owns mechanism, the workspace owns the model.** The engine knows only entity, note and source nodes, the relations DESCRIBES and HAS_SOURCE, the common columns, the relation vocabulary and the state mechanism. Domains, types, relations, ID prefixes, templates, folders and expectations are declared in `model/` (→ 03 · Node kinds and engine relations, Model files).
 2. **Methods, not models.** The engine ships guidance on how to model enterprise entities and how to get from unfiltered input to entities and relations, including working rules from enterprise-architecture practice (→ 01 · Model, working rules). It does not ship a company's structure (→ 01 · Model).
-3. **No company names or type names in the engine.** Everything company-specific is read from the workspace at runtime. A hygiene check scans the engine repository (→ 01 · Health checks).
+3. **No company names or type names in the engine.** Everything company-specific is read from the workspace at runtime.
 4. **Domains organize the model; hierarchy inside a domain, references across domains.** Anything that connects two domains is a relation in the graph, never a folder nesting, a path convention or a copy of content (→ 03 · Domains, Cross-domain references).
 5. **Entities have notes and sources.** Every note links to an entity node or sits in the review queue; source links connect an entity to where its detail lives (→ 03 · Links and ownership).
 6. **Core is typed; working is free-form.** Core never depends on working, and baseline never depends on target (→ 03 · Layers, Baseline and target).

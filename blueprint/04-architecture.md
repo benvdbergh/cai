@@ -96,7 +96,7 @@ cai/
   cli/              cai operational CLI
   studio/           VS Code extension
   tools/            benchmark tools (benchmark/), release scripts
-  tests/fixtures/   fictional or anonymized sample workspaces for tests (excluded from the hygiene check)
+  tests/fixtures/   fictional or anonymized sample workspaces for tests
 ```
 
 **Where each thing lives**
@@ -117,7 +117,7 @@ cai/
 | Typed tables, generic tables, labels | The generator and the projection mechanism | Declared in `model/`; built in `.state/db/` |
 | Health checks and automations | Built-ins | Additions in `checks/` and `automations/` |
 
-The Engine hygiene check (→ 01 · Health checks) enforces the left column. The workspace layout itself is in 03.
+The left column follows 00 · Boundaries; no automated check enforces it (D47). The workspace layout itself is in 03.
 
 ## 6. Responsibilities of caid
 
@@ -247,7 +247,7 @@ Deterministic work that needs state, indexes or identical behavior in every agen
 
 ## 18. Workspace isolation
 
-caid holds one active workspace; switching closes the previous database first. No state is shared across workspaces: separate domains, models, graphs, caches, logs and keychain entries. Cross-company learnings enter the platform repository only as generic methods, checked by the Engine hygiene check.
+caid holds one active workspace; switching closes the previous database first. No state is shared across workspaces: separate domains, models, graphs, caches, logs and keychain entries. Cross-company learnings enter the platform repository only as generic methods.
 
 ## 19. Security architecture
 
