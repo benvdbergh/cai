@@ -1,3 +1,11 @@
+---
+id: "02"
+title: UX & Design
+status: approved
+owner: UX / Product
+last_reviewed: 2026-11-19
+---
+
 # 02 — UX & Design
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben

@@ -1,3 +1,11 @@
+---
+id: "00"
+title: Product Core
+status: approved
+owner: Product owner
+last_reviewed: 2026-11-19
+---
+
 # 00 — Product Core
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben

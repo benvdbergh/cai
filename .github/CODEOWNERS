@@ -1,13 +1,12 @@
-# Replace the placeholder teams/users with real GitHub handles (e.g. @alice or @acme/product).
-# Combined with "Require review from Code Owners" this enforces the ownership model
-# in governance/README.md. A single-person project can put one handle everywhere.
+# Combined with "Require review from Code Owners" this enforces the authority column
+# in blueprint/README.md. A single-person project can put one handle everywhere.
 
 *                                   @benvdbergh
 
 # Product knowledge
 /blueprint/00-product-core.md       @benvdbergh
 /blueprint/01-product.md            @benvdbergh
-/blueprint/07-roadmap-delivery.md            @benvdbergh
+/blueprint/07-roadmap.md            @benvdbergh
 /blueprint/features/                @benvdbergh
 
 # UX
@@ -15,23 +14,20 @@
 /blueprint/prototypes/              @benvdbergh
 
 # Architecture & domain
-/blueprint/03-domain-data-model.md        @benvdbergh
-/blueprint/04-architecture-technology.md       @benvdbergh
+/blueprint/03-domain-data.md        @benvdbergh
+/blueprint/04-architecture.md       @benvdbergh
 /blueprint/decisions/               @benvdbergh
-/supabase/migrations/               @benvdbergh
 
 # Interfaces
-/blueprint/05-interfaces-integrations.md         @benvdbergh
-/contracts/                         @benvdbergh
+/blueprint/05-interfaces.md         @benvdbergh
 
 # Operations
-/blueprint/06-deployment-operations.md         @benvdbergh
+/blueprint/06-deployment.md         @benvdbergh
 
-# Governance itself: agents must not change their own rules
+# Agent instructions and workflows: agents must not change their own rules
+/blueprint/workflows/               @benvdbergh
 /AGENTS.md                          @benvdbergh
 /CLAUDE.md                          @benvdbergh
-/governance/                        @benvdbergh
-/scripts/                           @benvdbergh
 /.github/                           @benvdbergh
 /.claude/                           @benvdbergh
 /.cursor/                           @benvdbergh

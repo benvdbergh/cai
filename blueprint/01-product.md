@@ -1,3 +1,11 @@
+---
+id: "01"
+title: Product
+status: approved
+owner: Product management
+last_reviewed: 2026-11-19
+---
+
 # 01 — Product
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben
