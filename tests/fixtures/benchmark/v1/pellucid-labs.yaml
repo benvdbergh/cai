@@ -7,155 +7,155 @@ questions:
 - id: PEL-01
   category: lookup
   written_by: vault-generator
-  question: What do we charge per seat on the Team plan?
-  answers:
-  - product/team.md
-- id: PEL-02
-  category: lookup
-  written_by: vault-generator
-  question: Who leads the Growth squad?
-  answers:
-  - squads/growth-squad.md
-- id: PEL-03
-  category: lookup
-  written_by: vault-generator
-  question: How many API calls do we handle a day?
-  answers:
-  - platform/sample-api.md
-- id: PEL-04
-  category: lookup
-  written_by: vault-generator
-  question: How fast does a sev 1 have to be on the status page?
-  answers:
-  - delivery/incident-response.md
-- id: PEL-05
-  category: lookup
-  written_by: vault-generator
   question: When is code freeze before a release?
   answers:
   - delivery/fortnightly-release-train.md
-- id: PEL-06
+- id: PEL-02
   category: lookup
   written_by: vault-generator
   question: How many reagents and consumables can a free account track?
   answers:
   - product/starter.md
   - product/inventory.md
-- id: PEL-07
+- id: PEL-03
   category: lookup
   written_by: vault-generator
   question: What share of revenue comes from CROs?
   answers:
   - customers/contract-research-organizations.md
-- id: PEL-08
+- id: PEL-04
   category: lookup
   written_by: other-model
   question: How many people can use the free plan before they have to pay?
   answers:
   - product/starter.md
-- id: PEL-09
+- id: PEL-05
   category: lookup
   written_by: other-model
   question: How long do we keep the change history for our top-tier customers?
   answers:
   - platform/event-log-store.md
-- id: PEL-10
+- id: PEL-06
   category: lookup
   written_by: other-model
   question: What time of day do the shared releases go out, and what protects us when a change is risky?
   answers:
   - delivery/fortnightly-release-train.md
-- id: PEL-11
-  category: relation
-  written_by: vault-generator
-  question: Which modules does the Core squad own?
+- id: PEL-07
+  category: lookup
+  written_by: other-model
+  question: What does a seat on the mid-level plan cost per month?
   answers:
-  - squads/core-squad.md
-- id: PEL-12
-  category: relation
-  written_by: vault-generator
-  question: Which services does the infrastructure team look after?
+  - product/team.md
+- id: PEL-08
+  category: lookup
+  written_by: other-model
+  question: Roughly how many requests a day does our public integration interface get, and who makes most of them?
+  answers:
+  - platform/sample-api.md
+- id: PEL-09
+  category: lookup
+  written_by: other-model
+  question: Who heads the group that looks after hosting and shared services?
   answers:
   - squads/infrastructure-squad.md
-- id: PEL-13
+- id: PEL-10
+  category: lookup
+  written_by: other-model
+  question: How fast does a major outage have to show up on the status page?
+  answers:
+  - delivery/incident-response.md
+- id: PEL-11
   category: relation
   written_by: vault-generator
   question: If we lost the search index, how would we get it back and how long would it take?
   answers:
   - platform/lumen-search-index.md
-- id: PEL-14
+- id: PEL-12
   category: relation
   written_by: vault-generator
   question: Which plans include the freezer map?
   answers:
   - product/freezer-map.md
-- id: PEL-15
+- id: PEL-13
   category: relation
   written_by: vault-generator
   question: What does the Sample API depend on?
   answers:
   - platform/sample-api.md
-- id: PEL-16
+- id: PEL-14
   category: relation
   written_by: other-model
   question: If the login service goes down, what stops working for customers apart from people signing in?
   answers:
   - platform/gatehouse-sign-in.md
   - platform/sample-api.md
-- id: PEL-17
+- id: PEL-15
   category: relation
   written_by: other-model
   question: Which parts of the product pull from the append-only record of changes?
   answers:
   - platform/event-log-store.md
-- id: PEL-18
+- id: PEL-16
   category: relation
   written_by: other-model
   question: When a free user clicks upgrade inside the app, which backend service handles the money side?
   answers:
   - platform/ledger-billing-service.md
+- id: PEL-17
+  category: relation
+  written_by: other-model
+  question: Which parts of the product rely on the barcode and text lookup?
+  answers:
+  - platform/lumen-search-index.md
+- id: PEL-18
+  category: relation
+  written_by: other-model
+  question: What is the group Rafael leads responsible for building and running?
+  answers:
+  - squads/growth-squad.md
 - id: PEL-19
-  category: cross-domain
-  written_by: vault-generator
-  question: Which squad does the work for the pharma bet, and who leads it?
-  answers:
-  - bets/win-regulated-pharma.md
-  - squads/core-squad.md
-- id: PEL-20
-  category: cross-domain
-  written_by: vault-generator
-  question: Why do biotech customers churn after an acquisition, and what are we doing about it?
-  answers:
-  - customers/biotech-startups.md
-  - bets/win-regulated-pharma.md
-- id: PEL-21
   category: cross-domain
   written_by: vault-generator
   question: Who is the free tier aimed at, and how is that bet going?
   answers:
   - product/starter.md
   - bets/self-serve-growth.md
-- id: PEL-22
+- id: PEL-20
   category: cross-domain
   written_by: vault-generator
   question: Which team runs the service that bills Team-tier customers?
   answers:
   - platform/ledger-billing-service.md
   - squads/infrastructure-squad.md
-- id: PEL-23
+- id: PEL-21
   category: cross-domain
   written_by: other-model
   question: Which customer group needs signed, locked records the most, and how much of our revenue do they bring in?
   answers:
   - customers/contract-research-organizations.md
   - bets/win-regulated-pharma.md
-- id: PEL-24
+- id: PEL-22
   category: cross-domain
   written_by: other-model
   question: Who leads the team that builds the history-tracking module that only the highest tier gets?
   answers:
   - product/audit-trail.md
   - squads/core-squad.md
+- id: PEL-23
+  category: cross-domain
+  written_by: other-model
+  question: Who builds the sample lineage and barcode product, and how many people are on that team?
+  answers:
+  - product/sample-tracker.md
+  - squads/core-squad.md
+- id: PEL-24
+  category: cross-domain
+  written_by: other-model
+  question: Which customer segment is entirely on the top plan, and what uptime promise do they get?
+  answers:
+  - customers/contract-research-organizations.md
+  - product/enterprise.md
 - id: PEL-25
   category: target-state
   written_by: vault-generator
@@ -164,31 +164,31 @@ questions:
   - bets/win-regulated-pharma.md
 - id: PEL-26
   category: target-state
-  written_by: vault-generator
-  question: What is the analytics module supposed to show lab managers?
+  written_by: other-model
+  question: What dashboards are we planning for lab managers next year, and has anyone started on them?
   answers:
   - product/insights.md
 - id: PEL-27
   category: target-state
   written_by: other-model
-  question: What dashboards are we planning for lab managers next year, and has anyone started on them?
+  question: Are we going to add temperature alarms for connected freezers, and when?
   answers:
-  - product/insights.md
+  - product/freezer-map.md
 - id: PEL-28
-  category: recent
-  written_by: vault-generator
-  question: What did lab managers tell us they want from analytics?
-  answers:
-  - meetings/2026-11-13-discovery-insights.md
-- id: PEL-29
   category: recent
   written_by: vault-generator
   question: Why couldn't anyone sign in on Monday?
   answers:
   - meetings/2026-11-18-sign-in-outage-postmortem.md
-- id: PEL-30
+- id: PEL-29
   category: recent
   written_by: other-model
   question: When does the pharma design partner want the first validated release, and will it ride the normal fortnightly cycle?
   answers:
   - meetings/2026-11-05-validation-kickoff.md
+- id: PEL-30
+  category: recent
+  written_by: other-model
+  question: In the latest round of lab manager interviews, what did people say they wanted to see most on a dashboard?
+  answers:
+  - meetings/2026-11-13-discovery-insights.md

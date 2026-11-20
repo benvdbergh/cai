@@ -24,7 +24,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | --- | --- |
 | **Current phase** | Phase 0 (Separate), in progress |
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
-| **Before Phase 0 can finish** | Set up the first workspace; pick the first three stakeholder questions (D39); draft and review the first model; decide how to make the synthetic benchmark discriminating, then record its keyword baseline |
+| **Before Phase 0 can finish** | Set up the first workspace; pick the first three stakeholder questions (D39); draft and review the first model |
 | **Before Phase 1 can start** | Phase 0 exit gate met; no open decision blocks Phase 1 |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G4 (section 3) |
@@ -97,13 +97,13 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
   - Scans the whole repository, including `blueprint/` and `design/`; excluded are `tests/fixtures/` and the reference domain names under `methods/`
   - Runs in full locally as a pre-push hook; fails when the local list is missing or empty
 - [x] Set up continuous integration that runs the hygiene lint and `cai test` (G2); until the CLI exists it runs typecheck and the unit tests, on Windows and Linux. CI never sees the local list: it runs the lint's structural checks and the fixture workspaces' type names only (D44)
-- [x] Generate the synthetic benchmark under `tests/fixtures/` (D7, D43) *(exit gate)*: three companies (ferry operator, lab-software startup, water utility), question set v1 with 20 questions per company by the vault generator and 10 by another model
+- [x] Generate the synthetic benchmark under `tests/fixtures/` (D7, D43) *(exit gate)*: three companies (ferry operator, lab-software startup, water utility), about 200 notes per vault, most of them everyday distractors (meetings, journal entries, saved emails, archived drafts); question set v1 with 10 questions per company by the vault generator and 20 by another model
   - Two or three fictional companies that differ in industry and size, each a complete fixture workspace with a vault of Markdown notes
   - 30 questions per company, with 1 to 3 known answer notes each (vault-relative paths). In Phase 1 each path maps to its note node or entity node, so both phases use the same answer key
   - A fixed mix per company: about 10 direct lookups, 8 relation or impact questions, 6 cross-domain questions, 3 target-state questions and 3 about recent work
   - Questions are phrased the way a person would ask them, not copied from note titles; at least a third are written by a different model than the one that generated the vault, or by hand
   - The question set is versioned and frozen once its baseline is recorded; a change means a new version and a new baseline run
-- [ ] Record the keyword baseline on the synthetic benchmark *(exit gate)* *(blocked: a trial run on v1 scored 87 of 90; the vaults of about 40 notes are too small for the benchmark to separate keyword search from caid search; the user decides how to fix that before v1 is frozen)*: a ranked keyword search (BM25) over each fixture vault returns its top 5 notes; a hit is at least one known answer note in the top 5; the score per company and overall is hits out of 30, logged with the question version in `tests/fixtures/`
+- [x] Record the keyword baseline on the synthetic benchmark *(exit gate)*: v1 recorded and frozen in `tests/fixtures/benchmark/v1/keyword-baseline.json`, 80 of 90 (Kestrel Bay Ferries 27, Marrowfield Water 27, Pellucid Labs 26). Definition: a ranked keyword search (BM25) over each fixture vault returns its top 5 notes; a hit is at least one known answer note in the top 5; the score per company and overall is hits out of 30, logged with the question version in `tests/fixtures/`
 
 ### Phase 1 — Engine
 
@@ -271,7 +271,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
-- **Nov 20, 2026.** Phase 0 started. Platform project set up in this repository (04 and 06 drop the `cai-platform/` name; toolchain D45); Engine hygiene lint with local deny list and pre-push hook (FEAT-001, proposed); CI on Windows and Linux; synthetic benchmark fixtures and question set v1 for three fictional companies, with a BM25 runner. The keyword baseline is not recorded yet: the trial run scored 87 of 90, so the benchmark needs to be made harder first.
+- **Nov 20, 2026.** Phase 0 started. Platform project set up in this repository (04 and 06 drop the `cai-platform/` name; toolchain D45); Engine hygiene lint with local deny list and pre-push hook (FEAT-001, proposed); CI on Windows and Linux; synthetic benchmark fixtures and question set v1 for three fictional companies, with a BM25 runner. A first trial on vaults of about 40 notes scored 87 of 90, so by the user's choice each vault was grown to about 200 notes with distractors and more questions came from a second model; the keyword baseline on question set v1 is recorded and frozen at 80 of 90.
 - **Nov 20, 2026.** Phase 0 benchmark and hygiene lint made concrete (D43, D44): a synthetic benchmark of fictional companies with a keyword-search baseline replaces "30 questions and today's top-5 hit rate"; the anonymized-vault fixtures task is dropped in favor of fictional fixtures; Phase 1's exit gate compares caid search with that baseline instead of naming `cai check`; Phase 2 adds an email replay on the real vault; the lint reads company strings from a git-ignored local list. Phase status unchanged.
 
 - **Nov 20, 2026.** Studio prototype reconciled with the approved UX spec after parallel edits (section 10.1). Status at a glance, the phase table and the task checklists are unchanged: a mock alignment does not meet a phase exit gate.

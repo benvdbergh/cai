@@ -7,84 +7,70 @@ questions:
 - id: MFW-01
   category: lookup
   written_by: vault-generator
-  question: What leakage level have we promised the regulator for 2030?
-  answers:
-  - regulation/reduce-leakage.md
-- id: MFW-02
-  category: lookup
-  written_by: vault-generator
-  question: How many smart meters have been fitted so far?
-  answers:
-  - regulation/smart-meter-rollout.md
-- id: MFW-03
-  category: lookup
-  written_by: vault-generator
-  question: How many leaks do the technicians find in a year?
-  answers:
-  - organization/leakage-detection-team.md
-- id: MFW-04
-  category: lookup
-  written_by: vault-generator
-  question: How much water does Cobb Hill hold?
-  answers:
-  - assets/cobb-hill-reservoir.md
-- id: MFW-05
-  category: lookup
-  written_by: vault-generator
   question: Who leads the leak technicians?
   answers:
   - organization/leakage-detection-team.md
-- id: MFW-06
+- id: MFW-02
   category: lookup
   written_by: vault-generator
   question: How many homes do we take tap samples from each year?
   answers:
   - processes/tap-water-sampling.md
-- id: MFW-07
+- id: MFW-03
   category: lookup
   written_by: vault-generator
   question: When is the SCADA master station due to be replaced?
   answers:
   - technology/telemetry-and-scada.md
-- id: MFW-08
+- id: MFW-04
   category: lookup
   written_by: other-model
   question: How long do we have to resample after a tap fails for lead?
   answers:
   - processes/tap-water-sampling.md
-- id: MFW-09
+- id: MFW-05
   category: lookup
   written_by: other-model
   question: At what point do we start dropping off bottled water to vulnerable customers during a burst?
   answers:
   - processes/burst-main-response.md
-- id: MFW-10
+- id: MFW-06
   category: lookup
   written_by: other-model
   question: How much can the small covered reservoir that serves the eastern towns hold?
   answers:
   - assets/tanners-rise-reservoir.md
+- id: MFW-07
+  category: lookup
+  written_by: other-model
+  question: About how many leaks do the listening technicians turn up in a year?
+  answers:
+  - organization/leakage-detection-team.md
+- id: MFW-08
+  category: lookup
+  written_by: other-model
+  question: Who's in charge of the field crews and the control room?
+  answers:
+  - organization/network-services.md
+- id: MFW-09
+  category: lookup
+  written_by: other-model
+  question: How much water can the river-fed plant in the north produce at most per day?
+  answers:
+  - assets/brackenford-treatment-works.md
+- id: MFW-10
+  category: lookup
+  written_by: other-model
+  question: How many smart meters have we got in the ground so far?
+  answers:
+  - regulation/smart-meter-rollout.md
 - id: MFW-11
-  category: relation
-  written_by: vault-generator
-  question: If Eastmere had to shut down, which customers would feel it?
-  answers:
-  - assets/eastmere-treatment-works.md
-  - assets/tanners-rise-reservoir.md
-  - network/eastside-zone.md
-- id: MFW-12
-  category: relation
-  written_by: vault-generator
-  question: Which schemes is Capital Delivery building?
-  answers:
-  - organization/capital-delivery.md
-- id: MFW-13
   category: relation
   written_by: vault-generator
   question: Which systems does the burst response rely on?
   answers:
   - processes/burst-main-response.md
-- id: MFW-14
+- id: MFW-12
   category: relation
   written_by: vault-generator
   question: Where does the city get its water from?
@@ -92,56 +78,54 @@ questions:
   - network/marrowfield-central-zone.md
   - assets/cobb-hill-reservoir.md
   - assets/hollin-moor-treatment-works.md
-- id: MFW-15
+- id: MFW-13
   category: relation
   written_by: vault-generator
   question: Which teams sit under Water Operations?
   answers:
   - organization/water-operations.md
-- id: MFW-16
+- id: MFW-14
   category: relation
   written_by: other-model
   question: If the biggest treatment works went offline, which reservoir and which parts of town would feel it?
   answers:
   - assets/hollin-moor-treatment-works.md
   - assets/cobb-hill-reservoir.md
-- id: MFW-17
+- id: MFW-15
   category: relation
   written_by: other-model
   question: Why can't we just shut the groundwater works for its filter overhaul right now?
   answers:
   - assets/eastmere-treatment-works.md
   - regulation/hollin-moor-works-upgrade.md
-- id: MFW-18
+- id: MFW-16
   category: relation
   written_by: other-model
   question: What do the night-time valve settings and the leakage numbers both depend on in terms of IT systems?
   answers:
   - technology/telemetry-and-scada.md
   - processes/pressure-management.md
+- id: MFW-17
+  category: relation
+  written_by: other-model
+  question: Where does the reservoir for the eastern towns get its supply from?
+  answers:
+  - assets/tanners-rise-reservoir.md
+- id: MFW-18
+  category: relation
+  written_by: other-model
+  question: Which treatment plant feeds the rural valley area directly?
+  answers:
+  - network/north-dales-zone.md
+  - assets/brackenford-treatment-works.md
 - id: MFW-19
-  category: cross-domain
-  written_by: vault-generator
-  question: Which processes help us hit the leakage target, and who runs them?
-  answers:
-  - regulation/reduce-leakage.md
-  - processes/pressure-management.md
-  - organization/network-services.md
-- id: MFW-20
-  category: cross-domain
-  written_by: vault-generator
-  question: Why is Eastside behind most of our interruption minutes?
-  answers:
-  - regulation/supply-interruptions.md
-  - network/eastside-zone.md
-- id: MFW-21
   category: cross-domain
   written_by: vault-generator
   question: Which directorate runs the system that logs tap samples?
   answers:
   - processes/tap-water-sampling.md
   - technology/labtrack-sample-system.md
-- id: MFW-22
+- id: MFW-20
   category: cross-domain
   written_by: vault-generator
   question: Which system are meter installs booked in, and which directorate runs it?
@@ -149,53 +133,67 @@ questions:
   - regulation/smart-meter-rollout.md
   - technology/aquila-work-management.md
   - organization/digital-and-data.md
-- id: MFW-23
+- id: MFW-21
   category: cross-domain
   written_by: other-model
   question: Who actually builds the second big pipe to the eastern towns, and who heads that directorate?
   answers:
   - regulation/eastside-resilience-main.md
   - organization/capital-delivery.md
-- id: MFW-24
+- id: MFW-22
   category: cross-domain
   written_by: other-model
   question: What is the maximum lead we allow in a glass of tap water, and which team runs the river works that doses chemicals to hold it down?
   answers:
   - regulation/lead-compliance.md
   - assets/brackenford-treatment-works.md
-- id: MFW-25
-  category: target-state
-  written_by: vault-generator
-  question: How many lead service pipes do we still plan to replace by 2030?
+- id: MFW-23
+  category: cross-domain
+  written_by: other-model
+  question: How much leakage is the night-time valve throttling expected to save, and what is the overall leakage target for 2030?
   answers:
-  - regulation/lead-compliance.md
-- id: MFW-26
+  - processes/pressure-management.md
+  - regulation/reduce-leakage.md
+- id: MFW-24
+  category: cross-domain
+  written_by: other-model
+  question: Who operates the upland plant that fills the big city reservoir, and roughly how many staff do they have?
+  answers:
+  - assets/hollin-moor-treatment-works.md
+  - organization/production-team.md
+- id: MFW-25
   category: target-state
   written_by: vault-generator
   question: How will Eastside be supplied once the new main is built?
   answers:
   - regulation/eastside-resilience-main.md
-- id: MFW-27
+- id: MFW-26
   category: target-state
   written_by: other-model
   question: Once the big upland works is expanded, how much of the city and the east can it cover by itself?
   answers:
   - regulation/hollin-moor-works-upgrade.md
-- id: MFW-28
-  category: recent
-  written_by: vault-generator
-  question: What did we decide about the smart meter backlog?
+- id: MFW-27
+  category: target-state
+  written_by: other-model
+  question: When does construction start on the expansion of the upland plant and what will it cost?
   answers:
-  - meetings/2026-11-04-leakage-board.md
-- id: MFW-29
+  - regulation/hollin-moor-works-upgrade.md
+- id: MFW-28
   category: recent
   written_by: vault-generator
   question: Did any tap samples fail for lead in October?
   answers:
   - meetings/2026-11-16-lead-results.md
-- id: MFW-30
+- id: MFW-29
   category: recent
   written_by: other-model
   question: How many homes lost water in the latest big pipe failure out east, and what are we doing about it before winter?
   answers:
   - meetings/2026-11-10-eastside-burst-review.md
+- id: MFW-30
+  category: recent
+  written_by: other-model
+  question: How far behind are the meter installations, and what's the plan to catch up?
+  answers:
+  - meetings/2026-11-04-leakage-board.md

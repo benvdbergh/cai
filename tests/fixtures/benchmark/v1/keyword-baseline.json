@@ -1,0 +1,1097 @@
+{
+  "question_version": "v1",
+  "method": {
+    "name": "BM25",
+    "k1": 1.2,
+    "b": 0.75,
+    "top_k": 5,
+    "tokenizer": "lowercase, split on non-letters and non-digits, short English stop list, Porter stemmer",
+    "corpus": "every .md file in the company's vault, full text including front matter"
+  },
+  "companies": [
+    {
+      "company": "kestrel-bay-ferries",
+      "questions_sha256": "0bd28a2463a4ec3bbbab6519808447a4d66e37ddae0ad1697d04ad73a3c9e639",
+      "hits": 27,
+      "total": 30,
+      "by_category": {
+        "lookup": {
+          "hits": 9,
+          "total": 10
+        },
+        "relation": {
+          "hits": 6,
+          "total": 8
+        },
+        "cross-domain": {
+          "hits": 6,
+          "total": 6
+        },
+        "target-state": {
+          "hits": 3,
+          "total": 3
+        },
+        "recent": {
+          "hits": 3,
+          "total": 3
+        }
+      },
+      "per_question": [
+        {
+          "id": "KBF-01",
+          "hit": true,
+          "top": [
+            "archive/island-hop-electrification-2024-concept.md",
+            "fleet/mv-eider.md",
+            "journal/2026-01-23.md",
+            "strategy/island-hop-electrification.md",
+            "journal/2026-07-16.md"
+          ]
+        },
+        {
+          "id": "KBF-02",
+          "hit": true,
+          "top": [
+            "organization/duty-master.md",
+            "journal/duty-master-working-notes-2026-01-29.md",
+            "journal/duty-master-open-points-2025-11-13.md",
+            "journal/duty-master-status-update-2026-05-01.md",
+            "organization/marine-operations.md"
+          ]
+        },
+        {
+          "id": "KBF-03",
+          "hit": true,
+          "top": [
+            "organization/terminal-services.md",
+            "journal/bunkering-and-shore-charging-working-notes-2025-08-27.md",
+            "archive/terminal-security-review-2025.md",
+            "meetings/2026-07-18-finance-review.md",
+            "meetings/2026-06-03-finance-review.md"
+          ]
+        },
+        {
+          "id": "KBF-04",
+          "hit": false,
+          "top": [
+            "journal/2025-04-25.md",
+            "meetings/2026-04-03-crew-representatives-forum.md",
+            "strategy/new-booking-platform.md",
+            "meetings/2026-03-22-fleet-engineering-check-in.md",
+            "meetings/2026-07-13-terminal-managers-meeting.md"
+          ]
+        },
+        {
+          "id": "KBF-05",
+          "hit": true,
+          "top": [
+            "services/commuter-pass.md",
+            "operations/monthly-muster-drill.md",
+            "journal/commuter-pass-working-notes-2025-11-15.md",
+            "meetings/2025-01-18-farrow-quay-steering-group.md",
+            "journal/commuter-pass-status-update-2025-01-25.md"
+          ]
+        },
+        {
+          "id": "KBF-06",
+          "hit": true,
+          "top": [
+            "fleet/mv-arctic-tern.md",
+            "organization/fleet-engineering.md",
+            "strategy/zero-serious-incidents.md",
+            "operations/monthly-muster-drill.md",
+            "meetings/2025-12-11-finance-review.md"
+          ]
+        },
+        {
+          "id": "KBF-07",
+          "hit": true,
+          "top": [
+            "services/night-freight.md",
+            "journal/night-freight-working-notes-2026-07-10.md",
+            "fleet/mv-gannet.md",
+            "journal/night-freight-open-points-2026-06-14.md",
+            "journal/night-freight-status-update-2025-04-24.md"
+          ]
+        },
+        {
+          "id": "KBF-08",
+          "hit": true,
+          "top": [
+            "fleet/port-selwyn-terminal.md",
+            "TO BE SORTED/call-with-port-authority.md",
+            "meetings/2025-09-07-dunmore-terminal-check-in.md",
+            "meetings/2025-12-12-crew-representatives-forum.md",
+            "strategy/island-hop-electrification.md"
+          ]
+        },
+        {
+          "id": "KBF-09",
+          "hit": true,
+          "top": [
+            "organization/marine-operations.md",
+            "organization/duty-master.md",
+            "journal/harborwatch-open-points-2025-11-17.md",
+            "journal/terminal-services-working-notes-2026-04-26.md",
+            "journal/marine-operations-status-update-2025-06-15.md"
+          ]
+        },
+        {
+          "id": "KBF-10",
+          "hit": true,
+          "top": [
+            "strategy/on-time-departures.md",
+            "meetings/2026-11-03-operations-review.md",
+            "meetings/2026-04-19-terminal-managers-meeting.md",
+            "journal/night-freight-working-notes-2026-07-10.md",
+            "meetings/2026-08-06-fleet-engineering-planning.md"
+          ]
+        },
+        {
+          "id": "KBF-11",
+          "hit": true,
+          "top": [
+            "operations/weather-cancellation-decision.md",
+            "organization/duty-master.md",
+            "journal/weather-cancellation-decision-open-points-2025-09-10.md",
+            "journal/weather-cancellation-decision-status-update-2025-12-19.md",
+            "journal/weather-cancellation-decision-working-notes-2026-02-14.md"
+          ]
+        },
+        {
+          "id": "KBF-12",
+          "hit": true,
+          "top": [
+            "fleet/port-selwyn-terminal.md",
+            "archive/terminal-security-review-2025.md",
+            "strategy/island-hop-electrification.md",
+            "meetings/2026-11-17-tidebook-outage-retro.md",
+            "meetings/2026-11-12-eider-charging-workshop.md"
+          ]
+        },
+        {
+          "id": "KBF-13",
+          "hit": true,
+          "top": [
+            "organization/fleet-engineering.md",
+            "organization/digital-and-customer-systems.md",
+            "journal/digital-and-customer-systems-open-points-2025-05-04.md",
+            "journal/digital-and-customer-systems-status-update-2025-10-02.md",
+            "journal/digital-and-customer-systems-working-notes-2025-02-24.md"
+          ]
+        },
+        {
+          "id": "KBF-14",
+          "hit": true,
+          "top": [
+            "organization/terminal-services.md",
+            "strategy/new-booking-platform.md",
+            "fleet/tidebook.md",
+            "journal/2025-09-14.md",
+            "meetings/2026-11-17-tidebook-outage-retro.md"
+          ]
+        },
+        {
+          "id": "KBF-15",
+          "hit": true,
+          "top": [
+            "fleet/harborwatch.md",
+            "operations/weather-cancellation-decision.md",
+            "fleet/tidebook.md",
+            "strategy/new-booking-platform.md",
+            "journal/2026-02-28.md"
+          ]
+        },
+        {
+          "id": "KBF-16",
+          "hit": false,
+          "top": [
+            "strategy/island-hop-electrification.md",
+            "archive/island-hop-electrification-2024-concept.md",
+            "journal/2026-07-16.md",
+            "journal/2026-01-23.md",
+            "fleet/mv-eider.md"
+          ]
+        },
+        {
+          "id": "KBF-17",
+          "hit": false,
+          "top": [
+            "archive/island-hop-electrification-2024-concept.md",
+            "fleet/mv-eider.md",
+            "journal/2026-05-07.md",
+            "journal/2025-03-12.md",
+            "strategy/island-hop-electrification.md"
+          ]
+        },
+        {
+          "id": "KBF-18",
+          "hit": true,
+          "top": [
+            "services/freight-lane-booking.md",
+            "fleet/mv-puffin.md",
+            "services/night-freight.md",
+            "services/strait-crossing.md",
+            "strategy/new-booking-platform.md"
+          ]
+        },
+        {
+          "id": "KBF-19",
+          "hit": true,
+          "top": [
+            "fleet/rosterline.md",
+            "operations/monthly-muster-drill.md",
+            "archive/safety-goal-draft-2023.md",
+            "strategy/zero-serious-incidents.md",
+            "journal/monthly-muster-drill-status-update-2026-08-18.md"
+          ]
+        },
+        {
+          "id": "KBF-20",
+          "hit": true,
+          "top": [
+            "operations/vehicle-boarding-and-lashing.md",
+            "strategy/island-hop-electrification.md",
+            "journal/bunkering-and-shore-charging-status-update-2025-04-02.md",
+            "journal/bunkering-and-shore-charging-working-notes-2025-08-27.md",
+            "meetings/2026-03-31-crew-representatives-forum.md"
+          ]
+        },
+        {
+          "id": "KBF-21",
+          "hit": true,
+          "top": [
+            "strategy/halve-fleet-emissions.md",
+            "services/strait-crossing.md",
+            "organization/fleet-engineering.md",
+            "organization/digital-and-customer-systems.md",
+            "meetings/2026-06-09-finance-review.md"
+          ]
+        },
+        {
+          "id": "KBF-22",
+          "hit": true,
+          "top": [
+            "strategy/on-time-departures.md",
+            "fleet/gull-isle-slipway.md",
+            "meetings/2026-11-03-operations-review.md",
+            "organization/fleet-engineering.md",
+            "strategy/island-hop-electrification.md"
+          ]
+        },
+        {
+          "id": "KBF-23",
+          "hit": true,
+          "top": [
+            "organization/northern-crew-pool.md",
+            "fleet/mv-gannet.md",
+            "services/night-freight.md",
+            "meetings/2026-05-31-finance-review.md",
+            "organization/marine-operations.md"
+          ]
+        },
+        {
+          "id": "KBF-24",
+          "hit": true,
+          "top": [
+            "strategy/on-time-departures.md",
+            "meetings/2026-11-03-operations-review.md",
+            "strategy/island-hop-electrification.md",
+            "journal/2026-07-16.md",
+            "services/island-hop.md"
+          ]
+        },
+        {
+          "id": "KBF-25",
+          "hit": true,
+          "top": [
+            "strategy/new-booking-platform.md",
+            "fleet/tidebook.md",
+            "archive/tidebook-replacement-options-2025.md",
+            "journal/digital-and-customer-systems-open-points-2025-05-04.md",
+            "journal/2026-02-28.md"
+          ]
+        },
+        {
+          "id": "KBF-26",
+          "hit": true,
+          "top": [
+            "strategy/new-booking-platform.md",
+            "services/commuter-pass.md",
+            "fleet/tidebook.md",
+            "archive/freight-pricing-memo-2024.md",
+            "journal/commuter-pass-open-points-2025-06-04.md"
+          ]
+        },
+        {
+          "id": "KBF-27",
+          "hit": true,
+          "top": [
+            "fleet/mv-arctic-tern.md",
+            "archive/island-hop-electrification-2024-concept.md",
+            "strategy/halve-fleet-emissions.md",
+            "journal/2025-09-02.md",
+            "journal/rosterline-open-points-2025-11-19.md"
+          ]
+        },
+        {
+          "id": "KBF-28",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-12-eider-charging-workshop.md",
+            "journal/gull-isle-slipway-status-update-2026-01-30.md",
+            "journal/gull-isle-slipway-open-points-2026-08-28.md",
+            "journal/gull-isle-slipway-working-notes-2025-02-01.md",
+            "strategy/island-hop-electrification.md"
+          ]
+        },
+        {
+          "id": "KBF-29",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-17-tidebook-outage-retro.md",
+            "meetings/2026-05-31-finance-review.md",
+            "meetings/2026-04-03-crew-representatives-forum.md",
+            "meetings/2026-10-26-timetable-working-group.md",
+            "journal/new-booking-platform-status-update-2025-07-06.md"
+          ]
+        },
+        {
+          "id": "KBF-30",
+          "hit": true,
+          "top": [
+            "operations/vehicle-boarding-and-lashing.md",
+            "meetings/2026-10-08-safety-committee.md",
+            "journal/island-hop-working-notes-2025-05-09.md",
+            "journal/monthly-muster-drill-working-notes-2025-12-27.md",
+            "journal/zero-serious-incidents-working-notes-2026-10-18.md"
+          ]
+        }
+      ]
+    },
+    {
+      "company": "marrowfield-water",
+      "questions_sha256": "c09f8920a59f4204b8e22bb10fbb6d4802d35671b12f0edf25dea8ac31ab87d2",
+      "hits": 27,
+      "total": 30,
+      "by_category": {
+        "lookup": {
+          "hits": 10,
+          "total": 10
+        },
+        "relation": {
+          "hits": 7,
+          "total": 8
+        },
+        "cross-domain": {
+          "hits": 6,
+          "total": 6
+        },
+        "target-state": {
+          "hits": 2,
+          "total": 3
+        },
+        "recent": {
+          "hits": 2,
+          "total": 3
+        }
+      },
+      "per_question": [
+        {
+          "id": "MFW-01",
+          "hit": true,
+          "top": [
+            "organization/leakage-detection-team.md",
+            "technology/aquila-work-management.md",
+            "regulation/lead-compliance.md",
+            "journal/lead-compliance-at-the-tap-open-points-2026-03-30.md",
+            "journal/lead-compliance-at-the-tap-status-update-2025-11-03.md"
+          ]
+        },
+        {
+          "id": "MFW-02",
+          "hit": true,
+          "top": [
+            "processes/tap-water-sampling.md",
+            "journal/tap-water-sampling-open-points-2026-09-25.md",
+            "journal/tap-water-sampling-working-notes-2025-08-10.md",
+            "journal/tap-water-sampling-status-update-2025-04-06.md",
+            "journal/2025-08-24.md"
+          ]
+        },
+        {
+          "id": "MFW-03",
+          "hit": true,
+          "top": [
+            "technology/telemetry-and-scada.md",
+            "meetings/2025-09-07-capital-program-board.md",
+            "journal/telemetry-and-scada-open-points-2025-11-01.md",
+            "journal/telemetry-and-scada-working-notes-2026-02-03.md",
+            "journal/telemetry-and-scada-status-update-2026-09-13.md"
+          ]
+        },
+        {
+          "id": "MFW-04",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-16-lead-results.md",
+            "processes/tap-water-sampling.md",
+            "journal/lead-compliance-at-the-tap-open-points-2026-03-30.md",
+            "journal/lead-compliance-at-the-tap-status-update-2025-11-03.md",
+            "journal/lead-compliance-at-the-tap-working-notes-2025-07-06.md"
+          ]
+        },
+        {
+          "id": "MFW-05",
+          "hit": true,
+          "top": [
+            "processes/burst-main-response.md",
+            "journal/burst-main-response-open-points-2025-12-28.md",
+            "meetings/2026-11-10-eastside-burst-review.md",
+            "journal/water-operations-open-points-2026-11-06.md",
+            "journal/burst-main-response-working-notes-2026-05-20.md"
+          ]
+        },
+        {
+          "id": "MFW-06",
+          "hit": true,
+          "top": [
+            "network/eastside-zone.md",
+            "assets/tanners-rise-reservoir.md",
+            "assets/cobb-hill-reservoir.md",
+            "archive/eastside-main-route-study-2024.md",
+            "journal/tanner-s-rise-reservoir-status-update-2026-03-05.md"
+          ]
+        },
+        {
+          "id": "MFW-07",
+          "hit": true,
+          "top": [
+            "organization/leakage-detection-team.md",
+            "technology/aquila-work-management.md",
+            "journal/2026-09-27.md",
+            "journal/2026-06-21.md",
+            "regulation/smart-meter-rollout.md"
+          ]
+        },
+        {
+          "id": "MFW-08",
+          "hit": true,
+          "top": [
+            "organization/network-services.md",
+            "technology/aquila-work-management.md",
+            "processes/burst-main-response.md",
+            "organization/leakage-detection-team.md",
+            "meetings/2025-01-07-network-control-room-handover-review.md"
+          ]
+        },
+        {
+          "id": "MFW-09",
+          "hit": true,
+          "top": [
+            "network/north-dales-zone.md",
+            "assets/brackenford-treatment-works.md",
+            "organization/water-operations.md",
+            "network/marrowfield-central-zone.md",
+            "journal/north-dales-zone-status-update-2026-08-12.md"
+          ]
+        },
+        {
+          "id": "MFW-10",
+          "hit": true,
+          "top": [
+            "journal/smart-meter-rollout-working-notes-2026-08-25.md",
+            "journal/smart-meter-rollout-status-update-2025-11-09.md",
+            "journal/smart-meter-rollout-open-points-2026-10-18.md",
+            "archive/meter-pilot-2023.md",
+            "regulation/smart-meter-rollout.md"
+          ]
+        },
+        {
+          "id": "MFW-11",
+          "hit": true,
+          "top": [
+            "journal/burst-main-response-open-points-2025-12-28.md",
+            "journal/burst-main-response-working-notes-2026-05-20.md",
+            "journal/burst-main-response-status-update-2025-08-21.md",
+            "processes/burst-main-response.md",
+            "meetings/2026-04-06-burst-main-response-progress-meeting.md"
+          ]
+        },
+        {
+          "id": "MFW-12",
+          "hit": true,
+          "top": [
+            "network/marrowfield-central-zone.md",
+            "journal/tap-water-sampling-working-notes-2025-08-10.md",
+            "journal/tap-water-sampling-open-points-2026-09-25.md",
+            "journal/water-operations-status-update-2026-08-31.md",
+            "journal/tap-water-sampling-status-update-2025-04-06.md"
+          ]
+        },
+        {
+          "id": "MFW-13",
+          "hit": true,
+          "top": [
+            "organization/network-services.md",
+            "organization/water-operations.md",
+            "meetings/2026-10-22-supply-interruptions-under-5-minutes-per-property-.md",
+            "journal/supply-interruptions-under-5-minutes-per-property--2026-07-23.md",
+            "assets/hollin-moor-treatment-works.md"
+          ]
+        },
+        {
+          "id": "MFW-14",
+          "hit": false,
+          "top": [
+            "organization/production-team.md",
+            "network/eastside-zone.md",
+            "regulation/hollin-moor-works-upgrade.md",
+            "network/north-dales-zone.md",
+            "assets/_assets.md"
+          ]
+        },
+        {
+          "id": "MFW-15",
+          "hit": true,
+          "top": [
+            "assets/eastmere-treatment-works.md",
+            "regulation/hollin-moor-works-upgrade.md",
+            "meetings/2026-06-28-regulatory-reporting-prep.md",
+            "meetings/2025-11-11-customer-experience-forum.md",
+            "meetings/2026-02-12-network-control-room-handover-review.md"
+          ]
+        },
+        {
+          "id": "MFW-16",
+          "hit": true,
+          "top": [
+            "processes/pressure-management.md",
+            "technology/telemetry-and-scada.md",
+            "regulation/reduce-leakage.md",
+            "network/marrowfield-central-zone.md",
+            "meetings/2025-08-23-operations-daily-review.md"
+          ]
+        },
+        {
+          "id": "MFW-17",
+          "hit": true,
+          "top": [
+            "network/eastside-zone.md",
+            "assets/tanners-rise-reservoir.md",
+            "assets/cobb-hill-reservoir.md",
+            "assets/hollin-moor-treatment-works.md",
+            "regulation/eastside-resilience-main.md"
+          ]
+        },
+        {
+          "id": "MFW-18",
+          "hit": true,
+          "top": [
+            "network/north-dales-zone.md",
+            "assets/brackenford-treatment-works.md",
+            "assets/hollin-moor-treatment-works.md",
+            "assets/eastmere-treatment-works.md",
+            "journal/2026-03-10.md"
+          ]
+        },
+        {
+          "id": "MFW-19",
+          "hit": true,
+          "top": [
+            "technology/labtrack-sample-system.md",
+            "processes/tap-water-sampling.md",
+            "journal/tap-water-sampling-open-points-2026-09-25.md",
+            "organization/water-operations.md",
+            "journal/tap-water-sampling-working-notes-2025-08-10.md"
+          ]
+        },
+        {
+          "id": "MFW-20",
+          "hit": true,
+          "top": [
+            "technology/aquila-work-management.md",
+            "organization/digital-and-data.md",
+            "regulation/smart-meter-rollout.md",
+            "TO BE SORTED/email-2025-05-21-re-room-booking-8.md",
+            "meetings/2026-11-04-leakage-board.md"
+          ]
+        },
+        {
+          "id": "MFW-21",
+          "hit": true,
+          "top": [
+            "organization/capital-delivery.md",
+            "network/north-dales-zone.md",
+            "network/eastside-zone.md",
+            "organization/network-services.md",
+            "organization/water-operations.md"
+          ]
+        },
+        {
+          "id": "MFW-22",
+          "hit": true,
+          "top": [
+            "assets/brackenford-treatment-works.md",
+            "regulation/lead-compliance.md",
+            "meetings/2026-04-16-executive-team.md",
+            "processes/tap-water-sampling.md",
+            "journal/lead-compliance-at-the-tap-open-points-2026-03-30.md"
+          ]
+        },
+        {
+          "id": "MFW-23",
+          "hit": true,
+          "top": [
+            "processes/pressure-management.md",
+            "regulation/smart-meter-rollout.md",
+            "regulation/reduce-leakage.md",
+            "technology/telemetry-and-scada.md",
+            "archive/leakage-strategy-2020.md"
+          ]
+        },
+        {
+          "id": "MFW-24",
+          "hit": true,
+          "top": [
+            "network/marrowfield-central-zone.md",
+            "assets/hollin-moor-treatment-works.md",
+            "organization/water-operations.md",
+            "organization/production-team.md",
+            "archive/drought-plan-2022-summary.md"
+          ]
+        },
+        {
+          "id": "MFW-25",
+          "hit": true,
+          "top": [
+            "assets/cobb-hill-reservoir.md",
+            "regulation/eastside-resilience-main.md",
+            "assets/tanners-rise-reservoir.md",
+            "regulation/supply-interruptions.md",
+            "journal/eastside-resilience-main-working-notes-2025-11-14.md"
+          ]
+        },
+        {
+          "id": "MFW-26",
+          "hit": false,
+          "top": [
+            "network/marrowfield-central-zone.md",
+            "assets/eastmere-treatment-works.md",
+            "assets/hollin-moor-treatment-works.md",
+            "archive/drought-plan-2022-summary.md",
+            "journal/eastmere-treatment-works-status-update-2025-01-21.md"
+          ]
+        },
+        {
+          "id": "MFW-27",
+          "hit": true,
+          "top": [
+            "regulation/hollin-moor-works-upgrade.md",
+            "archive/drought-plan-2022-summary.md",
+            "assets/hollin-moor-treatment-works.md",
+            "assets/cobb-hill-reservoir.md",
+            "archive/hollin-moor-options-2023.md"
+          ]
+        },
+        {
+          "id": "MFW-28",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-16-lead-results.md",
+            "regulation/lead-compliance.md",
+            "processes/tap-water-sampling.md",
+            "journal/lead-compliance-at-the-tap-open-points-2026-03-30.md",
+            "journal/lead-compliance-at-the-tap-status-update-2025-11-03.md"
+          ]
+        },
+        {
+          "id": "MFW-29",
+          "hit": false,
+          "top": [
+            "journal/2025-05-24.md",
+            "journal/2025-08-24.md",
+            "journal/2026-03-10.md",
+            "processes/tap-water-sampling.md",
+            "journal/2026-06-21.md"
+          ]
+        },
+        {
+          "id": "MFW-30",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-04-leakage-board.md",
+            "regulation/smart-meter-rollout.md",
+            "technology/aquila-work-management.md",
+            "archive/leakage-strategy-2020.md",
+            "journal/smart-meter-rollout-working-notes-2026-08-25.md"
+          ]
+        }
+      ]
+    },
+    {
+      "company": "pellucid-labs",
+      "questions_sha256": "1a37e807d48261aef730de606ac3e941c6847d8cc433f60a9b5e546c12a24f14",
+      "hits": 26,
+      "total": 30,
+      "by_category": {
+        "lookup": {
+          "hits": 8,
+          "total": 10
+        },
+        "relation": {
+          "hits": 7,
+          "total": 8
+        },
+        "cross-domain": {
+          "hits": 6,
+          "total": 6
+        },
+        "target-state": {
+          "hits": 3,
+          "total": 3
+        },
+        "recent": {
+          "hits": 2,
+          "total": 3
+        }
+      },
+      "per_question": [
+        {
+          "id": "PEL-01",
+          "hit": true,
+          "top": [
+            "delivery/fortnightly-release-train.md",
+            "meetings/2025-08-27-sales-pipeline-review.md",
+            "meetings/2026-10-09-all-hands.md",
+            "archive/release-process-2024.md",
+            "journal/fortnightly-release-train-working-notes-2026-05-31.md"
+          ]
+        },
+        {
+          "id": "PEL-02",
+          "hit": true,
+          "top": [
+            "product/inventory.md",
+            "product/starter.md",
+            "bets/self-serve-growth.md",
+            "journal/2026-02-07.md",
+            "meetings/2025-10-07-core-squad-demo.md"
+          ]
+        },
+        {
+          "id": "PEL-03",
+          "hit": true,
+          "top": [
+            "customers/academic-labs.md",
+            "customers/contract-research-organizations.md",
+            "customers/biotech-startups.md",
+            "meetings/2026-11-13-discovery-insights.md",
+            "meetings/2026-11-05-validation-kickoff.md"
+          ]
+        },
+        {
+          "id": "PEL-04",
+          "hit": true,
+          "top": [
+            "archive/pricing-2025.md",
+            "journal/2025-02-21.md",
+            "meetings/2026-11-13-discovery-insights.md",
+            "archive/sso-provider-notes-2025.md",
+            "product/starter.md"
+          ]
+        },
+        {
+          "id": "PEL-05",
+          "hit": false,
+          "top": [
+            "product/audit-trail.md",
+            "archive/audit-trail-first-spec-2024.md",
+            "TO BE SORTED/email-2025-08-31-question-about-the-customer-advisory-board-14.md",
+            "journal/2025-05-02.md",
+            "TO BE SORTED/email-2026-02-01-question-about-team-2.md"
+          ]
+        },
+        {
+          "id": "PEL-06",
+          "hit": true,
+          "top": [
+            "delivery/fortnightly-release-train.md",
+            "TO BE SORTED/email-2025-05-26-re-access-request-8.md",
+            "archive/release-process-2024.md",
+            "meetings/2025-03-18-sales-pipeline-review.md",
+            "TO BE SORTED/email-2026-10-11-re-access-request-6.md"
+          ]
+        },
+        {
+          "id": "PEL-07",
+          "hit": true,
+          "top": [
+            "archive/pricing-2025.md",
+            "product/team.md",
+            "meetings/2025-05-04-the-trial-emails-demo.md",
+            "meetings/2025-10-14-support-triage.md",
+            "product/insights.md"
+          ]
+        },
+        {
+          "id": "PEL-08",
+          "hit": false,
+          "top": [
+            "TO BE SORTED/email-2026-10-11-re-access-request-6.md",
+            "TO BE SORTED/email-2026-01-21-re-access-request-0.md",
+            "TO BE SORTED/email-2026-06-21-re-access-request-1.md",
+            "TO BE SORTED/email-2026-08-19-re-access-request-9.md",
+            "TO BE SORTED/email-2025-05-26-re-access-request-8.md"
+          ]
+        },
+        {
+          "id": "PEL-09",
+          "hit": true,
+          "top": [
+            "squads/infrastructure-squad.md",
+            "archive/search-vendor-evaluation-2024.md",
+            "meetings/2026-09-16-sales-pipeline-review.md",
+            "meetings/2026-10-14-planning-for-incident-response.md",
+            "meetings/2026-10-16-support-triage.md"
+          ]
+        },
+        {
+          "id": "PEL-10",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-18-sign-in-outage-postmortem.md",
+            "delivery/incident-response.md",
+            "archive/audit-trail-first-spec-2024.md",
+            "TO BE SORTED/email-2026-10-11-re-access-request-6.md",
+            "TO BE SORTED/email-2026-01-21-re-access-request-0.md"
+          ]
+        },
+        {
+          "id": "PEL-11",
+          "hit": false,
+          "top": [
+            "journal/2026-03-08.md",
+            "journal/lumen-search-index-working-notes-2025-02-05.md",
+            "journal/lumen-search-index-status-update-2025-06-16.md",
+            "journal/lumen-search-index-open-points-2026-02-06.md",
+            "product/sample-tracker.md"
+          ]
+        },
+        {
+          "id": "PEL-12",
+          "hit": true,
+          "top": [
+            "product/freezer-map.md",
+            "journal/freezer-map-open-points-2025-06-02.md",
+            "journal/freezer-map-working-notes-2025-10-02.md",
+            "journal/freezer-map-status-update-2026-10-10.md",
+            "meetings/2025-12-04-support-triage.md"
+          ]
+        },
+        {
+          "id": "PEL-13",
+          "hit": true,
+          "top": [
+            "platform/gatehouse-sign-in.md",
+            "platform/sample-api.md",
+            "journal/sample-api-status-update-2025-12-23.md",
+            "journal/sample-api-working-notes-2025-07-25.md",
+            "journal/sample-api-open-points-2026-01-09.md"
+          ]
+        },
+        {
+          "id": "PEL-14",
+          "hit": true,
+          "top": [
+            "platform/gatehouse-sign-in.md",
+            "journal/gatehouse-sign-in-working-notes-2026-03-08.md",
+            "meetings/2026-11-18-sign-in-outage-postmortem.md",
+            "delivery/incident-response.md",
+            "archive/sso-provider-notes-2025.md"
+          ]
+        },
+        {
+          "id": "PEL-15",
+          "hit": true,
+          "top": [
+            "platform/event-log-store.md",
+            "product/audit-trail.md",
+            "product/freezer-map.md",
+            "customers/contract-research-organizations.md",
+            "meetings/2026-11-13-discovery-insights.md"
+          ]
+        },
+        {
+          "id": "PEL-16",
+          "hit": true,
+          "top": [
+            "bets/self-serve-growth.md",
+            "platform/ledger-billing-service.md",
+            "product/starter.md",
+            "squads/growth-squad.md",
+            "archive/pricing-2025.md"
+          ]
+        },
+        {
+          "id": "PEL-17",
+          "hit": true,
+          "top": [
+            "archive/search-vendor-evaluation-2024.md",
+            "platform/lumen-search-index.md",
+            "meetings/2025-12-15-product-review.md",
+            "meetings/2025-07-14-product-review.md",
+            "delivery/_delivery.md"
+          ]
+        },
+        {
+          "id": "PEL-18",
+          "hit": true,
+          "top": [
+            "squads/growth-squad.md",
+            "squads/infrastructure-squad.md",
+            "meetings/2026-10-14-planning-for-incident-response.md",
+            "squads/core-squad.md",
+            "squads/customer-success.md"
+          ]
+        },
+        {
+          "id": "PEL-19",
+          "hit": true,
+          "top": [
+            "product/starter.md",
+            "bets/self-serve-growth.md",
+            "archive/pricing-2025.md",
+            "product/audit-trail.md",
+            "bets/_bets.md"
+          ]
+        },
+        {
+          "id": "PEL-20",
+          "hit": true,
+          "top": [
+            "platform/ledger-billing-service.md",
+            "product/team.md",
+            "journal/ledger-billing-service-working-notes-2025-02-18.md",
+            "journal/ledger-billing-service-open-points-2025-08-01.md",
+            "journal/ledger-billing-service-status-update-2026-09-02.md"
+          ]
+        },
+        {
+          "id": "PEL-21",
+          "hit": true,
+          "top": [
+            "customers/academic-labs.md",
+            "bets/win-regulated-pharma.md",
+            "customers/contract-research-organizations.md",
+            "product/audit-trail.md",
+            "journal/gatehouse-sign-in-open-points-2026-07-23.md"
+          ]
+        },
+        {
+          "id": "PEL-22",
+          "hit": true,
+          "top": [
+            "product/audit-trail.md",
+            "platform/event-log-store.md",
+            "squads/growth-squad.md",
+            "squads/core-squad.md",
+            "product/sample-tracker.md"
+          ]
+        },
+        {
+          "id": "PEL-23",
+          "hit": true,
+          "top": [
+            "product/sample-tracker.md",
+            "squads/core-squad.md",
+            "delivery/_delivery.md",
+            "meetings/2025-12-15-product-review.md",
+            "archive/search-vendor-evaluation-2024.md"
+          ]
+        },
+        {
+          "id": "PEL-24",
+          "hit": true,
+          "top": [
+            "product/enterprise.md",
+            "meetings/2026-08-06-planning-for-self-serve-growth.md",
+            "meetings/2026-10-26-team-retro.md",
+            "meetings/2026-10-14-planning-for-incident-response.md",
+            "delivery/fortnightly-release-train.md"
+          ]
+        },
+        {
+          "id": "PEL-25",
+          "hit": true,
+          "top": [
+            "bets/win-regulated-pharma.md",
+            "journal/win-regulated-pharma-status-update-2025-12-07.md",
+            "journal/win-regulated-pharma-working-notes-2025-05-19.md",
+            "journal/win-regulated-pharma-open-points-2025-12-11.md",
+            "customers/contract-research-organizations.md"
+          ]
+        },
+        {
+          "id": "PEL-26",
+          "hit": true,
+          "top": [
+            "product/insights.md",
+            "meetings/2026-11-13-discovery-insights.md",
+            "product/enterprise.md",
+            "meetings/2025-10-03-marketing-weekly.md",
+            "meetings/2025-09-18-the-public-roadmap-demo.md"
+          ]
+        },
+        {
+          "id": "PEL-27",
+          "hit": true,
+          "top": [
+            "product/freezer-map.md",
+            "journal/freezer-map-open-points-2025-06-02.md",
+            "journal/freezer-map-working-notes-2025-10-02.md",
+            "journal/freezer-map-status-update-2026-10-10.md",
+            "customers/biotech-startups.md"
+          ]
+        },
+        {
+          "id": "PEL-28",
+          "hit": false,
+          "top": [
+            "meetings/2025-06-30-planning-for-lumen-search-index.md",
+            "platform/gatehouse-sign-in.md",
+            "journal/gatehouse-sign-in-status-update-2026-03-19.md",
+            "journal/gatehouse-sign-in-working-notes-2026-03-08.md",
+            "journal/gatehouse-sign-in-open-points-2026-07-23.md"
+          ]
+        },
+        {
+          "id": "PEL-29",
+          "hit": true,
+          "top": [
+            "meetings/2026-11-05-validation-kickoff.md",
+            "bets/win-regulated-pharma.md",
+            "journal/fortnightly-release-train-status-update-2025-02-18.md",
+            "delivery/fortnightly-release-train.md",
+            "journal/fortnightly-release-train-open-points-2026-10-08.md"
+          ]
+        },
+        {
+          "id": "PEL-30",
+          "hit": true,
+          "top": [
+            "product/insights.md",
+            "meetings/2026-11-13-discovery-insights.md",
+            "meetings/2025-10-07-core-squad-demo.md",
+            "delivery/discovery-interviews.md",
+            "journal/academic-labs-status-update-2026-07-06.md"
+          ]
+        }
+      ]
+    }
+  ],
+  "overall": {
+    "hits": 80,
+    "total": 90
+  }
+}
