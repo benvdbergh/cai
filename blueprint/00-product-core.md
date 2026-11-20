@@ -3,7 +3,7 @@ id: "00"
 title: Product Core
 status: approved
 owner: Product owner
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-20
 ---
 
 # 00 — Product Core
@@ -21,7 +21,7 @@ The CAI specification is maintained as eight modular documents, each owning one 
 | 00 | Product Core | Vision, strategy, users, needs, goals, scope, success metrics, principles, foundational terminology |
 | 01 | Product | Capabilities, functional behavior, workflows, business rules, health checks, automations, agent behavior |
 | 02 | UX & Design | Studio navigation, views, interaction patterns, layouts, appearance |
-| 03 | Domain & Data Model | Domains, types, relations, layers, state, columns, IDs, front matter, confidence, export format, workspace folder layout |
+| 03 | Domain & Data Model | Domains, types, relations, layers, state, columns, IDs, front matter, confidence, workspace folder layout |
 | 04 | Architecture & Technology | Components, technology, backend mechanics, security architecture, architecture decisions |
 | 05 | Interfaces & Integrations | HTTP API, MCP tools, CLI, connectors, source links, providers, agent adapters |
 | 06 | Deployment & Operations | Processes, storage locations, install and upgrade, configuration, monitoring, backup and recovery, operational security, performance |
@@ -53,7 +53,7 @@ Everything runs on the user's local PC.
 - **Map, don't replace.** CAI links to the platforms where detail already lives and does not replace them. v1 makes no external writes.
 - **Company's own terms.** Each company models itself. The engine supplies the method; domains, types, relations and expectations are workspace data (→ 03).
 - **Platform-neutral and framework-neutral.** One connector interface for any platform (→ 05). The modeling method follows enterprise-architecture practice, but the platform does not refer to an external framework in its model files, views or tools (D27).
-- **Own the memory model.** Existing agent-memory layers extract free-form entities and own their store. CAI needs a typed core defined per workspace and a graph exported to Git, so it adopts ideas from those systems rather than building on one (→ 04 · Architecture decisions and trade-offs).
+- **Own the memory model.** Existing agent-memory layers extract free-form entities and own their store. CAI needs a typed core defined per workspace and a graph the user can restore from a backup, so it adopts ideas from those systems rather than building on one (→ 04 · Architecture decisions and trade-offs).
 - **Question first.** Work starts from a stakeholder question; the platform models and ingests just what answers it and shows what is still missing (→ 01 · Model).
 - **Local first.** No accounts, no cloud service, no sync (→ 04 · Security architecture).
 
@@ -89,14 +89,14 @@ How each job is delivered is in 01 · Capability overview.
 - **One domain per type, one folder tree per domain.** Every entity type belongs to exactly one domain, and every domain has one folder tree and at most one hierarchy of its own. Everything that crosses domains is a relation.
 - **Describe where the company is going** as well as where it is: a target state sits next to the baseline in the same graph.
 - **Work question first.** Start from a stakeholder question, model and ingest just what answers it, and let the Completeness view show what is still missing.
-- **Stay platform-neutral.** One connector interface. v1 ships connectors for the vault (local file system), Confluence (links only; agents may search it for evidence), Jira, Git repositories and an org chart import.
+- **Stay platform-neutral.** One connector interface. v1 ships connectors for the vault (local file system), Confluence (links only; agents may search it for evidence), Jira and an org chart import.
 - **One front end across agents:** the Studio, VS Code first.
 - **Host automations as versioned workflows** outside any agent's config folder; keep judgment work in agent skills.
 - **Graduated agent autonomy**, configurable from the Settings panel with sensible defaults.
 
 ## 7. Scope and boundaries
 
-**In scope for v1.** The engine and operational CLI, one workspace model per company, the vault and the four other connectors above, the Studio on VS Code, agent access through MCP, local embeddings (hosted optional), health checks and automations. The phases that deliver it are in 07.
+**In scope for v1.** The engine and operational CLI, one workspace model per company, the vault and the three other connectors above, the Studio on VS Code, agent access through MCP, local embeddings (hosted optional), health checks and automations. The phases that deliver it are in 07.
 
 **Non-goals for v1.**
 
@@ -122,7 +122,7 @@ Targets are acceptance goals for v1. The checks named here are defined in 01 · 
 | Company-specific strings and entity type names in the engine repository | 0 (Engine hygiene check; test fixtures excluded) |
 | Front matter validity | Reported per tier; 95% target for entity notes once migrated |
 | Source change to refreshed index | under 10 seconds while the Studio is open; under 15 minutes for remote sources while caid runs |
-| Graph recovery | Deleting `.state/` and reloading from `graph/` and the vault restores 100% of nodes, edges, review decisions and working items; only usage counters reset |
+| Graph recovery | Deleting `.state/` and restoring the graph from a backup, with the vault intact, restores 100% of nodes, edges, review decisions and working items; only usage counters reset |
 | Core purity | 0 working-layer items in default search results (automated test) |
 | Domain integrity | Every type declares exactly one domain, every domain exactly one folder root, no root nested in another (model validation, 0 errors) |
 | Domain placement | 95% of notes under a domain root describe an entity of that domain (Domain placement check) |
@@ -154,7 +154,7 @@ Architectural principles (graph as source of truth, typed storage, native versus
 
 - **CAI:** Corporate AI Infrastructure, the product.
 - **Vault:** the root folder where all of the user's text and Markdown files live; it can also be opened as an Obsidian vault and may include other file types. It is the root folder of the corporate data (D25). The vault connector points at it (→ 05).
-- **Workspace:** one company's folder and Git repository: vault, model, graph export, settings and ignored `.state/` (→ 03 · Workspace folder layout).
+- **Workspace:** one company's folder and Git repository: vault, model, settings and ignored `.state/` (→ 03 · Workspace folder layout).
 - **Engine / platform:** the portable software (caid, MCP server, CLI, Studio, methods) the user owns; contains no company facts.
 - **caid:** the engine service and the only writer of the graph database (→ 04).
 - **Studio:** the VS Code extension; views over caid (→ 02).
