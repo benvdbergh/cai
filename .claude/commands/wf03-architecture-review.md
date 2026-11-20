@@ -9,7 +9,7 @@ Target: $ARGUMENTS (PR number → `gh pr diff <n>`; otherwise `git diff origin/m
 
 You review; you do not modify the contributor's code.
 
-1. Read `blueprint/03-domain-data-model.md`, `blueprint/04-architecture-technology.md`, and `blueprint/06-deployment-operations.md` when the change touches infrastructure, plus accepted ADRs in `blueprint/decisions/`.
+1. Read `blueprint/03-domain-data.md`, `blueprint/04-architecture.md`, and `blueprint/06-deployment.md` when the change touches infrastructure, plus accepted ADRs in `blueprint/decisions/`.
 2. Read the diff. Focus on migrations, schema files, new modules/services, dependency changes, auth/permission code.
 3. Check and report:
    - **Schema ↔ domain model:** new or changed tables, columns, relationships and constraints compared with the entities and invariants in 03. Missing entities, renamed concepts, terms from the *Avoid* column.

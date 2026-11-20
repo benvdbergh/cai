@@ -1,3 +1,12 @@
+---
+id: "06"
+title: Deployment & Operations
+status: approved
+owner: Engineering / Operations
+last_reviewed: 2026-11-19
+ai_workflows: [WF-03, WF-06]
+---
+
 # 06 — Deployment & Operations
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben
