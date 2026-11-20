@@ -1,0 +1,543 @@
+// LadybugDB implementation of GraphStore and VectorStore (FEAT-003; 04 · Storage architecture).
+// The only module that imports the database or writes Cypher for storage.
+import { existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import lbug from "lbug";
+import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { acquireLock } from "./lock.ts";
+import {
+  type Column,
+  DEFAULT_DIMENSIONS,
+  DESCRIBES_COLUMNS,
+  EDGE_COLUMNS,
+  HAS_SOURCE_COLUMNS,
+  ident,
+  INDEX,
+  NODE_COLUMNS,
+  NOTE_COLUMNS,
+  planSchema,
+  SchemaError,
+  type SchemaPlan,
+  SOURCE_COLUMNS,
+} from "./schema.ts";
+import {
+  type ChunkInput,
+  type EdgeInput,
+  type GraphStore,
+  type NearestOptions,
+  type Neighbour,
+  type NodeInput,
+  type Store,
+  StoreError,
+  type StoredEdge,
+  type StoredNode,
+  type VectorStore,
+} from "./types.ts";
+
+export interface OpenOptions {
+  /** `embedding.dimensions` (06 · Settings). Fixed when the database is created. */
+  dimensions?: number;
+  /**
+   * Folder with locally built extensions (`libvector.lbug_extension`, `libfts.lbug_extension`,
+   * directly or under `vector/build/` and `fts/build/`). Defaults to `CAI_LBUG_EXTENSION_DIR`;
+   * without either, the extensions are installed from the vendor's server (07 · A9).
+   */
+  extensionDir?: string;
+  /** Buffer pool size in bytes; the database's default when omitted. */
+  bufferPoolBytes?: number;
+}
+
+type Row = Record<string, unknown>;
+type Params = Record<string, unknown>;
+
+const TIMESTAMP_NODE = new Set(NODE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
+const TIMESTAMP_EDGE = new Set(EDGE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
+
+function extensionPath(dir: string, name: "vector" | "fts"): string {
+  const flat = join(dir, `lib${name}.lbug_extension`);
+  return existsSync(flat) ? flat : join(dir, name, "build", `lib${name}.lbug_extension`);
+}
+
+const quote = (s: string) => `'${s.replaceAll("\\", "/").replaceAll("'", "\\'")}'`;
+
+function toIso(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) return v.toISOString();
+  return String(v);
+}
+
+function toNumber(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
+  return typeof v === "bigint" ? Number(v) : (v as number);
+}
+
+/** A value for a parameter: JSON text for JSON columns, a timestamp string for TIMESTAMP and DATE. */
+function paramValue(col: Column, v: unknown): unknown {
+  if (v === undefined) return null;
+  if (col.json) return v === null ? null : JSON.stringify(v);
+  return v;
+}
+
+/** `{a: $p_a, ...}` for CREATE, wrapping timestamps and dates in their cast functions. */
+function assignments(cols: Column[], prefix: string): string {
+  return cols
+    .map((c) => {
+      const p = `$${prefix}${c.name}`;
+      const value = c.type === "TIMESTAMP" ? `timestamp(${p})` : c.type === "DATE" ? `date(${p})` : p;
+      return `${ident(c.name)}: ${value}`;
+    })
+    .join(", ");
+}
+
+class LadybugStore implements Store, GraphStore, VectorStore {
+  readonly graph: GraphStore = this;
+  readonly vectors: VectorStore = this;
+  private queue: Promise<unknown> = Promise.resolve();
+  private closed = false;
+  private projected = 0;
+  private readonly types: Map<string, EntityType>;
+  private readonly db: InstanceType<typeof lbug.Database>;
+  private readonly conn: InstanceType<typeof lbug.Connection>;
+  private readonly plan: SchemaPlan;
+  private readonly release: () => void;
+
+  constructor(
+    db: InstanceType<typeof lbug.Database>,
+    conn: InstanceType<typeof lbug.Connection>,
+    plan: SchemaPlan,
+    model: ModelLoadResult,
+    release: () => void,
+  ) {
+    this.db = db;
+    this.conn = conn;
+    this.plan = plan;
+    this.release = release;
+    this.types = new Map(model.types.map((t) => [t.name, t]));
+  }
+
+  /** Run one unit of work at a time on the single connection. */
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.closed) return Promise.reject(new StoreError("closed", "The store is closed."));
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  async run(cypher: string, params?: Params): Promise<Row[]> {
+    let result;
+    if (params && Object.keys(params).length > 0) {
+      const ps = await this.conn.prepare(cypher);
+      if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
+      result = await this.conn.execute(ps, params as never);
+    } else {
+      result = await this.conn.query(cypher);
+    }
+    return drain(result);
+  }
+
+  private async transaction(steps: () => Promise<void>): Promise<void> {
+    await this.run("BEGIN TRANSACTION");
+    try {
+      await steps();
+      await this.run("COMMIT");
+    } catch (e) {
+      // A failed statement already ends the transaction in the database; rolling back again is harmless.
+      await this.run("ROLLBACK").catch(() => undefined);
+      throw e;
+    }
+  }
+
+  // --- nodes -------------------------------------------------------------------------------
+
+  private typedTableOf(node: NodeInput): { table: string; extra: Column[] } | undefined {
+    if (node.layer === "working") return undefined;
+    if (node.kind === "note") return { table: "Note", extra: NOTE_COLUMNS };
+    if (node.kind === "source") return { table: "Source", extra: SOURCE_COLUMNS };
+    return { table: node.type!, extra: this.plan.propertyColumns.get(node.type!) ?? [] };
+  }
+
+  private normalize(node: NodeInput): NodeInput {
+    if (!node.id || !node.title) throw new StoreError("bad-input", "A node needs an id and a title.");
+    if (node.kind !== "entity" && node.layer === "working") {
+      throw new StoreError("bad-input", `Node "${node.id}": notes and sources are always core.`);
+    }
+    if (node.embedding && node.embedding.length !== this.plan.dimensions) {
+      throw new StoreError("bad-input", `Node "${node.id}": the embedding has ${node.embedding.length} values; this database uses ${this.plan.dimensions}.`);
+    }
+    if (node.kind === "note") return { ...node, type: "Note", type_label: "Note" };
+    if (node.kind === "source") return { ...node, type: "Source", type_label: "Source", domain: undefined };
+    if (node.layer === "working") return { ...node, type: node.type ?? "working", domain: node.domain };
+    const type = node.type ? this.types.get(node.type) : undefined;
+    if (!type) throw new StoreError("unknown-type", `Node "${node.id}": type "${node.type ?? ""}" is not declared in the model.`);
+    const declared = new Set((this.plan.propertyColumns.get(type.name) ?? []).map((c) => c.name));
+    const unknown = Object.keys(node.props ?? {}).filter((k) => !declared.has(k));
+    if (unknown.length > 0) {
+      throw new StoreError("unknown-type", `Node "${node.id}": type "${type.name}" declares no propert${unknown.length > 1 ? "ies" : "y"} ${unknown.join(", ")}.`);
+    }
+    // 03 · Domains, rule 4: an entity node takes the domain of its type.
+    return { ...node, type_label: node.type_label ?? type.label, domain: type.domain };
+  }
+
+  private commonParams(node: NodeInput, prefix: string): Params {
+    const p: Params = {};
+    for (const c of NODE_COLUMNS) {
+      let v = (node as unknown as Record<string, unknown>)[c.name];
+      if (c.name === "aliases" || c.name === "evidence") v = v ?? [];
+      if (c.name === "use_count") v = v ?? 0;
+      p[`${prefix}${c.name}`] = v === undefined ? null : v;
+    }
+    return p;
+  }
+
+  writeNode(input: NodeInput): Promise<void> {
+    return this.serial(async () => {
+      const node = this.normalize(input);
+      const typed = this.typedTableOf(node);
+      await this.transaction(async () => {
+        if (typed) {
+          const params = this.commonParams(node, "t_");
+          const extraValues: Record<string, unknown> =
+            node.kind === "note" ? { ...node.note } : node.kind === "source" ? { ...node.source } : { ...node.props };
+          for (const c of typed.extra) params[`t_${c.name}`] = paramValue(c, extraValues[c.name]);
+          await this.run(`CREATE (:${ident(typed.table)} {${assignments([...NODE_COLUMNS, ...typed.extra], "t_")}})`, params);
+        }
+        const props =
+          node.kind === "note" ? { ...node.props, ...node.note } : node.kind === "source" ? { ...node.props, ...node.source } : { ...node.props };
+        const g = this.commonParams(node, "g_");
+        g.g_props = JSON.stringify(props);
+        g.g_aliases_text = (node.aliases ?? []).join(" ");
+        g.g_embedding = node.embedding ?? null;
+        const genericCols: Column[] = [...NODE_COLUMNS, { name: "props", type: "STRING" }, { name: "aliases_text", type: "STRING" }];
+        await this.run(`CREATE (:Node {${assignments(genericCols, "g_")}, embedding: $g_embedding})`, g);
+      });
+    });
+  }
+
+  private nodeFromRow(r: Row, propsFrom: "json" | Column[]): StoredNode {
+    let props: Record<string, unknown> = {};
+    if (propsFrom === "json") {
+      props = r.props ? (JSON.parse(r.props as string) as Record<string, unknown>) : {};
+    } else {
+      for (const c of propsFrom) {
+        const v = r[c.name];
+        if (v === null || v === undefined) continue;
+        props[c.name] = c.json ? JSON.parse(v as string) : v instanceof Date ? (c.type === "DATE" ? v.toISOString().slice(0, 10) : v.toISOString()) : typeof v === "bigint" ? Number(v) : v;
+      }
+    }
+    const out: Record<string, unknown> = {};
+    for (const c of NODE_COLUMNS) {
+      const v = r[c.name];
+      out[c.name] = TIMESTAMP_NODE.has(c.name) ? toIso(v) : c.type === "INT64" || c.type === "DOUBLE" ? toNumber(v) : (v ?? null);
+    }
+    out.aliases = (r.aliases as string[] | null) ?? [];
+    out.evidence = (r.evidence as string[] | null) ?? [];
+    out.use_count = toNumber(r.use_count) ?? 0;
+    out.props = props;
+    return out as unknown as StoredNode;
+  }
+
+  getNode(id: string): Promise<StoredNode | undefined> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (n:Node {id: $id}) RETURN n", { id });
+      return rows[0] ? this.nodeFromRow(rows[0].n as Row, "json") : undefined;
+    });
+  }
+
+  getTypedNode(id: string): Promise<StoredNode | undefined> {
+    return this.serial(async () => {
+      const generic = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id });
+      const g = generic[0];
+      if (!g || g.layer === "working") return undefined;
+      const table = g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
+      const extra = g.kind === "note" ? NOTE_COLUMNS : g.kind === "source" ? SOURCE_COLUMNS : (this.plan.propertyColumns.get(table) ?? []);
+      const rows = await this.run(`MATCH (n:${ident(table)} {id: $id}) RETURN n`, { id });
+      return rows[0] ? this.nodeFromRow(rows[0].n as Row, extra) : undefined;
+    });
+  }
+
+  // --- edges -------------------------------------------------------------------------------
+
+  writeEdge(edge: EdgeInput): Promise<void> {
+    return this.serial(async () => {
+      if (!edge.id || !edge.type || !edge.from || !edge.to) throw new StoreError("bad-input", "An edge needs an id, a type, and from and to node IDs.");
+      const existing = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN count(*) AS n", { id: edge.id });
+      if (toNumber(existing[0]?.n) !== 0) throw new StoreError("duplicate-id", `Edge "${edge.id}" already exists.`);
+      const ends = await this.run(
+        "MATCH (n:Node) WHERE n.id IN [$from, $to] RETURN n.id AS id, n.kind AS kind, n.layer AS layer, n.type AS type",
+        { from: edge.from, to: edge.to },
+      );
+      const from = ends.find((e) => e.id === edge.from);
+      const to = ends.find((e) => e.id === edge.to);
+      if (!from || !to) throw new StoreError("not-found", `Edge "${edge.id}": node "${!from ? edge.from : edge.to}" does not exist.`);
+
+      let typedTable: string | undefined;
+      let fromTable = "";
+      let toTable = "";
+      let extra: Column[] = [];
+      if (edge.layer === "core") {
+        const pairs = this.plan.pairs.get(edge.type);
+        if (!pairs) throw new StoreError("unknown-type", `Edge "${edge.id}": relation "${edge.type}" is not in the catalog.`);
+        const tableOf = (e: Row) => (e.layer === "working" ? undefined : e.kind === "note" ? "Note" : e.kind === "source" ? "Source" : (e.type as string));
+        fromTable = tableOf(from) ?? "";
+        toTable = tableOf(to) ?? "";
+        if (!pairs.some(([f, t]) => f === fromTable && t === toTable)) {
+          throw new StoreError(
+            "endpoint-not-allowed",
+            `Edge "${edge.id}": ${edge.type} does not allow ${fromTable || "a working node"} to ${toTable || "a working node"}.`,
+          );
+        }
+        typedTable = edge.type;
+        extra = edge.type === "DESCRIBES" ? DESCRIBES_COLUMNS : edge.type === "HAS_SOURCE" ? HAS_SOURCE_COLUMNS : [];
+      }
+
+      const recorded = edge.recorded_at ?? new Date().toISOString();
+      const values: Record<string, unknown> = {
+        ...edge,
+        recorded_at: recorded,
+        valid_from: edge.valid_from ?? recorded, // 03 · Columns: unknown valid_from equals recorded_at
+        evidence: edge.evidence ?? [],
+      };
+      const params = (prefix: string, cols: Column[], source: Record<string, unknown>): Params => {
+        const p: Params = { from: edge.from, to: edge.to };
+        for (const c of cols) p[`${prefix}${c.name}`] = source[c.name] ?? null;
+        return p;
+      };
+
+      await this.transaction(async () => {
+        if (typedTable) {
+          const cols = [...EDGE_COLUMNS, ...extra];
+          const created = await this.run(
+            `MATCH (a:${ident(fromTable)} {id: $from}), (b:${ident(toTable)} {id: $to}) CREATE (a)-[:${ident(typedTable)} {${assignments(cols, "t_")}}]->(b) RETURN count(*) AS n`,
+            params("t_", cols, { ...values, ...edge.props }),
+          );
+          if (toNumber(created[0]?.n) !== 1) throw new StoreError("not-found", `Edge "${edge.id}": an endpoint has no typed row.`);
+        }
+        const gcols: Column[] = [...EDGE_COLUMNS, { name: "props", type: "STRING" }];
+        const created = await this.run(
+          `MATCH (a:Node {id: $from}), (b:Node {id: $to}) CREATE (a)-[:Edge {${assignments(gcols, "g_")}}]->(b) RETURN count(*) AS n`,
+          params("g_", gcols, { ...values, props: JSON.stringify(edge.props ?? {}) }),
+        );
+        if (toNumber(created[0]?.n) !== 1) throw new StoreError("not-found", `Edge "${edge.id}": an endpoint has no generic row.`);
+      });
+    });
+  }
+
+  private edgeFromRow(r: Row, from: string, to: string, props: Record<string, unknown>): StoredEdge {
+    const out: Record<string, unknown> = { from, to };
+    for (const c of EDGE_COLUMNS) {
+      const v = r[c.name];
+      out[c.name] = TIMESTAMP_EDGE.has(c.name) ? toIso(v) : c.type === "DOUBLE" ? toNumber(v) : (v ?? null);
+    }
+    out.evidence = (r.evidence as string[] | null) ?? [];
+    out.props = props;
+    return out as unknown as StoredEdge;
+  }
+
+  getEdge(id: string): Promise<StoredEdge | undefined> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->(b:Node) RETURN e, a.id AS f, b.id AS t", { id });
+      const r = rows[0];
+      if (!r) return undefined;
+      const e = r.e as Row;
+      return this.edgeFromRow(e, r.f as string, r.t as string, e.props ? (JSON.parse(e.props as string) as Record<string, unknown>) : {});
+    });
+  }
+
+  getTypedEdge(id: string): Promise<StoredEdge | undefined> {
+    return this.serial(async () => {
+      const generic = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer", { id });
+      const g = generic[0];
+      if (!g || g.layer === "working") return undefined;
+      const table = g.type as string;
+      const rows = await this.run(`MATCH (a)-[e:${ident(table)} {id: $id}]->(b) RETURN e, a.id AS f, b.id AS t`, { id });
+      const r = rows[0];
+      if (!r) return undefined;
+      const e = r.e as Row;
+      const props: Record<string, unknown> = {};
+      if (table === "DESCRIBES" && e.role != null) props.role = e.role;
+      if (table === "HAS_SOURCE" && e.direction != null) props.direction = e.direction;
+      return this.edgeFromRow(e, r.f as string, r.t as string, props);
+    });
+  }
+
+  // --- chunks and vectors ------------------------------------------------------------------
+
+  writeChunk(chunk: ChunkInput): Promise<void> {
+    return this.serial(async () => {
+      if (chunk.embedding.length !== this.plan.dimensions) {
+        throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
+      }
+      await this.run(
+        "CREATE (:Chunk {id: $id, node_id: $node_id, heading_path: $heading_path, text_ref: $text_ref, embedding: $embedding, entity_ids: $entity_ids, entity_types: $entity_types, domains: $domains})",
+        { entity_ids: [], entity_types: [], domains: [], ...chunk },
+      );
+    });
+  }
+
+  private vectorLiteral(vector: number[]): string {
+    if (vector.length !== this.plan.dimensions || !vector.every((x) => Number.isFinite(x))) {
+      throw new StoreError("bad-input", `The query vector must have ${this.plan.dimensions} finite values.`);
+    }
+    return `[${vector.join(",")}]`;
+  }
+
+  nearestNodes(vector: number[], options: NearestOptions): Promise<Neighbour[]> {
+    return this.serial(async () => {
+      const v = this.vectorLiteral(vector);
+      const k = Math.max(1, Math.floor(options.k));
+      const filters: string[] = [];
+      const safe = (name: string, value: string) => {
+        if (!/^[\p{L}\p{N}_.-]+$/u.test(value)) throw new StoreError("bad-input", `Filter ${name} "${value}" has characters that are not allowed.`);
+        return `n.${name} = "${value}"`;
+      };
+      if (options.domain !== undefined) filters.push(safe("domain", options.domain));
+      if (options.kind !== undefined) filters.push(safe("kind", options.kind));
+      if (options.layer !== undefined) filters.push(safe("layer", options.layer));
+      let target = "Node";
+      if (filters.length > 0) {
+        target = `vec_filter_${++this.projected}`;
+        await this.run(`CALL PROJECT_GRAPH('${target}', {'Node': '${filters.join(" AND ")}'}, [])`);
+      }
+      try {
+        const rows = await this.run(
+          `CALL QUERY_VECTOR_INDEX('${target}', '${INDEX.nodeVector}', ${v}, ${k}) RETURN node.id AS id, distance ORDER BY distance, id`,
+        );
+        return rows.map((r) => ({ id: r.id as string, distance: toNumber(r.distance) ?? 0 }));
+      } finally {
+        if (target !== "Node") await this.run(`CALL DROP_PROJECTED_GRAPH('${target}')`).catch(() => undefined);
+      }
+    });
+  }
+
+  nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]> {
+    return this.serial(async () => {
+      const rows = await this.run(
+        `CALL QUERY_VECTOR_INDEX('Chunk', '${INDEX.chunkVector}', ${this.vectorLiteral(vector)}, ${Math.max(1, Math.floor(options.k))}) RETURN node.id AS id, distance ORDER BY distance, id`,
+      );
+      return rows.map((r) => ({ id: r.id as string, distance: toNumber(r.distance) ?? 0 }));
+    });
+  }
+
+  // --- introspection -----------------------------------------------------------------------
+
+  tables(): Promise<{ node: string[]; rel: string[] }> {
+    return this.serial(async () => {
+      const rows = await this.run("CALL show_tables() RETURN name, type");
+      const pick = (t: string) => rows.filter((r) => r.type === t).map((r) => r.name as string).sort();
+      return { node: pick("NODE"), rel: pick("REL") };
+    });
+  }
+
+  indexes(): Promise<string[]> {
+    return this.serial(async () => {
+      const rows = await this.run("CALL show_indexes() RETURN *");
+      return rows.map((r) => (r["index name"] ?? r.index_name ?? r.name) as string).sort();
+    });
+  }
+
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    const done = this.queue.then(async () => {
+      await this.conn.close();
+      await this.db.close();
+      this.release();
+    });
+    this.closed = true;
+    return done;
+  }
+}
+
+type QueryResults = Awaited<ReturnType<InstanceType<typeof lbug.Connection>["query"]>>;
+
+/**
+ * Read all rows and close every result. A result left open when the database closes
+ * crashes the process at exit in lbug 0.14.3, so no result may outlive this call.
+ */
+async function drain(result: QueryResults): Promise<Row[]> {
+  const results = Array.isArray(result) ? result : [result];
+  const rows: Row[] = [];
+  try {
+    for (const r of results) rows.push(...((await r.getAll()) as Row[]));
+  } finally {
+    for (const r of results) r.close();
+  }
+  return rows;
+}
+
+async function runRaw(conn: InstanceType<typeof lbug.Connection>, cypher: string, params?: Params): Promise<Row[]> {
+  if (params) {
+    const ps = await conn.prepare(cypher);
+    if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
+    return drain(await conn.execute(ps, params as never));
+  }
+  return drain(await conn.query(cypher));
+}
+
+/**
+ * Open the graph database of the workspace in `workspaceDir` (`.state/db/`), creating its
+ * schema from `model` when the database is new.
+ */
+export async function openStore(workspaceDir: string, model: ModelLoadResult, options: OpenOptions = {}): Promise<Store> {
+  if (!model.valid) {
+    const first = model.findings.find((f) => f.severity === "error");
+    throw new StoreError("invalid-model", `The model is invalid${first ? `: ${first.message}` : "."}`);
+  }
+  let plan: SchemaPlan;
+  try {
+    plan = planSchema(model, options.dimensions ?? DEFAULT_DIMENSIONS);
+  } catch (e) {
+    if (e instanceof SchemaError) throw new StoreError("schema-clash", e.message);
+    throw e;
+  }
+
+  const stateDir = join(resolve(workspaceDir), ".state");
+  mkdirSync(stateDir, { recursive: true });
+  const dbPath = join(stateDir, "db");
+  const release = acquireLock(join(stateDir, "db.lock"));
+  let db: InstanceType<typeof lbug.Database> | undefined;
+  let conn: InstanceType<typeof lbug.Connection> | undefined;
+  try {
+    const isNew = !existsSync(dbPath);
+    db = options.bufferPoolBytes ? new lbug.Database(dbPath, options.bufferPoolBytes) : new lbug.Database(dbPath);
+    conn = new lbug.Connection(db);
+    const c = conn;
+
+    const extDir = options.extensionDir ?? process.env.CAI_LBUG_EXTENSION_DIR;
+    for (const name of ["vector", "fts"] as const) {
+      try {
+        if (extDir) await runRaw(c, `LOAD EXTENSION ${quote(extensionPath(extDir, name))}`);
+        else {
+          await runRaw(c, `INSTALL ${name}`);
+          await runRaw(c, `LOAD EXTENSION ${name}`);
+        }
+      } catch (e) {
+        throw new StoreError("extension", `Could not load the ${name} extension: ${(e as Error).message}`);
+      }
+    }
+
+    const tables = new Set((await runRaw(c, "CALL show_tables() RETURN name")).map((r) => r.name as string));
+    if (isNew || tables.size === 0) {
+      for (const statement of plan.statements) await runRaw(c, statement);
+      await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "fingerprint", v: plan.fingerprint });
+      await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "dimensions", v: String(plan.dimensions) });
+    } else {
+      if (!tables.has("CaiSchema")) throw new StoreError("not-a-cai-database", `${dbPath} holds a database that cai did not create.`);
+      const rows = await runRaw(c, "MATCH (s:CaiSchema) RETURN s.key AS key, s.value AS value");
+      const meta = new Map(rows.map((r) => [r.key as string, r.value as string]));
+      if (meta.get("fingerprint") !== plan.fingerprint) {
+        const stored = meta.get("dimensions");
+        const why = stored && stored !== String(plan.dimensions) ? `embedding.dimensions changed from ${stored} to ${plan.dimensions}` : "the model's types, relations or properties changed";
+        throw new StoreError(
+          "model-changed",
+          `The database was built from a different model: ${why}. Applying a model change to a live database is not supported yet.`,
+        );
+      }
+    }
+    return new LadybugStore(db, c, plan, model, release);
+  } catch (e) {
+    await conn?.close().catch(() => undefined);
+    await db?.close().catch(() => undefined);
+    release();
+    throw e;
+  }
+}

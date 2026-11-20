@@ -1,7 +1,7 @@
 ---
 id: FEAT-003
 title: Storage adapters and generated tables
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [03, 04]
 source: Phase 1 tasks "Storage adapters", "Typed node and relationship tables generated from the model" and "Generic Node and Edge tables" (07 · Phase 1 — Engine)
@@ -63,8 +63,20 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 - AC-003.10: Given a store open on a workspace, when a second store is opened on the same workspace, then the second refuses and the first keeps working.
 - AC-003.11: Given a database built from one model, when it is opened with a model that has a different set of types or relations, then the store refuses and says the model changed.
 
-## Open questions
+## Decisions
 
-- **Embedding size.** The vector columns need a fixed dimension, and 03–06 name none. Proposed: a setting `embedding.dimensions`, default 768 (the size of common local embedding models), fixed when the database is created.
-- **Relation properties.** 03 · Storage structure says a relationship table has "one column per property declared for the relation", but 03 · Model files lists no properties for a catalog entry. Proposed: relations have no properties in v1, and the sentence in 03 is corrected to match.
-- **Full-text index on Chunk.** 03 asks for one, but a chunk stores a `text_ref` (file and line range), not its text. Proposed: leave the Chunk full-text index to the chunking task, which decides whether chunk text is stored.
+Answered by the product owner on Nov 20, 2026, before approval (the proposed defaults):
+
+- **Embedding size.** A setting `embedding.dimensions` (06 · Settings), default 768, fixed when the database is created.
+- **Relation properties.** Catalog relations have no properties in v1; 03 · Storage structure is corrected to match. DESCRIBES and HAS_SOURCE keep their `role` and `direction`.
+- **Full-text index on Chunk.** Left to the chunking task, which decides whether chunk text is stored. This feature builds the Node full-text index only.
+
+## Implementation notes
+
+Implemented in `engine/store/` (Nov 20, 2026); tests in `engine/store/store.test.ts` name their `AC-003.n`.
+
+- A type's `properties` may be a JSON Schema object (`{type: object, properties: {...}}`) or a map of property name to schema; both give the same columns. A property named like a common node column is refused, as are relation and type names that share a table name.
+- DESCRIBES and HAS_SOURCE are created once the model has at least one type: the database cannot create a relationship table without endpoint pairs. An empty model gets the engine node tables only.
+- The single-writer guard is a lock file, `.state/db.lock`, because opening the same database twice in one process crashes it. A lock left by a process that ended is taken over.
+- Every query result is closed after it is read: with `lbug` 0.14.3, a result still open when the database closes crashes the process at exit.
+- The generic Node table has a helper column `aliases_text` (aliases joined by spaces), because the full-text index takes text columns only.

@@ -44,7 +44,7 @@ The single-writer rule (a second caid on the same workspace refuses to start) is
 | --- | --- | --- |
 | Platform repository (`cai/`) | Blueprint, designs, engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
 | `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
-| `workspaces/<name>/.state/` | Live database (`db/`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
+| `workspaces/<name>/.state/` | Live database (`db/`) and its single-writer lock (`db.lock`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
 
 **Git layout.** History, diffs and undo cover notes and model. `.gitignore` excludes `.state/`. The vault is local Git for rollback, with no remote. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
@@ -66,6 +66,8 @@ Environment and behavior are configured in the workspace's `workspace.yaml`, edi
 
 Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.yaml`.
 
+The graph database's vector and full-text extensions are downloaded from the vendor's extension server the first time a database opens (07 · A9). On a machine that cannot reach it, the environment variable `CAI_LBUG_EXTENSION_DIR` points the engine at locally built extensions instead (`tools/spikes/ladybug/README.md` shows the build).
+
 **Settings index.** Every key, with the document that owns its meaning and default.
 
 | Key | Owner |
@@ -79,7 +81,7 @@ Ports 7421 (caid) and 11434 (embedding) are defaults, changeable in `workspace.y
 | `promotion.*`, `resolution.merge_threshold`, `working.extract_from_notes` | 01 · Settings |
 | `ranking.*` | 03 · Settings (table in Priority) |
 | `embedding.provider`, `agent.provider` | 05 · Settings |
-| `embedding.idle_minutes`, `schedules.*`, `ports.caid`, `ports.embedding` | 06 · Settings (below) |
+| `embedding.idle_minutes`, `embedding.dimensions`, `schedules.*`, `ports.caid`, `ports.embedding` | 06 · Settings (below) |
 | `health.thresholds.*`, `health.weights.*` | 01 · Settings |
 | `studio.highlight_color` | 02 · Settings |
 
@@ -151,6 +153,7 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `embedding.idle_minutes` | 10 | Minutes before the local embedding model stops |
+| `embedding.dimensions` | 768 | Size of the embedding vectors; fixed when the graph database is created (FEAT-003) |
 | `schedules.*` | per automation | OS-scheduler schedules |
 | `ports.caid`, `ports.embedding` | 7421, 11434 | Local ports |
 

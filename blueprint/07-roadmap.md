@@ -106,9 +106,9 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 - [ ] caid service, single writer to the graph database
 - [ ] Autonomy-level enforcement, with one general agent profile (D29, D37)
-- [ ] Storage adapters (spec FEAT-003, proposed)
-- [ ] Typed node and relationship tables generated from the model (spec FEAT-003, proposed)
-- [ ] Generic Node and Edge tables (layer, validity, ranking and label columns) (spec FEAT-003, proposed)
+- [x] Storage adapters (FEAT-003, implemented in `engine/store/`)
+- [x] Typed node and relationship tables generated from the model (FEAT-003)
+- [x] Generic Node and Edge tables (layer, validity, ranking and label columns) (FEAT-003)
 - [ ] Chunk table and vocabulary-aware Cypher templates
 - [x] Model loader and validation, including domains, roots and hierarchy relations (FEAT-002, implemented in `engine/model/`; model file schemas in `schema/model/`)
 - [ ] Daily or manual graph backups and restore
@@ -270,6 +270,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** FEAT-003 approved by the user with the proposed defaults (`embedding.dimensions` 768 in 06; no catalog relation properties in v1, 03 corrected; the Chunk full-text index left to chunking) and implemented in `engine/store/` on `lbug` 0.14.3: GraphStore and VectorStore, the generated typed and generic tables, indexes, one-transaction projections and a single-writer lock file. CI now runs the store tests on Windows and Linux, downloading the extensions; `CAI_LBUG_EXTENSION_DIR` points at local builds where the download is blocked.
 - **Nov 20, 2026.** A9 accepted for now by the user: the engine keeps the runtime download of the LadybugDB extensions. Spec FEAT-003 Storage adapters and generated tables proposed, with three open questions (embedding size, relation properties, the Chunk full-text index).
 - **Nov 20, 2026.** FEAT-002 Model loader and validation approved by the user, with a missing type label as a warning and no prefix format check, and implemented: `engine/model/load.ts`, JSON Schemas for the three model files in `schema/model/`, tests for AC-002.1 to AC-002.11. The three fixture models load with no findings.
 - **Nov 20, 2026.** Phase 1 started by the user's choice (D48): the Phase 0 exit gate is met for the benchmark, and the first model review moves to Phase 2's entry, so the workspace, `methods/`, stakeholder-question and model tasks continue alongside Phase 1. First Phase 1 spec: FEAT-002 Model loader and validation (proposed). LadybugDB spike (`tools/spikes/ladybug/`): A2 holds on Linux; new assumption A9 on shipping the search extensions, which the npm package downloads at runtime.

@@ -1,0 +1,171 @@
+// GraphStore and VectorStore (blueprint/04-architecture.md § Storage architecture; FEAT-003).
+// Code outside engine/store/ uses only these interfaces, never the database itself.
+
+export type NodeKind = "entity" | "note" | "source";
+export type Layer = "core" | "working";
+export type State = "baseline" | "target";
+
+/** Timestamps are ISO 8601 strings. */
+export interface NodeInput {
+  id: string;
+  kind: NodeKind;
+  layer: Layer;
+  /** Entity type name for a core entity; a free-form label for a working node; ignored for notes and sources. */
+  type?: string;
+  type_label?: string;
+  /** Derived from the type for core entities; given by the caller for notes and working nodes. */
+  domain?: string;
+  state?: State;
+  title: string;
+  summary?: string;
+  aliases?: string[];
+  confidence?: number;
+  status?: string;
+  evidence?: string[];
+  created_by?: string;
+  created_at?: string;
+  last_modified?: string;
+  last_seen?: string;
+  use_count?: number;
+  priority?: number;
+  /** Type-specific properties: columns of the type's table for a core entity; `props` only for others. */
+  props?: Record<string, unknown>;
+  embedding?: number[];
+  note?: { path: string; content_hash?: string; note_kind?: string; front_matter?: Record<string, unknown> };
+  source?: { source_kind: string; locator: string; content_hash?: string; last_synced?: string };
+}
+
+export interface StoredNode {
+  id: string;
+  kind: NodeKind;
+  layer: Layer;
+  type: string;
+  type_label: string | null;
+  domain: string | null;
+  state: State | null;
+  title: string;
+  summary: string | null;
+  aliases: string[];
+  confidence: number | null;
+  status: string | null;
+  evidence: string[];
+  created_by: string | null;
+  created_at: string | null;
+  last_modified: string | null;
+  last_seen: string | null;
+  use_count: number;
+  priority: number | null;
+  props: Record<string, unknown>;
+}
+
+export interface EdgeInput {
+  id: string;
+  /** A catalog relation, DESCRIBES or HAS_SOURCE for a core edge; free-form for a working edge. */
+  type: string;
+  from: string;
+  to: string;
+  layer: Layer;
+  state?: State;
+  confidence?: number;
+  status?: string;
+  valid_from?: string;
+  valid_to?: string;
+  recorded_at?: string;
+  evidence?: string[];
+  created_by?: string;
+  /** `role` on DESCRIBES and `direction` on HAS_SOURCE; anything else is kept in the generic row only. */
+  props?: Record<string, unknown>;
+}
+
+export interface StoredEdge {
+  id: string;
+  type: string;
+  from: string;
+  to: string;
+  layer: Layer;
+  state: State | null;
+  confidence: number | null;
+  status: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  recorded_at: string | null;
+  evidence: string[];
+  created_by: string | null;
+  props: Record<string, unknown>;
+}
+
+export interface ChunkInput {
+  id: string;
+  node_id: string;
+  heading_path: string[];
+  text_ref: string;
+  embedding: number[];
+  entity_ids?: string[];
+  entity_types?: string[];
+  domains?: string[];
+}
+
+export interface NearestOptions {
+  k: number;
+  domain?: string;
+  kind?: NodeKind;
+  layer?: Layer;
+}
+
+export interface Neighbour {
+  id: string;
+  distance: number;
+}
+
+export interface GraphStore {
+  /** Writes the typed row (core) and the generic Node row in one transaction. */
+  writeNode(node: NodeInput): Promise<void>;
+  /** Writes the relationship row (core) and the generic Edge row in one transaction. */
+  writeEdge(edge: EdgeInput): Promise<void>;
+  writeChunk(chunk: ChunkInput): Promise<void>;
+  /** The generic projection of a node. */
+  getNode(id: string): Promise<StoredNode | undefined>;
+  /** The typed row of a core entity, note or source, with its properties in `props`. */
+  getTypedNode(id: string): Promise<StoredNode | undefined>;
+  getEdge(id: string): Promise<StoredEdge | undefined>;
+  getTypedEdge(id: string): Promise<StoredEdge | undefined>;
+  /** Names of the node and relationship tables in the database. */
+  tables(): Promise<{ node: string[]; rel: string[] }>;
+  /** Names of the vector and full-text indexes in the database. */
+  indexes(): Promise<string[]>;
+}
+
+export interface VectorStore {
+  /** Nearest nodes to `vector`, closest first, filtered by domain, kind and layer when given. */
+  nearestNodes(vector: number[], options: NearestOptions): Promise<Neighbour[]>;
+  nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]>;
+}
+
+export interface Store {
+  graph: GraphStore;
+  vectors: VectorStore;
+  close(): Promise<void>;
+}
+
+export type StoreErrorCode =
+  | "invalid-model"
+  | "schema-clash"
+  | "locked"
+  | "model-changed"
+  | "not-a-cai-database"
+  | "extension"
+  | "unknown-type"
+  | "endpoint-not-allowed"
+  | "not-found"
+  | "duplicate-id"
+  | "bad-input"
+  | "closed";
+
+export class StoreError extends Error {
+  readonly code: StoreErrorCode;
+  constructor(code: StoreErrorCode, message: string) {
+    super(message);
+    this.name = "StoreError";
+    this.code = code;
+  }
+}

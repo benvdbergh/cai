@@ -281,7 +281,7 @@ The engine itself contains no company type: every table is generated from `model
 | One node table per entity type (generated) | An entity of that type | The common node columns plus one column per property declared for the type |
 | Note, Source (engine, fixed) | Content classified as a note; an external location | The common node columns, plus `path`, `content_hash` and front matter keys (notes) or `source_kind`, `locator`, `content_hash`, `last_synced` (sources) |
 | Node (generic) | Any entity, note, source or working item | The common node columns, `type`, and `props`; holds `embedding` |
-| One relationship table per catalog relation (generated), plus DESCRIBES and HAS_SOURCE | A directed relation of that type | The common edge columns plus one column per property declared for the relation |
+| One relationship table per catalog relation (generated), plus DESCRIBES and HAS_SOURCE | A directed relation of that type | The common edge columns; catalog relations declare no properties in v1, DESCRIBES adds `role` and HAS_SOURCE `direction` (FEAT-003) |
 | Edge (generic) | Any relation, including working edges | The common edge columns, `type`, and `props` |
 | Chunk | One heading section of a note | `id`, `node_id` (the note node), `heading_path`, `text_ref` (file and line range), `embedding`, plus the IDs, types and domains of the entity nodes the note describes |
 
@@ -441,7 +441,7 @@ workspaces/acme/
     (other folders) neutral folders that belong to no domain, for example reviews
   automations/      workspace-specific workflows
   checks/           workspace-specific health checks
-  .state/           git-ignored: db/, usage.jsonl, cache/, sessions/, logs/, health/, last-commit
+  .state/           git-ignored: db/, db.lock, usage.jsonl, cache/, sessions/, logs/, health/, last-commit
 ```
 
 The **vault** is the root folder of the company's text and Markdown files; it can also be opened as an Obsidian vault and may contain other file types. The vault connector (→ 05) points at that root. By default the vault is the `vault/` folder inside the workspace repository. What lives in `.state/` → 06 · Storage locations.
