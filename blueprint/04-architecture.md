@@ -95,8 +95,8 @@ cai/
   mcp/              cai-mcp server
   cli/              cai operational CLI
   studio/           VS Code extension
-  tools/            engine hygiene lint (hygiene/), benchmark tools (benchmark/), release scripts
-  tests/fixtures/   fictional or anonymized sample workspaces for tests (excluded from the hygiene lint)
+  tools/            benchmark tools (benchmark/), release scripts
+  tests/fixtures/   fictional or anonymized sample workspaces for tests (excluded from the hygiene check)
 ```
 
 **Where each thing lives**
