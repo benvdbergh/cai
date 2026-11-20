@@ -1,0 +1,205 @@
+# Synthetic benchmark, question set v1: Kestrel Bay Ferries (fictional; D43).
+# Frozen once its keyword baseline is recorded: a change means a new version and a new baseline run.
+# Answer paths are relative to tests/fixtures/kestrel-bay-ferries/vault/.
+company: kestrel-bay-ferries
+version: 1
+questions:
+- id: KBF-01
+  category: lookup
+  written_by: vault-generator
+  question: How many cars fit on the Puffin?
+  answers:
+  - fleet/mv-puffin.md
+- id: KBF-02
+  category: lookup
+  written_by: vault-generator
+  question: Roughly how many people work in Marine Operations?
+  answers:
+  - organization/marine-operations.md
+- id: KBF-03
+  category: lookup
+  written_by: vault-generator
+  question: How often does each ship take on diesel, and where?
+  answers:
+  - operations/bunkering-and-shore-charging.md
+- id: KBF-04
+  category: lookup
+  written_by: vault-generator
+  question: What exactly counts as a serious incident for the safety goal?
+  answers:
+  - strategy/zero-serious-incidents.md
+- id: KBF-05
+  category: lookup
+  written_by: vault-generator
+  question: How big is the battery on the new electric ferry?
+  answers:
+  - fleet/mv-eider.md
+- id: KBF-06
+  category: lookup
+  written_by: vault-generator
+  question: Where does the duty master sit during a shift?
+  answers:
+  - organization/duty-master.md
+  - fleet/port-selwyn-terminal.md
+- id: KBF-07
+  category: lookup
+  written_by: vault-generator
+  question: Who is in charge of the terminals and ticket desks?
+  answers:
+  - organization/terminal-services.md
+- id: KBF-08
+  category: lookup
+  written_by: other-model
+  question: How windy does it have to get before the island run gets called off?
+  answers:
+  - operations/weather-cancellation-decision.md
+- id: KBF-09
+  category: lookup
+  written_by: other-model
+  question: What do foot passengers pay per month for the unlimited travel pass?
+  answers:
+  - services/commuter-pass.md
+- id: KBF-10
+  category: lookup
+  written_by: other-model
+  question: When does our biggest ship next go into dry dock, and at which yard?
+  answers:
+  - fleet/mv-arctic-tern.md
+- id: KBF-11
+  category: relation
+  written_by: vault-generator
+  question: If TideBook goes down, which tickets can we no longer sell?
+  answers:
+  - fleet/tidebook.md
+  - services/commuter-pass.md
+  - services/freight-lane-booking.md
+- id: KBF-12
+  category: relation
+  written_by: vault-generator
+  question: Which crew staffs the overnight freight run?
+  answers:
+  - services/night-freight.md
+  - organization/northern-crew-pool.md
+- id: KBF-13
+  category: relation
+  written_by: vault-generator
+  question: Which systems does the call to cancel a sailing for weather depend on?
+  answers:
+  - operations/weather-cancellation-decision.md
+  - fleet/harborwatch.md
+- id: KBF-14
+  category: relation
+  written_by: vault-generator
+  question: Which routes would stop if the mainland terminal had to close?
+  answers:
+  - fleet/port-selwyn-terminal.md
+  - services/island-hop.md
+  - services/strait-crossing.md
+- id: KBF-15
+  category: relation
+  written_by: vault-generator
+  question: What systems is the digital department responsible for?
+  answers:
+  - organization/digital-and-customer-systems.md
+- id: KBF-16
+  category: relation
+  written_by: other-model
+  question: If the old ticketing server dies, what else breaks besides selling tickets, including down on the quay?
+  answers:
+  - fleet/tidebook.md
+  - operations/vehicle-boarding-and-lashing.md
+- id: KBF-17
+  category: relation
+  written_by: other-model
+  question: Which team looks after the screen the ops room uses for wind and wave readings?
+  answers:
+  - fleet/harborwatch.md
+- id: KBF-18
+  category: relation
+  written_by: other-model
+  question: Who will be plugging in the new electric ferry at the island stop, and who gets them ready for it?
+  answers:
+  - meetings/2026-11-12-eider-charging-workshop.md
+  - operations/bunkering-and-shore-charging.md
+- id: KBF-19
+  category: cross-domain
+  written_by: vault-generator
+  question: Which procedures matter most for safety, and who runs them?
+  answers:
+  - strategy/zero-serious-incidents.md
+  - operations/monthly-muster-drill.md
+  - operations/vehicle-boarding-and-lashing.md
+- id: KBF-20
+  category: cross-domain
+  written_by: vault-generator
+  question: Why does the Island Hop keep missing its punctuality target?
+  answers:
+  - strategy/on-time-departures.md
+  - fleet/gull-isle-slipway.md
+- id: KBF-21
+  category: cross-domain
+  written_by: vault-generator
+  question: Which goal does the muster drill support, and where do we record who attended?
+  answers:
+  - operations/monthly-muster-drill.md
+  - strategy/zero-serious-incidents.md
+- id: KBF-22
+  category: cross-domain
+  written_by: vault-generator
+  question: Who handles the shore side of getting cars on board?
+  answers:
+  - operations/vehicle-boarding-and-lashing.md
+  - organization/terminal-services.md
+- id: KBF-23
+  category: cross-domain
+  written_by: other-model
+  question: Who sponsors the project that removes about 9,000 tonnes of CO2 a year, and roughly how many people are in their department?
+  answers:
+  - strategy/island-hop-electrification.md
+  - organization/fleet-engineering.md
+  - strategy/halve-fleet-emissions.md
+- id: KBF-24
+  category: cross-domain
+  written_by: other-model
+  question: Which department runs the island slipway where weekend loading holds us up, and who is in charge of it?
+  answers:
+  - fleet/gull-isle-slipway.md
+  - organization/terminal-services.md
+- id: KBF-25
+  category: target-state
+  written_by: vault-generator
+  question: What will the Island Hop look like once it goes electric?
+  answers:
+  - strategy/island-hop-electrification.md
+  - fleet/mv-eider.md
+- id: KBF-26
+  category: target-state
+  written_by: vault-generator
+  question: What happens to the old booking system after we switch to Wavefare?
+  answers:
+  - strategy/new-booking-platform.md
+  - fleet/tidebook.md
+- id: KBF-27
+  category: target-state
+  written_by: other-model
+  question: When is the replacement for the booking system meant to go live, and what changes for the monthly pass holders?
+  answers:
+  - strategy/new-booking-platform.md
+- id: KBF-28
+  category: recent
+  written_by: vault-generator
+  question: What did we decide about extra marshals at Gull Isle?
+  answers:
+  - meetings/2026-11-03-operations-review.md
+- id: KBF-29
+  category: recent
+  written_by: vault-generator
+  question: What is the latest date the utility gave us for power at Gull Isle?
+  answers:
+  - meetings/2026-11-12-eider-charging-workshop.md
+- id: KBF-30
+  category: recent
+  written_by: other-model
+  question: What went wrong with ticket sales on the 14th and what did we agree to do about it?
+  answers:
+  - meetings/2026-11-17-tidebook-outage-retro.md

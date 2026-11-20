@@ -1,0 +1,26 @@
+# Marrowfield Water: fictional fixture workspace (D7, D43). Not a real company.
+- id: regulation
+  title: Regulation and investment
+  description: Regulatory commitments and the capital schemes that deliver them
+  root: vault/regulation
+- id: organization
+  title: Organization
+  description: Directorates and the teams inside them
+  root: vault/organization
+  hierarchy_relation: PART_OF_UNIT
+- id: assets
+  title: Assets
+  description: Treatment works and service reservoirs
+  root: vault/assets
+- id: network
+  title: Network
+  description: Supply zones of the distribution network
+  root: vault/network
+- id: processes
+  title: Processes
+  description: Operational processes
+  root: vault/processes
+- id: technology
+  title: Technology
+  description: Operational and business systems
+  root: vault/technology

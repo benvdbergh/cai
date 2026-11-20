@@ -1,0 +1,65 @@
+# Marrowfield Water: fictional fixture workspace (D7, D43). Not a real company.
+- type: DELIVERS
+  from:
+  - CapitalScheme
+  to:
+  - RegulatoryCommitment
+  cardinality: many
+  vocabulary: realization
+- type: UPGRADES
+  from:
+  - CapitalScheme
+  to:
+  - TreatmentWorks
+  - ServiceReservoir
+  - SupplyZone
+  - ControlSystem
+  cardinality: many
+  vocabulary: influence
+- type: PART_OF_UNIT
+  from:
+  - UtilityUnit
+  to:
+  - UtilityUnit
+  cardinality: one
+  vocabulary: composition
+- type: OPERATED_BY
+  from:
+  - TreatmentWorks
+  - ServiceReservoir
+  - UtilityProcess
+  - ControlSystem
+  - CapitalScheme
+  to:
+  - UtilityUnit
+  cardinality: one
+  vocabulary: assignment
+  inverse: true
+- type: FEEDS
+  from:
+  - TreatmentWorks
+  - ServiceReservoir
+  to:
+  - ServiceReservoir
+  - SupplyZone
+  cardinality: many
+  vocabulary: flow
+- type: MONITORED_BY
+  from:
+  - TreatmentWorks
+  - ServiceReservoir
+  - SupplyZone
+  - UtilityProcess
+  to:
+  - ControlSystem
+  cardinality: many
+  vocabulary: serving
+  inverse: true
+- type: MEASURED_BY
+  from:
+  - UtilityProcess
+  - SupplyZone
+  to:
+  - RegulatoryCommitment
+  cardinality: many
+  vocabulary: influence

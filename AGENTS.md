@@ -36,8 +36,8 @@ Plain instructions an agent can follow, on demand or as a scheduled task (for ex
 <!-- Project-specific additions (stack, commands, conventions) go below this line. Keep them short and in this one file. -->
 ## Project specifics
 
-- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture.md` § Technology stack. No application code yet: the repository is in the specification phase.
-- Install / dev server: not defined yet. Add them here when the first package lands.
+- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture.md` § Technology stack. Phase 0: the project skeleton, the Engine hygiene lint and the synthetic benchmark exist; no engine code yet.
+- Install: Node.js 26 LTS (minimum 22.18), then `npm install` (also points Git at `.githooks/`). Checks: `npm run typecheck`, `npm test`, `npm run lint:hygiene` (full, needs `tools/hygiene/denylist.local.txt`; set `CAI_WORKSPACE` for type names) or `npm run lint:hygiene:ci`. Benchmark: `npm run benchmark:keyword`.
 - Load context in layers: always `00-product-core.md`, then only the 01–06 documents the task needs (see `CLAUDE.md`).
 - `blueprint/07-roadmap.md` is the active implementation tracker. After every task, update its status, phase table, task checkboxes and change log as described in its "How to update" note. Moving an open question to the decision log still needs the product owner's decision.
 - Where the workflows name a section by its generic name, use these: the *glossary* in 03 is § Terminology; the *delivery log* in 07 is § Change log; *Now* / *Next* in 07 are § Phases and § Phase task checklists.

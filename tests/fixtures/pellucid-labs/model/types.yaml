@@ -1,0 +1,29 @@
+# Pellucid Labs: fictional fixture workspace (D7, D43). Not a real company.
+- name: CompanyBet
+  prefix: CB
+  domain: bets
+  label: Bet
+- name: LabSuiteModule
+  prefix: LM
+  domain: product
+  label: Module
+- name: PricingTier
+  prefix: PT
+  domain: product
+  label: Pricing tier
+- name: CustomerCohort
+  prefix: CC
+  domain: customers
+  label: Customer cohort
+- name: LabSquad
+  prefix: LQ
+  domain: squads
+  label: Squad
+- name: DeliveryRitual
+  prefix: DR
+  domain: delivery
+  label: Ritual
+- name: LabService
+  prefix: LS
+  domain: platform
+  label: Service

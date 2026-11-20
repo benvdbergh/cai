@@ -1,0 +1,64 @@
+# Pellucid Labs: fictional fixture workspace (D7, D43). Not a real company.
+- type: SUBMODULE_OF
+  from:
+  - LabSuiteModule
+  to:
+  - LabSuiteModule
+  cardinality: one
+  vocabulary: composition
+- type: INCLUDED_IN
+  from:
+  - LabSuiteModule
+  to:
+  - PricingTier
+  cardinality: many
+  vocabulary: aggregation
+- type: BUILT_BY
+  from:
+  - LabSuiteModule
+  - LabService
+  - CompanyBet
+  to:
+  - LabSquad
+  cardinality: one
+  vocabulary: assignment
+  inverse: true
+- type: TARGETS
+  from:
+  - CompanyBet
+  - PricingTier
+  to:
+  - CustomerCohort
+  cardinality: many
+  vocabulary: influence
+- type: POWERED_BY
+  from:
+  - LabSuiteModule
+  to:
+  - LabService
+  cardinality: many
+  vocabulary: serving
+  inverse: true
+- type: DEPENDS_ON
+  from:
+  - LabService
+  to:
+  - LabService
+  cardinality: many
+  vocabulary: serving
+  inverse: true
+- type: FACILITATED_BY
+  from:
+  - DeliveryRitual
+  to:
+  - LabSquad
+  cardinality: one
+  vocabulary: assignment
+  inverse: true
+- type: NEEDS
+  from:
+  - CompanyBet
+  to:
+  - LabSuiteModule
+  cardinality: many
+  vocabulary: influence

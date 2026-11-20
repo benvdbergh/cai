@@ -1,0 +1,24 @@
+# Kestrel Bay Ferries: fictional fixture workspace (D7, D43). Not a real company.
+- id: strategy
+  title: Strategy
+  description: Company goals and the initiatives that move them
+  root: vault/strategy
+  hierarchy_relation: SUBGOAL_OF
+- id: organization
+  title: Organization
+  description: Departments, crew pools and roles
+  root: vault/organization
+  hierarchy_relation: REPORTS_INTO
+- id: services
+  title: Services
+  description: Routes and fare products sold to passengers and freight customers
+  root: vault/services
+- id: operations
+  title: Operations
+  description: Marine and terminal procedures
+  root: vault/operations
+  hierarchy_relation: STEP_OF
+- id: fleet
+  title: Fleet and shore
+  description: Vessels, terminals and shore systems
+  root: vault/fleet
