@@ -20,7 +20,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Before Phase 1 can start** | Phase 0 exit gate met; no open decision blocks Phase 1 |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G4 (section 3) |
-| **Last updated** | Nov 19, 2026 |
+| **Last updated** | Nov 20, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -251,6 +251,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** Governance and workflows added from the `product-blueprint` installer (0.2.0): `AGENTS.md`, `governance/` (ownership model, WF-00 to WF-07 specs), deterministic checks in `scripts/`, the GitHub workflows, PR template, issue forms and CODEOWNERS. The checks run in report mode and point at the existing 00 to 07 file names; the eight documents have no front matter yet, so the blueprint structure check reports them.
 - **Nov 19, 2026.** G5 decided by the user: keep the hash ID format (D42); C13 closed.
 - **Nov 19, 2026.** G1 decided by the user: Windows first (D41).
 - **Nov 19, 2026.** Q5 decided by the user: local only for v1 (D40).
