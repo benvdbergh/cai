@@ -1,3 +1,12 @@
+---
+id: "07"
+title: Roadmap & Delivery
+status: proposed
+owner: Product management
+last_reviewed: 2026-11-20
+ai_workflows: [WF-01, WF-06]
+---
+
 # 07 — Roadmap & Delivery
 
 CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben
@@ -251,6 +260,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 20, 2026.** Blueprint documents renamed to the installer's file names (`03-domain-data.md`, `04-architecture.md`, `05-interfaces.md`, `06-deployment.md`, `07-roadmap.md`; 00 to 02 unchanged) and given the installer's front matter: 00 to 06 `approved` (normative), this tracker `proposed` (not normative, changes after every task). Governance config, CODEOWNERS, the AI command prompts and the agent instructions now use the installer defaults; the blueprint structure check reports 0 errors.
 - **Nov 20, 2026.** Governance and workflows added from the `product-blueprint` installer (0.2.0): `AGENTS.md`, `governance/` (ownership model, WF-00 to WF-07 specs), deterministic checks in `scripts/`, the GitHub workflows, PR template, issue forms and CODEOWNERS. The checks run in report mode and point at the existing 00 to 07 file names; the eight documents have no front matter yet, so the blueprint structure check reports them.
 - **Nov 19, 2026.** G5 decided by the user: keep the hash ID format (D42); C13 closed.
 - **Nov 19, 2026.** G1 decided by the user: Windows first (D41).

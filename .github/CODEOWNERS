@@ -7,7 +7,7 @@
 # Product knowledge
 /blueprint/00-product-core.md       @benvdbergh
 /blueprint/01-product.md            @benvdbergh
-/blueprint/07-roadmap-delivery.md            @benvdbergh
+/blueprint/07-roadmap.md            @benvdbergh
 /blueprint/features/                @benvdbergh
 
 # UX
@@ -15,17 +15,17 @@
 /blueprint/prototypes/              @benvdbergh
 
 # Architecture & domain
-/blueprint/03-domain-data-model.md        @benvdbergh
-/blueprint/04-architecture-technology.md       @benvdbergh
+/blueprint/03-domain-data.md        @benvdbergh
+/blueprint/04-architecture.md       @benvdbergh
 /blueprint/decisions/               @benvdbergh
 /supabase/migrations/               @benvdbergh
 
 # Interfaces
-/blueprint/05-interfaces-integrations.md         @benvdbergh
+/blueprint/05-interfaces.md         @benvdbergh
 /contracts/                         @benvdbergh
 
 # Operations
-/blueprint/06-deployment-operations.md         @benvdbergh
+/blueprint/06-deployment.md         @benvdbergh
 
 # Governance itself: agents must not change their own rules
 /AGENTS.md                          @benvdbergh

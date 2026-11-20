@@ -69,9 +69,8 @@ node scripts/ci/run.mjs <script>                # lint | typecheck | test | buil
 <!-- Project-specific additions (stack, commands, conventions) go below this line. Keep them short and in this one file. -->
 ## 7. Project specifics
 
-- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture-technology.md` § Technology stack. No application code yet: the repository is in the specification phase.
+- Stack: TypeScript engine (caid) and VS Code extension; see `blueprint/04-architecture.md` § Technology stack. No application code yet: the repository is in the specification phase.
 - Install / dev server: not defined yet. Add them here when the first package lands.
-- Blueprint file names differ from the template: `03-domain-data-model.md`, `04-architecture-technology.md`, `05-interfaces-integrations.md`, `06-deployment-operations.md`, `07-roadmap-delivery.md`. `governance/config.json` → `documents` is the mapping.
 - Load context in layers: always `00-product-core.md`, then only the 01–06 documents the task needs (see `CLAUDE.md`).
-- `blueprint/07-roadmap-delivery.md` is the active implementation tracker. After every task, update its status, phase table, task checkboxes and change log as described in its "How to update" note. Moving an open question to the decision log still needs the product owner's decision.
+- `blueprint/07-roadmap.md` is the active implementation tracker. After every task, update its status, phase table, task checkboxes and change log as described in its "How to update" note. Moving an open question to the decision log still needs the product owner's decision.
 - Visual designs live in `design/`; it is not part of the blueprint and has no governance checks.
