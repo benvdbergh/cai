@@ -11,11 +11,14 @@ import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomyS
 import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
+import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
+import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
 import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
+import { WorkingError } from "../working/index.ts";
+import { graphWriteHandlers } from "./graph-routes.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -66,6 +69,7 @@ export interface WorkspaceConfig {
   port: number;
   autonomy: AutonomySettings;
   search: ReturnType<typeof searchSettingsFrom>;
+  graph: GraphSettings;
 }
 
 /** Read and check `workspace.yaml` as caid's first start-up step does; `cai check` runs it too. */
@@ -98,7 +102,13 @@ export function readWorkspace(dir: string): WorkspaceConfig {
   } catch (e) {
     throw new CaidStartError("workspace", (e as Error).message);
   }
-  return { name, port, autonomy, search: searchSettings };
+  let graph: GraphSettings;
+  try {
+    graph = readGraphSettings(cfg);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
+  return { name, port, autonomy, search: searchSettings, graph };
 }
 
 const QUERY_ERRORS: Record<string, ErrorCode> = {
@@ -127,7 +137,19 @@ export interface RequestContext {
   profile?: string;
 }
 
-type Handler = (ctx: RequestContext) => Promise<unknown>;
+export type Handler = (ctx: RequestContext) => Promise<unknown>;
+
+/** Error codes of the graph write rules (FEAT-010 to FEAT-012) as API error codes. */
+const GRAPH_ERRORS: Record<string, ErrorCode> = {
+  "bad-proposal": "bad-param",
+  "bad-request": "bad-param",
+  "not-found": "not-found",
+  "not-target": "conflict",
+  "endpoint-is-target": "conflict",
+  "not-working": "conflict",
+  "not-core": "conflict",
+  "unknown-type": "bad-param",
+};
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
@@ -299,10 +321,19 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     return run;
   };
 
+  const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
   const handlers: Record<string, Handler> = {
+    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
-    "model.get": async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
+    "model.get": async () => ({
+      domains: model.domains,
+      types: model.types,
+      relations: model.relations,
+      unmapped: model.unmapped,
+      vocabulary: relationVocabulary(model).terms,
+      findings: model.findings,
+    }),
     "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
     "ingest.run": async ({ body }) => {
@@ -318,7 +349,11 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     search: async ({ body }) => search(store, body as never, config.search),
     "node.get": async ({ params, query }) =>
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
-    "graph.query": async ({ body }) => ({ rows: await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>) }),
+    "graph.query": async ({ body }) => {
+      // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
+      if (body.name === "impact") return { rows: impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))) };
+      return { rows: await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>) };
+    },
   };
   const routes = OPERATIONS.map((op) => {
     const fn = handlers[op.id];
@@ -352,6 +387,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       if (e instanceof QueryError) {
         const code = QUERY_ERRORS[e.code];
         if (code) return send(res, 400, new ApiError(code, e.message).body());
+      }
+      if (e instanceof EdgeError || e instanceof WorkingError) {
+        const err = new ApiError(GRAPH_ERRORS[e.code] ?? "bad-request", e.message);
+        return send(res, err.status, err.body());
       }
       if (e instanceof StoreError) {
         const code = STORE_ERRORS[e.code];
@@ -399,7 +438,6 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);
 
   let stopping: Promise<void> | undefined;
-  const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   return {
     port,
     sessionFile,

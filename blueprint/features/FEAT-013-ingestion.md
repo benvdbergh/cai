@@ -1,7 +1,7 @@
 ---
 id: FEAT-013
 title: Ingestion of vault changes, with chunking
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [01, 03, 04, 05, 06]
 source: Phase 1 task "Ingestion" (07 · Phase 1 — Engine); chunk text search deferred to it by FEAT-003, FEAT-004 and FEAT-008
@@ -82,5 +82,5 @@ Proposed defaults, used by the implementation unless the product owner decides o
 Built in `engine/ingest/` alongside this proposal, for review together (Nov 21, 2026); tests in `engine/ingest/ingest.test.ts` name their `AC-013.n`.
 
 - `parseNote` and `termsOf` (`engine/ingest/parse.ts`) are pure; `ingestVault(store, model, workspace, options)` (`engine/ingest/ingest.ts`) runs one ingestion and returns its report.
-- The store gains `GraphStore.updateNode`, `closeEdge`, `deleteChunks` and `getChunks`, `VectorStore.textChunks`, the `Chunk.terms` column and the `chunk_text` full-text index; chunk embeddings are optional.
+- The store gains `GraphStore.replaceNode` (a full rewrite of a node's columns, next to FEAT-010's `updateNode` patch), `deleteChunks` and `getChunks`, `VectorStore.textChunks`, the `Chunk.terms` column and the `chunk_text` full-text index; chunk embeddings are optional.
 - Search (`engine/search/`) fills `chunks`; caid serves `POST /ingest/run` and `GET /ingest/run` and catches up on start (`ingestOnStart: false` turns that off for a run). Both endpoints are operations `ingest.run` and `ingest.last` in the FEAT-016 registry (`engine/api/operations.ts`), with no MCP tool (05 names none for them), and the registry gains the error code `vault-unreadable` (409); the search operation's `chunks` now has a schema.

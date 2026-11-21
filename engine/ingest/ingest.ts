@@ -129,7 +129,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const closeAll = async (noteId: string, keep: (e: { to: string; role: string | null }) => boolean = () => false) => {
     for (const e of await openDescribes(noteId)) {
       if (keep(e)) continue;
-      await store.graph.closeEdge(e.id, now());
+      await store.graph.updateEdge(e.id, { valid_to: now() });
       report.edges_closed++;
     }
   };
@@ -140,7 +140,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     if (!row) continue;
     const node = await store.graph.getTypedNode(row.id);
     if (node && node.status !== "archived") {
-      await store.graph.updateNode({ ...toInput(node), status: "archived", last_modified: now() });
+      await store.graph.replaceNode({ ...toInput(node), status: "archived", last_modified: now() });
       report.archived.push(c.path);
     }
     await closeAll(row.id);
@@ -236,7 +236,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
         primary = undefined;
       } else if (vector || existing.title !== parsed.title || (existing.summary ?? undefined) !== parsed.summary || !existing.evidence.includes(c.path)) {
-        await store.graph.updateNode({
+        await store.graph.replaceNode({
           ...toInput(existing),
           title: parsed.title,
           summary: parsed.summary,
@@ -271,7 +271,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     };
     if (previous) {
       const stored = await store.graph.getTypedNode(previous.id);
-      await store.graph.updateNode({ ...note, created_at: stored?.created_at ?? undefined, created_by: stored?.created_by ?? WRITER });
+      await store.graph.replaceNode({ ...note, created_at: stored?.created_at ?? undefined, created_by: stored?.created_by ?? WRITER });
       if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
         report.renamed.push({ from: c.from, to: c.path });
         byPath.delete(c.from);
@@ -302,7 +302,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     const current = await openDescribes(t.id);
     for (const e of current) {
       if (wanted.get(e.to) === e.role) continue;
-      await store.graph.closeEdge(e.id, now());
+      await store.graph.updateEdge(e.id, { valid_to: now() });
       report.edges_closed++;
     }
     for (const [to, role] of wanted) {
@@ -346,7 +346,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     if (options.embed) {
       const [vector] = await options.embed([[t.parsed.title, t.parsed.summary ?? ""].join("\n")]);
       const stored = await store.graph.getTypedNode(t.id);
-      if (stored && vector) await store.graph.updateNode({ ...toInput(stored), embedding: vector });
+      if (stored && vector) await store.graph.replaceNode({ ...toInput(stored), embedding: vector });
     }
   }
 
@@ -360,7 +360,7 @@ async function embedAll(embed: Embed, texts: string[]): Promise<number[][]> {
   return out;
 }
 
-/** A stored typed row back as input for `updateNode`. */
+/** A stored typed row back as input for `replaceNode`. */
 function toInput(n: StoredNode): NodeInput {
   const base: NodeInput = {
     id: n.id,
