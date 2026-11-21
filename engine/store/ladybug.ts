@@ -31,6 +31,7 @@ import {
   StoreError,
   type StoredEdge,
   type StoredNode,
+  type TextMatch,
   type VectorStore,
 } from "./types.ts";
 
@@ -247,6 +248,14 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  getNodes(ids: string[]): Promise<StoredNode[]> {
+    return this.serial(async () => {
+      if (ids.length === 0) return [];
+      const rows = await this.run("MATCH (n:Node) WHERE n.id IN $ids RETURN n", { ids: [...new Set(ids)] });
+      return rows.map((r) => this.nodeFromRow(r.n as Row, "json"));
+    });
+  }
+
   getTypedNode(id: string): Promise<StoredNode | undefined> {
     return this.serial(async () => {
       const generic = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id });
@@ -419,6 +428,19 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         `CALL QUERY_VECTOR_INDEX('Chunk', '${INDEX.chunkVector}', ${this.vectorLiteral(vector)}, ${Math.max(1, Math.floor(options.k))}) RETURN node.id AS id, distance ORDER BY distance, id`,
       );
       return rows.map((r) => ({ id: r.id as string, distance: toNumber(r.distance) ?? 0 }));
+    });
+  }
+
+  textNodes(text: string, options: { k: number }): Promise<TextMatch[]> {
+    return this.serial(async () => {
+      // Only letters, digits and single spaces reach the statement, so the literal needs no escaping.
+      const words = text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (words === "") return [];
+      const k = Math.max(1, Math.floor(options.k));
+      const rows = await this.run(
+        `CALL QUERY_FTS_INDEX('Node', '${INDEX.nodeText}', '${words}') RETURN node.id AS id, score ORDER BY score DESC, id LIMIT ${k}`,
+      );
+      return rows.map((r) => ({ id: r.id as string, score: toNumber(r.score) ?? 0 }));
     });
   }
 

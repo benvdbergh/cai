@@ -125,6 +125,8 @@ export interface GraphStore {
   writeChunk(chunk: ChunkInput): Promise<void>;
   /** The generic projection of a node. */
   getNode(id: string): Promise<StoredNode | undefined>;
+  /** The generic projections of several nodes, in no particular order; unknown IDs are left out. */
+  getNodes(ids: string[]): Promise<StoredNode[]>;
   /** The typed row of a core entity, note or source, with its properties in `props`. */
   getTypedNode(id: string): Promise<StoredNode | undefined>;
   getEdge(id: string): Promise<StoredEdge | undefined>;
@@ -141,10 +143,21 @@ export interface GraphStore {
   indexes(): Promise<string[]>;
 }
 
+export interface TextMatch {
+  id: string;
+  /** BM25 score: higher is a better match. */
+  score: number;
+}
+
 export interface VectorStore {
   /** Nearest nodes to `vector`, closest first, filtered by domain, kind and layer when given. */
   nearestNodes(vector: number[], options: NearestOptions): Promise<Neighbour[]>;
   nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]>;
+  /**
+   * Full-text matches on the Node index (title, summary, aliases), best first, at most `k`
+   * (FEAT-008). Punctuation in `text` separates words; text with no words matches nothing.
+   */
+  textNodes(text: string, options: { k: number }): Promise<TextMatch[]>;
 }
 
 export interface Store {
