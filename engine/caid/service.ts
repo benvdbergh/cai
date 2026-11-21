@@ -10,6 +10,7 @@ import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
+import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store } from "../store/index.ts";
 
 export const DEFAULT_PORT = 7421;
@@ -54,6 +55,7 @@ interface WorkspaceConfig {
   name: string;
   port: number;
   autonomy: AutonomySettings;
+  search: ReturnType<typeof searchSettingsFrom>;
 }
 
 function readWorkspace(dir: string): WorkspaceConfig {
@@ -79,7 +81,13 @@ function readWorkspace(dir: string): WorkspaceConfig {
     if (e instanceof AutonomyConfigError) throw new CaidStartError("workspace", e.message);
     throw e;
   }
-  return { name, port, autonomy };
+  let searchSettings;
+  try {
+    searchSettings = searchSettingsFrom(cfg);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
+  return { name, port, autonomy, search: searchSettings };
 }
 
 class HttpError extends Error {
@@ -209,6 +217,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     "/model": {
       GET: async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
     },
+    "/search": {
+      // FEAT-007: full-text only until an embedding provider exists.
+      POST: async (req) => search(store, (await readBody(req)) as never, config.search),
+    },
     "/graph/query": {
       POST: async (req) => {
         const body = await readBody(req);
@@ -240,6 +252,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       send(res, 200, await fn(req));
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.message } });
+      if (e instanceof SearchError) return send(res, 400, { error: { code: e.code, message: e.message } });
       if (e instanceof QueryError) {
         const code = QUERY_STATUS[e.code];
         if (code) return send(res, 400, { error: { code, message: e.message } });
