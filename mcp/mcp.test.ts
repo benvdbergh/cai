@@ -1,0 +1,198 @@
+// FEAT-017: cai-mcp. The first block drives the server with a stand-in caller; the second runs
+// cai-mcp as a child process against a stand-in caid; the third starts a real caid on demand.
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ClientError, type Operation, OPERATIONS, type Reply, validate } from "../engine/api/index.ts";
+import { listTools, McpServer, PROTOCOL_VERSIONS } from "./server.ts";
+
+const MAIN = join(process.cwd(), "mcp", "main.ts");
+
+function fakeCaller(answer: (op: Operation, args: Record<string, unknown>) => Reply | Error) {
+  const calls: { op: string; args: Record<string, unknown> }[] = [];
+  return {
+    calls,
+    async call(op: Operation, args: Record<string, unknown>) {
+      calls.push({ op: op.id, args });
+      const a = answer(op, args);
+      if (a instanceof Error) throw a;
+      return a;
+    },
+  };
+}
+
+const rpc = (id: number, method: string, params?: Record<string, unknown>) => ({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
+
+describe("FEAT-017 MCP server", () => {
+  it("AC-017.1: initialize negotiates the protocol version and announces tools", async () => {
+    const server = new McpServer(fakeCaller(() => ({ status: 200, body: {} })));
+    const init = (await server.handle(rpc(1, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "1" } }))) as any;
+    expect(init.result.protocolVersion).toBe("2025-03-26");
+    expect(init.result.capabilities).toEqual({ tools: { listChanged: false } });
+    expect(init.result.serverInfo.name).toBe("cai-mcp");
+    const newer = (await server.handle(rpc(2, "initialize", { protocolVersion: "2099-01-01" }))) as any;
+    expect(newer.result.protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
+    expect(await server.handle({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeUndefined();
+    expect(((await server.handle(rpc(3, "ping"))) as any).result).toEqual({});
+    expect(((await server.handle(rpc(4, "resources/list"))) as any).error.code).toBe(-32601);
+  });
+
+  it("AC-017.2: tools/list lists one tool per registry operation that has one, with its schemas and read-only hint", async () => {
+    const server = new McpServer(fakeCaller(() => ({ status: 200, body: {} })));
+    const tools = ((await server.handle(rpc(1, "tools/list"))) as any).result.tools;
+    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual(OPERATIONS.flatMap((o) => (o.tool ? [o.tool.name] : [])).sort());
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(["search_context", "get_node", "get_model"]));
+    for (const t of listTools()) {
+      expect(t.inputSchema.type).toBe("object");
+      expect(t.outputSchema.type).toBe("object");
+      expect(t.annotations.readOnlyHint).toBe(true);
+    }
+    const search = tools.find((t: { name: string }) => t.name === "search_context");
+    expect(search.inputSchema.required).toEqual(["text"]);
+    expect(Object.keys(tools.find((t: { name: string }) => t.name === "get_node").inputSchema.properties).sort()).toEqual(["id", "include_target", "include_working"]);
+  });
+
+  it("AC-017.3: tools/call proxies to the operation and returns caid's answer as text and structured content", async () => {
+    const caller = fakeCaller(() => ({ status: 200, body: { nodes: [], chunks: [] } }));
+    const server = new McpServer(caller);
+    const res = ((await server.handle(rpc(1, "tools/call", { name: "search_context", arguments: { text: "ferry", domain: "fleet" } }))) as any).result;
+    expect(caller.calls).toEqual([{ op: "search", args: { text: "ferry", domain: "fleet" } }]);
+    expect(res.isError).toBeUndefined();
+    expect(res.structuredContent).toEqual({ nodes: [], chunks: [] });
+    expect(JSON.parse(res.content[0].text)).toEqual({ nodes: [], chunks: [] });
+  });
+
+  it("AC-017.4: bad arguments, caid errors and an unreachable caid are tool errors with the error code; an unknown tool is a protocol error", async () => {
+    const caller = fakeCaller((op) =>
+      op.id === "node.get" ? { status: 404, body: { error: { code: "not-found", message: "There is no node X." } } } : new ClientError("caid-unavailable", "caid is not running."),
+    );
+    const server = new McpServer(caller);
+    const call = async (name: string, args: unknown) => ((await server.handle(rpc(1, "tools/call", { name, arguments: args }))) as any);
+    const bad = (await call("search_context", { limit: 1000 })).result;
+    expect([bad.isError, bad.content[0].text]).toEqual([true, expect.stringMatching(/^bad-param: .*"text" is required/)]);
+    expect(caller.calls).toEqual([]);
+    const missing = (await call("get_node", { id: "X" })).result;
+    expect([missing.isError, missing.content[0].text]).toEqual([true, "not-found: There is no node X."]);
+    const down = (await call("get_model", {})).result;
+    expect([down.isError, down.content[0].text]).toEqual([true, "caid-unavailable: caid is not running."]);
+    expect((await call("no_such_tool", {})).error.code).toBe(-32602);
+  });
+});
+
+// ---- cai-mcp as a process, against a stand-in caid -----------------------------------------------
+
+const temps: string[] = [];
+const servers: Server[] = [];
+const children: ChildProcessWithoutNullStreams[] = [];
+afterEach(async () => {
+  for (const c of children.splice(0)) c.kill();
+  for (const s of servers.splice(0)) await new Promise((ok) => s.close(ok));
+  for (const dir of temps.splice(0)) {
+    // A caid started on demand stops when its session file's process is told to.
+    try {
+      const { pid } = JSON.parse(readFileSync(join(dir, ".state", "caid.json"), "utf8")) as { pid: number };
+      if (pid !== process.pid) process.kill(pid, "SIGTERM");
+      await new Promise((ok) => setTimeout(ok, 500));
+    } catch {
+      // no caid
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A stand-in caid: answers like caid, and records what it was sent. */
+async function standIn(dir: string): Promise<{ seen: { method: string; url: string; headers: Record<string, unknown>; body: string }[] }> {
+  const seen: { method: string; url: string; headers: Record<string, unknown>; body: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
+      res.writeHead(200, { "content-type": "application/json", "cai-api-version": "1" });
+      res.end(JSON.stringify({ nodes: [], chunks: [] }));
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  mkdirSync(join(dir, ".state"), { recursive: true });
+  writeFileSync(join(dir, ".state", "caid.json"), JSON.stringify({ pid: process.pid, port: (server.address() as AddressInfo).port, token: "t0ken", started_at: "now" }));
+  return { seen };
+}
+
+/** Run cai-mcp and exchange line-delimited JSON-RPC messages with it. */
+function mcp(dir: string, extra: string[] = []) {
+  const child = spawn(process.execPath, [MAIN, "--workspace", dir, ...extra], { stdio: ["pipe", "pipe", "pipe"] });
+  children.push(child);
+  let buffer = "";
+  const waiting = new Map<number, (m: any) => void>();
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    buffer += chunk;
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const msg = JSON.parse(buffer.slice(0, nl));
+      buffer = buffer.slice(nl + 1);
+      waiting.get(msg.id)?.(msg);
+    }
+  });
+  let next = 1;
+  return {
+    send(method: string, params?: Record<string, unknown>): Promise<any> {
+      const id = next++;
+      return new Promise((ok) => {
+        waiting.set(id, ok);
+        child.stdin.write(`${JSON.stringify(rpc(id, method, params))}\n`);
+      });
+    },
+  };
+}
+
+function tempWorkspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), "cai-mcp-"));
+  temps.push(dir);
+  return dir;
+}
+
+describe("FEAT-017 cai-mcp over stdio", () => {
+  it("AC-017.5: cai-mcp speaks line-delimited JSON-RPC and calls caid with the token, the API version and the agent actor", async () => {
+    const dir = tempWorkspace();
+    const caid = await standIn(dir);
+    const client = mcp(dir, ["--profile", "research"]);
+    expect((await client.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).result.serverInfo.name).toBe("cai-mcp");
+    const res = (await client.send("tools/call", { name: "search_context", arguments: { text: "ferry" } })).result;
+    expect(res.structuredContent).toEqual({ nodes: [], chunks: [] });
+    expect(caid.seen).toHaveLength(1);
+    const [req] = caid.seen;
+    expect([req!.method, req!.url, JSON.parse(req!.body)]).toEqual(["POST", "/search", { text: "ferry" }]);
+    expect(req!.headers).toMatchObject({ authorization: "Bearer t0ken", "cai-api-version": "1", "cai-actor": "agent", "cai-agent-profile": "research" });
+  }, 20_000);
+
+  it("AC-017.6: with --no-start and no caid running, a tool call is a caid-unavailable tool error", async () => {
+    const dir = tempWorkspace();
+    writeFileSync(join(dir, "workspace.yaml"), "name: x\n");
+    const client = mcp(dir, ["--no-start"]);
+    const res = (await client.send("tools/call", { name: "get_model", arguments: {} })).result;
+    expect([res.isError, res.content[0].text]).toEqual([true, expect.stringMatching(/^caid-unavailable: /)]);
+  }, 20_000);
+});
+
+describe("FEAT-017 cai-mcp starts caid on demand", () => {
+  it("AC-017.7: the first tool call starts caid when none runs, and answers from it", async () => {
+    const dir = tempWorkspace();
+    mkdirSync(join(dir, "model"));
+    writeFileSync(join(dir, "workspace.yaml"), "name: on-demand\nports:\n  caid: 7499\nbackup:\n  daily: false\n");
+    writeFileSync(join(dir, "model", "domains.yaml"), "- id: systems\n  root: vault/systems\n");
+    writeFileSync(join(dir, "model", "types.yaml"), "- name: App\n  prefix: AP\n  domain: systems\n");
+    writeFileSync(join(dir, "model", "relations.yaml"), "[]\n");
+    const client = mcp(dir);
+    const res = (await client.send("tools/call", { name: "get_model", arguments: {} })).result;
+    expect([res.isError, res.content[0].text.slice(0, 300)]).toEqual([undefined, expect.any(String)]);
+    expect(res.structuredContent.types.map((t: { name: string }) => t.name)).toEqual(["App"]);
+    const tool = listTools().find((t) => t.name === "get_model")!;
+    expect(validate(tool.outputSchema, res.structuredContent)).toEqual([]);
+  }, 90_000);
+});

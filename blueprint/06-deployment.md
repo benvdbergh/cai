@@ -110,7 +110,7 @@ Continuous integration (`.github/workflows/ci.yml`) runs on every pull request a
 
 - **Health snapshots.** Each health check run is a dated JSON snapshot in `.state/health/`, which the Studio's trend charts read. Check definitions, thresholds and bands are in 01 · Health checks; the Studio views are in 02 · Health overview.
 - **Action log.** Every agent action is logged with the autonomy level that allowed it (→ 01 · Autonomy levels), one JSON line per decision in `.state/logs/actions.jsonl` (FEAT-006).
-- **Logs.** Logs sit in `.state/logs/`; tokens are redacted.
+- **Logs.** Logs sit in `.state/logs/`; tokens are redacted. A caid that cai-mcp starts on demand writes its output to `.state/logs/caid.log` (FEAT-017).
 - **Session logs.** The session recorder appends to `.state/sessions/`; no file contents are stored.
 - **Live status.** Server-sent events carry ingest, health, review and run status (→ 05 · Events); the Studio status bar shows the active workspace and health score.
 - **Reports.** The weekly vault review, source link report and completeness report automations write review notes (→ 01 · Automations).
