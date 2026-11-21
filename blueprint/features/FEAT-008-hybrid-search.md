@@ -1,5 +1,5 @@
 ---
-id: FEAT-007
+id: FEAT-008
 title: Hybrid search with ranking and domain filter
 status: proposed
 owner: Ben (product owner)
@@ -7,7 +7,7 @@ docs: [01, 03, 04, 05]
 source: Phase 1 task "Hybrid search with ranking and domain filter" (07 · Phase 1 — Engine)
 ---
 
-# FEAT-007 · Hybrid search with ranking and domain filter
+# FEAT-008 · Hybrid search with ranking and domain filter
 
 ## Problem & outcome
 
@@ -48,18 +48,18 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 
 ## Acceptance criteria
 
-- AC-007.1: Given stored nodes, when a word of a node's title, summary or alias is searched, then that node is returned, and a domain filter returns only the matches in that domain.
-- AC-007.2: Given core and working nodes that match, when the default search runs, then no working item is returned; with `include_working` they are, ranked with the working layer weight.
-- AC-007.3: Given a baseline and a target node that match, when the default search runs, then only the baseline node is returned; with `include_target` both are.
-- AC-007.4: Given a node found by both indexes and others found by one at the same positions, when the lists are fused, then the node found by both ranks first and its fused score is the sum of its reciprocal ranks.
-- AC-007.5: Given nodes in several domains, kinds, types and folders, when the domain, kind, type, folder or minimum confidence filter is set, then only the nodes that pass it are returned, and the domain filter reaches the vector index.
-- AC-007.6: Given core nodes above and below `confidence.trusted`, when they are returned, then those below are flagged.
-- AC-007.7: Given two hits with equal fused scores and different priorities, when they are ranked, then the higher priority ranks first and each rank equals `fused_score × layer_weight × priority`; a node without a stored priority gets the value of 03 · Priority's formula.
-- AC-007.8: Given more filtered-out candidates than the first request asks for, when a matching node sits beyond them, then the engine asks for more candidates and returns it.
-- AC-007.9: Given an archived node that matches, when search runs, then it is left out.
-- AC-007.10: Given a request with an unknown parameter, empty text or an out-of-range limit, when it is searched or sent to `POST /search`, then it is refused (`400 bad-param`) before any index is read.
-- AC-007.11: Given `ranking` and `confidence.trusted` in `workspace.yaml`, when caid starts, then search uses them; a value that is not a non-negative number stops start-up at the workspace step.
-- AC-007.12: Given search text holding quotes and Cypher, when it is searched, then it is matched as words and the graph is unchanged.
+- AC-008.1: Given stored nodes, when a word of a node's title, summary or alias is searched, then that node is returned, and a domain filter returns only the matches in that domain.
+- AC-008.2: Given core and working nodes that match, when the default search runs, then no working item is returned; with `include_working` they are, ranked with the working layer weight.
+- AC-008.3: Given a baseline and a target node that match, when the default search runs, then only the baseline node is returned; with `include_target` both are.
+- AC-008.4: Given a node found by both indexes and others found by one at the same positions, when the lists are fused, then the node found by both ranks first and its fused score is the sum of its reciprocal ranks.
+- AC-008.5: Given nodes in several domains, kinds, types and folders, when the domain, kind, type, folder or minimum confidence filter is set, then only the nodes that pass it are returned, and the domain filter reaches the vector index.
+- AC-008.6: Given core nodes above and below `confidence.trusted`, when they are returned, then those below are flagged.
+- AC-008.7: Given two hits with equal fused scores and different priorities, when they are ranked, then the higher priority ranks first and each rank equals `fused_score × layer_weight × priority`; a node without a stored priority gets the value of 03 · Priority's formula.
+- AC-008.8: Given more filtered-out candidates than the first request asks for, when a matching node sits beyond them, then the engine asks for more candidates and returns it.
+- AC-008.9: Given an archived node that matches, when search runs, then it is left out.
+- AC-008.10: Given a request with an unknown parameter, empty text or an out-of-range limit, when it is searched or sent to `POST /search`, then it is refused (`400 bad-param`) before any index is read.
+- AC-008.11: Given `ranking` and `confidence.trusted` in `workspace.yaml`, when caid starts, then search uses them; a value that is not a non-negative number stops start-up at the workspace step.
+- AC-008.12: Given search text holding quotes and Cypher, when it is searched, then it is matched as words and the graph is unchanged.
 
 ## Open questions
 
@@ -71,7 +71,7 @@ Proposed defaults, used by the implementation unless the product owner decides o
 
 ## Implementation notes
 
-Built in `engine/search/` alongside this proposal, for review together (Nov 21, 2026); tests in `engine/search/search.test.ts` name their `AC-007.n`.
+Built in `engine/search/` alongside this proposal, for review together (Nov 21, 2026); tests in `engine/search/search.test.ts` name their `AC-008.n`.
 
 - The store gains `VectorStore.textNodes` (BM25 matches on the `node_text` index) and `GraphStore.getNodes` (generic rows for several IDs).
 - `searchSettingsFrom(workspace)` reads the settings; `search(store, request, options)` runs a search; `parseSearchRequest` checks an untrusted body.

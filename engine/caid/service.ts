@@ -218,7 +218,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       GET: async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
     },
     "/search": {
-      // FEAT-007: full-text only until an embedding provider exists.
+      // FEAT-008: full-text only until an embedding provider exists.
       POST: async (req) => search(store, (await readBody(req)) as never, config.search),
     },
     "/graph/query": {

@@ -1,4 +1,4 @@
-// Hybrid search with ranking and domain filter (FEAT-007; 04 · Search and retrieval,
+// Hybrid search with ranking and domain filter (FEAT-008; 04 · Search and retrieval,
 // 01 · Understand). Full-text and vector matches on the generic Node table are fused by
 // reciprocal rank fusion, filtered by the default visibility rules and ranked by
 // `fused_score × layer_weight × priority` (03 · Priority).
@@ -128,7 +128,7 @@ function visible(node: StoredNode, req: SearchRequest): boolean {
   return true;
 }
 
-/** Run one search (FEAT-007). */
+/** Run one search (FEAT-008). */
 export async function search(store: Store, request: SearchRequest, options: SearchOptions = {}): Promise<SearchResult> {
   const req = parseSearchRequest(request);
   const limit = req.limit ?? DEFAULT_LIMIT;

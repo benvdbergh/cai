@@ -1,4 +1,4 @@
-// FEAT-007 hybrid search. The first block runs on an in-memory stand-in for the store, so the
+// FEAT-008 hybrid search. The first block runs on an in-memory stand-in for the store, so the
 // fusion, filters and ranking are checked without the database; the second runs on LadybugDB.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -63,8 +63,8 @@ function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = []) {
 
 const embed = async () => [1, 0, 0, 0];
 
-describe("FEAT-007 ranking and filters", () => {
-  it("AC-007.4: a node found by both indexes ranks above nodes found by one at the same positions", async () => {
+describe("FEAT-008 ranking and filters", () => {
+  it("AC-008.4: a node found by both indexes ranks above nodes found by one at the same positions", async () => {
     const { store } = fakeStore([node("A"), node("B"), node("C")], ["A", "B"], ["C", "B"]);
     const r = await search(store, { text: "x" }, { embed, now: NOW });
     expect(r.nodes.map((h) => h.id)).toEqual(["B", "A", "C"]);
@@ -72,13 +72,13 @@ describe("FEAT-007 ranking and filters", () => {
     expect(r.nodes[1]!.fused_score).toBeCloseTo(1 / (RRF_K + 1));
   });
 
-  it("AC-007.4: reciprocal rank fusion counts an ID once per list", () => {
+  it("AC-008.4: reciprocal rank fusion counts an ID once per list", () => {
     const f = fuse([["a", "b", "a"], ["b"]]);
     expect(f.get("a")).toBeCloseTo(1 / 61);
     expect(f.get("b")).toBeCloseTo(1 / 62 + 1 / 61);
   });
 
-  it("AC-007.2: default search returns no working items; include_working returns them weighted by layer", async () => {
+  it("AC-008.2: default search returns no working items; include_working returns them weighted by layer", async () => {
     const nodes = [node("C1"), node("MEM-1", { layer: "working", type: "working", domain: null, state: null, confidence: null })];
     const { store } = fakeStore(nodes, ["MEM-1", "C1"]);
     expect((await search(store, { text: "x" }, { now: NOW })).nodes.map((h) => h.id)).toEqual(["C1"]);
@@ -88,20 +88,20 @@ describe("FEAT-007 ranking and filters", () => {
     expect(mem.rank).toBeCloseTo(mem.fused_score * DEFAULT_RANKING.working.layer_weight * mem.priority);
   });
 
-  it("AC-007.2: the vector index is asked for core nodes only by default", async () => {
+  it("AC-008.2: the vector index is asked for core nodes only by default", async () => {
     const { store, calls } = fakeStore([node("A")], [], ["A"]);
     await search(store, { text: "x" }, { embed, now: NOW });
     await search(store, { text: "x", include_working: true }, { embed, now: NOW });
     expect(calls.vector.map((o) => o.layer)).toEqual(["core", undefined]);
   });
 
-  it("AC-007.3: target nodes come back only with include_target", async () => {
+  it("AC-008.3: target nodes come back only with include_target", async () => {
     const { store } = fakeStore([node("B1"), node("T1", { state: "target" })], ["T1", "B1"]);
     expect((await search(store, { text: "x" }, { now: NOW })).nodes.map((h) => h.id)).toEqual(["B1"]);
     expect((await search(store, { text: "x", include_target: true }, { now: NOW })).nodes.map((h) => h.id)).toEqual(["T1", "B1"]);
   });
 
-  it("AC-007.5: the domain, kind, type, folder and minimum confidence filters narrow the results", async () => {
+  it("AC-008.5: the domain, kind, type, folder and minimum confidence filters narrow the results", async () => {
     const nodes = [
       node("AP-1"),
       node("TM-1", { type: "Team", domain: "org" }),
@@ -120,13 +120,13 @@ describe("FEAT-007 ranking and filters", () => {
     expect(await run({ min_confidence: 0.6, type: "App" })).toEqual(["AP-1"]);
   });
 
-  it("AC-007.5: the domain filter is passed to the vector index", async () => {
+  it("AC-008.5: the domain filter is passed to the vector index", async () => {
     const { store, calls } = fakeStore([node("A")], [], ["A"]);
     await search(store, { text: "x", domain: "systems" }, { embed, now: NOW });
     expect(calls.vector[0]).toMatchObject({ domain: "systems", layer: "core" });
   });
 
-  it("AC-007.6: core nodes below confidence.trusted are returned flagged", async () => {
+  it("AC-008.6: core nodes below confidence.trusted are returned flagged", async () => {
     const { store } = fakeStore([node("LOW", { confidence: 0.5 }), node("OK", { confidence: 0.7 })], ["LOW", "OK"]);
     const r = await search(store, { text: "x" }, { now: NOW });
     expect(Object.fromEntries(r.nodes.map((h) => [h.id, h.flagged]))).toEqual({ LOW: true, OK: false });
@@ -134,7 +134,7 @@ describe("FEAT-007 ranking and filters", () => {
     expect(strict.nodes.every((h) => h.flagged)).toBe(true);
   });
 
-  it("AC-007.7: rank is fused score × layer weight × priority, with the stored priority when there is one", async () => {
+  it("AC-008.7: rank is fused score × layer weight × priority, with the stored priority when there is one", async () => {
     const nodes = [node("A", { priority: 0.7 }), node("B", { priority: 1 })];
     const { store } = fakeStore(nodes, ["A", "B"]);
     const r = await search(store, { text: "x" }, { now: NOW });
@@ -142,7 +142,7 @@ describe("FEAT-007 ranking and filters", () => {
     for (const h of r.nodes) expect(h.rank).toBeCloseTo(h.fused_score * 1.0 * h.priority);
   });
 
-  it("AC-007.7: priority without a stored value follows 03 · Priority", () => {
+  it("AC-008.7: priority without a stored value follows 03 · Priority", () => {
     const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString();
     const p = (over: Partial<StoredNode>) => computePriority(node("X", { priority: null, ...over }), DEFAULT_RANKING, NOW);
     expect(p({ last_modified: daysAgo(0) })).toBeCloseTo(1);
@@ -155,7 +155,7 @@ describe("FEAT-007 ranking and filters", () => {
     expect(p({ layer: "working", last_modified: daysAgo(3000) })).toBeCloseTo(0.1);
   });
 
-  it("AC-007.8: asks the indexes for more candidates until enough rows survive the filters", async () => {
+  it("AC-008.8: asks the indexes for more candidates until enough rows survive the filters", async () => {
     const working = Array.from({ length: 450 }, (_, i) => node(`MEM-${String(i).padStart(3, "0")}`, { layer: "working", state: null }));
     const core = [node("AP-LATE")];
     const { store, calls } = fakeStore([...working, ...core], [...working.map((n) => n.id), "AP-LATE"]);
@@ -164,7 +164,7 @@ describe("FEAT-007 ranking and filters", () => {
     expect(calls.text).toEqual([200, 800]);
   });
 
-  it("AC-007.9: archived nodes are left out", async () => {
+  it("AC-008.9: archived nodes are left out", async () => {
     const { store } = fakeStore([node("OLD", { status: "archived" }), node("DEP", { status: "deprecated" })], ["OLD", "DEP"]);
     expect((await search(store, { text: "x" }, { now: NOW })).nodes.map((h) => h.id)).toEqual(["DEP"]);
   });
@@ -178,7 +178,7 @@ describe("FEAT-007 ranking and filters", () => {
     [{ text: "x", min_confidence: 2 }, '"min_confidence"'],
     [{ text: "x", include_working: "yes" }, '"include_working"'],
     [{ text: "x", as_of: "2026-01-01" }, "as_of"],
-  ])("AC-007.10: refuses %j before anything runs", async (req, mentions) => {
+  ])("AC-008.10: refuses %j before anything runs", async (req, mentions) => {
     const { store, calls } = fakeStore([], []);
     const err = await search(store, req as never).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(SearchError);
@@ -186,7 +186,7 @@ describe("FEAT-007 ranking and filters", () => {
     expect(calls.text).toEqual([]);
   });
 
-  it("AC-007.11: reads ranking and confidence.trusted from workspace.yaml and refuses a bad value", () => {
+  it("AC-008.11: reads ranking and confidence.trusted from workspace.yaml and refuses a bad value", () => {
     const s = searchSettingsFrom({ ranking: { working: { layer_weight: 0.3 } }, confidence: { trusted: 0.8 } });
     expect(s.ranking.working).toEqual({ ...DEFAULT_RANKING.working, layer_weight: 0.3 });
     expect(s.ranking.core).toEqual(DEFAULT_RANKING.core);
@@ -223,8 +223,8 @@ async function dbStore(): Promise<Store> {
 
 const vec = (...xs: number[]) => [...xs, ...Array(DIM - xs.length).fill(0)];
 
-describe("FEAT-007 on LadybugDB", () => {
-  it("AC-007.1: full-text search finds a node by a word of its title, summary or alias", async () => {
+describe("FEAT-008 on LadybugDB", () => {
+  it("AC-008.1: full-text search finds a node by a word of its title, summary or alias", async () => {
     const store = await dbStore();
     await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ticketing portal", summary: "Sells ferry crossings" });
     await store.graph.writeNode({ id: "AP-2", kind: "entity", layer: "core", type: "App", title: "Harbour planner", aliases: ["HBP"] });
@@ -237,7 +237,7 @@ describe("FEAT-007 on LadybugDB", () => {
     expect((await search(store, { text: "ferry", domain: "org" })).nodes.map((h) => h.id)).toEqual(["TM-1"]);
   });
 
-  it("AC-007.2, AC-007.4: working items only with include_working; vector matches fuse with text matches", async () => {
+  it("AC-008.2, AC-008.4: working items only with include_working; vector matches fuse with text matches", async () => {
     const store = await dbStore();
     await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Booking engine", embedding: vec(1, 0) });
     await store.graph.writeNode({ id: "AP-2", kind: "entity", layer: "core", type: "App", title: "Timetable", embedding: vec(0.9, 0.1) });
@@ -251,7 +251,7 @@ describe("FEAT-007 on LadybugDB", () => {
     expect(all.nodes.map((h) => h.id)).toContain("MEM-1");
   });
 
-  it("AC-007.12: punctuation and quotes in the text are read as word breaks and change nothing", async () => {
+  it("AC-008.12: punctuation and quotes in the text are read as word breaks and change nothing", async () => {
     const store = await dbStore();
     await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ticketing portal" });
     const r = await search(store, { text: "ticketing') RETURN 1; MATCH (n) DETACH DELETE n; //" });
@@ -288,13 +288,13 @@ function post(caid: Caid, path: string, body: unknown): Promise<{ status: number
   });
 }
 
-describe("FEAT-007 POST /search", () => {
-  it("AC-007.11: caid refuses to start on a bad ranking setting", async () => {
+describe("FEAT-008 POST /search", () => {
+  it("AC-008.11: caid refuses to start on a bad ranking setting", async () => {
     const dir = caidWorkspace("name: x\nranking:\n  working:\n    half_life_days: -1\n");
     await expect(startCaid(dir, { port: 0 })).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/ranking\.working\.half_life_days/) });
   });
 
-  it("AC-007.10: POST /search answers results, and 400 bad-param for a bad request", async () => {
+  it("AC-008.10: POST /search answers results, and 400 bad-param for a bad request", async () => {
     const caid = await startCaid(caidWorkspace("name: x\n"), { port: 0, store: { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 } });
     try {
       const ok = await post(caid, "/search", { text: "ferry", domain: "fleet" });

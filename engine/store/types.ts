@@ -155,7 +155,7 @@ export interface VectorStore {
   nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]>;
   /**
    * Full-text matches on the Node index (title, summary, aliases), best first, at most `k`
-   * (FEAT-007). Punctuation in `text` separates words; text with no words matches nothing.
+   * (FEAT-008). Punctuation in `text` separates words; text with no words matches nothing.
    */
   textNodes(text: string, options: { k: number }): Promise<TextMatch[]>;
 }

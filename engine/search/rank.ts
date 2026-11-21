@@ -1,4 +1,4 @@
-// Ranking for hybrid search (FEAT-007): reciprocal rank fusion (04 · Search and retrieval) and
+// Ranking for hybrid search (FEAT-008): reciprocal rank fusion (04 · Search and retrieval) and
 // the derived priority (03 · Priority). Pure functions, no database access.
 import type { Layer, StoredNode } from "../store/index.ts";
 

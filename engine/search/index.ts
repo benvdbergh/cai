@@ -1,4 +1,4 @@
-// Hybrid search with ranking and domain filter (FEAT-007).
+// Hybrid search with ranking and domain filter (FEAT-008).
 export { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type LayerRanking, type RankingSettings, RRF_K, searchSettingsFrom } from "./rank.ts";
 export {
   DEFAULT_LIMIT,
