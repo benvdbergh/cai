@@ -2,8 +2,7 @@
 // The only module that imports the database or writes Cypher for storage.
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import lbug from "lbug";
+import lbug from "@ladybugdb/core";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { acquireLock } from "./lock.ts";
 import {
@@ -40,9 +39,8 @@ export interface OpenOptions {
   dimensions?: number;
   /**
    * Folder with locally built extensions (`libvector.lbug_extension`, `libfts.lbug_extension`,
-   * directly or under `vector/build/` and `fts/build/`). Defaults to `CAI_LBUG_EXTENSION_DIR`,
-   * then to `.lbug-extensions/<os>-<arch>/` in the platform repository (`npm run build:extensions`);
-   * without any, the extensions are installed from the vendor's server (07 · A9).
+   * directly or under `vector/build/` and `fts/build/`). Defaults to `CAI_LBUG_EXTENSION_DIR`;
+   * without it, the extensions are installed from the vendor's extension server (07 · A9).
    */
   extensionDir?: string;
   /** Buffer pool size in bytes; the database's default when omitted. */
@@ -55,11 +53,8 @@ type Params = Record<string, unknown>;
 const TIMESTAMP_NODE = new Set(NODE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 const TIMESTAMP_EDGE = new Set(EDGE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 
-const BUNDLED_EXTENSIONS = fileURLToPath(new URL(`../../.lbug-extensions/${process.platform}-${process.arch}/`, import.meta.url));
-
 function defaultExtensionDir(): string | undefined {
-  if (process.env.CAI_LBUG_EXTENSION_DIR) return process.env.CAI_LBUG_EXTENSION_DIR;
-  return existsSync(join(BUNDLED_EXTENSIONS, "libvector.lbug_extension")) ? BUNDLED_EXTENSIONS : undefined;
+  return process.env.CAI_LBUG_EXTENSION_DIR || undefined;
 }
 
 function extensionPath(dir: string, name: "vector" | "fts"): string {
@@ -460,7 +455,7 @@ type QueryResults = Awaited<ReturnType<InstanceType<typeof lbug.Connection>["que
 
 /**
  * Read all rows and close every result. A result left open when the database closes
- * crashes the process at exit in lbug 0.14.3, so no result may outlive this call.
+ * crashed the process at exit in lbug 0.14.3, so no result may outlive this call.
  */
 async function drain(result: QueryResults): Promise<Row[]> {
   const results = Array.isArray(result) ? result : [result];

@@ -10,7 +10,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import lbug from "lbug";
+import lbug from "@ladybugdb/core";
 
 const work = mkdtempSync(join(tmpdir(), "lbug-a2-"));
 const extDir = process.env.LBUG_EXT_DIR;
