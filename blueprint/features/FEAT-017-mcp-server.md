@@ -1,7 +1,7 @@
 ---
 id: FEAT-017
 title: MCP server (cai-mcp)
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [01, 04, 05, 06]
 source: Phase 1 task "MCP server" (07 · Phase 1 — Engine)

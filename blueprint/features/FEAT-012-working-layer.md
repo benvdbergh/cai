@@ -1,7 +1,7 @@
 ---
 id: FEAT-012
 title: Working layer with remember, resolution and promotion
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [01, 03, 05]
 source: Phase 1 task "Working layer with remember, resolution and promotion settings; preferences as working nodes (D38)" (07 · Phase 1 — Engine)

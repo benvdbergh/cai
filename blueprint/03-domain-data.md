@@ -283,7 +283,7 @@ The engine itself contains no company type: every table is generated from `model
 | Node (generic) | Any entity, note, source or working item | The common node columns, `type`, and `props`; holds `embedding` |
 | One relationship table per catalog relation (generated), plus DESCRIBES and HAS_SOURCE | A directed relation of that type | The common edge columns; catalog relations declare no properties in v1, DESCRIBES adds `role` and HAS_SOURCE `direction` (FEAT-003) |
 | Edge (generic) | Any relation, including working edges | The common edge columns, `type`, and `props` |
-| Chunk | One heading section of a note | `id`, `node_id` (the note node), `heading_path`, `text_ref` (file and line range), `embedding`, plus the IDs, types and domains of the entity nodes the note describes |
+| Chunk | One heading section of a note | `id`, `node_id` (the note node), `heading_path`, `text_ref` (file and line range), `terms` (the section's words, sorted, for the full-text index; not readable text, FEAT-013), `embedding`, plus the IDs, types and domains of the entity nodes the note describes |
 
 **The schema follows the model.** The typed schema is derived from `model/`, so it changes when the model changes. How a model change is applied to a live database is in 04 · Schema generation and migration.
 

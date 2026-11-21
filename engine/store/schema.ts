@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const DEFAULT_DIMENSIONS = 768;
 
 /** Engine tables and relations; a model type or relation may not use these names (case-insensitive). */
@@ -15,6 +15,7 @@ export const INDEX = {
   nodeVector: "node_embedding",
   chunkVector: "chunk_embedding",
   nodeText: "node_text",
+  chunkText: "chunk_text",
 } as const;
 
 export type ColumnType = "STRING" | "INT64" | "DOUBLE" | "BOOLEAN" | "DATE" | "TIMESTAMP" | "STRING[]" | "INT64[]" | "DOUBLE[]" | "BOOLEAN[]" | "DATE[]" | "TIMESTAMP[]";
@@ -187,7 +188,7 @@ export function planSchema(model: ModelLoadResult, dimensions = DEFAULT_DIMENSIO
     )}, embedding FLOAT[${dimensions}])`,
   );
   statements.push(
-    `CREATE NODE TABLE Chunk(id STRING PRIMARY KEY, node_id STRING, heading_path STRING[], text_ref STRING, embedding FLOAT[${dimensions}], entity_ids STRING[], entity_types STRING[], domains STRING[])`,
+    `CREATE NODE TABLE Chunk(id STRING PRIMARY KEY, node_id STRING, heading_path STRING[], text_ref STRING, terms STRING, embedding FLOAT[${dimensions}], entity_ids STRING[], entity_types STRING[], domains STRING[])`,
   );
 
   const pairs = new Map<string, [string, string][]>();
@@ -211,6 +212,7 @@ export function planSchema(model: ModelLoadResult, dimensions = DEFAULT_DIMENSIO
   statements.push(`CALL CREATE_VECTOR_INDEX('Node', '${INDEX.nodeVector}', 'embedding')`);
   statements.push(`CALL CREATE_VECTOR_INDEX('Chunk', '${INDEX.chunkVector}', 'embedding')`);
   statements.push(`CALL CREATE_FTS_INDEX('Node', '${INDEX.nodeText}', ['title', 'summary', 'aliases_text'])`);
+  statements.push(`CALL CREATE_FTS_INDEX('Chunk', '${INDEX.chunkText}', ['terms'])`);
 
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ version: SCHEMA_VERSION, dimensions, statements }))

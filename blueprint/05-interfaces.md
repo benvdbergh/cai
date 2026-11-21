@@ -52,7 +52,7 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 | Domains | `GET /domains`, `GET /domains/{id}`, `POST /place` | `get_domain`, `where_does_this_belong` |
 | Viewpoints | `GET /viewpoints`, `GET/PUT/DELETE /viewpoints/{id}`, `POST /viewpoints/{id}/run` | `list_viewpoints`, `get_viewpoint`, `save_viewpoint`, `delete_viewpoint`, `run_viewpoint` |
 | Notes | `POST /notes/validate`, `POST /notes/{id}/rename`, `POST /notes/{id}/move` | `validate_notes`, `rename_note`, `move_note` |
-| Ingest | `POST /ingest/run`, `POST /ingest/scan`, `/ingest/plan`, `/ingest/apply` (dry run by default), `GET/POST /ingest/items`, `POST /ingest/items/{id}/decide`, `GET /ingest/batches`, `POST /ingest/batches/{id}/revert` | `ingest_plan`, `ingest_apply`, `list_ingest_items`, `decide_ingest_item`, `revert_ingest_batch` |
+| Ingest | `POST /ingest/run` (FEAT-013: runs the vault check and ingests what changed; `GET /ingest/run` gives the last run's report), `POST /ingest/scan`, `/ingest/plan`, `/ingest/apply` (dry run by default), `GET/POST /ingest/items`, `POST /ingest/items/{id}/decide`, `GET /ingest/batches`, `POST /ingest/batches/{id}/revert` | `ingest_plan`, `ingest_apply`, `list_ingest_items`, `decide_ingest_item`, `revert_ingest_batch` |
 | Health | `GET /health`, `GET /health/{check}` (optionally per domain) | `health_summary` |
 | Connectors | `GET /connectors`: per connector, last sync, error counts and skipped items | none |
 | Automations | `GET /automations`, `POST /automations/{id}/run` | `run_automation` |

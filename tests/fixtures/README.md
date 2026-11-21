@@ -14,3 +14,5 @@ Each workspace has `workspace.yaml`, `model/domains.yaml`, `types.yaml`, `relati
 **Questions.** A fixed mix per company: 10 lookups, 8 relation or impact questions, 6 cross-domain, 3 target-state and 3 about recent work. `written_by` says who wrote each one: `vault-generator` (the model that wrote the vault), `other-model` or `hand`; in v1, 20 of 30 per company are by another model (the rule is at least a third).
 
 **Keyword baseline.** v1 is recorded: 80 of 90 top-5 hits. `npm run benchmark:keyword` runs BM25 (top 5) over each vault and prints hits per company and category; `-- --write` records `benchmark/<version>/keyword-baseline.json`. Once recorded, a question set is frozen: a test fails if the questions or vaults change the result. Changing questions means a new version and a new baseline.
+
+**caid search.** `npm run benchmark:caid` runs each company through caid (ingest, graph backup, delete `.state/`, restore, search) and scores it with the same rules (FEAT-014); `-- --write` records `benchmark/<version>/caid-search.json`. That file follows the engine and is re-recorded when search changes; the questions stay frozen. v1: 83 of 90.

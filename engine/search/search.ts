@@ -58,10 +58,31 @@ export interface SearchHit {
   rank: number;
 }
 
+/** A passage: one heading section of a note (FEAT-013), ranked like a hit on its note. */
+export interface ChunkHit {
+  id: string;
+  /** The note node the passage belongs to. */
+  node_id: string;
+  /** The note's vault path and title. */
+  path?: string;
+  title: string;
+  heading_path: string[];
+  /** Vault path and line range of the passage; the text itself stays in the note. */
+  text_ref: string;
+  /** The entities the note describes. */
+  entity_ids: string[];
+  matched_by: MatchedBy[];
+  fused_score: number;
+  /** The note's priority. */
+  priority: number;
+  /** `fused_score × layer_weight × priority`; passages are sorted by it, highest first. */
+  rank: number;
+}
+
 export interface SearchResult {
   nodes: SearchHit[];
-  /** Passages; empty until notes are chunked (Ingestion). */
-  chunks: never[];
+  /** Passages (step 2 of 04 · Search and retrieval), at most `limit`, from notes the request's filters let through. */
+  chunks: ChunkHit[];
 }
 
 export class SearchError extends Error {
@@ -182,9 +203,56 @@ export async function search(store: Store, request: SearchRequest, options: Sear
 
     const exhausted = text.length < candidates && near.length < candidates;
     if (hits.length >= limit || exhausted || candidates >= MAX_CANDIDATES) {
-      hits.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      return { nodes: hits.slice(0, limit), chunks: [] };
+      hits.sort(byRank);
+      return { nodes: hits.slice(0, limit), chunks: await passages(store, req, limit, ranking, now, vector) };
     }
+    candidates *= 4;
+  }
+}
+
+const byRank = (a: { rank: number; id: string }, b: { rank: number; id: string }) => b.rank - a.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Step 2 (FEAT-013): full-text and vector matches on Chunk, fused the same way as nodes. A passage
+ * is returned only when its note passes the request's visibility and filters; it ranks with its
+ * note's priority.
+ */
+async function passages(store: Store, req: SearchRequest, limit: number, ranking: RankingSettings, now: Date, vector?: number[]): Promise<ChunkHit[]> {
+  let candidates = FIRST_CANDIDATES;
+  for (;;) {
+    const text = await store.vectors.textChunks(req.text, { k: candidates });
+    const near = vector ? await store.vectors.nearestChunks(vector, { k: candidates }) : [];
+    const fused = fuse([text.map((m) => m.id), near.map((n) => n.id)]);
+    const byText = new Set(text.map((m) => m.id));
+    const byVector = new Set(near.map((n) => n.id));
+    const chunks = await store.graph.getChunks([...fused.keys()]);
+    const notes = new Map((await store.graph.getNodes([...new Set(chunks.map((c) => c.node_id))])).map((n) => [n.id, n]));
+    const hits: ChunkHit[] = [];
+    for (const c of chunks) {
+      const note = notes.get(c.node_id);
+      if (!note || !visible(note, req)) continue;
+      const fusedScore = fused.get(c.id) ?? 0;
+      const priority = note.priority ?? computePriority(note, ranking, now);
+      const matched: MatchedBy[] = [];
+      if (byText.has(c.id)) matched.push("text");
+      if (byVector.has(c.id)) matched.push("vector");
+      const path = notePath(note);
+      hits.push({
+        id: c.id,
+        node_id: c.node_id,
+        ...(path !== undefined ? { path } : {}),
+        title: note.title,
+        heading_path: c.heading_path,
+        text_ref: c.text_ref,
+        entity_ids: c.entity_ids,
+        matched_by: matched,
+        fused_score: fusedScore,
+        priority,
+        rank: fusedScore * ranking[note.layer].layer_weight * priority,
+      });
+    }
+    const exhausted = text.length < candidates && near.length < candidates;
+    if (hits.length >= limit || exhausted || candidates >= MAX_CANDIDATES) return hits.sort(byRank).slice(0, limit);
     candidates *= 4;
   }
 }
