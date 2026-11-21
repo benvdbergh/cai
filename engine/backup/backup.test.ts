@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
 import { loadModel } from "../model/load.ts";
+import { search } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { type BackupSettings, findBackup, listBackups, pruneBackups, readBackupSettings, restoreBackup, startDailyBackups, takeBackup } from "./index.ts";
 
@@ -77,7 +78,10 @@ async function snapshot(store: Store) {
   const nearestStrategy = await store.vectors.nearestNodes(vec(0, 1), { k: 3, domain: "strategy" });
   const nearestChunks = await store.vectors.nearestChunks(vec(0.5, 0.5), { k: 1 });
   const text = await g.readQuery("CALL QUERY_FTS_INDEX('Node', 'node_text', 'refit') RETURN node.id AS id ORDER BY id");
-  return { nodes, edges, counts, chunks, nearest, nearestStrategy, nearestChunks, text };
+  // caid search (FEAT-008) on the same graph, embedding the query like the seeded nodes.
+  const options = { now: new Date("2026-11-21T00:00:00.000Z"), embed: async () => vec(1) };
+  const searched = await search(store, { text: "refit crossings", include_working: true, include_target: true }, options);
+  return { nodes, edges, counts, chunks, nearest, nearestStrategy, nearestChunks, text, searched };
 }
 
 function call(caid: Caid, method: string, path: string): Promise<{ status: number; body: any }> {
@@ -116,6 +120,7 @@ describe("graph backups and restore (FEAT-009)", () => {
     expect(after).toEqual(before);
     expect(before.nearest[0]?.id).toBe("FG-1");
     expect(before.text.map((r) => r.id)).toEqual(expect.arrayContaining(["FI-1", "NT-1"]));
+    expect(JSON.stringify(before.searched)).toContain("FI-1");
   });
 
   it("AC-009.2: a restore replaces a live database and keeps the replaced one as db.replaced", async () => {

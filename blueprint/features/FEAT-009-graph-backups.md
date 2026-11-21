@@ -45,7 +45,7 @@ Outcome: a running caid takes a backup of the graph once a day and on request, o
 
 ## Acceptance criteria
 
-- AC-009.1: Given a graph with core entities, a note, a source, working items, chunks and edges of each kind, when it is backed up, `.state/` is deleted and the backup restored, then every node and edge reads back the same through the generic and typed rows, every chunk is back, and vector search, filtered vector search and full-text search return the same results as before.
+- AC-009.1: Given a graph with core entities, a note, a source, working items, chunks and edges of each kind, when it is backed up, `.state/` is deleted and the backup restored, then every node and edge reads back the same through the generic and typed rows, every chunk is back, and vector search, filtered vector search, full-text search and caid search (FEAT-008) return the same results as before.
 - AC-009.2: Given a live database with writes after the last backup, when the backup is restored, then the graph is the backup's and the replaced database is in `.state/db.replaced`.
 - AC-009.3: Given an open database, when a restore starts, then it is refused with `locked` and the database is unchanged.
 - AC-009.4: Given a backup taken with a different model, when it is restored, then it is refused with `model-changed` and the live database is kept.
@@ -61,4 +61,4 @@ Proposed defaults, used by the implementation unless the product owner decides o
 - **Where backups live.** In the workspace folder (`backups/`, Git-ignored), so `cai workspace archive` picks them up and they survive losing `.state/`. They do not survive losing the whole folder; pointing `backup.dir` at another disk covers that.
 - **Retention.** Seven daily backups; manual backups are never pruned.
 - **Format.** Parquet per table rather than a copy of the database file, so a backup does not depend on LadybugDB's storage format. LadybugDB's own `EXPORT DATABASE` cannot be used: 0.22.3 refuses relationship tables with several endpoint pairs, which DESCRIBES and HAS_SOURCE always have.
-- **The exit gate.** The Phase 1 exit gate runs caid search on a restored graph. Search and its benchmark runner are other Phase 1 tasks; AC-009.1 makes sure the restored graph searches exactly like the original, so the gate depends only on search itself.
+- **The exit gate.** The Phase 1 exit gate runs caid search on a restored graph against the synthetic benchmark. The benchmark runner is another Phase 1 task; AC-009.1 makes sure caid search on a restored graph returns exactly what it returned on the original, so the gate depends only on search itself.

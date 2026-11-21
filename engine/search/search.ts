@@ -1,0 +1,190 @@
+// Hybrid search with ranking and domain filter (FEAT-008; 04 · Search and retrieval,
+// 01 · Understand). Full-text and vector matches on the generic Node table are fused by
+// reciprocal rank fusion, filtered by the default visibility rules and ranked by
+// `fused_score × layer_weight × priority` (03 · Priority).
+import type { Layer, NodeKind, State, Store, StoredNode } from "../store/index.ts";
+import { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type RankingSettings } from "./rank.ts";
+
+export const DEFAULT_LIMIT = 10;
+export const MAX_LIMIT = 100;
+/** Candidates asked of each index at first; raised until enough rows survive the filters. */
+export const FIRST_CANDIDATES = 200;
+const MAX_CANDIDATES = 25_600;
+
+export interface SearchRequest {
+  text: string;
+  kind?: NodeKind;
+  layer?: Layer;
+  type?: string;
+  domain?: string;
+  /** Vault folder, relative to the vault root: only notes under it. */
+  folder?: string;
+  min_confidence?: number;
+  include_working?: boolean;
+  include_target?: boolean;
+  limit?: number;
+}
+
+export interface SearchOptions {
+  ranking?: RankingSettings;
+  /** `confidence.trusted`: core nodes below it are returned flagged. */
+  trusted?: number;
+  /** Embeds the query text. Without it, search is full-text only (no embedding provider yet). */
+  embed?: (text: string) => Promise<number[]>;
+  now?: Date;
+}
+
+export type MatchedBy = "text" | "vector";
+
+export interface SearchHit {
+  id: string;
+  kind: NodeKind;
+  layer: Layer;
+  type: string;
+  type_label: string | null;
+  domain: string | null;
+  state: State | null;
+  title: string;
+  summary: string | null;
+  confidence: number | null;
+  /** A core node below `confidence.trusted`. */
+  flagged: boolean;
+  /** Vault path of a note. */
+  path?: string;
+  matched_by: MatchedBy[];
+  fused_score: number;
+  priority: number;
+  /** `fused_score × layer_weight × priority`; hits are sorted by it, highest first. */
+  rank: number;
+}
+
+export interface SearchResult {
+  nodes: SearchHit[];
+  /** Passages; empty until notes are chunked (Ingestion). */
+  chunks: never[];
+}
+
+export class SearchError extends Error {
+  readonly code = "bad-param";
+  constructor(message: string) {
+    super(message);
+    this.name = "SearchError";
+  }
+}
+
+const KINDS: readonly string[] = ["entity", "note", "source"];
+const LAYERS: readonly string[] = ["core", "working"];
+
+/** Check an untrusted request body (for example `POST /search`) and return it typed. */
+export function parseSearchRequest(body: unknown): SearchRequest {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new SearchError('The body must be a JSON object with "text".');
+  const b = body as Record<string, unknown>;
+  const known = new Set(["text", "kind", "layer", "type", "domain", "folder", "min_confidence", "include_working", "include_target", "limit"]);
+  const unknown = Object.keys(b).filter((k) => !known.has(k));
+  if (unknown.length > 0) throw new SearchError(`Unknown search parameter${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}.`);
+  if (typeof b.text !== "string" || b.text.trim() === "") throw new SearchError('"text" must be a non-empty string.');
+  for (const k of ["type", "domain", "folder"] as const) {
+    if (b[k] !== undefined && typeof b[k] !== "string") throw new SearchError(`"${k}" must be a string.`);
+  }
+  if (b.kind !== undefined && !KINDS.includes(b.kind as string)) throw new SearchError(`"kind" must be one of ${KINDS.join(", ")}.`);
+  if (b.layer !== undefined && !LAYERS.includes(b.layer as string)) throw new SearchError(`"layer" must be one of ${LAYERS.join(", ")}.`);
+  for (const k of ["include_working", "include_target"] as const) {
+    if (b[k] !== undefined && typeof b[k] !== "boolean") throw new SearchError(`"${k}" must be true or false.`);
+  }
+  if (b.min_confidence !== undefined && (typeof b.min_confidence !== "number" || b.min_confidence < 0 || b.min_confidence > 1)) {
+    throw new SearchError('"min_confidence" must be a number from 0 to 1.');
+  }
+  if (b.limit !== undefined && (typeof b.limit !== "number" || !Number.isInteger(b.limit) || b.limit < 1 || b.limit > MAX_LIMIT)) {
+    throw new SearchError(`"limit" must be a whole number from 1 to ${MAX_LIMIT}.`);
+  }
+  return b as unknown as SearchRequest;
+}
+
+function notePath(node: StoredNode): string | undefined {
+  return node.kind === "note" && typeof node.props.path === "string" ? node.props.path : undefined;
+}
+
+function normalizeFolder(folder: string): string {
+  return folder.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+}
+
+/** 01 · Understand: default visibility plus the request's filters. */
+function visible(node: StoredNode, req: SearchRequest): boolean {
+  // An explicit layer filter asks for that layer; otherwise working items need include_working.
+  const layers: Layer[] = req.layer ? [req.layer] : req.include_working ? ["core", "working"] : ["core"];
+  if (!layers.includes(node.layer)) return false;
+  if (node.state === "target" && !req.include_target) return false;
+  if (node.status === "archived") return false;
+  if (req.kind && node.kind !== req.kind) return false;
+  if (req.type !== undefined && node.type !== req.type) return false;
+  if (req.domain !== undefined && node.domain !== req.domain) return false;
+  if (req.min_confidence !== undefined && node.confidence !== null && node.confidence < req.min_confidence) return false;
+  if (req.folder !== undefined) {
+    const path = notePath(node);
+    const folder = normalizeFolder(req.folder);
+    if (path === undefined) return false;
+    if (folder !== "" && !path.replace(/\\/g, "/").startsWith(`${folder}/`)) return false;
+  }
+  return true;
+}
+
+/** Run one search (FEAT-008). */
+export async function search(store: Store, request: SearchRequest, options: SearchOptions = {}): Promise<SearchResult> {
+  const req = parseSearchRequest(request);
+  const limit = req.limit ?? DEFAULT_LIMIT;
+  const ranking = options.ranking ?? DEFAULT_RANKING;
+  const trusted = options.trusted ?? DEFAULT_TRUSTED;
+  const now = options.now ?? new Date();
+  const vector = options.embed ? await options.embed(req.text) : undefined;
+
+  // Filters the vector index can apply itself (FEAT-003 nearestNodes); the rest run afterwards.
+  const pushedLayer: Layer | undefined = req.layer ?? (req.include_working ? undefined : "core");
+
+  let candidates = FIRST_CANDIDATES;
+  for (;;) {
+    const text = await store.vectors.textNodes(req.text, { k: candidates });
+    const near = vector
+      ? await store.vectors.nearestNodes(vector, { k: candidates, kind: req.kind, layer: pushedLayer, domain: req.domain })
+      : [];
+    const fused = fuse([text.map((m) => m.id), near.map((n) => n.id)]);
+    const byText = new Set(text.map((m) => m.id));
+    const byVector = new Set(near.map((n) => n.id));
+    const nodes = await store.graph.getNodes([...fused.keys()]);
+
+    const hits: SearchHit[] = [];
+    for (const node of nodes) {
+      if (!visible(node, req)) continue;
+      const fusedScore = fused.get(node.id) ?? 0;
+      const priority = node.priority ?? computePriority(node, ranking, now);
+      const matched: MatchedBy[] = [];
+      if (byText.has(node.id)) matched.push("text");
+      if (byVector.has(node.id)) matched.push("vector");
+      const path = notePath(node);
+      hits.push({
+        id: node.id,
+        kind: node.kind,
+        layer: node.layer,
+        type: node.type,
+        type_label: node.type_label,
+        domain: node.domain,
+        state: node.state,
+        title: node.title,
+        summary: node.summary,
+        confidence: node.confidence,
+        flagged: node.layer === "core" && node.confidence !== null && node.confidence < trusted,
+        ...(path !== undefined ? { path } : {}),
+        matched_by: matched,
+        fused_score: fusedScore,
+        priority,
+        rank: fusedScore * ranking[node.layer].layer_weight * priority,
+      });
+    }
+
+    const exhausted = text.length < candidates && near.length < candidates;
+    if (hits.length >= limit || exhausted || candidates >= MAX_CANDIDATES) {
+      hits.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return { nodes: hits.slice(0, limit), chunks: [] };
+    }
+    candidates *= 4;
+  }
+}
