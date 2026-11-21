@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ClientError, type Operation, OPERATIONS, type Reply, validate } from "../engine/api/index.ts";
+import { ClientError, type Operation, OPERATIONS, QUERY_TOOLS, type Reply, validate } from "../engine/api/index.ts";
 import { listTools, McpServer, PROTOCOL_VERSIONS } from "./server.ts";
 
 const MAIN = join(process.cwd(), "mcp", "main.ts");
@@ -44,12 +44,13 @@ describe("FEAT-017 MCP server", () => {
   it("AC-017.2: tools/list lists one tool per registry operation that has one, with its schemas and read-only hint", async () => {
     const server = new McpServer(fakeCaller(() => ({ status: 200, body: {} })));
     const tools = ((await server.handle(rpc(1, "tools/list"))) as any).result.tools;
-    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual(OPERATIONS.flatMap((o) => (o.tool ? [o.tool.name] : [])).sort());
+    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([...OPERATIONS.flatMap((o) => (o.tool ? [o.tool.name] : [])), ...QUERY_TOOLS.map((q) => q.name)].sort());
     expect(tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(["search_context", "get_node", "get_model"]));
     for (const t of listTools()) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.outputSchema.type).toBe("object");
-      expect(t.annotations.readOnlyHint).toBe(true);
+      const writes = new Set(OPERATIONS.flatMap((o) => (o.tool && !o.tool.readOnly ? [o.tool.name] : [])));
+      expect([t.name, t.annotations.readOnlyHint]).toEqual([t.name, !writes.has(t.name)]);
     }
     const search = tools.find((t: { name: string }) => t.name === "search_context");
     expect(search.inputSchema.required).toEqual(["text"]);

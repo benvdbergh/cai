@@ -123,6 +123,30 @@ const SEARCH_HIT: JsonSchema = object(
 
 const FINDING: JsonSchema = { type: "object", required: ["severity", "file", "item", "rule", "message"] };
 
+const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
+const evidence: JsonSchema = { ...list({ type: "string", minLength: 1 }), description: "References that justify it: vault file paths, source locators or session IDs." };
+
+/** An autonomy decision that held a write back (FEAT-006): the write waits for a person. */
+const QUEUED_FIELDS: Record<string, JsonSchema> = {
+  status: { type: "string", enum: ["queued"] },
+  decision: object({ class: str, level: str, reason: str }),
+};
+
+/** The outcome of one reconciled edge (FEAT-010), or a queued decision. */
+const EDGE_RESULT: JsonSchema = object(
+  {
+    outcome: { type: "string", enum: ["add", "update", "supersede", "ignore", "dropped", "refused"] },
+    edge_id: str,
+    queued: bool,
+    superseded: list(str),
+    pending_supersede: str,
+    finding: object({ severity: { type: "string", enum: ["warning", "error"] }, rule: str, message: str }),
+    reason: str,
+    ...QUEUED_FIELDS,
+  },
+  [],
+);
+
 // ---- The operations ------------------------------------------------------------------------
 
 export const OPERATIONS: Operation[] = [
@@ -149,6 +173,7 @@ export const OPERATIONS: Operation[] = [
       types: list({ type: "object", required: ["name", "prefix", "domain", "label"] }),
       relations: list({ type: "object", required: ["type", "from", "to", "cardinality"] }),
       unmapped: list(str),
+      vocabulary: list({ type: "object", required: ["term", "reads_as", "impact", "relations"] }),
       findings: list(FINDING),
     }),
     tool: {
@@ -227,6 +252,96 @@ export const OPERATIONS: Operation[] = [
     response: object({ rows: list(anyObject) }),
   },
   {
+    id: "edges.set",
+    method: "PUT",
+    path: "/nodes/{id}/edges",
+    summary: "Propose edges from a node; each is reconciled as add, update, supersede or ignore (FEAT-010).",
+    pathParams: { id: nodeId },
+    body: object({
+      edges: list(
+        object(
+          {
+            type: { type: "string", minLength: 1, description: "A catalog relation (or DESCRIBES, HAS_SOURCE) for a core edge; a free-text phrase for a working edge." },
+            to: nodeId,
+            confidence,
+            state: { type: "string", enum: ["baseline", "target"], description: "Core edges only; default baseline." },
+            layer: { ...layer, description: "Default core." },
+            evidence,
+          },
+          ["type", "to", "confidence"],
+        ),
+      ),
+    }),
+    response: object({ results: list(EDGE_RESULT) }),
+    tool: {
+      name: "set_edges",
+      description:
+        "Add typed relations from a node to other nodes. Use a catalog relation from get_model between types it allows, with a confidence from 0 to 1 and evidence. Below the trusted threshold an edge waits in the review queue; for a one-per-node relation a confident new edge supersedes the current one. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+      readOnly: false,
+    },
+    actionClass: "core.write",
+  },
+  {
+    id: "working.remember",
+    method: "POST",
+    path: "/working",
+    summary: "Record free-form knowledge in the working layer, resolved against the core first (FEAT-012).",
+    body: object(
+      {
+        title: { type: "string", minLength: 1 },
+        label: { type: "string", description: "A free-form label; preference for agent and user preferences." },
+        summary: str,
+        evidence,
+        relations: list(object({ relation: { type: "string", minLength: 1 }, to: nodeId, confidence }, ["relation", "to"])),
+        domain_hint: str,
+        created_by: str,
+      },
+      ["title"],
+    ),
+    response: object(
+      {
+        outcome: { type: "string", enum: ["core", "working", "created"] },
+        node_id: str,
+        merge_proposal: object({ into: str, similarity: { type: "number" } }),
+        edges: list(EDGE_RESULT),
+        ...QUEUED_FIELDS,
+      },
+      [],
+    ),
+    tool: {
+      name: "remember",
+      description:
+        "Remember something that is not (yet) typed company knowledge: an observation, a loose fact, a preference (label preference), with evidence and optional free-text relations to other node IDs. An exact title or alias match reuses the existing node instead of creating a duplicate. Working memory stays out of default search.",
+      readOnly: false,
+    },
+    actionClass: "working.write",
+  },
+  {
+    id: "working.promote",
+    method: "POST",
+    path: "/working/{id}/promote",
+    summary: "Promote a working item to a new core node of a type, or merge it into a core node (FEAT-012).",
+    pathParams: { id: nodeId },
+    body: object(
+      {
+        type: { type: "string", minLength: 1, description: "The entity type the item becomes." },
+        confidence,
+        props: { ...anyObject, description: "Typed properties of the new node." },
+        merge_into: { ...nodeId, description: "Merge into this core node instead of creating one." },
+        created_by: str,
+      },
+      [],
+    ),
+    response: object({ node_id: str, edges: list(EDGE_RESULT), ...QUEUED_FIELDS }, []),
+    tool: {
+      name: "promote",
+      description:
+        "Propose that a working item is a real entity: give its type and your confidence, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
+      readOnly: false,
+    },
+    actionClass: "working.promote",
+  },
+  {
     id: "graph.backup",
     method: "POST",
     path: "/graph/backup",
@@ -248,7 +363,28 @@ export interface QueryTool extends ToolSpec {
   input: JsonSchema;
 }
 
-export const QUERY_TOOLS: QueryTool[] = [];
+export const QUERY_TOOLS: QueryTool[] = [
+  {
+    name: "impact",
+    query: "impact",
+    description:
+      "What depends on a node, so what is affected if it changes or is retired (direction dependents), or what the node depends on (direction dependencies). Follows the dependency-bearing relation kinds over current, trusted edges; one row per reached node with its distance, the node it was reached from, the relation and the vocabulary term. Add terms [\"assignment\"] for ownership questions.",
+    readOnly: true,
+    input: {
+      type: "object",
+      properties: {
+        node_id: nodeId,
+        direction: { type: "string", enum: ["dependents", "dependencies"], default: "dependents" },
+        depth: { type: "integer", minimum: 1, maximum: 5, default: 3 },
+        include_target: includeTarget,
+        min_confidence: { type: "number", minimum: 0, maximum: 1 },
+        terms: list({ type: "string", enum: ["serving", "realization", "flow", "triggering", "access", "composition", "aggregation", "assignment"] }),
+      },
+      required: ["node_id"],
+      additionalProperties: false,
+    },
+  },
+];
 
 export function operation(id: string): Operation {
   const op = OPERATIONS.find((o) => o.id === id);

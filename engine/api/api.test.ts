@@ -131,8 +131,12 @@ describe("FEAT-016 on caid", () => {
       ["node.get", { id: "AP-1", include_working: true, include_target: true }],
       ["graph.query", { name: "neighborhood", params: { node_id: "AP-1" } }],
       ["graph.backup", {}],
+      ["edges.set", { id: "AP-1", edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }, { type: "OWNED_BY", to: "AP-1", confidence: 0.9 }] }],
+      ["working.remember", { title: "Ticketing portal", relations: [{ relation: "is slow for", to: "TM-1" }] }],
+      ["working.remember", { title: "New idea", evidence: ["session:1"] }],
+      ["working.promote", { id: "MEM-1", type: "App", confidence: 0.9 }],
     ];
-    expect(calls.map((c) => c[0]).sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
+    expect([...new Set(calls.map((c) => c[0]))].sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
     for (const [id, args] of calls) {
       const op = operation(id);
       const reply = await client.call(op, args);

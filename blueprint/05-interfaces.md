@@ -65,7 +65,9 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 - `where_does_this_belong` returns domain first, then type, then folder, each with confidence.
 - `rename_note` and `move_note` change files and update the note node and every inbound link.
 - `save_viewpoint` validates a definition and writes `model/viewpoints/<id>.yaml`. `run_viewpoint` returns the same result the Studio shows: tree, rows, matrix, heatmap, or for a diagram the elements, relations and laid-out positions.
-- `impact` takes a node ID and returns what depends on it, grouped by vocabulary term (semantics → 03 · Relations and vocabulary).
+- `impact` takes a node ID and returns what depends on it, grouped by vocabulary term (semantics → 03 · Relations and vocabulary). Over HTTP it is `POST /graph/query` with `name: impact` and `node_id`, `direction` (`dependents` or `dependencies`), `depth` (1 to 5, default 3), `include_target`, `min_confidence` and `terms`; the rows carry each node's term (FEAT-011). `GET /model` lists the catalog by term as `vocabulary`.
+- `set_edges` (`PUT /nodes/{id}/edges`) proposes each edge it names; each is reconciled as add, update, supersede or ignore and answered with its outcome (FEAT-010). It removes no edge it leaves out.
+- `remember` (`POST /working`) reuses a core or working node on an exact title or alias match; `promote` (`POST /working/{id}/promote`) takes a type and confidence, or `merge_into` (FEAT-012). A promotion or merge the autonomy level queues is answered `queued`.
 - `create_node` assigns the prefixed ID, applies the template and fills required fields.
 - `delete_node` removes the node, its edges and its note links. Agent calls are gated at autonomy level `propose`. Retire is a status change through `PATCH /nodes/{id}`.
 - `validate_notes` returns each error with field and rule.

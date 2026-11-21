@@ -1,0 +1,103 @@
+// caid handlers for graph writes (FEAT-010 to FEAT-012; 05 · HTTP API and MCP tools):
+// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`) and
+// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`).
+// Requests are already checked against their schemas (FEAT-016); every call is checked against
+// the autonomy levels (FEAT-006) for the caller the cai-actor header names.
+import { ApiError } from "../api/index.ts";
+import type { Action, AutonomyGate, Decision } from "../autonomy/index.ts";
+import { type EdgeProposal, type GraphSettings, proposeEdge } from "../graph/index.ts";
+import type { ModelLoadResult } from "../model/load.ts";
+import type { Store } from "../store/index.ts";
+import { mergeWorking, parseRememberRequest, promote, remember } from "../working/index.ts";
+import type { Handler, RequestContext } from "./service.ts";
+
+export interface GraphRouteContext {
+  store: Store;
+  model: ModelLoadResult;
+  settings: GraphSettings;
+  autonomy: AutonomyGate;
+}
+
+/** Refused: 403 blocked. Queued: the answer says so; nothing is applied until a person decides. */
+function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, "actor" | "profile">): Decision {
+  const decision = autonomy.check({ ...action, actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}) });
+  if (decision.outcome === "refuse") throw new ApiError("blocked", decision.reason);
+  return decision;
+}
+
+const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
+
+export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler> {
+  const { store, model, settings, autonomy } = c;
+  return {
+    "edges.set": async (ctx) => {
+      const id = ctx.params.id!;
+      const from = await store.graph.getNode(id);
+      if (!from) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+      const results = [];
+      for (const e of ctx.body.edges as Record<string, unknown>[]) {
+        const proposal = { ...e, from: id } as unknown as EdgeProposal;
+        const decision = gate(autonomy, ctx, {
+          class: proposal.layer === "working" ? "working.write" : "core.write",
+          domain: from.domain ?? undefined,
+          target_type: from.type,
+          confidence: proposal.confidence,
+          targets: [id, proposal.to],
+          summary: `set_edges ${proposal.type} ${id} -> ${proposal.to}`,
+        });
+        // Below confidence.trusted the stored edge is itself the review-queue entry (03 · Edge confidence);
+        // only a configured propose level holds the write back.
+        if (decision.outcome === "queue" && decision.level === "propose") {
+          results.push(queued(decision));
+          continue;
+        }
+        results.push(await proposeEdge(store, model, settings, proposal));
+      }
+      return { results };
+    },
+
+    "working.remember": async (ctx) => {
+      const request = parseRememberRequest(ctx.body);
+      const decision = gate(autonomy, ctx, { class: "working.write", targets: [], summary: `remember ${request.title}` });
+      if (decision.outcome === "queue") return queued(decision);
+      return remember(store, model, settings, request);
+    },
+
+    "working.promote": async (ctx) => {
+      const id = ctx.params.id!;
+      const body = ctx.body;
+      const node = await store.graph.getNode(id);
+      if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+      if (typeof body.merge_into === "string") {
+        if (body.type !== undefined || body.confidence !== undefined) throw new ApiError("bad-param", "promote takes either merge_into, or type and confidence.");
+        const decision = gate(autonomy, ctx, { class: "working.merge", targets: [id, body.merge_into], summary: `merge ${id} into ${body.merge_into}` });
+        if (decision.outcome === "queue") {
+          await store.graph.updateNode(id, { props: { merge_proposal: { into: body.merge_into, by: ctx.actor } } });
+          return queued(decision);
+        }
+        return mergeWorking(store, model, settings, id, body.merge_into);
+      }
+      if (typeof body.type !== "string" || typeof body.confidence !== "number") throw new ApiError("bad-param", "promote needs type and confidence, or merge_into.");
+      const type = model.types.find((t) => t.name === body.type);
+      const decision = gate(autonomy, ctx, {
+        class: "working.promote",
+        domain: type?.domain,
+        target_type: body.type,
+        confidence: body.confidence,
+        targets: [id],
+        summary: `promote ${id} to ${body.type}`,
+      });
+      if (decision.outcome === "queue") {
+        await store.graph.updateNode(id, { props: { promotion_proposal: { type: body.type, confidence: body.confidence, by: ctx.actor } } });
+        return queued(decision);
+      }
+      return promote(store, model, settings, {
+        id,
+        type: body.type,
+        confidence: body.confidence,
+        props: body.props as Record<string, unknown> | undefined,
+        created_by: typeof body.created_by === "string" ? body.created_by : undefined,
+      });
+    },
+  };
+}

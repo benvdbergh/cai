@@ -71,9 +71,9 @@ async function seeded(relations = RELATIONS): Promise<{ store: Store; catalog: Q
 }
 
 describe("named query catalog (FEAT-004)", () => {
-  it("prepares the seed templates for a model", () => {
+  it("prepares the seed templates and the impact hops (FEAT-011) for a model", () => {
     const catalog = prepareQueries(model());
-    expect([...catalog.templates.keys()].sort()).toEqual(["domain-tree", "neighborhood", "related"]);
+    expect([...catalog.templates.keys()].sort()).toEqual(["domain-tree", "impact-hop", "impact-hop-back", "neighborhood", "related"]);
   });
 
   it("AC-004.1: a term expands to its relations, with the arrow reversed for inverse entries", () => {

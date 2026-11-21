@@ -1,0 +1,113 @@
+// caid endpoints for graph writes and impact (FEAT-010 to FEAT-012). Runs on LadybugDB.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { entities, STORE_OPTIONS, testWorkspace } from "../graph/testing.ts";
+import { loadModel } from "../model/load.ts";
+import { openStore } from "../store/index.ts";
+import { type Caid, CaidStartError, startCaid } from "./index.ts";
+
+const temps: string[] = [];
+const running: Caid[] = [];
+afterEach(async () => {
+  for (const c of running.splice(0)) await c.stop().catch(() => undefined);
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+async function workspaceWith(ids: string[], yaml?: string): Promise<string> {
+  const dir = testWorkspace(yaml);
+  temps.push(dir);
+  const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+  await entities(store, ids);
+  await store.close();
+  return dir;
+}
+
+async function start(dir: string): Promise<Caid> {
+  const caid = await startCaid(dir, { port: 0, store: STORE_OPTIONS, dailyBackups: false });
+  running.push(caid);
+  return caid;
+}
+
+/** Calls as an agent through cai-mcp would (the cai-actor header), so the autonomy levels apply. */
+function call(caid: Caid, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
+  return new Promise((ok, fail) => {
+    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "cai-actor": "agent" } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        ok({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
+      });
+    });
+    req.on("error", fail);
+    if (body !== undefined) req.write(JSON.stringify(body));
+    req.end();
+  });
+}
+
+describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)", () => {
+  it("AC-010.10: PUT /nodes/{id}/edges reconciles each edge and logs the action", async () => {
+    const dir = await workspaceWith(["PR-1", "AP-1", "TM-1"]);
+    const caid = await start(dir);
+    const r = await call(caid, "PUT", "/nodes/PR-1/edges", {
+      edges: [
+        { type: "RUNS_ON", to: "AP-1", confidence: 0.9, evidence: ["vault/p.md"] },
+        { type: "OWNED_BY", to: "TM-1", confidence: 0.5 },
+        { type: "RUNS_ON", to: "TM-1", confidence: 0.9 },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.results.map((x: { outcome: string }) => x.outcome)).toEqual(["add", "add", "refused"]);
+    expect(r.body.results[1].queued).toBe(true);
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "core.write")).toHaveLength(3);
+    expect((await call(caid, "PUT", "/nodes/XX-1/edges", { edges: [] })).status).toBe(404);
+    expect((await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "RUNS_ON", to: "AP-1", confidence: 0.9, colour: 1 }] })).status).toBe(400);
+  });
+
+  it("AC-011.10: POST /graph/query with name impact answers grouped by term; GET /model lists the vocabulary", async () => {
+    const dir = await workspaceWith(["PR-1", "AP-1"]);
+    const caid = await start(dir);
+    await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "RUNS_ON", to: "AP-1", confidence: 0.9 }] });
+    const r = await call(caid, "POST", "/graph/query", { name: "impact", params: { node_id: "AP-1" } });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ rows: [expect.objectContaining({ term: "serving", travel: "source-to-target", id: "PR-1", relation: "RUNS_ON", distance: 1, via: "AP-1" })] });
+    expect((await call(caid, "POST", "/graph/query", { name: "impact", params: { node_id: "AP-1", depth: 0 } })).body.error.code).toBe("bad-param");
+    const model = await call(caid, "GET", "/model");
+    expect(model.body.vocabulary.find((t: { term: string }) => t.term === "serving").relations[0].type).toBe("RUNS_ON");
+  });
+
+  it("AC-012.11: POST /working remembers; an agent's promote and merge wait for a person at the default levels", async () => {
+    const dir = await workspaceWith(["AP-1"]);
+    const caid = await start(dir);
+    const r = await call(caid, "POST", "/working", { title: "Ledger service", evidence: ["e1", "e2"] });
+    expect(r).toMatchObject({ status: 200, body: { outcome: "created" } });
+    const id = r.body.node_id as string;
+    const promoted = await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.95 });
+    expect(promoted.body).toMatchObject({ status: "queued", decision: { class: "working.promote", level: "propose" } });
+    const merged = await call(caid, "POST", `/working/${id}/promote`, { merge_into: "AP-1" });
+    expect(merged.body).toMatchObject({ status: "queued", decision: { class: "working.merge" } });
+    expect((await call(caid, "POST", "/working", { summary: "no title" })).status).toBe(400);
+  });
+
+  it("AC-012.12: at autonomy level auto, an agent's promote at or above promotion.auto_confidence runs", async () => {
+    const dir = await workspaceWith([], "name: graph-test\nautonomy:\n  working.promote: auto\n");
+    const caid = await start(dir);
+    const id = (await call(caid, "POST", "/working", { title: "Ledger service" })).body.node_id as string;
+    expect((await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.6 })).body.status).toBe("queued");
+    const r = await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.9 });
+    expect(r.status).toBe(200);
+    expect(r.body.node_id).toMatch(/^AP-/);
+  });
+
+  it("AC-012.13: invalid resolution or promotion settings stop caid at the workspace step", async () => {
+    const dir = await workspaceWith([]);
+    writeFileSync(join(dir, "workspace.yaml"), "name: graph-test\npromotion:\n  min_evidence: 0\n");
+    await expect(start(dir)).rejects.toMatchObject({ step: "workspace" });
+    writeFileSync(join(dir, "workspace.yaml"), "name: graph-test\nresolution:\n  merge_threshold: 1.5\n");
+    await expect(start(dir)).rejects.toBeInstanceOf(CaidStartError);
+  });
+});

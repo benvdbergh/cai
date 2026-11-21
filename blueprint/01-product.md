@@ -34,7 +34,7 @@ Points elsewhere for: data structures and thresholds on confidence (→ 03), scr
 | C10 | Agent work: domain skills, contract, autonomy | Understand, Remember, Ingest | Section 12 |
 | C11 | Workspace lifecycle | Move | Section 13 |
 
-Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (implemented), FEAT-003 Storage adapters and generated tables (implemented); C1, C8 → FEAT-004 Named query catalog with vocabulary expansion (implemented); C1 → FEAT-008 Hybrid search with ranking and domain filter (proposed, built alongside for review); C10 → FEAT-005 caid service skeleton (implemented), FEAT-006 Autonomy-level enforcement and the action log (proposed, built alongside for review).
+Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (implemented), FEAT-003 Storage adapters and generated tables (implemented), FEAT-010 Generic edge model with confidence and reconciliation (proposed, built alongside for review), FEAT-011 Baseline and target state, the relation vocabulary and the impact query (proposed, built alongside for review); C1, C8 → FEAT-004 Named query catalog with vocabulary expansion (implemented); C1 → FEAT-008 Hybrid search with ranking and domain filter (implemented); C2 → FEAT-012 Working layer with remember, resolution and promotion (proposed, built alongside for review); C3, C5 → FEAT-007 Vault connector with change detection (implemented); C10 → FEAT-005 caid service skeleton (implemented), FEAT-006 Autonomy-level enforcement and the action log (implemented); not tied to one capability: FEAT-009 Graph backups and restore (implemented).
 
 ## 3. Understand: search and grounded answers
 
