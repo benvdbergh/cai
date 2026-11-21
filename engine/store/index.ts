@@ -2,3 +2,4 @@
 export { openStore, type OpenOptions } from "./ladybug.ts";
 export { DEFAULT_DIMENSIONS, ENGINE_RELATIONS, ENGINE_TABLES, planSchema, SchemaError } from "./schema.ts";
 export * from "./types.ts";
+export { MANIFEST, readManifest, restoreGraph } from "./backup.ts";

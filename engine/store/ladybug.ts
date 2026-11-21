@@ -4,6 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { exportGraph } from "./backup.ts";
 import { acquireLock } from "./lock.ts";
 import {
   type Column,
@@ -21,6 +22,8 @@ import {
   SOURCE_COLUMNS,
 } from "./schema.ts";
 import {
+  type BackupManifest,
+  type BackupTrigger,
   type ChunkInput,
   type EdgeInput,
   type GraphStore,
@@ -480,6 +483,12 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  // --- backups (FEAT-009) ---------------------------------------------------------------
+
+  backup(dir: string, trigger: BackupTrigger): Promise<BackupManifest> {
+    return this.serial(() => exportGraph((cypher) => this.run(cypher), dir, trigger));
+  }
+
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();
     const done = this.queue.then(async () => {
@@ -524,7 +533,23 @@ async function drain(result: QueryResults): Promise<Row[]> {
   return rows;
 }
 
-async function runRaw(conn: InstanceType<typeof lbug.Connection>, cypher: string, params?: Params): Promise<Row[]> {
+/** Load the vector and full-text extensions on a connection, or throw StoreError("extension"). */
+export async function loadExtensions(conn: InstanceType<typeof lbug.Connection>, options: OpenOptions = {}): Promise<void> {
+  const extDir = options.extensionDir ?? defaultExtensionDir();
+  for (const name of ["vector", "fts"] as const) {
+    try {
+      if (extDir) await runRaw(conn, `LOAD EXTENSION ${quote(extensionPath(extDir, name))}`);
+      else {
+        await runRaw(conn, `INSTALL ${name}`);
+        await runRaw(conn, `LOAD EXTENSION ${name}`);
+      }
+    } catch (e) {
+      throw new StoreError("extension", `Could not load the ${name} extension: ${(e as Error).message}`);
+    }
+  }
+}
+
+export async function runRaw(conn: InstanceType<typeof lbug.Connection>, cypher: string, params?: Params): Promise<Row[]> {
   if (params) {
     const ps = await conn.prepare(cypher);
     if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
@@ -562,18 +587,7 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
     conn = new lbug.Connection(db);
     const c = conn;
 
-    const extDir = options.extensionDir ?? defaultExtensionDir();
-    for (const name of ["vector", "fts"] as const) {
-      try {
-        if (extDir) await runRaw(c, `LOAD EXTENSION ${quote(extensionPath(extDir, name))}`);
-        else {
-          await runRaw(c, `INSTALL ${name}`);
-          await runRaw(c, `LOAD EXTENSION ${name}`);
-        }
-      } catch (e) {
-        throw new StoreError("extension", `Could not load the ${name} extension: ${(e as Error).message}`);
-      }
-    }
+    await loadExtensions(c, options);
 
     const tables = new Set((await runRaw(c, "CALL show_tables() RETURN name")).map((r) => r.name as string));
     if (isNew || tables.size === 0) {

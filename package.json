@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "benchmark:keyword": "node tools/benchmark/cli.ts",
+    "backup": "node engine/backup/main.ts backup",
+    "restore": "node engine/backup/main.ts restore",
     "caid": "node engine/caid/main.ts"
   },
   "devDependencies": {

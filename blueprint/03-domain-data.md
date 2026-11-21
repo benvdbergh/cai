@@ -442,6 +442,7 @@ workspaces/acme/
   automations/      workspace-specific workflows
   checks/           workspace-specific health checks
   .state/           git-ignored: db/, db.lock, usage.jsonl, cache/, sessions/, logs/, health/, last-commit
+  backups/          git-ignored: graph backups (FEAT-009; folder set by backup.dir)
 ```
 
 The **vault** is the root folder of the company's text and Markdown files; it can also be opened as an Obsidian vault and may contain other file types. The vault connector (→ 05) points at that root. By default the vault is the `vault/` folder inside the workspace repository. What lives in `.state/` → 06 · Storage locations.

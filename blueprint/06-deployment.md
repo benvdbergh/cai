@@ -45,6 +45,7 @@ The single-writer rule (a second caid on the same workspace refuses to start) is
 | Platform repository (`cai/`) | Blueprint, designs, engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
 | `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
 | `workspaces/<name>/.state/` | Live database (`db/`) and its single-writer lock (`db.lock`), the running caid's session file with its port and token (`caid.json`, user-only, removed when caid stops), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
+| `workspaces/<name>/backups/` (`backup.dir`, Git-ignored) | Graph backups: one folder per backup with a Parquet file per table and `manifest.json` (FEAT-009) | Copy to another disk by pointing `backup.dir` there |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
 
 **Git layout.** History, diffs and undo cover notes and model. `.gitignore` excludes `.state/`. The vault is local Git for rollback, with no remote. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
@@ -118,6 +119,8 @@ Continuous integration (`.github/workflows/ci.yml`) runs on every pull request a
 
 Restore the graph from a backup (→ 04 · Persistence). Usage counters reset.
 
+A running caid backs up the graph daily and on request into `backup.dir`; a restore runs with caid stopped and keeps the replaced database as `.state/db.replaced` (FEAT-009).
+
 | Situation | Recovery |
 | --- | --- |
 | `.state/` lost or corrupted | Restore the graph from a backup. Usage counters reset |
@@ -156,6 +159,9 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 | `embedding.dimensions` | 768 | Size of the embedding vectors; fixed when the graph database is created (FEAT-003) |
 | `schedules.*` | per automation | OS-scheduler schedules |
 | `ports.caid`, `ports.embedding` | 7421, 11434 | Local ports |
+| `backup.dir` | `backups` | Folder for graph backups, relative to the workspace; not inside `.state/` (FEAT-009) |
+| `backup.keep` | 7 | Daily graph backups kept; manual backups are never pruned (FEAT-009) |
+| `backup.daily` | true | Whether a running caid takes a daily graph backup (FEAT-009) |
 
 ## 15. Decisions owned by this document
 
