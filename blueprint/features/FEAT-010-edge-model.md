@@ -32,7 +32,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 - The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 · Edge confidence says, but listing and deciding entries comes with the review queue.
 - Ambiguity (`confidence.ambiguity_margin`): it concerns the classifier's choice between candidates, under Ingestion.
 - Removing edges that a `set_edges` call leaves out. `set_edges` proposes each edge it names; retiring an edge is a separate action.
-- `as_of` queries and the `set_edges` MCP tool (MCP server task).
+- `as_of` queries. The `set_edges` MCP tool comes from the operation registry (FEAT-016, FEAT-017).
 
 ## Behaviour
 
@@ -44,7 +44,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 6. **Supersede.** When the relation has cardinality `one` and a different current, non-rejected edge leaves the same node in the same state: at or above `confidence.trusted` the new edge is added and the old one gets a `valid_to` equal to the new edge's `valid_from` and `props.superseded_by`; below it the new edge is added with `props.supersedes` and waits in the review queue, and the old one stays current. Accepting it later closes the old edge the same way.
 7. **Add.** Otherwise the edge is added with an `EDG-` ID, `recorded_at` now and `valid_from` as given or equal to `recorded_at`.
 8. Every result names its outcome, the edge, whether it is queued (stored below `confidence.trusted`), the edges it superseded or would supersede, and any catalog finding.
-9. `PUT /nodes/{id}/edges` takes `{edges: [{type, to, confidence, state?, evidence?, layer?}]}` and answers one result per edge. Each edge is checked against the autonomy gate first and logged; a refused class is `403 blocked`, an edge at a configured `propose` level is answered `queued` and not written. An unknown node is `404`.
+9. `PUT /nodes/{id}/edges` takes `{edges: [{type, to, confidence, state?, evidence?, layer?}]}` and answers one result per edge. Each edge is checked against the autonomy gate first, for the caller the `cai-actor` header names, and logged; a refused class is `403 blocked`, an edge at a configured `propose` level is answered `queued` and not written. An unknown node is `404`.
 
 ## Acceptance criteria
 
@@ -57,7 +57,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 - AC-010.7: Given a rejected edge, when automation proposes it again, then it is ignored and stays rejected; when a person proposes it, it is current again.
 - AC-010.8: Given a working node, when a working edge to a core node is proposed, then it is added; a core edge to the working node is refused.
 - AC-010.9: Given `confidence.floor` or `confidence.trusted` that is not a number from 0 to 1, or a floor above trusted, when the settings are read, then they are refused, and missing keys take their defaults.
-- AC-010.10: Given caid on a workspace, when an agent sends `PUT /nodes/{id}/edges`, then each edge is reconciled and logged in the action log, an unknown node is `404` and an unknown field is `400`.
+- AC-010.10: Given caid on a workspace, when an agent sends `PUT /nodes/{id}/edges`, then each edge is reconciled and logged in the action log, an unknown node is `404` and an unknown field is `400 bad-param`.
 
 ## Open questions
 
@@ -65,7 +65,7 @@ Proposed defaults, used by the implementation unless the product owner decides o
 
 - **Update keeps the higher confidence.** 03 says "evidence and confidence are updated"; a weaker restatement with new evidence does not lower a stronger edge.
 - **A supersede successor below trusted is stored.** 03 says it "waits in the review queue" and the review queue is a query over the graph (04 · Responsibilities of caid), so it is stored with `props.supersedes` while the old edge stays current.
-- **Callers are agents.** Until the API names its callers (G3), caid checks every write as an agent action with the general profile.
+- **Who is calling.** caid checks a write as an agent action when the `cai-actor: agent` header says so (cai-mcp sends it, FEAT-016), with the profile from `cai-agent-profile`; otherwise it is a user action, which needs no level.
 
 ## Implementation notes
 

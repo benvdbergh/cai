@@ -11,11 +11,12 @@ import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomyS
 import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { impact, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
 import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
-import { openStore, type OpenOptions, type Store } from "../store/index.ts";
+import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
-import { graphWriteRoutes } from "./graph-routes.ts";
+import { graphWriteHandlers } from "./graph-routes.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -57,7 +58,7 @@ export interface Caid {
   stop(): Promise<void>;
 }
 
-interface WorkspaceConfig {
+export interface WorkspaceConfig {
   name: string;
   port: number;
   autonomy: AutonomySettings;
@@ -65,7 +66,8 @@ interface WorkspaceConfig {
   graph: GraphSettings;
 }
 
-function readWorkspace(dir: string): WorkspaceConfig {
+/** Read and check `workspace.yaml` as caid's first start-up step does; `cai check` runs it too. */
+export function readWorkspace(dir: string): WorkspaceConfig {
   const file = join(dir, "workspace.yaml");
   if (!existsSync(file)) throw new CaidStartError("workspace", `${file} does not exist; caid starts only on a workspace folder.`);
   let doc: unknown;
@@ -103,30 +105,58 @@ function readWorkspace(dir: string): WorkspaceConfig {
   return { name, port, autonomy, search: searchSettings, graph };
 }
 
-export class HttpError extends Error {
-  readonly status: number;
-  readonly code: string;
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-const QUERY_STATUS: Record<string, string> = {
+const QUERY_ERRORS: Record<string, ErrorCode> = {
   "unknown-query": "unknown-query",
   "bad-param": "bad-param",
   "no-hierarchy": "no-hierarchy",
   "too-many-branches": "bad-request",
 };
 
+const STORE_ERRORS: Partial<Record<string, ErrorCode>> = {
+  "not-found": "not-found",
+  "duplicate-id": "conflict",
+  "bad-input": "bad-param",
+  "unknown-type": "bad-param",
+  "endpoint-not-allowed": "bad-param",
+  closed: "unavailable",
+};
+
+/** What a handler gets: the checked inputs of one request, and who is calling (FEAT-016). */
+export interface RequestContext {
+  params: Record<string, string>;
+  query: Record<string, unknown>;
+  body: Record<string, unknown>;
+  /** `agent` when cai-mcp calls for an agent (the cai-actor header); otherwise a user action. */
+  actor: "agent" | "user";
+  profile?: string;
+}
+
+export type Handler = (ctx: RequestContext) => Promise<unknown>;
+
+/** Error codes of the graph write rules (FEAT-010 to FEAT-012) as API error codes. */
+const GRAPH_ERRORS: Record<string, ErrorCode> = {
+  "bad-proposal": "bad-param",
+  "bad-request": "bad-param",
+  "not-found": "not-found",
+  "not-target": "conflict",
+  "endpoint-is-target": "conflict",
+  "not-working": "conflict",
+  "not-core": "conflict",
+  "unknown-type": "bad-param",
+};
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(text), "cache-control": "no-store" });
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(text),
+    "cache-control": "no-store",
+    [VERSION_HEADER]: String(API_VERSION),
+  });
   res.end(text);
 }
 
-export function readBody(req: IncomingMessage): Promise<unknown> {
+function readBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolveBody, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
@@ -136,7 +166,7 @@ export function readBody(req: IncomingMessage): Promise<unknown> {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
         failed = true;
-        reject(new HttpError(413, "too-large", `The request body is over ${MAX_BODY_BYTES} bytes.`));
+        reject(new ApiError("too-large", `The request body is over ${MAX_BODY_BYTES} bytes.`));
         req.resume();
         return;
       }
@@ -149,7 +179,7 @@ export function readBody(req: IncomingMessage): Promise<unknown> {
       try {
         resolveBody(JSON.parse(text));
       } catch {
-        reject(new HttpError(400, "bad-request", "The request body is not valid JSON."));
+        reject(new ApiError("bad-request", "The request body is not valid JSON."));
       }
     });
     req.on("error", reject);
@@ -183,6 +213,7 @@ function workspaceInfo(name: string, dir: string, startedAt: string, model: Mode
     name,
     path: dir,
     started_at: startedAt,
+    api_version: API_VERSION,
     model: {
       domains: model.domains.length,
       types: model.types.length,
@@ -192,7 +223,42 @@ function workspaceInfo(name: string, dir: string, startedAt: string, model: Mode
   };
 }
 
-export type Route = (req: IncomingMessage, params: string[]) => Promise<unknown>;
+/** Turn the query string into typed values by the operation's schemas: true/false and numbers. */
+function queryValues(op: Operation, search: URLSearchParams): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, raw] of search) {
+    const schema = op.query?.[key];
+    const types = schema?.type === undefined ? [] : Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (types.includes("boolean") && (raw === "true" || raw === "false")) out[key] = raw === "true";
+    else if ((types.includes("integer") || types.includes("number")) && raw.trim() !== "" && !Number.isNaN(Number(raw))) out[key] = Number(raw);
+    else out[key] = raw;
+  }
+  return out;
+}
+
+function check(schema: JsonSchema, value: unknown, what: string): void {
+  const issues = validate(schema, value);
+  if (issues.length > 0) throw new ApiError("bad-param", issues.length === 1 ? issues[0]!.message : `The ${what} has ${issues.length} problems: ${issues.map((i) => i.message).join(" ")}`, issues);
+}
+
+/** Check a request against its operation (FEAT-016 behaviour 3) and build the handler's context. */
+async function contextFor(op: Operation, req: IncomingMessage, url: URL, params: Record<string, string>): Promise<RequestContext> {
+  check({ type: "object", properties: op.pathParams ?? {}, additionalProperties: false }, params, "path");
+  const query = queryValues(op, url.searchParams);
+  check({ type: "object", properties: op.query ?? {}, additionalProperties: false }, query, "query string");
+  let body: Record<string, unknown> = {};
+  if (op.body) {
+    const raw = await readBody(req);
+    if (raw !== undefined && (typeof raw !== "object" || raw === null || Array.isArray(raw))) {
+      throw new ApiError("bad-request", `The body of ${op.method} ${op.path} must be a JSON object.`);
+    }
+    body = (raw ?? {}) as Record<string, unknown>;
+    check(op.body, body, "body");
+  }
+  const actor = req.headers[ACTOR_HEADER] === "agent" ? "agent" : "user";
+  const profile = req.headers[PROFILE_HEADER];
+  return { params, query, body, actor, ...(actor === "agent" && typeof profile === "string" && profile !== "" ? { profile } : {}) };
+}
 
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
@@ -232,75 +298,74 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   let port = options.port ?? config.port;
 
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
-  const routes: Record<string, Record<string, Route>> = {
-    "/workspace": { GET: async () => workspaceInfo(config.name, dir, startedAt, model) },
-    "/model": {
-      GET: async () => ({
-        domains: model.domains,
-        types: model.types,
-        relations: model.relations,
-        unmapped: model.unmapped,
-        vocabulary: relationVocabulary(model).terms,
-        findings: model.findings,
-      }),
-    },
-    "/graph/backup": { POST: async () => ({ backup: await takeBackup(store, backups, "manual") }) },
-    "/search": {
-      // FEAT-008: full-text only until an embedding provider exists.
-      POST: async (req) => search(store, (await readBody(req)) as never, config.search),
-    },
-    "/graph/query": {
-      POST: async (req) => {
-        const body = await readBody(req);
-        if (typeof body !== "object" || body === null || Array.isArray(body)) {
-          throw new HttpError(400, "bad-request", 'The body must be a JSON object: {"name": "<query>", "params": {...}}.');
-        }
-        const { name, params } = body as { name?: unknown; params?: unknown };
-        if (typeof name !== "string") throw new HttpError(400, "bad-request", 'The body needs "name", the named query to run.');
-        if (params !== undefined && (typeof params !== "object" || params === null || Array.isArray(params))) {
-          throw new HttpError(400, "bad-request", '"params" must be a JSON object.');
-        }
-        // FEAT-011: impact walks the catalog's hop templates and answers grouped by term.
-        if (name === "impact") return impact(catalog, store.graph, parseImpactRequest(params ?? {}, config.graph.trusted));
-        return { rows: await catalog.run(store.graph, name, (params ?? {}) as Record<string, unknown>) };
-      },
+  // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
+  const handlers: Record<string, Handler> = {
+    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy }),
+    "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
+    "model.get": async () => ({
+      domains: model.domains,
+      types: model.types,
+      relations: model.relations,
+      unmapped: model.unmapped,
+      vocabulary: relationVocabulary(model).terms,
+      findings: model.findings,
+    }),
+    "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
+    // FEAT-008: full-text only until an embedding provider exists.
+    search: async ({ body }) => search(store, body as never, config.search),
+    "node.get": async ({ params, query }) =>
+      nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
+    "graph.query": async ({ body }) => {
+      // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
+      if (body.name === "impact") return { rows: impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))) };
+      return { rows: await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>) };
     },
   };
-  const patterns = graphWriteRoutes({ store, model, settings: config.graph, autonomy });
+  const routes = OPERATIONS.map((op) => {
+    const fn = handlers[op.id];
+    if (!fn) throw new Error(`caid has no handler for operation ${op.id}.`);
+    return { op, fn };
+  });
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
-      if (!localRequest(req, port)) throw new HttpError(403, "forbidden", "caid accepts local requests only.");
-      if (!tokenMatches(req.headers.authorization, token)) throw new HttpError(401, "unauthorized", "A valid session token is required.");
-      const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
-      let route = routes[path];
-      let params: string[] = [];
+      if (!localRequest(req, port)) throw new ApiError("forbidden", "caid accepts local requests only.");
+      if (!tokenMatches(req.headers.authorization, token)) throw new ApiError("unauthorized", "A valid session token is required.");
+      const asked = req.headers[VERSION_HEADER];
+      if (asked !== undefined && asked !== String(API_VERSION)) {
+        throw new ApiError("unsupported-version", `caid serves API version ${API_VERSION}, not ${JSON.stringify(asked)}.`);
+      }
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const matches = routes.flatMap((r) => {
+        const params = matchPath(r.op.path, url.pathname);
+        return params ? [{ ...r, params }] : [];
+      });
+      if (matches.length === 0) throw new ApiError("not-found", `There is no endpoint ${url.pathname}.`);
+      const route = matches.find((m) => m.op.method === req.method);
       if (!route) {
-        const hit = patterns.find((p) => p.pattern.test(path));
-        if (hit) {
-          route = hit.methods;
-          params = path.match(hit.pattern)!.slice(1).map(decodeURIComponent);
+        res.setHeader("allow", matches.map((m) => m.op.method).join(", "));
+        throw new ApiError("method-not-allowed", `${url.pathname} does not accept ${req.method}.`);
+      }
+      send(res, 200, await route.fn(await contextFor(route.op, req, url, route.params)));
+    } catch (e) {
+      if (e instanceof ApiError) return send(res, e.status, e.body());
+      if (e instanceof SearchError) return send(res, 400, new ApiError(e.code, e.message).body());
+      if (e instanceof QueryError) {
+        const code = QUERY_ERRORS[e.code];
+        if (code) return send(res, 400, new ApiError(code, e.message).body());
+      }
+      if (e instanceof EdgeError || e instanceof WorkingError) {
+        const err = new ApiError(GRAPH_ERRORS[e.code] ?? "bad-request", e.message);
+        return send(res, err.status, err.body());
+      }
+      if (e instanceof StoreError) {
+        const code = STORE_ERRORS[e.code];
+        if (code) {
+          const err = new ApiError(code, e.message);
+          return send(res, err.status, err.body());
         }
       }
-      if (!route) throw new HttpError(404, "not-found", `There is no endpoint ${path}.`);
-      const fn = route[req.method ?? ""];
-      if (!fn) {
-        res.setHeader("allow", Object.keys(route).join(", "));
-        throw new HttpError(405, "method-not-allowed", `${path} does not accept ${req.method}.`);
-      }
-      send(res, 200, await fn(req, params));
-    } catch (e) {
-      if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.message } });
-      if (e instanceof SearchError) return send(res, 400, { error: { code: e.code, message: e.message } });
-      if (e instanceof EdgeError || e instanceof WorkingError) {
-        const status = e.code === "not-found" ? 404 : e.code === "bad-proposal" || e.code === "bad-request" ? 400 : 409;
-        return send(res, status, { error: { code: e.code, message: e.message } });
-      }
-      if (e instanceof QueryError) {
-        const code = QUERY_STATUS[e.code];
-        if (code) return send(res, 400, { error: { code, message: e.message } });
-      }
-      send(res, 500, { error: { code: "internal", message: "caid could not complete the request." } });
+      send(res, 500, new ApiError("internal", "caid could not complete the request.").body());
     }
   };
 

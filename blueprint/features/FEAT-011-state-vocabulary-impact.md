@@ -28,7 +28,7 @@ Outcome: edge writes keep baseline independent of target and evaluate cardinalit
 
 - Realization candidates in the review queue and the `target.realize` decision (Phase 2, review queue); realization runs only as the result of that decision.
 - The `gap` query and the Gap lens (Phase 3, 02 · Completeness): 03 does not yet say how a target element is matched to its baseline counterpart.
-- The `impact` MCP tool (MCP server task) and the Relation vocabulary view (Phase 3, D35).
+- The Relation vocabulary view (Phase 3, D35).
 - Confirming the impact defaults against the benchmark (D21): needs the benchmark runner, which a parallel task builds; the defaults are kept in one table (`IMPACT_TRAVEL`) so the check can change them.
 
 ## Behaviour
@@ -40,7 +40,8 @@ Outcome: edge writes keep baseline independent of target and evaluate cardinalit
 5. **Impact.** `POST /graph/query` with `{"name": "impact", "params": {...}}` takes `node_id` and optional `direction` (`dependents` by default, or `dependencies`), `depth` (1 to 5, default 3), `include_target` (default false), `min_confidence` (default `confidence.trusted`) and `terms`.
 6. Impact follows serving, realization, flow and triggering from source to target in the term's reading, and access, composition and aggregation from target to source; `dependencies` reverses each. `terms` narrows the list or adds assignment, which follows source to target (what a team is responsible for). Influence, specialization and association are never followed.
 7. It walks breadth first over current, non-rejected edges at or above the minimum confidence, through the typed tables, expanding each term with FEAT-004's vocabulary placeholders (two catalog templates, `impact-hop` and `impact-hop-back`). Target edges and nodes are followed only with `include_target`; archived nodes are left out.
-8. Each node is listed once, at its shortest distance, with the node it was reached from, the relation and the edge. The answer groups nodes by the term of the edge that reached them. An unknown node or a bad parameter is `400 bad-param`.
+8. Each node is listed once, at its shortest distance, with the node it was reached from, the relation and the edge. The engine groups nodes by the term of the edge that reached them; `POST /graph/query` answers the groups as `rows`, one per node with its `term` and `travel`, group after group (FEAT-016's `{rows}` answer). An unknown node or a bad parameter is `400 bad-param`.
+9. The MCP tool `impact` is a query tool of the operation registry (FEAT-016, FEAT-017) that calls `POST /graph/query` with `name: impact`.
 
 ## Acceptance criteria
 
@@ -53,7 +54,7 @@ Outcome: edge writes keep baseline independent of target and evaluate cardinalit
 - AC-011.7: Given target edges, low-confidence edges and rejected edges, when impact runs, then target elements appear only with `include_target`, edges below the minimum confidence only when it is lowered, and rejected edges never.
 - AC-011.8: Given a process owned by a team, when impact runs on the team with `terms: ["assignment"]`, then it reaches the process.
 - AC-011.9: Given an impact request with a missing node ID, an unknown parameter, a depth out of range, a term impact does not follow or an unknown node, when it runs, then it is refused with `bad-param`.
-- AC-011.10: Given caid on a workspace, when `POST /graph/query` names `impact`, then it answers grouped by term, and `GET /model` lists the vocabulary.
+- AC-011.10: Given caid on a workspace, when `POST /graph/query` names `impact`, then it answers one row per reached node with its term, and `GET /model` lists the vocabulary.
 
 ## Open questions
 

@@ -21,8 +21,8 @@ Outcome: a running caid takes a backup of the graph once a day and on request, o
 
 - A backup format: one folder per backup holding one Parquet file per node table and per endpoint pair of each relationship table, and `manifest.json` (format, time, trigger, schema fingerprint, embedding size, row counts).
 - Daily backups while caid runs: at start, and on an hourly check, caid takes one when the newest backup is a day old or there is none.
-- Manual backups: `POST /graph/backup` on a running caid, or `npm run backup -- <workspace>` one-shot when caid is stopped.
-- Restore: `npm run restore -- <workspace> [<backup>]`, the newest backup by default, with caid stopped.
+- Manual backups: `POST /graph/backup` on a running caid, or `npm run backup -- <workspace>` one-shot when caid is stopped (now `cai backup`, FEAT-018).
+- Restore: `npm run restore -- <workspace> [<backup>]`, the newest backup by default, with caid stopped (now `cai restore`, FEAT-018).
 - Retention of daily backups, and the settings `backup.dir`, `backup.keep` and `backup.daily` (06 · Settings).
 
 **Out:**

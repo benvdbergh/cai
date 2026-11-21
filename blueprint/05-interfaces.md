@@ -32,13 +32,13 @@ The engine and extension are TypeScript; connectors can wrap native or Python li
 
 ## 3. HTTP API and MCP tools
 
-The MCP tools mirror the API for agent use. Tools that change settings, autonomy or the workspace are not exposed to agents. Every tool call is checked against the autonomy levels (→ 01 · Autonomy levels).
+The MCP tools mirror the API for agent use. Payloads, error codes, versioning and pagination are in FEAT-016; the operation registry `engine/api/operations.ts` holds each endpoint's request and response schemas and its tool, and cai-mcp is FEAT-017. Tools that change settings, autonomy or the workspace are not exposed to agents. Every tool call is checked against the autonomy levels (→ 01 · Autonomy levels).
 
 | Area | HTTP endpoint (Studio, cai-mcp) | MCP tool |
 | --- | --- | --- |
 | Workspace | `GET /workspace`, `POST /workspace/activate` | none (Studio and CLI) |
 | Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`, `as_of`; returns nodes and chunks with rank | `search_context` |
-| Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority | `get_node` |
+| Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority (FEAT-016) | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
 | Graph backup | `POST /graph/backup`: a manual backup of the graph (FEAT-009); restoring runs with caid stopped | none (Studio and CLI) |
 | Named queries | `POST /graph/query`: read-only parameterized queries from a catalog of Cypher templates (for example `completeness`, `domain-tree`, `impact`, `gap`) | `impact` (others through viewpoints and the Studio) |
@@ -65,7 +65,7 @@ The MCP tools mirror the API for agent use. Tools that change settings, autonomy
 - `where_does_this_belong` returns domain first, then type, then folder, each with confidence.
 - `rename_note` and `move_note` change files and update the note node and every inbound link.
 - `save_viewpoint` validates a definition and writes `model/viewpoints/<id>.yaml`. `run_viewpoint` returns the same result the Studio shows: tree, rows, matrix, heatmap, or for a diagram the elements, relations and laid-out positions.
-- `impact` takes a node ID and returns what depends on it, grouped by vocabulary term (semantics → 03 · Relations and vocabulary). Over HTTP it is `POST /graph/query` with `name: impact` and `node_id`, `direction` (`dependents` or `dependencies`), `depth` (1 to 5, default 3), `include_target`, `min_confidence` and `terms` (FEAT-011). `GET /model` lists the catalog by term as `vocabulary`.
+- `impact` takes a node ID and returns what depends on it, grouped by vocabulary term (semantics → 03 · Relations and vocabulary). Over HTTP it is `POST /graph/query` with `name: impact` and `node_id`, `direction` (`dependents` or `dependencies`), `depth` (1 to 5, default 3), `include_target`, `min_confidence` and `terms`; the rows carry each node's term (FEAT-011). `GET /model` lists the catalog by term as `vocabulary`.
 - `set_edges` (`PUT /nodes/{id}/edges`) proposes each edge it names; each is reconciled as add, update, supersede or ignore and answered with its outcome (FEAT-010). It removes no edge it leaves out.
 - `remember` (`POST /working`) reuses a core or working node on an exact title or alias match; `promote` (`POST /working/{id}/promote`) takes a type and confidence, or `merge_into` (FEAT-012). A promotion or merge the autonomy level queues is answered `queued`.
 - `create_node` assigns the prefixed ID, applies the template and fills required fields.
@@ -87,12 +87,13 @@ The MCP tools mirror the API for agent use. Tools that change settings, autonomy
 
 ## 7. Operational CLI
 
-The CLI is deliberately small: it exists for hooks, the OS scheduler, install and tests, none of which can speak MCP (D15). Every command works without a running daemon by running one-shot.
+The CLI is deliberately small (first commands: FEAT-018): it exists for hooks, the OS scheduler, install and tests, none of which can speak MCP (D15). Every command works without a running daemon by running one-shot.
 
 | Command | Used by |
 | --- | --- |
 | `cai setup`, `cai migrate` | Install and update (→ 06) |
 | `cai serve` | Login item, manual start |
+| `cai backup`, `cai restore [<backup>]` | Manual graph backup and restore (FEAT-009, FEAT-018) |
 | `cai workspace new`, `use`, `archive`, `wipe` | Lifecycle (the Studio wizard calls the same operations; → 01 · Workspace lifecycle) |
 | `cai ingest run` | Git hooks, OS scheduler |
 | `cai check [--staged]` | Pre-commit hook |
@@ -169,14 +170,15 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 - caid refuses to start on an invalid workspace config or model (→ 04 · Responsibilities of caid) and when another caid holds the database lock.
 - Non-local origins and calls without the session token are rejected.
 - `validate_notes` returns each validation error with its field and rule; the Studio shows the same as diagnostics.
-- Tool calls at autonomy level `propose` are queued, not executed; at `blocked` they are refused.
+- Tool calls at autonomy level `propose` are queued, not executed (`202`); at `blocked` they are refused (`403 blocked`).
+- Error codes, their HTTP statuses and the error body are in FEAT-016; MCP tools return the same codes as tool errors (FEAT-017).
 - Connector status is `GET /connectors` (→ 02 · Connectors).
 - Source freshness and Source link integrity are the health checks that surface connector problems (→ 01).
 - v1 connectors perform no writes, so no write-failure handling exists.
 
 ## 16. Not yet specified
 
-v4.1 defines the endpoint and tool inventory above but not: request and response payload schemas, error codes and status conventions, pagination, API versioning, retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are gap G3, to be specified with the Phase 1 interfaces and, for connectors, Phase 4 (→ 07 · Open questions and gaps).
+v4.1 defines the endpoint and tool inventory above but not: retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are the rest of gap G3, for Phase 4 (→ 07 · Open questions and gaps). Payload schemas, error codes and status conventions, pagination and API versioning for the HTTP API and MCP tools are specified in FEAT-016; each later endpoint adds its schemas to the operation registry.
 
 ## 17. Settings owned by this document
 

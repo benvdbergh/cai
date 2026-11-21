@@ -207,3 +207,8 @@ export async function impact(catalog: QueryCatalog, store: GraphStore, request: 
     .map((term) => ({ term, travel: followable[term]!, nodes: byTerm.get(term)!.sort((a, b) => a.distance - b.distance || (a.id < b.id ? -1 : 1)) }));
   return { node_id: request.node_id, direction: request.direction, depth: request.depth, groups };
 }
+
+/** The impact answer as rows of `POST /graph/query`: one per reached node, grouped by term in the order of the groups. */
+export function impactRows(result: ImpactResult): Record<string, unknown>[] {
+  return result.groups.flatMap((g) => g.nodes.map((n) => ({ term: g.term, travel: g.travel, ...n })));
+}

@@ -10,6 +10,7 @@ export {
   IMPACT_TEMPLATES,
   IMPACT_TRAVEL,
   impact,
+  impactRows,
   type ImpactNode,
   type ImpactRequest,
   type ImpactResult,

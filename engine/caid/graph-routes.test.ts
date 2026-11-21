@@ -30,10 +30,11 @@ async function start(dir: string): Promise<Caid> {
   return caid;
 }
 
+/** Calls as an agent through cai-mcp would (the cai-actor header), so the autonomy levels apply. */
 function call(caid: Caid, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
   const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
   return new Promise((ok, fail) => {
-    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } }, (res) => {
+    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "cai-actor": "agent" } }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
       res.on("end", () => {
@@ -73,7 +74,7 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "RUNS_ON", to: "AP-1", confidence: 0.9 }] });
     const r = await call(caid, "POST", "/graph/query", { name: "impact", params: { node_id: "AP-1" } });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ node_id: "AP-1", direction: "dependents", groups: [{ term: "serving", nodes: [{ id: "PR-1", relation: "RUNS_ON" }] }] });
+    expect(r.body).toEqual({ rows: [expect.objectContaining({ term: "serving", travel: "source-to-target", id: "PR-1", relation: "RUNS_ON", distance: 1, via: "AP-1" })] });
     expect((await call(caid, "POST", "/graph/query", { name: "impact", params: { node_id: "AP-1", depth: 0 } })).body.error.code).toBe("bad-param");
     const model = await call(caid, "GET", "/model");
     expect(model.body.vocabulary.find((t: { term: string }) => t.term === "serving").relations[0].type).toBe("RUNS_ON");

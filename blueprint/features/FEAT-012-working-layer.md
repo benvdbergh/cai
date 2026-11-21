@@ -31,11 +31,11 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 - The review queue and the digest automation (Phase 2): queued promotions and merges are recorded on the working node (`props.promotion_proposal`, `props.merge_proposal`) for the queue to list.
 - Query embeddings (no embedding provider yet, 05 · Providers): caid's `remember` resolves by exact match only until one exists.
 - Extraction of working items from notes (`working.extract_from_notes`, Ingestion).
-- The `remember` and `promote` MCP tools (MCP server task).
+- The MCP tools beyond the registry entries: `remember` and `promote` come from the operation registry (FEAT-016, FEAT-017).
 
 ## Behaviour
 
-1. A `remember` request needs a non-empty title; unknown fields, non-string fields, empty evidence references and relations without a phrase or target are refused (`400 bad-request`).
+1. A `remember` request needs a non-empty title; unknown fields, non-string fields, empty evidence references and relations without a phrase or target are refused (`400 bad-param`).
 2. **Exact match on the core.** A live core entity whose title or one of whose aliases equals the title, ignoring case, is reused: no working node is created, its `last_seen` and `use_count` are updated, and the relations attach to it as working edges.
 3. **Exact match on a working node.** Otherwise a live working node with that title or alias is reused the same way, and the request's evidence is added to its evidence, so evidence for promotion grows.
 4. **Similar to the core.** Otherwise, when an embedding function is available, the nearest core entity by cosine similarity is looked up; at or above `resolution.merge_threshold` the new working node records `props.merge_proposal` with the core node and the similarity.
@@ -45,7 +45,7 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 8. **Promote.** A new core node of the given type is written with its type's prefix, state baseline, the item's title, summary, evidence and usage, and the working ID in `aliases`. The working node is archived with `props.promoted_to`.
 9. **Merge.** The working ID is added to the core node's aliases and the item's evidence to its evidence; the working node is archived with `props.merged_into`.
 10. **Edges follow.** Each current working edge of the item is closed (`valid_to`, `props.promoted_to`). When both ends are now core entities and the relation mapping names a catalog relation the catalog allows, a core edge is proposed at the mapped confidence (queued below `confidence.trusted`); otherwise the edge is re-pointed as a working edge to the new node.
-11. **caid.** `POST /working` checks `working.write` and answers the result. `POST /working/{id}/promote` takes `{type, confidence, props?}` or `{merge_into}` and checks `working.promote` (with the type's domain and `promotion.auto_confidence`) or `working.merge`. At the default `propose`, or below the auto threshold, it answers `queued` and records the proposal on the working node; merges always wait for a person.
+11. **caid.** `POST /working` checks `working.write` for the caller the `cai-actor` header names (a user action needs no level) and answers the result. `POST /working/{id}/promote` takes `{type, confidence, props?}` or `{merge_into}` and checks `working.promote` (with the type's domain and `promotion.auto_confidence`) or `working.merge`. At the default `propose`, or below the auto threshold, it answers `queued` and records the proposal on the working node; merges always wait for a person.
 12. Invalid `resolution.merge_threshold`, `promotion.min_confidence` (not 0 to 1) or `promotion.min_evidence` (not a whole number of 1 or more) stop caid at the workspace step.
 
 ## Acceptance criteria
@@ -60,7 +60,7 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 - AC-012.8: Given a working item related to a core node, when it is promoted and the mapping names an allowed relation, then a core edge replaces the working edge, queued below `confidence.trusted`.
 - AC-012.9: Given a working item and a core node, when the item is merged, then the working ID is an alias of the core node, the evidence is appended, the item is archived with `merged_into`, and merging it again is refused.
 - AC-012.10: Given a `remember` body without a title or with unknown fields, when it is sent, then it is refused.
-- AC-012.11: Given caid at the default levels, when an agent remembers through `POST /working` and then promotes or merges the item, then the item is created and the promotion and merge answer `queued`.
+- AC-012.11: Given caid at the default levels, when an agent (`cai-actor: agent`) remembers through `POST /working` and then promotes or merges the item, then the item is created and the promotion and merge answer `queued`.
 - AC-012.12: Given `working.promote: auto`, when an agent promotes below `promotion.auto_confidence`, then it is queued; at or above, the core node is created.
 - AC-012.13: Given invalid `promotion.min_evidence` or `resolution.merge_threshold`, when caid starts, then it stops at the workspace step.
 
