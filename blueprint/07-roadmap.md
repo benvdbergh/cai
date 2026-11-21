@@ -104,8 +104,8 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 1 — Engine
 
-- [ ] caid service, single writer to the graph database *(skeleton: spec FEAT-005 proposed, implemented in `engine/caid/` for review; later tasks add their endpoints)*
-- [ ] Autonomy-level enforcement, with one general agent profile (D29, D37)
+- [ ] caid service, single writer to the graph database *(skeleton: FEAT-005, implemented in `engine/caid/`; later tasks add their endpoints)*
+- [ ] Autonomy-level enforcement, with one general agent profile (D29, D37) *(spec FEAT-006 proposed, implemented in `engine/autonomy/` for review; the review queue and notifications that queued and reported actions land in come with Phase 2)*
 - [x] Storage adapters (FEAT-003, implemented in `engine/store/`)
 - [x] Typed node and relationship tables generated from the model (FEAT-003)
 - [x] Generic Node and Edge tables (layer, validity, ranking and label columns) (FEAT-003)
@@ -270,6 +270,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 21, 2026.** FEAT-005 approved by the user by merging it (status implemented). Spec FEAT-006 Autonomy-level enforcement and the action log proposed, and built alongside it in `engine/autonomy/` for review: class identifiers for the 16 rows of 01 · Autonomy levels, `autonomy` levels and overrides (profile, domain, input type, target type) read from `workspace.yaml` (caid refuses invalid ones, and `external.write` cannot be lifted in v1), the confidence and bulk-limit conditions of the table, one general profile, and the action log in `.state/logs/actions.jsonl` (06 · Monitoring updated). caid holds the gate for the endpoints later tasks add.
 - **Nov 21, 2026.** FEAT-004 approved by the user by merging it (status implemented); the Chunk table and templates task is done. Spec FEAT-005 caid service skeleton proposed, and built alongside it in `engine/caid/` for review: caid starts on a workspace (`workspace.yaml`, model, store, query catalog), refuses an invalid one and a second instance, binds 127.0.0.1 at `ports.caid`, requires the per-session token from `.state/caid.json` (added to 06 · Storage locations), refuses non-local origins and hosts, serves `GET /workspace`, `GET /model` and `POST /graph/query` with a JSON error convention, and stops cleanly. The rest of the API, events and autonomy follow with their own tasks; G3 stays open.
 - **Nov 21, 2026.** Spec FEAT-004 Named query catalog with vocabulary expansion proposed, and built alongside it in `engine/query/` for review: read-only Cypher templates with `{term:...}`, `{hierarchy:...}` and `{types:...}` placeholders expanded from the model (inverse relations matched with the arrow reversed; a term stored in both directions runs as merged branches), checked parameters, an expansion cache per catalog, and `GraphStore.readQuery`, which runs inside a read-only transaction. Seed templates `neighborhood`, `related` and `domain-tree`; `impact`, `completeness` and `gap` follow with their own tasks. The Chunk table already exists (FEAT-003); chunk text search stays with chunking.
 - **Nov 21, 2026.** The storage adapters moved from the stale `lbug` npm package (0.14.3) to LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose vector and fts extensions download from the vendor's server again. The store tests now pass on Windows and Linux CI, which verifies A2 on Windows. The source build of the extensions (`npm run build:extensions`) is removed; it was too slow on Windows CI.

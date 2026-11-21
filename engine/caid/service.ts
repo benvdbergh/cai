@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { basename, join, resolve } from "node:path";
 import { parse } from "yaml";
+import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
 import { openStore, type OpenOptions, type Store } from "../store/index.ts";
@@ -44,12 +45,15 @@ export interface SessionFile {
 export interface Caid {
   readonly port: number;
   readonly sessionFile: string;
+  /** The autonomy gate that agent-facing endpoints call before they act (FEAT-006). */
+  readonly autonomy: AutonomyGate;
   stop(): Promise<void>;
 }
 
 interface WorkspaceConfig {
   name: string;
   port: number;
+  autonomy: AutonomySettings;
 }
 
 function readWorkspace(dir: string): WorkspaceConfig {
@@ -68,7 +72,14 @@ function readWorkspace(dir: string): WorkspaceConfig {
     throw new CaidStartError("workspace", `workspace.yaml: ports.caid must be a port number from 1 to 65535, not ${JSON.stringify(port)}.`);
   }
   const name = typeof cfg.name === "string" && cfg.name.trim() !== "" ? cfg.name : basename(dir);
-  return { name, port };
+  let autonomy: AutonomySettings;
+  try {
+    autonomy = readAutonomySettings(cfg);
+  } catch (e) {
+    if (e instanceof AutonomyConfigError) throw new CaidStartError("workspace", e.message);
+    throw e;
+  }
+  return { name, port, autonomy };
 }
 
 class HttpError extends Error {
@@ -267,9 +278,11 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
 
   let stopping: Promise<void> | undefined;
+  const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   return {
     port,
     sessionFile,
+    autonomy,
     stop() {
       stopping ??= (async () => {
         await new Promise<void>((ok) => {
