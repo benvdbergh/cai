@@ -18,6 +18,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,5 +33,9 @@ jobs:
           path: .lbug-extensions
           key: lbug-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm run build:extensions
+        timeout-minutes: 30
       - run: npm run typecheck
-      - run: npm test
+        timeout-minutes: 5
+      # Verbose, so a hang shows the last test that started.
+      - run: npm test -- --reporter=verbose
+        timeout-minutes: 10
