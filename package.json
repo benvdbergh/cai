@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "benchmark:keyword": "node tools/benchmark/cli.ts",
+    "benchmark:caid": "node tools/benchmark/caid-cli.ts",
     "backup": "node cli/main.ts backup --workspace",
     "restore": "node cli/main.ts restore --workspace",
     "caid": "node cli/main.ts serve",
