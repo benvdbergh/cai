@@ -1,0 +1,181 @@
+// FEAT-016: the API contract. The first block checks the schema validator and the registry
+// without a database; the second checks caid's answers against the registry on LadybugDB.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type Caid, startCaid } from "../caid/index.ts";
+import { loadModel } from "../model/load.ts";
+import { openStore } from "../store/index.ts";
+import { API_VERSION, ApiError, CaidClient, ERROR_STATUS, fillPath, matchPath, operation, OPERATIONS, QUERY_TOOLS, toolInputSchema, validate } from "./index.ts";
+
+describe("FEAT-016 schemas and registry", () => {
+  it("AC-016.1: the validator reports each issue with its path and rule", () => {
+    const schema = toolInputSchema(operation("search"));
+    expect(validate(schema, { text: "ferry", limit: 5 })).toEqual([]);
+    const issues = validate(schema, { limit: 0, kind: "person", extra: 1, include_working: "yes" });
+    expect(issues.map((i) => [i.path, i.rule]).sort()).toEqual(
+      [
+        ["/text", "required"],
+        ["/limit", "minimum"],
+        ["/kind", "enum"],
+        ["/extra", "additionalProperties"],
+        ["/include_working", "type"],
+      ].sort(),
+    );
+    expect(validate({ type: "integer" }, 1.5)[0]?.rule).toBe("type");
+    expect(validate({ type: "number" }, 2)).toEqual([]);
+    expect(validate({ type: "array", items: { type: "string" } }, ["a", 1])[0]?.path).toBe("/1");
+  });
+
+  it("AC-016.2: operations and tools have unique names, and path parameters match their paths", () => {
+    const ids = OPERATIONS.map((o) => o.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const routes = OPERATIONS.map((o) => `${o.method} ${o.path}`);
+    expect(new Set(routes).size).toBe(routes.length);
+    const tools = [...OPERATIONS.flatMap((o) => (o.tool ? [o.tool.name] : [])), ...QUERY_TOOLS.map((t) => t.name)];
+    expect(new Set(tools).size).toBe(tools.length);
+    for (const op of OPERATIONS) {
+      const inPath = [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+      expect(Object.keys(op.pathParams ?? {}).sort()).toEqual(inPath);
+      if (op.body) expect(op.body.type).toBe("object");
+      if (op.method === "GET") expect(op.body).toBeUndefined();
+      expect(op.response.type).toBe("object");
+      if (op.tool) expect(op.tool.name).toMatch(/^[a-z][a-z_]*$/);
+    }
+  });
+
+  it("AC-016.3: every error code maps to one HTTP status, and errors carry their code", () => {
+    for (const status of Object.values(ERROR_STATUS)) expect(status).toBeGreaterThanOrEqual(400);
+    const e = new ApiError("bad-param", "x", [{ path: "/a", rule: "type", message: "m" }]);
+    expect([e.status, e.body()]).toEqual([400, { error: { code: "bad-param", message: "x", details: [{ path: "/a", rule: "type", message: "m" }] } }]);
+    expect(new ApiError("not-found", "y").body()).toEqual({ error: { code: "not-found", message: "y" } });
+  });
+
+  it("path matching decodes parameters and fills them encoded", () => {
+    expect(matchPath("/node/{id}", "/node/AP-1")).toEqual({ id: "AP-1" });
+    expect(matchPath("/node/{id}", "/node/a%2Fb")).toEqual({ id: "a/b" });
+    expect(matchPath("/node/{id}", "/node/")).toBeUndefined();
+    expect(matchPath("/node/{id}", "/nodes/x")).toBeUndefined();
+    expect(fillPath("/node/{id}", { id: "a/b" })).toBe("/node/a%2Fb");
+  });
+});
+
+// ---- On LadybugDB ----------------------------------------------------------------------------
+
+const DIM = 4;
+const STORE = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+const temps: string[] = [];
+const running: Caid[] = [];
+afterEach(async () => {
+  for (const c of running.splice(0)) await c.stop().catch(() => undefined);
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function workspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), "cai-api-"));
+  temps.push(dir);
+  mkdirSync(join(dir, "model"));
+  writeFileSync(join(dir, "workspace.yaml"), "name: api-test\n");
+  writeFileSync(join(dir, "model", "domains.yaml"), "- id: org\n  root: vault/org\n- id: systems\n  root: vault/systems\n");
+  writeFileSync(join(dir, "model", "types.yaml"), "- name: Team\n  prefix: TM\n  domain: org\n- name: App\n  prefix: AP\n  domain: systems\n");
+  writeFileSync(join(dir, "model", "relations.yaml"), "- type: OWNED_BY\n  from: [App]\n  to: [Team]\n  cardinality: one\n  vocabulary: association\n");
+  return dir;
+}
+
+/** Seed a small graph, then start caid on it (the store allows one writer, so seeding comes first). */
+async function seeded(): Promise<{ dir: string; caid: Caid }> {
+  const dir = workspace();
+  const store = await openStore(dir, loadModel(dir), STORE);
+  const g = store.graph;
+  await g.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ticketing portal", confidence: 0.9 });
+  await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferry operations" });
+  await g.writeNode({ id: "AP-9", kind: "entity", layer: "core", type: "App", title: "Planned booking app", state: "target" });
+  await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Ticketing is slow on Mondays" });
+  await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Ticketing portal", note: { path: "vault/systems/ticketing.md" } });
+  await g.writeNode({ id: "SRC-1", kind: "source", layer: "core", title: "Wiki page", source: { source_kind: "confluence_page", locator: "https://wiki.example/p/1" } });
+  await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5 });
+  await g.writeEdge({ id: "EDG-2", type: "DESCRIBES", from: "NOTE-1", to: "AP-1", layer: "core", props: { role: "primary" } });
+  await g.writeEdge({ id: "EDG-3", type: "HAS_SOURCE", from: "AP-1", to: "SRC-1", layer: "core", props: { direction: "linked" } });
+  await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
+  await g.writeEdge({ id: "EDG-5", type: "OWNED_BY", from: "AP-9", to: "TM-1", layer: "core", state: "target" });
+  await store.close();
+  const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false });
+  running.push(caid);
+  return { dir, caid };
+}
+
+function raw(caid: Caid, method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<{ status: number; headers: Record<string, unknown>; body: any }> {
+  const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
+  return new Promise((ok, fail) => {
+    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, ...headers } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => ok({ status: res.statusCode ?? 0, headers: res.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }));
+    });
+    req.on("error", fail);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+describe("FEAT-016 on caid", () => {
+  it("AC-016.4: each operation's answer matches its response schema", async () => {
+    const { dir } = await seeded();
+    const client = new CaidClient({ workspace: dir });
+    const calls: [string, Record<string, unknown>][] = [
+      ["workspace.get", {}],
+      ["model.get", {}],
+      ["search", { text: "ticketing", include_working: true }],
+      ["node.get", { id: "AP-1", include_working: true, include_target: true }],
+      ["graph.query", { name: "neighborhood", params: { node_id: "AP-1" } }],
+      ["graph.backup", {}],
+    ];
+    expect(calls.map((c) => c[0]).sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
+    for (const [id, args] of calls) {
+      const op = operation(id);
+      const reply = await client.call(op, args);
+      expect([id, reply.status]).toEqual([id, 200]);
+      expect([id, validate(op.response, reply.body)]).toEqual([id, []]);
+    }
+  });
+
+  it("AC-016.5: every answer names the API version; a request for another version is refused", async () => {
+    const { caid } = await seeded();
+    const ok = await raw(caid, "GET", "/workspace", { "cai-api-version": String(API_VERSION) });
+    expect([ok.status, ok.headers["cai-api-version"], ok.body.api_version]).toEqual([200, "1", 1]);
+    const bad = await raw(caid, "GET", "/workspace", { "cai-api-version": "2" });
+    expect([bad.status, bad.body.error.code, bad.headers["cai-api-version"]]).toEqual([400, "unsupported-version", "1"]);
+    const missing = await raw(caid, "GET", "/nope");
+    expect(missing.headers["cai-api-version"]).toBe("1");
+  });
+
+  it("AC-016.6: a body or query that fails its schema is 400 bad-param with each issue in details", async () => {
+    const { caid } = await seeded();
+    const bad = await raw(caid, "POST", "/search", { "content-type": "application/json" }, JSON.stringify({ text: "", extra: true }));
+    expect([bad.status, bad.body.error.code]).toEqual([400, "bad-param"]);
+    expect(bad.body.error.details.map((d: { path: string }) => d.path).sort()).toEqual(["/extra", "/text"]);
+    const query = await raw(caid, "GET", "/node/AP-1?include_working=maybe");
+    expect([query.status, query.body.error.code, query.body.error.details[0].path]).toEqual([400, "bad-param", "/include_working"]);
+    const notObject = await raw(caid, "POST", "/search", {}, "[1]");
+    expect([notObject.status, notObject.body.error.code]).toEqual([400, "bad-request"]);
+  });
+
+  it("AC-016.7: GET /node/{id} returns notes, sources and edges under the default visibility, and 404 for an unknown node", async () => {
+    const { dir } = await seeded();
+    const client = new CaidClient({ workspace: dir });
+    const node = operation("node.get");
+    const plain = (await client.call(node, { id: "AP-1" })).body as any;
+    expect(plain.node).toMatchObject({ id: "AP-1", type: "App", domain: "systems", layer: "core" });
+    expect(plain.notes).toEqual([{ id: "NOTE-1", title: "Ticketing portal", path: "vault/systems/ticketing.md", role: "primary" }]);
+    expect(plain.sources).toEqual([{ id: "SRC-1", title: "Wiki page", source_kind: "confluence_page", locator: "https://wiki.example/p/1", direction: "linked" }]);
+    expect(plain.edges.map((e: any) => [e.id, e.type, e.direction, e.node.id, e.flagged])).toEqual([["EDG-1", "OWNED_BY", "out", "TM-1", true]]);
+    const all = (await client.call(node, { id: "TM-1", include_target: true })).body as any;
+    expect(all.edges.map((e: any) => e.id)).toEqual(["EDG-1", "EDG-5"]);
+    const working = (await client.call(node, { id: "AP-1", include_working: true })).body as any;
+    expect(working.edges.map((e: any) => e.id)).toEqual(["EDG-4", "EDG-1"]); // by relation type: MENTIONS, then OWNED_BY
+    const missing = await client.call(node, { id: "AP-404" });
+    expect([missing.status, (missing.body as any).error.code]).toEqual([404, "not-found"]);
+  });
+});
