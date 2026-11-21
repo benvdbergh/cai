@@ -1,7 +1,7 @@
 ---
 id: FEAT-003
 title: Storage adapters and generated tables
-status: proposed
+status: implemented
 owner: Ben (product owner)
 docs: [03, 04]
 source: Phase 1 tasks "Storage adapters", "Typed node and relationship tables generated from the model" and "Generic Node and Edge tables" (07 · Phase 1 — Engine)
@@ -19,7 +19,7 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 
 **In:**
 
-- The GraphStore and VectorStore interfaces (04 · Storage architecture), and their first implementation on LadybugDB (`lbug`).
+- The GraphStore and VectorStore interfaces (04 · Storage architecture), and their first implementation on LadybugDB (`@ladybugdb/core`).
 - Schema generation from a loaded model (03 · Storage structure, 03 · Columns):
   - one node table per entity type: the common node columns plus one column per declared property, with the column type taken from the property's JSON Schema type;
   - the fixed Note and Source tables;
@@ -47,7 +47,7 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 5. Writing a node of a type the model does not declare, or an edge whose endpoints are not allowed by its catalog entry, is refused. (The confidence-dependent warning or error of 03 · Relations belongs to reconciliation, not to storage.)
 6. Reading a node by ID returns the same values from the typed table and from the generic projection.
 7. The VectorStore returns the nearest nodes or chunks to a query vector, ordered by distance, optionally filtered by domain, kind and layer.
-8. The adapters hide the database: no code outside the adapter imports `lbug` or writes Cypher.
+8. The adapters hide the database: no code outside the adapter imports `@ladybugdb/core` or writes Cypher.
 
 ## Acceptance criteria
 
@@ -63,8 +63,21 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 - AC-003.10: Given a store open on a workspace, when a second store is opened on the same workspace, then the second refuses and the first keeps working.
 - AC-003.11: Given a database built from one model, when it is opened with a model that has a different set of types or relations, then the store refuses and says the model changed.
 
-## Open questions
+## Decisions
 
-- **Embedding size.** The vector columns need a fixed dimension, and 03–06 name none. Proposed: a setting `embedding.dimensions`, default 768 (the size of common local embedding models), fixed when the database is created.
-- **Relation properties.** 03 · Storage structure says a relationship table has "one column per property declared for the relation", but 03 · Model files lists no properties for a catalog entry. Proposed: relations have no properties in v1, and the sentence in 03 is corrected to match.
-- **Full-text index on Chunk.** 03 asks for one, but a chunk stores a `text_ref` (file and line range), not its text. Proposed: leave the Chunk full-text index to the chunking task, which decides whether chunk text is stored.
+Answered by the product owner on Nov 20, 2026, before approval (the proposed defaults):
+
+- **Embedding size.** A setting `embedding.dimensions` (06 · Settings), default 768, fixed when the database is created.
+- **Relation properties.** Catalog relations have no properties in v1; 03 · Storage structure is corrected to match. DESCRIBES and HAS_SOURCE keep their `role` and `direction`.
+- **Full-text index on Chunk.** Left to the chunking task, which decides whether chunk text is stored. This feature builds the Node full-text index only.
+
+## Implementation notes
+
+Implemented in `engine/store/` (Nov 20, 2026); tests in `engine/store/store.test.ts` name their `AC-003.n`.
+
+- A type's `properties` may be a JSON Schema object (`{type: object, properties: {...}}`) or a map of property name to schema; both give the same columns. A property named like a common node column is refused, as are relation and type names that share a table name.
+- DESCRIBES and HAS_SOURCE are created once the model has at least one type: the database cannot create a relationship table without endpoint pairs. An empty model gets the engine node tables only.
+- The single-writer guard is a lock file, `.state/db.lock`, because opening the same database twice in one process crashes it. A lock left by a process that ended is taken over.
+- Every query result is closed after it is read: with LadybugDB (seen on `lbug` 0.14.3), a result still open when the database closes crashes the process at exit.
+- The generic Node table has a helper column `aliases_text` (aliases joined by spaces), because the full-text index takes text columns only.
+- Package: the first build used the `lbug` npm package (0.14.3), a stale name whose extension builds the vendor's server no longer serves (404). The engine now uses LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose `INSTALL` downloads the vector and fts extensions from `extension.ladybugdb.com` as behaviour expects (07 · A9). `CAI_LBUG_EXTENSION_DIR` points the engine at local builds instead.

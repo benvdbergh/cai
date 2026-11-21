@@ -106,9 +106,9 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 - [ ] caid service, single writer to the graph database
 - [ ] Autonomy-level enforcement, with one general agent profile (D29, D37)
-- [ ] Storage adapters (spec FEAT-003, proposed)
-- [ ] Typed node and relationship tables generated from the model (spec FEAT-003, proposed)
-- [ ] Generic Node and Edge tables (layer, validity, ranking and label columns) (spec FEAT-003, proposed)
+- [x] Storage adapters (FEAT-003, implemented in `engine/store/`)
+- [x] Typed node and relationship tables generated from the model (FEAT-003)
+- [x] Generic Node and Edge tables (layer, validity, ranking and label columns) (FEAT-003)
 - [ ] Chunk table and vocabulary-aware Cypher templates
 - [x] Model loader and validation, including domains, roots and hierarchy relations (FEAT-002, implemented in `engine/model/`; model file schemas in `schema/model/`)
 - [ ] Daily or manual graph backups and restore
@@ -202,14 +202,14 @@ Facts stay with their owning document; this list tracks what is still an assumpt
 | # | Assumption | Owner | Verify | Status |
 | --- | --- | --- | --- | --- |
 | A1 | The first model is drawn from the user's CAI skill and/or an agent reading the current vault, and reviewed before it is applied | 01 · Model | Phase 0 | Open |
-| A2 | The embedded database's vector and full-text extensions work as described, including filtered vector search; relationship tables can span several node tables (otherwise one is generated per pair of endpoint types) | 04 · Technology stack | Phase 1 | Verified on Linux, Nov 20, 2026 (`lbug` 0.14.3, `tools/spikes/ladybug/`): one relationship table spans several node tables; vector search, filtered vector search through a projected graph and full-text search work and follow later inserts; export and import keep data and both indexes. Vector results come back unsorted, so queries order by distance. Windows still to verify |
+| A2 | The embedded database's vector and full-text extensions work as described, including filtered vector search; relationship tables can span several node tables (otherwise one is generated per pair of endpoint types) | 04 · Technology stack | Phase 1 | Verified on Linux, Nov 20, 2026 (`lbug` 0.14.3, `tools/spikes/ladybug/`): one relationship table spans several node tables; vector search, filtered vector search through a projected graph and full-text search work and follow later inserts; export and import keep data and both indexes. Vector results come back unsorted, so queries order by distance. Verified on Windows and Linux CI, Nov 21, 2026 (`@ladybugdb/core` 0.22.3): the 18 store tests pass on both |
 | A3 | Typed storage is worth the cost of keeping generic tables in step; if not, they shrink to the search columns only | 04 · Storage architecture | Phase 1 | Open |
 | A4 | Ports 7421 and 11434 are defaults and changeable | 06 · Environment configuration | Phase 1 | Open |
 | A5 | Agents run with the vault as their working directory | Stated here only | Phase 2 | Open |
 | A6 | The vault lives inside the workspace repository by default; a referenced vault outside it is supported, with its own repository or a content-hash scan. The default is now decided (D36); what remains to verify is that the referenced-vault fallback works | 05 · Connector catalog | Phase 1 | Default decided; fallback to verify |
 | A7 | All Jira work items in the configured projects become nodes; scope is set by JQL | 05 · Connector catalog | Phase 4 | Open |
 | A8 | Defaults chosen to be tuned on the real vault (thresholds, ranking, autonomy levels, promotion) | Settings in 01, 03, 06 | Phases 2 and 3 | Open |
-| A9 | The vector and full-text extensions can ship with the install. The `lbug` npm package does not bundle them: `INSTALL` downloads them from the vendor's extension server at runtime, which a locked-down workstation may block. Building them from the package's source works (`tools/spikes/ladybug/`); a static link into the engine's build is the other option | 04 · Technology stack, 06 · Network | Phase 1 | Accepted for now by the user (Nov 20, 2026): the runtime download works on the user's workstation, so the engine keeps it. Revisit if an install is blocked |
+| A9 | The vector and full-text extensions can ship with the install. The `lbug` npm package does not bundle them: `INSTALL` downloads them from the vendor's extension server at runtime, which a locked-down workstation may block. Building them from the package's source works (`tools/spikes/ladybug/`); a static link into the engine's build is the other option | 04 · Technology stack, 06 · Network | Phase 1 | The user accepted the runtime download (Nov 20, 2026). CI found that the vendor's server returns 404 for `lbug` 0.14.3's build: `lbug` is a stale package name. The engine moved to LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose builds the server serves (Nov 21, 2026). `CAI_LBUG_EXTENSION_DIR` loads local builds for a workstation that blocks the download |
 
 ## 9. Risks and delivery constraints
 
@@ -270,6 +270,8 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 21, 2026.** The storage adapters moved from the stale `lbug` npm package (0.14.3) to LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose vector and fts extensions download from the vendor's server again. The store tests now pass on Windows and Linux CI, which verifies A2 on Windows. The source build of the extensions (`npm run build:extensions`) is removed; it was too slow on Windows CI.
+- **Nov 20, 2026.** FEAT-003 approved by the user with the proposed defaults (`embedding.dimensions` 768 in 06; no catalog relation properties in v1, 03 corrected; the Chunk full-text index left to chunking) and implemented in `engine/store/` on `lbug` 0.14.3: GraphStore and VectorStore, the generated typed and generic tables, indexes, one-transaction projections and a single-writer lock file. The vendor's extension server returned 404 for this `lbug` build in CI, so `npm run build:extensions` builds the vector and fts extensions from the package's source (cached in CI), and the engine loads them from `.lbug-extensions/`.
 - **Nov 20, 2026.** A9 accepted for now by the user: the engine keeps the runtime download of the LadybugDB extensions. Spec FEAT-003 Storage adapters and generated tables proposed, with three open questions (embedding size, relation properties, the Chunk full-text index).
 - **Nov 20, 2026.** FEAT-002 Model loader and validation approved by the user, with a missing type label as a warning and no prefix format check, and implemented: `engine/model/load.ts`, JSON Schemas for the three model files in `schema/model/`, tests for AC-002.1 to AC-002.11. The three fixture models load with no findings.
 - **Nov 20, 2026.** Phase 1 started by the user's choice (D48): the Phase 0 exit gate is met for the benchmark, and the first model review moves to Phase 2's entry, so the workspace, `methods/`, stakeholder-question and model tasks continue alongside Phase 1. First Phase 1 spec: FEAT-002 Model loader and validation (proposed). LadybugDB spike (`tools/spikes/ladybug/`): A2 holds on Linux; new assumption A9 on shipping the search extensions, which the npm package downloads at runtime.
