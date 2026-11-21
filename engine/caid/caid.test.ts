@@ -159,4 +159,9 @@ describe("caid service skeleton (FEAT-005)", () => {
     const big = await call(caid, "POST", "/graph/query", { body: JSON.stringify({ name: "x".repeat(1024 * 1024 + 10) }) });
     expect([big.status, big.body.error.code]).toEqual([413, "too-large"]);
   });
+  it("AC-006.8: caid refuses to start on invalid autonomy settings, at the workspace step", async () => {
+    const dir = fixtureWorkspace();
+    writeFileSync(join(dir, "workspace.yaml"), "name: x\nautonomy:\n  external.write: auto\n");
+    await expect(startCaid(dir, { port: 0, store: STORE })).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/external\.write is blocked in v1/) });
+  });
 });
