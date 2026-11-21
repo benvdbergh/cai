@@ -1,0 +1,162 @@
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type Caid, startCaid } from "./index.ts";
+
+const FIXTURE = join(process.cwd(), "tests/fixtures/kestrel-bay-ferries");
+const STORE = { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 };
+
+const temps: string[] = [];
+const running: Caid[] = [];
+afterEach(async () => {
+  for (const c of running.splice(0)) await c.stop().catch(() => undefined);
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A copy of the fixture's workspace.yaml and model, without its vault. */
+function fixtureWorkspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), "cai-caid-"));
+  temps.push(dir);
+  cpSync(join(FIXTURE, "workspace.yaml"), join(dir, "workspace.yaml"));
+  cpSync(join(FIXTURE, "model"), join(dir, "model"), { recursive: true });
+  return dir;
+}
+
+async function start(dir: string): Promise<Caid> {
+  const caid = await startCaid(dir, { port: 0, store: STORE });
+  running.push(caid);
+  return caid;
+}
+
+const tokenOf = (caid: Caid) => (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
+
+interface Reply {
+  status: number;
+  body: any;
+}
+
+function call(caid: Caid, method: string, path: string, options: { token?: string | null; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+  const token = options.token === undefined ? tokenOf(caid) : options.token;
+  const headers: Record<string, string> = { ...(token ? { authorization: `Bearer ${token}` } : {}), ...options.headers };
+  return new Promise((ok, fail) => {
+    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        ok({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
+      });
+    });
+    req.on("error", fail);
+    if (options.body !== undefined) req.write(options.body);
+    req.end();
+  });
+}
+
+const query = (caid: Caid, body: unknown) => call(caid, "POST", "/graph/query", { body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+
+describe("caid service skeleton (FEAT-005)", () => {
+  it("AC-005.1: caid starts, writes its session file and serves GET /workspace", async () => {
+    const dir = fixtureWorkspace();
+    const caid = await start(dir);
+    const session = JSON.parse(readFileSync(join(dir, ".state", "caid.json"), "utf8"));
+    expect(session).toMatchObject({ pid: process.pid, port: caid.port });
+    expect(session.token).toMatch(/^[0-9a-f]{64}$/);
+    const reply = await call(caid, "GET", "/workspace");
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ name: "kestrel-bay-ferries", path: dir, model: { domains: 5, types: 10, relations: 11 } });
+  });
+
+  it("AC-005.2: an invalid model stops start-up at the model step and leaves no lock or session file", async () => {
+    const dir = fixtureWorkspace();
+    writeFileSync(join(dir, "model", "types.yaml"), "- { name: Orphan, prefix: OR, domain: nowhere }\n");
+    await expect(startCaid(dir, { port: 0, store: STORE })).rejects.toMatchObject({ step: "model", message: expect.stringMatching(/^The model is invalid: \w+\.yaml: /) });
+    expect(existsSync(join(dir, ".state", "db.lock"))).toBe(false);
+    expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
+  });
+
+  it("AC-005.3: a missing workspace.yaml or a bad ports.caid is refused", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "cai-caid-"));
+    temps.push(empty);
+    mkdirSync(join(empty, "model"));
+    await expect(startCaid(empty, { port: 0 })).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/workspace\.yaml does not exist/) });
+    const dir = fixtureWorkspace();
+    writeFileSync(join(dir, "workspace.yaml"), "name: x\nports:\n  caid: seventy\n");
+    await expect(startCaid(dir)).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/ports\.caid must be a port number/) });
+  });
+
+  it("AC-005.4: a second caid on the same workspace refuses and the first keeps serving", async () => {
+    const dir = fixtureWorkspace();
+    const first = await start(dir);
+    await expect(startCaid(dir, { port: 0, store: STORE })).rejects.toMatchObject({ step: "store", message: expect.stringMatching(/already has this workspace's database open/) });
+    expect((await call(first, "GET", "/workspace")).status).toBe(200);
+  });
+
+  it("AC-005.5: a request without the token or with a wrong one gets 401", async () => {
+    const caid = await start(fixtureWorkspace());
+    for (const token of [null, "0".repeat(64), "short"]) {
+      const reply = await call(caid, "GET", "/workspace", { token });
+      expect(reply.status).toBe(401);
+      expect(reply.body.error.code).toBe("unauthorized");
+    }
+  });
+
+  it("AC-005.6: non-local origins and hosts get 403; a VS Code webview origin is served", async () => {
+    const caid = await start(fixtureWorkspace());
+    const origin = await call(caid, "GET", "/workspace", { headers: { origin: "https://evil.example" } });
+    expect(origin.status).toBe(403);
+    expect(origin.body.error.code).toBe("forbidden");
+    const host = await call(caid, "GET", "/workspace", { headers: { host: `evil.example:${caid.port}` } });
+    expect(host.status).toBe(403);
+    expect((await call(caid, "GET", "/workspace", { headers: { origin: "vscode-webview://abc123" } })).status).toBe(200);
+    expect((await call(caid, "GET", "/workspace", { headers: { origin: `http://localhost:${caid.port}` } })).status).toBe(200);
+  });
+
+  it("AC-005.7: POST /graph/query runs a named query and reports unknown queries and bad parameters", async () => {
+    const caid = await start(fixtureWorkspace());
+    const ok = await query(caid, { name: "domain-tree", params: { domain: "organization" } });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ rows: [] });
+    const unknown = await query(caid, { name: "no-such-query" });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe("unknown-query");
+    const missing = await query(caid, { name: "domain-tree" });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe("bad-param");
+    const malformed = await call(caid, "POST", "/graph/query", { body: "{not json" });
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe("bad-request");
+  });
+
+  it("AC-005.8: GET /model returns the model as loaded", async () => {
+    const caid = await start(fixtureWorkspace());
+    const reply = await call(caid, "GET", "/model");
+    expect(reply.status).toBe(200);
+    expect(reply.body.domains.map((d: { id: string }) => d.id)).toEqual(["strategy", "organization", "services", "operations", "fleet"]);
+    expect(reply.body.types).toHaveLength(10);
+    expect(reply.body.relations.find((r: { type: string }) => r.type === "SAILS")).toMatchObject({ vocabulary: "serving" });
+  });
+
+  it("AC-005.9: stopping closes the port and removes the session file and lock", async () => {
+    const dir = fixtureWorkspace();
+    const caid = await startCaid(dir, { port: 0, store: STORE });
+    await caid.stop();
+    expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
+    expect(existsSync(join(dir, ".state", "db.lock"))).toBe(false);
+    await expect(call(caid, "GET", "/workspace", { token: "x" })).rejects.toThrow();
+    const again = await start(dir);
+    expect((await call(again, "GET", "/workspace")).status).toBe(200);
+  });
+
+  it("AC-005.10: unknown path, wrong method and an oversized body get 404, 405 and 413", async () => {
+    const caid = await start(fixtureWorkspace());
+    const missing = await call(caid, "GET", "/nope");
+    expect([missing.status, missing.body.error.code]).toEqual([404, "not-found"]);
+    const method = await call(caid, "DELETE", "/workspace");
+    expect([method.status, method.body.error.code]).toEqual([405, "method-not-allowed"]);
+    const big = await call(caid, "POST", "/graph/query", { body: JSON.stringify({ name: "x".repeat(1024 * 1024 + 10) }) });
+    expect([big.status, big.body.error.code]).toEqual([413, "too-large"]);
+  });
+});

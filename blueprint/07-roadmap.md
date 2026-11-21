@@ -104,12 +104,12 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 1 — Engine
 
-- [ ] caid service, single writer to the graph database
+- [ ] caid service, single writer to the graph database *(skeleton: spec FEAT-005 proposed, implemented in `engine/caid/` for review; later tasks add their endpoints)*
 - [ ] Autonomy-level enforcement, with one general agent profile (D29, D37)
 - [x] Storage adapters (FEAT-003, implemented in `engine/store/`)
 - [x] Typed node and relationship tables generated from the model (FEAT-003)
 - [x] Generic Node and Edge tables (layer, validity, ranking and label columns) (FEAT-003)
-- [ ] Chunk table and vocabulary-aware Cypher templates *(Chunk table built in FEAT-003; chunk text and its full-text index come with chunking, under Ingestion. Templates: spec FEAT-004 proposed, implemented in `engine/query/` for review)*
+- [x] Chunk table and vocabulary-aware Cypher templates *(Chunk table built in FEAT-003; chunk text and its full-text index come with chunking, under Ingestion. Templates: FEAT-004, implemented in `engine/query/`)*
 - [x] Model loader and validation, including domains, roots and hierarchy relations (FEAT-002, implemented in `engine/model/`; model file schemas in `schema/model/`)
 - [ ] Daily or manual graph backups and restore
 - [ ] Generic edge model with confidence and reconciliation
@@ -270,6 +270,7 @@ The design folder README, `canvas.json` and the extension map (`VSCode.dc.html`)
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 21, 2026.** FEAT-004 approved by the user by merging it (status implemented); the Chunk table and templates task is done. Spec FEAT-005 caid service skeleton proposed, and built alongside it in `engine/caid/` for review: caid starts on a workspace (`workspace.yaml`, model, store, query catalog), refuses an invalid one and a second instance, binds 127.0.0.1 at `ports.caid`, requires the per-session token from `.state/caid.json` (added to 06 · Storage locations), refuses non-local origins and hosts, serves `GET /workspace`, `GET /model` and `POST /graph/query` with a JSON error convention, and stops cleanly. The rest of the API, events and autonomy follow with their own tasks; G3 stays open.
 - **Nov 21, 2026.** Spec FEAT-004 Named query catalog with vocabulary expansion proposed, and built alongside it in `engine/query/` for review: read-only Cypher templates with `{term:...}`, `{hierarchy:...}` and `{types:...}` placeholders expanded from the model (inverse relations matched with the arrow reversed; a term stored in both directions runs as merged branches), checked parameters, an expansion cache per catalog, and `GraphStore.readQuery`, which runs inside a read-only transaction. Seed templates `neighborhood`, `related` and `domain-tree`; `impact`, `completeness` and `gap` follow with their own tasks. The Chunk table already exists (FEAT-003); chunk text search stays with chunking.
 - **Nov 21, 2026.** The storage adapters moved from the stale `lbug` npm package (0.14.3) to LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose vector and fts extensions download from the vendor's server again. The store tests now pass on Windows and Linux CI, which verifies A2 on Windows. The source build of the extensions (`npm run build:extensions`) is removed; it was too slow on Windows CI.
 - **Nov 20, 2026.** FEAT-003 approved by the user with the proposed defaults (`embedding.dimensions` 768 in 06; no catalog relation properties in v1, 03 corrected; the Chunk full-text index left to chunking) and implemented in `engine/store/` on `lbug` 0.14.3: GraphStore and VectorStore, the generated typed and generic tables, indexes, one-transaction projections and a single-writer lock file. The vendor's extension server returned 404 for this `lbug` build in CI, so `npm run build:extensions` builds the vector and fts extensions from the package's source (cached in CI), and the engine loads them from `.lbug-extensions/`.

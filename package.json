@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "benchmark:keyword": "node tools/benchmark/cli.ts"
+    "benchmark:keyword": "node tools/benchmark/cli.ts",
+    "caid": "node engine/caid/main.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

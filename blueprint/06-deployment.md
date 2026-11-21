@@ -44,7 +44,7 @@ The single-writer rule (a second caid on the same workspace refuses to start) is
 | --- | --- | --- |
 | Platform repository (`cai/`) | Blueprint, designs, engine, methods (including domain and cross-reference methods), built-in automations and checks | Git remote of the user's choice |
 | `workspaces/<name>/` (Git repository) | Vault, `model/` (including domain overlays and viewpoints), `automations/`, `checks/`, `workspace.yaml` | Employer-approved location only |
-| `workspaces/<name>/.state/` | Live database (`db/`) and its single-writer lock (`db.lock`), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
+| `workspaces/<name>/.state/` | Live database (`db/`) and its single-writer lock (`db.lock`), the running caid's session file with its port and token (`caid.json`, user-only, removed when caid stops), usage counters (`usage.jsonl`), `cache/`, `sessions/`, `logs/`, `health/` snapshots, `last-commit` | Restore the graph from a backup (→ 04 · Persistence); usage counters reset |
 | OS keychain | Connector tokens, workspace-scoped | OS-managed |
 
 **Git layout.** History, diffs and undo cover notes and model. `.gitignore` excludes `.state/`. The vault is local Git for rollback, with no remote. Agent skills that sit beside the notes today split in two: deterministic logic moves into the engine, and judgment skills move into `methods/` and `model/domains/` (→ 04 · Native versus skill). The workspace file tree is defined in 03 · Workspace folder layout.
