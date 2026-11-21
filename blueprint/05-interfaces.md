@@ -40,6 +40,7 @@ The MCP tools mirror the API for agent use. Tools that change settings, autonomy
 | Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`, `as_of`; returns nodes and chunks with rank | `search_context` |
 | Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
+| Graph backup | `POST /graph/backup`: a manual backup of the graph (FEAT-009); restoring runs with caid stopped | none (Studio and CLI) |
 | Named queries | `POST /graph/query`: read-only parameterized queries from a catalog of Cypher templates (for example `completeness`, `domain-tree`, `impact`, `gap`) | `impact` (others through viewpoints and the Studio) |
 | Node writes | `POST /nodes`, `PATCH /nodes/{id}`, `PUT /nodes/{id}/edges` | `create_node`, `update_node`, `set_edges` |
 | Hard delete | `DELETE /nodes/{id}` | `delete_node` |

@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { basename, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
+import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
 import { openStore, type OpenOptions, type Store } from "../store/index.ts";
@@ -32,6 +33,8 @@ export interface CaidOptions {
   /** Overrides `ports.caid`; 0 picks a free port. */
   port?: number;
   store?: OpenOptions;
+  /** false turns off the daily graph backup for this run, whatever `backup.daily` says (FEAT-009). */
+  dailyBackups?: boolean;
 }
 
 /** Contents of `.state/caid.json`, the session file clients read to find caid and its token. */
@@ -177,6 +180,12 @@ type Route = (req: IncomingMessage) => Promise<unknown>;
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
   const config = readWorkspace(dir);
+  let backups: BackupSettings;
+  try {
+    backups = readBackupSettings(dir);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
 
   const model = loadModel(dir);
   if (!model.valid) {
@@ -209,6 +218,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     "/model": {
       GET: async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
     },
+    "/graph/backup": { POST: async () => ({ backup: await takeBackup(store, backups, "manual") }) },
     "/graph/query": {
       POST: async (req) => {
         const body = await readBody(req);
@@ -277,6 +287,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
   }
 
+  const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
+
   let stopping: Promise<void> | undefined;
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   return {
@@ -289,6 +301,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
           server.close(() => ok());
           server.closeAllConnections();
         });
+        await daily?.stop();
         await store.close();
         rmSync(sessionFile, { force: true });
       })();

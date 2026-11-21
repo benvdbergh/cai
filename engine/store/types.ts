@@ -147,9 +147,43 @@ export interface VectorStore {
   nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]>;
 }
 
+export type BackupTrigger = "daily" | "manual";
+
+/** One exported table, or one endpoint pair of a relationship table, in a graph backup (FEAT-009). */
+export interface BackupFile {
+  /** File name inside the backup folder; absent when the table had no rows. */
+  file?: string;
+  table: string;
+  kind: "node" | "rel";
+  /** Endpoint tables, for a relationship table. */
+  from?: string;
+  to?: string;
+  rows: number;
+}
+
+/** `manifest.json` of a graph backup (FEAT-009). */
+export interface BackupManifest {
+  format: 1;
+  created_at: string;
+  trigger: BackupTrigger;
+  /** The schema fingerprint and embedding size of the database the backup was taken from. */
+  fingerprint: string;
+  dimensions: number;
+  /** Row counts of the generic tables. */
+  nodes: number;
+  edges: number;
+  chunks: number;
+  files: BackupFile[];
+}
+
 export interface Store {
   graph: GraphStore;
   vectors: VectorStore;
+  /**
+   * Export the whole graph into the new folder `dir` (FEAT-009): every node and relationship
+   * table as Parquet, and `manifest.json` last. Runs between other store calls, so it is consistent.
+   */
+  backup(dir: string, trigger: BackupTrigger): Promise<BackupManifest>;
   close(): Promise<void>;
 }
 
@@ -159,6 +193,7 @@ export type StoreErrorCode =
   | "locked"
   | "model-changed"
   | "not-a-cai-database"
+  | "bad-backup"
   | "extension"
   | "unknown-type"
   | "endpoint-not-allowed"
