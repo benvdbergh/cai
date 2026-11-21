@@ -25,11 +25,15 @@ import {
   type BackupManifest,
   type BackupTrigger,
   type ChunkInput,
+  type EdgeFilter,
   type EdgeInput,
+  type EdgePatch,
   type GraphStore,
   type NearestOptions,
   type Neighbour,
+  type NodeFilter,
   type NodeInput,
+  type NodePatch,
   type Store,
   StoreError,
   type StoredEdge,
@@ -373,6 +377,141 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       if (table === "DESCRIBES" && e.role != null) props.role = e.role;
       if (table === "HAS_SOURCE" && e.direction != null) props.direction = e.direction;
       return this.edgeFromRow(e, r.f as string, r.t as string, props);
+    });
+  }
+
+  // --- updates and lookups (FEAT-010 to FEAT-012) ---------------------------------------
+
+  /** `SET` assignments for the given columns, with timestamps cast and nulls written as NULL. */
+  private setClauses(variable: string, cols: Column[], values: Record<string, unknown>, params: Params, prefix: string): string[] {
+    const out: string[] = [];
+    for (const c of cols) {
+      if (!(c.name in values) || values[c.name] === undefined) continue;
+      const v = values[c.name];
+      if (v === null) {
+        out.push(`${variable}.${ident(c.name)} = NULL`);
+        continue;
+      }
+      const p = `${prefix}${c.name}`;
+      params[p] = v;
+      out.push(`${variable}.${ident(c.name)} = ${c.type === "TIMESTAMP" ? `timestamp($${p})` : `$${p}`}`);
+    }
+    return out;
+  }
+
+  updateNode(id: string, patch: NodePatch): Promise<void> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.props AS props", { id });
+      const g = rows[0];
+      if (!g) throw new StoreError("not-found", `Node "${id}" does not exist.`);
+      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
+      const typed = g.layer === "working" ? undefined : g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
+      if (patch.props && g.kind === "entity" && typed) {
+        const declared = new Set((this.plan.propertyColumns.get(typed) ?? []).map((c) => c.name));
+        const clash = Object.keys(patch.props).filter((k) => declared.has(k));
+        if (clash.length > 0) throw new StoreError("bad-input", `Node "${id}": ${clash.join(", ")} are typed properties, not engine props.`);
+      }
+      const common = NODE_COLUMNS.filter((c) => !["id", "kind", "layer", "type"].includes(c.name));
+      const values = patch as Record<string, unknown>;
+      await this.transaction(async () => {
+        if (typed) {
+          const params: Params = { id };
+          const sets = this.setClauses("n", common, values, params, "t_");
+          if (sets.length > 0) await this.run(`MATCH (n:${ident(typed)} {id: $id}) SET ${sets.join(", ")}`, params);
+        }
+        const params: Params = { id };
+        const sets = this.setClauses("n", common, values, params, "g_");
+        if (patch.aliases) {
+          params.g_aliases_text = patch.aliases.join(" ");
+          sets.push("n.aliases_text = $g_aliases_text");
+        }
+        if (patch.props) {
+          const current = g.props ? (JSON.parse(g.props as string) as Record<string, unknown>) : {};
+          params.g_props = JSON.stringify({ ...current, ...patch.props });
+          sets.push("n.props = $g_props");
+        }
+        if (sets.length > 0) await this.run(`MATCH (n:Node {id: $id}) SET ${sets.join(", ")}`, params);
+      });
+    });
+  }
+
+  updateEdge(id: string, patch: EdgePatch): Promise<void> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer, e.props AS props", { id });
+      const g = rows[0];
+      if (!g) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
+      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
+      const common = EDGE_COLUMNS.filter((c) => !["id", "type", "layer", "recorded_at", "created_by"].includes(c.name));
+      const values = patch as Record<string, unknown>;
+      await this.transaction(async () => {
+        if (g.layer === "core") {
+          const params: Params = { id };
+          const sets = this.setClauses("e", common, values, params, "t_");
+          if (sets.length > 0) await this.run(`MATCH ()-[e:${ident(g.type as string)} {id: $id}]->() SET ${sets.join(", ")}`, params);
+        }
+        const params: Params = { id };
+        const sets = this.setClauses("e", common, values, params, "g_");
+        if (patch.props) {
+          const current = g.props ? (JSON.parse(g.props as string) as Record<string, unknown>) : {};
+          params.g_props = JSON.stringify({ ...current, ...patch.props });
+          sets.push("e.props = $g_props");
+        }
+        if (sets.length > 0) await this.run(`MATCH ()-[e:Edge {id: $id}]->() SET ${sets.join(", ")}`, params);
+      });
+    });
+  }
+
+  findNodes(filter: NodeFilter): Promise<StoredNode[]> {
+    return this.serial(async () => {
+      const where: string[] = [];
+      const params: Params = {};
+      if (filter.layer) {
+        where.push("n.layer = $layer");
+        params.layer = filter.layer;
+      }
+      if (filter.kind) {
+        where.push("n.kind = $kind");
+        params.kind = filter.kind;
+      }
+      if (filter.name !== undefined) {
+        where.push("(lower(n.title) = $name OR list_contains(list_transform(n.aliases, x -> lower(x)), $name))");
+        params.name = filter.name.trim().toLowerCase();
+      }
+      if (filter.excludeStatus && filter.excludeStatus.length > 0) {
+        where.push("(n.status IS NULL OR NOT n.status IN $xs)");
+        params.xs = filter.excludeStatus;
+      }
+      const rows = await this.run(`MATCH (n:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN n ORDER BY n.id`, params);
+      return rows.map((r) => this.nodeFromRow(r.n as Row, "json"));
+    });
+  }
+
+  findEdges(filter: EdgeFilter): Promise<StoredEdge[]> {
+    return this.serial(async () => {
+      const where: string[] = [];
+      const params: Params = {};
+      if (filter.from !== undefined) {
+        where.push("a.id = $from");
+        params.from = filter.from;
+      }
+      if (filter.to !== undefined) {
+        where.push("b.id = $to");
+        params.to = filter.to;
+      }
+      for (const k of ["type", "layer", "state"] as const) {
+        if (filter[k] === undefined) continue;
+        where.push(`e.${k} = $${k}`);
+        params[k] = filter[k];
+      }
+      if (filter.current) where.push("e.valid_to IS NULL");
+      const rows = await this.run(
+        `MATCH (a:Node)-[e:Edge]->(b:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN e, a.id AS f, b.id AS t ORDER BY e.id`,
+        params,
+      );
+      return rows.map((r) => {
+        const e = r.e as Row;
+        return this.edgeFromRow(e, r.f as string, r.t as string, e.props ? (JSON.parse(e.props as string) as Record<string, unknown>) : {});
+      });
     });
   }
 

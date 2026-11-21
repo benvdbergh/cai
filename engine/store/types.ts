@@ -94,6 +94,52 @@ export interface StoredEdge {
   props: Record<string, unknown>;
 }
 
+/** Fields an update may change on a node (FEAT-010, FEAT-011, FEAT-012). */
+export interface NodePatch {
+  state?: State | null;
+  status?: string;
+  confidence?: number;
+  aliases?: string[];
+  evidence?: string[];
+  last_modified?: string;
+  last_seen?: string;
+  use_count?: number;
+  priority?: number;
+  /** Merged into the generic row's `props`; for a core entity, keys must not be declared properties. */
+  props?: Record<string, unknown>;
+}
+
+/** Fields an update may change on an edge (FEAT-010, FEAT-011). */
+export interface EdgePatch {
+  state?: State;
+  confidence?: number;
+  status?: string | null;
+  valid_from?: string;
+  valid_to?: string | null;
+  evidence?: string[];
+  /** Merged into the generic row's `props`. */
+  props?: Record<string, unknown>;
+}
+
+export interface EdgeFilter {
+  from?: string;
+  to?: string;
+  type?: string;
+  layer?: Layer;
+  state?: State;
+  /** True: only edges with an empty `valid_to`. */
+  current?: boolean;
+}
+
+export interface NodeFilter {
+  layer?: Layer;
+  kind?: NodeKind;
+  /** Case-insensitive exact match on the title or one of the aliases. */
+  name?: string;
+  /** Leave out nodes with these statuses. */
+  excludeStatus?: string[];
+}
+
 export interface ChunkInput {
   id: string;
   node_id: string;
@@ -131,6 +177,14 @@ export interface GraphStore {
   getTypedNode(id: string): Promise<StoredNode | undefined>;
   getEdge(id: string): Promise<StoredEdge | undefined>;
   getTypedEdge(id: string): Promise<StoredEdge | undefined>;
+  /** Change a node's typed row (core) and generic row in one transaction. */
+  updateNode(id: string, patch: NodePatch): Promise<void>;
+  /** Change an edge's relationship row (core) and generic row in one transaction. */
+  updateEdge(id: string, patch: EdgePatch): Promise<void>;
+  /** Generic rows of the nodes that pass the filter, sorted by ID. */
+  findNodes(filter: NodeFilter): Promise<StoredNode[]>;
+  /** Generic rows of the edges that pass the filter, sorted by ID. */
+  findEdges(filter: EdgeFilter): Promise<StoredEdge[]>;
   /**
    * Run one read-only statement from the named query catalog (FEAT-004) inside a read-only
    * transaction, with `params` passed as query parameters. Integers come back as numbers and

@@ -9,10 +9,13 @@ import { basename, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
+import { impact, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store } from "../store/index.ts";
+import { WorkingError } from "../working/index.ts";
+import { graphWriteRoutes } from "./graph-routes.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -59,6 +62,7 @@ interface WorkspaceConfig {
   port: number;
   autonomy: AutonomySettings;
   search: ReturnType<typeof searchSettingsFrom>;
+  graph: GraphSettings;
 }
 
 function readWorkspace(dir: string): WorkspaceConfig {
@@ -90,10 +94,16 @@ function readWorkspace(dir: string): WorkspaceConfig {
   } catch (e) {
     throw new CaidStartError("workspace", (e as Error).message);
   }
-  return { name, port, autonomy, search: searchSettings };
+  let graph: GraphSettings;
+  try {
+    graph = readGraphSettings(cfg);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
+  return { name, port, autonomy, search: searchSettings, graph };
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
   constructor(status: number, code: string, message: string) {
@@ -116,7 +126,7 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+export function readBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolveBody, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
@@ -182,7 +192,7 @@ function workspaceInfo(name: string, dir: string, startedAt: string, model: Mode
   };
 }
 
-type Route = (req: IncomingMessage) => Promise<unknown>;
+export type Route = (req: IncomingMessage, params: string[]) => Promise<unknown>;
 
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
@@ -221,10 +231,18 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const sessionFile = join(dir, ".state", "caid.json");
   let port = options.port ?? config.port;
 
+  const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   const routes: Record<string, Record<string, Route>> = {
     "/workspace": { GET: async () => workspaceInfo(config.name, dir, startedAt, model) },
     "/model": {
-      GET: async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
+      GET: async () => ({
+        domains: model.domains,
+        types: model.types,
+        relations: model.relations,
+        unmapped: model.unmapped,
+        vocabulary: relationVocabulary(model).terms,
+        findings: model.findings,
+      }),
     },
     "/graph/backup": { POST: async () => ({ backup: await takeBackup(store, backups, "manual") }) },
     "/search": {
@@ -242,27 +260,42 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         if (params !== undefined && (typeof params !== "object" || params === null || Array.isArray(params))) {
           throw new HttpError(400, "bad-request", '"params" must be a JSON object.');
         }
+        // FEAT-011: impact walks the catalog's hop templates and answers grouped by term.
+        if (name === "impact") return impact(catalog, store.graph, parseImpactRequest(params ?? {}, config.graph.trusted));
         return { rows: await catalog.run(store.graph, name, (params ?? {}) as Record<string, unknown>) };
       },
     },
   };
+  const patterns = graphWriteRoutes({ store, model, settings: config.graph, autonomy });
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
       if (!localRequest(req, port)) throw new HttpError(403, "forbidden", "caid accepts local requests only.");
       if (!tokenMatches(req.headers.authorization, token)) throw new HttpError(401, "unauthorized", "A valid session token is required.");
       const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
-      const route = routes[path];
+      let route = routes[path];
+      let params: string[] = [];
+      if (!route) {
+        const hit = patterns.find((p) => p.pattern.test(path));
+        if (hit) {
+          route = hit.methods;
+          params = path.match(hit.pattern)!.slice(1).map(decodeURIComponent);
+        }
+      }
       if (!route) throw new HttpError(404, "not-found", `There is no endpoint ${path}.`);
       const fn = route[req.method ?? ""];
       if (!fn) {
         res.setHeader("allow", Object.keys(route).join(", "));
         throw new HttpError(405, "method-not-allowed", `${path} does not accept ${req.method}.`);
       }
-      send(res, 200, await fn(req));
+      send(res, 200, await fn(req, params));
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.message } });
       if (e instanceof SearchError) return send(res, 400, { error: { code: e.code, message: e.message } });
+      if (e instanceof EdgeError || e instanceof WorkingError) {
+        const status = e.code === "not-found" ? 404 : e.code === "bad-proposal" || e.code === "bad-request" ? 400 : 409;
+        return send(res, status, { error: { code: e.code, message: e.message } });
+      }
       if (e instanceof QueryError) {
         const code = QUERY_STATUS[e.code];
         if (code) return send(res, 400, { error: { code, message: e.message } });
@@ -303,7 +336,6 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
 
   let stopping: Promise<void> | undefined;
-  const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   return {
     port,
     sessionFile,
