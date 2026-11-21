@@ -9,6 +9,8 @@ import { basename, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { VaultError } from "../../connectors/vault/index.ts";
+import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { prepareQueries, QueryError, type QueryCatalog } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
@@ -37,6 +39,8 @@ export interface CaidOptions {
   store?: OpenOptions;
   /** false turns off the daily graph backup for this run, whatever `backup.daily` says (FEAT-009). */
   dailyBackups?: boolean;
+  /** false skips the catch-up ingestion of vault changes at start (FEAT-013). */
+  ingestOnStart?: boolean;
 }
 
 /** Contents of `.state/caid.json`, the session file clients read to find caid and its token. */
@@ -52,6 +56,8 @@ export interface Caid {
   readonly sessionFile: string;
   /** The autonomy gate that agent-facing endpoints call before they act (FEAT-006). */
   readonly autonomy: AutonomyGate;
+  /** The ingestion run that is going on or queued last: the catch-up at start, or the latest `POST /ingest/run` (FEAT-013). */
+  ingesting(): Promise<IngestReport | undefined>;
   stop(): Promise<void>;
 }
 
@@ -275,11 +281,39 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const sessionFile = join(dir, ".state", "caid.json");
   let port = options.port ?? config.port;
 
+  // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
+  let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
+  let lastIngest: { report?: IngestReport; error?: string; finished_at: string } | undefined;
+  const ingest = (full: boolean): Promise<IngestReport> => {
+    const run = ingestQueue.then(async () => {
+      try {
+        const report = await ingestVault(store, model, dir, full ? { check: { full: true } } : {});
+        lastIngest = { report, finished_at: new Date().toISOString() };
+        return report;
+      } catch (e) {
+        lastIngest = { error: (e as Error).message, finished_at: new Date().toISOString() };
+        throw e;
+      }
+    });
+    ingestQueue = run.catch(() => undefined);
+    return run;
+  };
+
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
   const handlers: Record<string, Handler> = {
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({ domains: model.domains, types: model.types, relations: model.relations, unmapped: model.unmapped, findings: model.findings }),
     "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
+    // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
+    "ingest.run": async ({ body }) => {
+      try {
+        return { ingest: await ingest(body.full === true) };
+      } catch (e) {
+        if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
+        throw e;
+      }
+    },
+    "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008: full-text only until an embedding provider exists.
     search: async ({ body }) => search(store, body as never, config.search),
     "node.get": async ({ params, query }) =>
@@ -360,6 +394,9 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
+  // 04 · Change detection: when caid was stopped nothing ran, so a start catches up from the diff.
+  // It runs behind the listening service; a failure is kept for GET /ingest/run.
+  if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);
 
   let stopping: Promise<void> | undefined;
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
@@ -367,12 +404,14 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     port,
     sessionFile,
     autonomy,
+    ingesting: () => ingestQueue,
     stop() {
       stopping ??= (async () => {
         await new Promise<void>((ok) => {
           server.close(() => ok());
           server.closeAllConnections();
         });
+        await ingestQueue;
         await daily?.stop();
         await store.close();
         rmSync(sessionFile, { force: true });

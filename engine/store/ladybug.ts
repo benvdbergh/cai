@@ -33,6 +33,7 @@ import {
   type Store,
   StoreError,
   type StoredEdge,
+  type StoredChunk,
   type StoredNode,
   type TextMatch,
   type VectorStore,
@@ -380,13 +381,93 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   writeChunk(chunk: ChunkInput): Promise<void> {
     return this.serial(async () => {
-      if (chunk.embedding.length !== this.plan.dimensions) {
+      if (!chunk.id || !chunk.node_id) throw new StoreError("bad-input", "A chunk needs an id and a node_id.");
+      if (chunk.embedding && chunk.embedding.length !== this.plan.dimensions) {
         throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
       }
       await this.run(
-        "CREATE (:Chunk {id: $id, node_id: $node_id, heading_path: $heading_path, text_ref: $text_ref, embedding: $embedding, entity_ids: $entity_ids, entity_types: $entity_types, domains: $domains})",
-        { entity_ids: [], entity_types: [], domains: [], ...chunk },
+        "CREATE (:Chunk {id: $id, node_id: $node_id, heading_path: $heading_path, text_ref: $text_ref, terms: $terms, embedding: $embedding, entity_ids: $entity_ids, entity_types: $entity_types, domains: $domains})",
+        { entity_ids: [], entity_types: [], domains: [], ...chunk, terms: chunk.terms ?? null, embedding: chunk.embedding ?? null },
       );
+    });
+  }
+
+  deleteChunks(nodeId: string): Promise<number> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (c:Chunk) WHERE c.node_id = $id RETURN count(*) AS n", { id: nodeId });
+      const n = toNumber(rows[0]?.n) ?? 0;
+      if (n > 0) await this.run("MATCH (c:Chunk) WHERE c.node_id = $id DELETE c", { id: nodeId });
+      return n;
+    });
+  }
+
+  getChunks(ids: string[]): Promise<StoredChunk[]> {
+    return this.serial(async () => {
+      if (ids.length === 0) return [];
+      const rows = await this.run(
+        "MATCH (c:Chunk) WHERE c.id IN $ids RETURN c.id AS id, c.node_id AS node_id, c.heading_path AS heading_path, c.text_ref AS text_ref, c.entity_ids AS entity_ids, c.entity_types AS entity_types, c.domains AS domains",
+        { ids: [...new Set(ids)] },
+      );
+      return rows.map((r) => ({
+        id: r.id as string,
+        node_id: r.node_id as string,
+        heading_path: (r.heading_path as string[] | null) ?? [],
+        text_ref: (r.text_ref as string | null) ?? "",
+        entity_ids: (r.entity_ids as string[] | null) ?? [],
+        entity_types: (r.entity_types as string[] | null) ?? [],
+        domains: (r.domains as string[] | null) ?? [],
+      }));
+    });
+  }
+
+  updateNode(input: NodeInput): Promise<void> {
+    return this.serial(async () => {
+      const node = this.normalize(input);
+      const current = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id: node.id });
+      const c = current[0];
+      if (!c) throw new StoreError("not-found", `Node "${node.id}" does not exist.`);
+      if (c.kind !== node.kind || c.layer !== node.layer || c.type !== node.type) {
+        throw new StoreError("bad-input", `Node "${node.id}": its kind, layer and type cannot change (${String(c.kind)}, ${String(c.layer)}, ${String(c.type)}).`);
+      }
+      const typed = this.typedTableOf(node);
+      const sets = (cols: Column[], prefix: string, alias: string) =>
+        cols
+          .filter((col) => col.name !== "id")
+          .map((col) => {
+            const p = `$${prefix}${col.name}`;
+            const value = col.type === "TIMESTAMP" ? `timestamp(${p})` : col.type === "DATE" ? `date(${p})` : p;
+            return `${alias}.${ident(col.name)} = ${value}`;
+          })
+          .join(", ");
+      await this.transaction(async () => {
+        if (typed) {
+          const params = this.commonParams(node, "t_");
+          const extraValues: Record<string, unknown> =
+            node.kind === "note" ? { ...node.note } : node.kind === "source" ? { ...node.source } : { ...node.props };
+          for (const col of typed.extra) params[`t_${col.name}`] = paramValue(col, extraValues[col.name]);
+          await this.run(`MATCH (n:${ident(typed.table)} {id: $t_id}) SET ${sets([...NODE_COLUMNS, ...typed.extra], "t_", "n")}`, params);
+        }
+        const props =
+          node.kind === "note" ? { ...node.props, ...node.note } : node.kind === "source" ? { ...node.props, ...node.source } : { ...node.props };
+        const g = this.commonParams(node, "g_");
+        g.g_props = JSON.stringify(props);
+        g.g_aliases_text = (node.aliases ?? []).join(" ");
+        g.g_embedding = node.embedding ?? null;
+        const genericCols: Column[] = [...NODE_COLUMNS, { name: "props", type: "STRING" }, { name: "aliases_text", type: "STRING" }];
+        await this.run(`MATCH (n:Node {id: $g_id}) SET ${sets(genericCols, "g_", "n")}, n.embedding = $g_embedding`, g);
+      });
+    });
+  }
+
+  closeEdge(id: string, validTo: string): Promise<void> {
+    return this.serial(async () => {
+      const generic = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer", { id });
+      const g = generic[0];
+      if (!g) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
+      await this.transaction(async () => {
+        if (g.layer !== "working") await this.run(`MATCH ()-[e:${ident(g.type as string)} {id: $id}]->() SET e.valid_to = timestamp($t)`, { id, t: validTo });
+        await this.run("MATCH ()-[e:Edge {id: $id}]->() SET e.valid_to = timestamp($t)", { id, t: validTo });
+      });
     });
   }
 
@@ -435,13 +516,21 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   textNodes(text: string, options: { k: number }): Promise<TextMatch[]> {
+    return this.textSearch("Node", INDEX.nodeText, text, options.k);
+  }
+
+  textChunks(text: string, options: { k: number }): Promise<TextMatch[]> {
+    return this.textSearch("Chunk", INDEX.chunkText, text, options.k);
+  }
+
+  private textSearch(table: string, index: string, text: string, kIn: number): Promise<TextMatch[]> {
     return this.serial(async () => {
       // Only letters, digits and single spaces reach the statement, so the literal needs no escaping.
       const words = text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       if (words === "") return [];
-      const k = Math.max(1, Math.floor(options.k));
+      const k = Math.max(1, Math.floor(kIn));
       const rows = await this.run(
-        `CALL QUERY_FTS_INDEX('Node', '${INDEX.nodeText}', '${words}') RETURN node.id AS id, score ORDER BY score DESC, id LIMIT ${k}`,
+        `CALL QUERY_FTS_INDEX('${table}', '${index}', '${words}') RETURN node.id AS id, score ORDER BY score DESC, id LIMIT ${k}`,
       );
       return rows.map((r) => ({ id: r.id as string, score: toNumber(r.score) ?? 0 }));
     });

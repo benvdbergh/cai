@@ -77,6 +77,7 @@ function workspace(): string {
   const dir = mkdtempSync(join(tmpdir(), "cai-api-"));
   temps.push(dir);
   mkdirSync(join(dir, "model"));
+  mkdirSync(join(dir, "vault"));
   writeFileSync(join(dir, "workspace.yaml"), "name: api-test\n");
   writeFileSync(join(dir, "model", "domains.yaml"), "- id: org\n  root: vault/org\n- id: systems\n  root: vault/systems\n");
   writeFileSync(join(dir, "model", "types.yaml"), "- name: Team\n  prefix: TM\n  domain: org\n- name: App\n  prefix: AP\n  domain: systems\n");
@@ -131,6 +132,8 @@ describe("FEAT-016 on caid", () => {
       ["node.get", { id: "AP-1", include_working: true, include_target: true }],
       ["graph.query", { name: "neighborhood", params: { node_id: "AP-1" } }],
       ["graph.backup", {}],
+      ["ingest.run", {}],
+      ["ingest.last", {}],
     ];
     expect(calls.map((c) => c[0]).sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
     for (const [id, args] of calls) {

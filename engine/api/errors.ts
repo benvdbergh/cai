@@ -16,6 +16,7 @@ export const ERROR_STATUS = {
   "not-found": 404, // no such endpoint, or no such node, note or item
   "method-not-allowed": 405,
   conflict: 409, // the write clashes with what is stored (an ID in use, a changed item)
+  "vault-unreadable": 409, // the vault root (connectors.vault.root) is missing or its settings are invalid (FEAT-013)
   "too-large": 413, // the body is over 1 MB
   internal: 500, // anything else; the message never carries a stack trace
   unavailable: 503, // caid is stopping or its store is closed

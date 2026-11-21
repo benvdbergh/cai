@@ -98,11 +98,28 @@ export interface ChunkInput {
   id: string;
   node_id: string;
   heading_path: string[];
+  /** Vault path and line range of the section, for example `fleet/mv-eider.md#L8-L14`. */
   text_ref: string;
-  embedding: number[];
+  /**
+   * The section's words for the Chunk full-text index (FEAT-013): lowercased and sorted, so the
+   * index can match and weigh them but the section's text cannot be read back from the graph.
+   */
+  terms?: string;
+  /** Absent until an embedding provider embeds the section. */
+  embedding?: number[];
   entity_ids?: string[];
   entity_types?: string[];
   domains?: string[];
+}
+
+export interface StoredChunk {
+  id: string;
+  node_id: string;
+  heading_path: string[];
+  text_ref: string;
+  entity_ids: string[];
+  entity_types: string[];
+  domains: string[];
 }
 
 export interface NearestOptions {
@@ -123,6 +140,17 @@ export interface GraphStore {
   /** Writes the relationship row (core) and the generic Edge row in one transaction. */
   writeEdge(edge: EdgeInput): Promise<void>;
   writeChunk(chunk: ChunkInput): Promise<void>;
+  /**
+   * Replace an existing node's columns, in its typed row (core) and its generic row, in one
+   * transaction (FEAT-013). The kind, layer and type cannot change; edges are kept.
+   */
+  updateNode(node: NodeInput): Promise<void>;
+  /** Set `valid_to` on an edge's typed and generic rows (supersede, 03 · Lifecycle). */
+  closeEdge(id: string, validTo: string): Promise<void>;
+  /** Delete every chunk of a node; returns how many were deleted. */
+  deleteChunks(nodeId: string): Promise<number>;
+  /** Chunks by ID, in no particular order; unknown IDs are left out. */
+  getChunks(ids: string[]): Promise<StoredChunk[]>;
   /** The generic projection of a node. */
   getNode(id: string): Promise<StoredNode | undefined>;
   /** The generic projections of several nodes, in no particular order; unknown IDs are left out. */
@@ -158,6 +186,8 @@ export interface VectorStore {
    * (FEAT-008). Punctuation in `text` separates words; text with no words matches nothing.
    */
   textNodes(text: string, options: { k: number }): Promise<TextMatch[]>;
+  /** Full-text matches on the Chunk index (`terms`), best first, at most `k` (FEAT-013). */
+  textChunks(text: string, options: { k: number }): Promise<TextMatch[]>;
 }
 
 export type BackupTrigger = "daily" | "manual";

@@ -43,8 +43,10 @@ function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = []) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const calls = { text: [] as number[], vector: [] as NearestOptions[] };
   const store = {
-    graph: { getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])) },
+    graph: { getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), getChunks: async () => [] },
     vectors: {
+      textChunks: async () => [],
+      nearestChunks: async () => [],
       textNodes: async (_t: string, o: { k: number }) => {
         calls.text.push(o.k);
         return text.slice(0, o.k).map((id, i) => ({ id, score: 100 - i }));

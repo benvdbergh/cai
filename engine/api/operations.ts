@@ -123,6 +123,46 @@ const SEARCH_HIT: JsonSchema = object(
 
 const FINDING: JsonSchema = { type: "object", required: ["severity", "file", "item", "rule", "message"] };
 
+/** A passage: one heading section of a note (FEAT-013). */
+const CHUNK_HIT: JsonSchema = object(
+  {
+    id: str,
+    node_id: str,
+    path: str,
+    title: str,
+    heading_path: list(str),
+    text_ref: str,
+    entity_ids: list(str),
+    matched_by: list({ type: "string", enum: ["text", "vector"] }),
+    fused_score: { type: "number" },
+    priority: { type: "number" },
+    rank: { type: "number" },
+  },
+  ["id", "node_id", "title", "heading_path", "text_ref", "entity_ids", "matched_by", "fused_score", "priority", "rank"],
+);
+
+/** The report of one ingestion run (FEAT-013). */
+const INGEST_REPORT: JsonSchema = {
+  type: "object",
+  required: ["mode", "full", "added", "updated", "renamed", "archived", "needs_text", "unlinked", "entities_created", "edges_added", "edges_closed", "chunks", "embedded", "findings"],
+  properties: {
+    mode: { type: "string", enum: ["git", "hash"] },
+    full: bool,
+    added: list(str),
+    updated: list(str),
+    renamed: list(object({ from: str, to: str })),
+    archived: list(str),
+    needs_text: list(str),
+    unlinked: list(str),
+    entities_created: list(str),
+    edges_added: { type: "integer" },
+    edges_closed: { type: "integer" },
+    chunks: { type: "integer" },
+    embedded: bool,
+    findings: list(object({ path: str, severity: { type: "string", enum: ["error", "warning"] }, rule: str, message: str })),
+  },
+};
+
 // ---- The operations ------------------------------------------------------------------------
 
 export const OPERATIONS: Operation[] = [
@@ -162,7 +202,7 @@ export const OPERATIONS: Operation[] = [
     id: "search",
     method: "POST",
     path: "/search",
-    summary: "Hybrid search over nodes, ranked by fused score, layer weight and priority (FEAT-008).",
+    summary: "Hybrid search over nodes and passages, ranked by fused score, layer weight and priority (FEAT-008, FEAT-013).",
     body: object(
       {
         text: { type: "string", minLength: 1, description: "What to search for, in plain words." },
@@ -178,11 +218,11 @@ export const OPERATIONS: Operation[] = [
       },
       ["text"],
     ),
-    response: object({ nodes: list(SEARCH_HIT), chunks: list(anyObject) }),
+    response: object({ nodes: list(SEARCH_HIT), chunks: list(CHUNK_HIT) }),
     tool: {
       name: "search_context",
       description:
-        "Search the company knowledge graph. Returns the best-matching nodes (entities, notes, sources) with their IDs, type, domain and rank; cite the IDs in answers. By default only typed core knowledge in its current (baseline) state is searched; set include_working for free-form working memory and include_target for planned state. Filter by domain, type, kind, layer, vault folder or minimum confidence.",
+        "Search the company knowledge graph. Returns the best-matching nodes (entities, notes, sources) with their IDs, type, domain and rank, and the best-matching passages (heading sections of notes) with their note's ID, vault path and line range; cite the IDs in answers. By default only typed core knowledge in its current (baseline) state is searched; set include_working for free-form working memory and include_target for planned state. Filter by domain, type, kind, layer, vault folder or minimum confidence.",
       readOnly: true,
     },
   },
@@ -235,6 +275,21 @@ export const OPERATIONS: Operation[] = [
     response: object({
       backup: object({ name: str, path: str, created_at: str, trigger: { type: "string", enum: ["daily", "manual"] }, nodes: { type: "integer" }, edges: { type: "integer" }, chunks: { type: "integer" } }),
     }),
+  },
+  {
+    id: "ingest.run",
+    method: "POST",
+    path: "/ingest/run",
+    summary: "Run the vault change check and ingest what changed; full re-reads every file (FEAT-013).",
+    body: object({ full: { type: "boolean", default: false, description: "Re-read every file instead of only the changes." } }, []),
+    response: object({ ingest: INGEST_REPORT }),
+  },
+  {
+    id: "ingest.last",
+    method: "GET",
+    path: "/ingest/run",
+    summary: "The last ingestion run: its report or its error, and when it finished (FEAT-013).",
+    response: object({ ingest: { type: ["object", "null"], required: ["finished_at"] } }),
   },
 ];
 
