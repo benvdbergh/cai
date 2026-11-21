@@ -128,7 +128,14 @@ describe("FEAT-018 on the database", () => {
     const reply = await new CaidClient({ workspace: dir }).call(operation("workspace.get"));
     expect((reply.body as { name: string }).name).toBe("cli-test");
     child.kill("SIGTERM");
-    expect(await exited).toBe(0);
-    expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
+    if (process.platform === "win32") {
+      // Windows has no SIGTERM: kill() ends the process outright, so there is no clean stop to
+      // check. The stale session file then counts as no caid, because its process has ended.
+      await exited;
+      expect(readSession(dir)).toBeUndefined();
+    } else {
+      expect(await exited).toBe(0);
+      expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
+    }
   }, 60_000);
 });

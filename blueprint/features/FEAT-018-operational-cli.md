@@ -50,7 +50,7 @@ Outcome: a `cai` command with the commands whose engine parts exist: `serve`, `c
 - AC-018.3: Given a valid workspace, when `cai check` runs, then it exits 0; given a model error or an invalid `workspace.yaml`, then it prints the error and exits 1.
 - AC-018.4: Given a workspace in Git with a broken but unstaged model file, when `cai check --staged` runs, then it exits 0; once the broken file is staged, it exits 1; outside Git it says a repository is needed.
 - AC-018.5: Given a workspace without caid, when `cai backup` runs, then it takes a backup one-shot; given a running caid, then the backup goes through caid and `cai restore` refuses; once caid stops, `cai restore` restores.
-- AC-018.6: Given a workspace, when `cai serve` runs, then caid answers on the configured port, and on SIGTERM it stops, removes its session file and exits 0.
+- AC-018.6: Given a workspace, when `cai serve` runs, then caid answers on the configured port, and on SIGTERM it stops, removes its session file and exits 0. (Windows has no SIGTERM, so there the check is that a caid ended without a clean stop counts as not running.)
 
 ## Open questions
 
