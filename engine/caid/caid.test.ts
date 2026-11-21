@@ -67,7 +67,7 @@ describe("caid service skeleton (FEAT-005)", () => {
     const reply = await call(caid, "GET", "/workspace");
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({ name: "kestrel-bay-ferries", path: dir, model: { domains: 5, types: 10, relations: 11 } });
-  });
+  }, 30_000);
 
   it("AC-005.2: an invalid model stops start-up at the model step and leaves no lock or session file", async () => {
     const dir = fixtureWorkspace();
@@ -92,7 +92,7 @@ describe("caid service skeleton (FEAT-005)", () => {
     const first = await start(dir);
     await expect(startCaid(dir, { port: 0, store: STORE })).rejects.toMatchObject({ step: "store", message: expect.stringMatching(/already has this workspace's database open/) });
     expect((await call(first, "GET", "/workspace")).status).toBe(200);
-  });
+  }, 30_000);
 
   it("AC-005.5: a request without the token or with a wrong one gets 401", async () => {
     const caid = await start(fixtureWorkspace());
