@@ -129,6 +129,12 @@ export interface GraphStore {
   getTypedNode(id: string): Promise<StoredNode | undefined>;
   getEdge(id: string): Promise<StoredEdge | undefined>;
   getTypedEdge(id: string): Promise<StoredEdge | undefined>;
+  /**
+   * Run one read-only statement from the named query catalog (FEAT-004) inside a read-only
+   * transaction, with `params` passed as query parameters. Integers come back as numbers and
+   * timestamps as ISO 8601 strings. A statement that writes is refused.
+   */
+  readQuery(cypher: string, params?: Record<string, unknown>): Promise<Record<string, unknown>[]>;
   /** Names of the node and relationship tables in the database. */
   tables(): Promise<{ node: string[]; rel: string[] }>;
   /** Names of the vector and full-text indexes in the database. */
@@ -159,6 +165,7 @@ export type StoreErrorCode =
   | "not-found"
   | "duplicate-id"
   | "bad-input"
+  | "read-only"
   | "closed";
 
 export class StoreError extends Error {

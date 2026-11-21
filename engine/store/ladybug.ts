@@ -422,6 +422,25 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  // --- named queries -----------------------------------------------------------------------
+
+  readQuery(cypher: string, params: Params = {}): Promise<Row[]> {
+    return this.serial(async () => {
+      await this.run("BEGIN TRANSACTION READ ONLY");
+      let rows: Row[];
+      try {
+        rows = await this.run(cypher, params);
+        await this.run("COMMIT");
+      } catch (e) {
+        await this.run("ROLLBACK").catch(() => undefined);
+        const message = (e as Error).message;
+        if (/read-only transaction/i.test(message)) throw new StoreError("read-only", `A named query may not write: ${message}`);
+        throw e;
+      }
+      return rows.map((r) => plainRow(r));
+    });
+  }
+
   // --- introspection -----------------------------------------------------------------------
 
   tables(): Promise<{ node: string[]; rel: string[] }> {
@@ -449,6 +468,21 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     this.closed = true;
     return done;
   }
+}
+
+/** Plain values for a query row: bigint to number, Date to ISO 8601, recursively. */
+function plainValue(v: unknown): unknown {
+  if (typeof v === "bigint") return Number(v);
+  if (v instanceof Date) return v.toISOString();
+  if (Array.isArray(v)) return v.map(plainValue);
+  if (v !== null && typeof v === "object") return plainRow(v as Row);
+  return v;
+}
+
+function plainRow(r: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(r)) out[k] = plainValue(v);
+  return out;
 }
 
 type QueryResults = Awaited<ReturnType<InstanceType<typeof lbug.Connection>["query"]>>;
