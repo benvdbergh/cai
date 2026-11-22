@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { basename, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
-import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { type BackupSettings, type DailyBackups, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
@@ -16,7 +16,7 @@ import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
-import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
+import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers } from "./graph-routes.ts";
@@ -280,6 +280,31 @@ async function contextFor(op: Operation, req: IncomingMessage, url: URL, params:
   return { params, query, body, actor, ...(actor === "agent" && typeof profile === "string" && profile !== "" ? { profile } : {}) };
 }
 
+/**
+ * Recompute stored priority on the daily backup's schedule (03 · Priority).
+ * `schedule` is the same switch as that backup: `backup.daily` and `dailyBackups !== false`.
+ * The recompute runs after a daily backup is taken, not when that check skips or the backup fails.
+ */
+export function startDailyPriority(
+  store: Store,
+  backups: BackupSettings,
+  ranking: RankingSettings,
+  schedule: boolean,
+  options: { checkMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
+): DailyBackups | undefined {
+  if (!schedule) return undefined;
+  return startDailyBackups(store, backups, {
+    ...options,
+    onDaily: async () => {
+      try {
+        await recomputePriorities(store, { ranking });
+      } catch (e) {
+        console.error(`caid: the daily priority recompute failed: ${(e as Error).message}`);
+      }
+    },
+  });
+}
+
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
@@ -332,7 +357,12 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const ingest = (full: boolean): Promise<IngestReport> => {
     const run = ingestQueue.then(async () => {
       try {
-        const report = await ingestVault(store, model, dir, { graph: config.graph, ...(full ? { check: { full: true } } : {}), ...(embedTexts ? { embed: embedTexts } : {}) });
+        const report = await ingestVault(store, model, dir, {
+          graph: config.graph,
+          ranking: config.search.ranking,
+          ...(full ? { check: { full: true } } : {}),
+          ...(embedTexts ? { embed: embedTexts } : {}),
+        });
         lastIngest = { report, finished_at: new Date().toISOString() };
         return report;
       } catch (e) {
@@ -455,7 +485,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
   }
 
-  const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
+  const daily = startDailyPriority(store, backups, config.search.ranking, backups.daily && options.dailyBackups !== false);
   // 04 · Change detection: when caid was stopped nothing ran, so a start catches up from the diff.
   // It runs behind the listening service; a failure is kept for GET /ingest/run.
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);

@@ -163,11 +163,12 @@ export interface DailyBackups {
 /**
  * While caid runs: take a daily backup now if the newest backup is a day old or there is none,
  * then check again every `checkMs`. Failures go to `onError` and are retried on the next check.
+ * `onDaily` runs only after that backup is taken, not when this check skips or the backup fails.
  */
 export function startDailyBackups(
   store: Store,
   settings: BackupSettings,
-  options: { checkMs?: number; now?: () => Date; onError?: (e: unknown) => void } = {},
+  options: { checkMs?: number; now?: () => Date; onError?: (e: unknown) => void; onDaily?: () => Promise<void> | void } = {},
 ): DailyBackups {
   const now = options.now ?? (() => new Date());
   const onError = options.onError ?? ((e: unknown) => console.error(`caid: the daily graph backup failed: ${(e as Error).message}`));
@@ -179,6 +180,7 @@ export function startDailyBackups(
       const newest = listBackups(settings)[0];
       if (newest && now().getTime() - Date.parse(newest.created_at) < DAY_MS) return;
       await takeBackup(store, settings, "daily", now());
+      await options.onDaily?.();
     })()
       .catch(onError)
       .finally(() => {

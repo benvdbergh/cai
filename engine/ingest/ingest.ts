@@ -8,6 +8,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
 import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { recomputePriorities, type RankingSettings } from "../search/index.ts";
 import type { NodeInput, Store, StoredNode } from "../store/index.ts";
 import { isTextFile, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 
@@ -27,6 +28,8 @@ export interface IngestOptions {
   embed?: Embed;
   /** `confidence.*` settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
   graph?: GraphSettings;
+  /** `ranking.*` already read from workspace.yaml. Omitted values use 03 · Priority's defaults. */
+  ranking?: RankingSettings;
   now?: () => Date;
 }
 
@@ -96,7 +99,8 @@ function domainOfFile(model: ModelLoadResult, workspace: string, abs: string): s
 
 /**
  * Run the vault change check and ingest what it lists (FEAT-013). The check's cursor is saved
- * only after every change is written, so a failed run is repeated in full next time.
+ * only after every change is written, so a failed run is repeated in full next time. Stored
+ * priority is recomputed after that save (03 · Priority), and not when the run fails first.
  */
 export async function ingestVault(store: Store, model: ModelLoadResult, workspaceDir: string, options: IngestOptions = {}): Promise<IngestReport> {
   const workspace = resolve(workspaceDir);
@@ -426,6 +430,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   }
 
   await check.save();
+  // The cursor moved, so this run landed. A throw before save leaves priority and the cursor alone.
+  await recomputePriorities(store, {
+    ...(options.ranking ? { ranking: options.ranking } : {}),
+    ...(options.now ? { now: options.now() } : {}),
+  });
   return report;
 }
 
