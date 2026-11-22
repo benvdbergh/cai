@@ -10,6 +10,7 @@ import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
+import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
@@ -44,6 +45,11 @@ export interface CaidOptions {
   dailyBackups?: boolean;
   /** false skips the catch-up ingestion of vault changes at start (FEAT-013). */
   ingestOnStart?: boolean;
+  /**
+   * The embedding provider (FEAT-019). By default caid uses the one `embedding.provider` names;
+   * false turns embedding off for this run, as `embedding.provider: none` does.
+   */
+  embedder?: Embedder | false;
 }
 
 /** Contents of `.state/caid.json`, the session file clients read to find caid and its token. */
@@ -70,6 +76,7 @@ export interface WorkspaceConfig {
   autonomy: AutonomySettings;
   search: ReturnType<typeof searchSettingsFrom>;
   graph: GraphSettings;
+  embedding: EmbeddingSettings;
 }
 
 /** Read and check `workspace.yaml` as caid's first start-up step does; `cai check` runs it too. */
@@ -108,7 +115,13 @@ export function readWorkspace(dir: string): WorkspaceConfig {
   } catch (e) {
     throw new CaidStartError("workspace", (e as Error).message);
   }
-  return { name, port, autonomy, search: searchSettings, graph };
+  let embedding: EmbeddingSettings;
+  try {
+    embedding = readEmbeddingSettings(cfg);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
+  return { name, port, autonomy, search: searchSettings, graph, embedding };
 }
 
 const QUERY_ERRORS: Record<string, ErrorCode> = {
@@ -285,7 +298,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
 
   let store: Store;
   try {
-    store = await openStore(dir, model, options.store);
+    store = await openStore(dir, model, { dimensions: config.embedding.dimensions, ...options.store });
   } catch (e) {
     throw new CaidStartError("store", (e as Error).message);
   }
@@ -303,13 +316,20 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const sessionFile = join(dir, ".state", "caid.json");
   let port = options.port ?? config.port;
 
+  // FEAT-019: the provider is called lazily, so caid starts whether or not the runtime is up.
+  // Vectors must fit the database, so a store option that overrides the size (tests) wins.
+  const dimensions = options.store?.dimensions ?? config.embedding.dimensions;
+  const embedder = options.embedder === false ? undefined : (options.embedder ?? localEmbedder({ ...config.embedding, dimensions }));
+  const embedTexts = embedder ? (texts: string[]) => embedder.embed(texts) : undefined;
+  const embedText = embedder ? async (text: string) => (await embedder.embed([text]))[0]! : undefined;
+
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
   let lastIngest: { report?: IngestReport; error?: string; finished_at: string } | undefined;
   const ingest = (full: boolean): Promise<IngestReport> => {
     const run = ingestQueue.then(async () => {
       try {
-        const report = await ingestVault(store, model, dir, full ? { check: { full: true } } : {});
+        const report = await ingestVault(store, model, dir, { ...(full ? { check: { full: true } } : {}), ...(embedTexts ? { embed: embedTexts } : {}) });
         lastIngest = { report, finished_at: new Date().toISOString() };
         return report;
       } catch (e) {
@@ -324,7 +344,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
   const handlers: Record<string, Handler> = {
-    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy }),
+    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({
       domains: model.domains,
@@ -345,8 +365,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       }
     },
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
-    // FEAT-008: full-text only until an embedding provider exists.
-    search: async ({ body }) => search(store, body as never, config.search),
+    // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
+    search: async ({ body }) => search(store, body as never, { ...config.search, ...(embedText ? { embed: embedText } : {}) }),
     "node.get": async ({ params, query }) =>
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
     "graph.query": async ({ body }) => {

@@ -16,6 +16,8 @@ export interface GraphRouteContext {
   model: ModelLoadResult;
   settings: GraphSettings;
   autonomy: AutonomyGate;
+  /** Embeds a text for remember's similarity check (FEAT-019); absent when embedding is off. */
+  embedText?: (text: string) => Promise<number[]>;
 }
 
 /** Refused: 403 blocked. Queued: the answer says so; nothing is applied until a person decides. */
@@ -28,7 +30,7 @@ function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, 
 const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
 
 export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler> {
-  const { store, model, settings, autonomy } = c;
+  const { store, model, settings, autonomy, embedText } = c;
   return {
     "edges.set": async (ctx) => {
       const id = ctx.params.id!;
@@ -60,7 +62,7 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
       const request = parseRememberRequest(ctx.body);
       const decision = gate(autonomy, ctx, { class: "working.write", targets: [], summary: `remember ${request.title}` });
       if (decision.outcome === "queue") return queued(decision);
-      return remember(store, model, settings, request);
+      return remember(store, model, settings, request, embedText ? { embed: embedText } : {});
     },
 
     "working.promote": async (ctx) => {

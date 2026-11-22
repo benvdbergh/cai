@@ -83,7 +83,9 @@ function call(caid: Caid, token: string, method: string, path: string, body?: un
 }
 
 async function withCaid<T>(ws: string, store: OpenOptions | undefined, fn: (caid: Caid, token: string) => Promise<T>): Promise<T> {
-  const caid = await startCaid(ws, { port: 0, store, dailyBackups: false, ingestOnStart: false });
+  // The recorded score (caid-search.json) is full-text search; embedding stays off so a local
+  // embedding runtime does not change it (FEAT-019). A hybrid score is a separate record.
+  const caid = await startCaid(ws, { port: 0, store, dailyBackups: false, ingestOnStart: false, embedder: false });
   try {
     const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
     return await fn(caid, token);

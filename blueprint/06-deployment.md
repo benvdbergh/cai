@@ -82,7 +82,7 @@ The graph database's vector and full-text extensions are not bundled with the `@
 | `promotion.*`, `resolution.merge_threshold`, `working.extract_from_notes` | 01 · Settings |
 | `ranking.*` | 03 · Settings (table in Priority) |
 | `embedding.provider`, `agent.provider` | 05 · Settings |
-| `embedding.idle_minutes`, `embedding.dimensions`, `schedules.*`, `ports.caid`, `ports.embedding` | 06 · Settings (below) |
+| `embedding.idle_minutes`, `embedding.dimensions`, `embedding.model`, `schedules.*`, `ports.caid`, `ports.embedding` | 06 · Settings (below) |
 | `health.thresholds.*`, `health.weights.*` | 01 · Settings |
 | `studio.highlight_color` | 02 · Settings |
 
@@ -157,6 +157,7 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 | --- | --- | --- |
 | `embedding.idle_minutes` | 10 | Minutes before the local embedding model stops |
 | `embedding.dimensions` | 768 | Size of the embedding vectors; fixed when the graph database is created (FEAT-003) |
+| `embedding.model` | `nomic-embed-text` | Model the local embedding runtime embeds with (proposed, FEAT-019) |
 | `schedules.*` | per automation | OS-scheduler schedules |
 | `ports.caid`, `ports.embedding` | 7421, 11434 | Local ports |
 | `backup.dir` | `backups` | Folder for graph backups, relative to the workspace; not inside `.state/` (FEAT-009) |

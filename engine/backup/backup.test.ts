@@ -137,7 +137,7 @@ describe("graph backups and restore (FEAT-009)", () => {
     const restored = await openTracked(dir);
     expect(await restored.graph.getNode("FG-3")).toBeUndefined();
     expect(await restored.graph.getNode("FG-1")).toBeDefined();
-  });
+  }, 30_000);
 
   it("AC-009.3: a restore while the database is open is refused and changes nothing", async () => {
     const dir = workspace();

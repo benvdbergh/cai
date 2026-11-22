@@ -4,6 +4,8 @@
 import { CaidClient, ClientError, findWorkspace, operation, readSession, replyError } from "../engine/api/index.ts";
 import { readBackupSettings, restoreBackup, takeBackup } from "../engine/backup/index.ts";
 import { CaidStartError, readWorkspace, startCaid } from "../engine/caid/index.ts";
+import { localEmbedder } from "../engine/embed/index.ts";
+import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
 import { loadModel } from "../engine/model/load.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
@@ -53,7 +55,6 @@ export const PLANNED: Record<string, string> = {
   setup: "install (Phase 5, 06 · Install and upgrade)",
   migrate: "install and upgrade (06 · Install and upgrade)",
   workspace: "the workspace lifecycle (01 · Workspace lifecycle)",
-  ingest: "the ingestion task (Phase 1)",
   run: "the automation runner (Phase 4)",
   test: "fixture tests against sample workspaces (06 · Tests)",
   "sync-agents": "agent adapters and domain skills (Phase 2)",
@@ -170,7 +171,7 @@ const COMMANDS: Record<string, Command> = {
           if (err) throw new Error(`caid answered ${err.code}: ${err.message}`);
           b = (reply.body as { backup: { path: string; nodes: number; edges: number; chunks: number } }).backup;
         } else {
-          const store = await openStore(dir, loadModel(dir));
+          const store = await openStore(dir, loadModel(dir), { dimensions: readWorkspace(dir).embedding.dimensions });
           try {
             b = await takeBackup(store, readBackupSettings(dir), "manual");
           } finally {
@@ -183,6 +184,55 @@ const COMMANDS: Record<string, Command> = {
         io.err(`The backup did not complete: ${(e as Error).message}`);
         return EXIT.failed;
       }
+    },
+  },
+  ingest: {
+    usage: "cai ingest run [--full] [--workspace <folder>]",
+    summary: "Ingest what changed in the vault: through the running caid, or one-shot when none runs. Git hooks and the OS scheduler call it.",
+    flags: ["workspace", "full"],
+    async run(args, io) {
+      if (args.positionals[0] !== "run" || args.positionals.length > 1) {
+        io.err(`Usage: cai ingest run [--full] [--workspace <folder>]. The other ingest commands come with Phase 2 (scan, plan and apply).`);
+        return EXIT.usage;
+      }
+      const dir = workspaceOf(args, io);
+      if (!dir) return EXIT.usage;
+      const full = args.flags.full === true;
+      let report: IngestReport;
+      try {
+        if (readSession(dir)) {
+          const reply = await new CaidClient({ workspace: dir }).call(operation("ingest.run"), full ? { full: true } : {});
+          const err = replyError(reply);
+          if (err) throw new Error(`caid answered ${err.code}: ${err.message}`);
+          report = (reply.body as { ingest: IngestReport }).ingest;
+        } else {
+          // One-shot: the same steps caid runs, holding the database lock for the run (04 · Single writer).
+          const config = readWorkspace(dir);
+          const model = loadModel(dir);
+          if (!model.valid) throw new Error("the model is invalid; run cai check to see why.");
+          const store = await openStore(dir, model, { dimensions: config.embedding.dimensions });
+          try {
+            const embedder = localEmbedder(config.embedding);
+            report = await ingestVault(store, model, dir, { ...(full ? { check: { full: true } } : {}), ...(embedder ? { embed: (t: string[]) => embedder.embed(t) } : {}) });
+          } finally {
+            await store.close();
+          }
+        }
+      } catch (e) {
+        io.err(e instanceof StoreError && e.code === "locked" ? `${e.message} caid may be starting; try again.` : `The ingestion did not complete: ${(e as Error).message}`);
+        return EXIT.failed;
+      }
+      const renamed = report.renamed.length;
+      io.out(
+        `Ingested ${report.mode === "git" ? "from Git" : "by content hash"}${report.full ? " (full)" : ""}: ${report.added.length} added, ${report.updated.length} updated, ${renamed} renamed, ${report.archived.length} archived; ${report.chunks} chunks${report.embedded ? ", embedded" : ", not embedded"}.`,
+      );
+      if (report.unlinked.length > 0) io.out(`${report.unlinked.length} notes are linked to no entity.`);
+      if (report.needs_text.length > 0) io.out(`${report.needs_text.length} files need text and were not indexed.`);
+      for (const f of report.findings) io.out(`${f.severity} ${f.path || "(run)"} ${f.rule}: ${f.message}`);
+      const errors = report.findings.filter((f) => f.severity === "error").length;
+      // A note with a front matter error is reported, not a failed run: the hook must not block a commit on it.
+      if (errors > 0) io.out(`${errors} front matter errors; the notes were indexed where possible.`);
+      return EXIT.ok;
     },
   },
   restore: {
