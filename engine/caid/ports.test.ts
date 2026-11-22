@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CaidClient, operation } from "../api/index.ts";
 import { DEFAULT_EMBEDDING_PORT } from "../embed/index.ts";
 import { startFakeRuntime } from "../embed/fake-runtime.ts";
 import { DEFAULT_PORT, readWorkspace, startCaid } from "./index.ts";
@@ -56,6 +57,8 @@ describe("A4: the caid port", () => {
       const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false });
       try {
         const report = await caid.ingesting();
+        const last = await new CaidClient({ workspace: dir }).call(operation("ingest.last"));
+        expect((last.body as { ingest: { error?: string } }).ingest.error).toBeUndefined();
         expect(report?.embedded).toBe(true);
         expect(report?.findings.filter((f) => f.rule === "embedding.unavailable")).toEqual([]);
         expect(runtime.requests.length).toBeGreaterThan(0);
