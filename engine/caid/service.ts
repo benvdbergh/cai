@@ -1,6 +1,7 @@
 // caid, the engine service (FEAT-005; 04 · Responsibilities of caid, 05 · HTTP API and MCP tools).
 // One process per workspace: loads workspace.yaml and the model, holds the store as the only
 // writer, and serves the HTTP API on 127.0.0.1 behind a per-session token.
+import { execFileSync } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -280,6 +281,29 @@ async function contextFor(op: Operation, req: IncomingMessage, url: URL, params:
   return { params, query, body, actor, ...(actor === "agent" && typeof profile === "string" && profile !== "" ? { profile } : {}) };
 }
 
+function commandError(e: unknown): string {
+  const err = e as { stderr?: unknown; message?: string };
+  const stderr = typeof err.stderr === "string" ? err.stderr : Buffer.isBuffer(err.stderr) ? err.stderr.toString("utf8") : "";
+  return (stderr || err.message || String(e)).trim();
+}
+
+/** FEAT-005 behaviour 9. POSIX keeps mode 0o600. Windows chmod ignores the DACL, so set one with icacls. */
+function protectSessionFile(file: string): void {
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o600); // the mode on create is masked by the umask
+    return;
+  }
+  try {
+    const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
+    const sid = /"(S-\d+(?:-\d+)+)"/.exec(csv)?.[1];
+    if (!sid) throw new Error(`whoami did not report the current user's SID: ${csv.trim()}`);
+    // Drop inherited ACEs (other accounts that can read the workspace) and grant only this user.
+    execFileSync("icacls", [file, "/inheritance:r", "/grant:r", `*${sid}:(R,W,D)`], { windowsHide: true, stdio: "pipe" });
+  } catch (e) {
+    throw new Error(commandError(e));
+  }
+}
+
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
@@ -441,18 +465,22 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
   port = (server.address() as AddressInfo).port;
 
+  const abandonListen = async (message: string): Promise<never> => {
+    rmSync(sessionFile, { force: true });
+    await new Promise<void>((ok) => server.close(() => ok()));
+    await store.close();
+    throw new CaidStartError("listen", message);
+  };
   const session: SessionFile = { pid: process.pid, port, token, started_at: startedAt };
   try {
     writeFileSync(sessionFile, JSON.stringify(session, null, 2), { mode: 0o600 });
   } catch (e) {
-    await new Promise<void>((ok) => server.close(() => ok()));
-    await store.close();
-    throw new CaidStartError("listen", `caid cannot write ${sessionFile}: ${(e as Error).message}`);
+    await abandonListen(`caid cannot write ${sessionFile}: ${(e as Error).message}`);
   }
   try {
-    chmodSync(sessionFile, 0o600); // the mode on create is masked by the umask
-  } catch {
-    // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
+    protectSessionFile(sessionFile);
+  } catch (e) {
+    await abandonListen(`caid cannot restrict ${sessionFile} to the current user: ${(e as Error).message}`);
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
