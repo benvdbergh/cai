@@ -35,7 +35,7 @@ Outcome: a `cai` command with the commands whose engine parts exist: `serve`, `c
 
 ## Behaviour
 
-1. `cai help` (or `--help`) prints the commands with their usage; `cai` alone prints the same and exits 2. An unknown command or an option the command does not take is a usage error (exit 2) that names it.
+1. `cai help` (or `--help`) prints the commands with their usage; `cai` alone prints the same and exits 2. An unknown command, an option the command does not take, or a value option (`--workspace`, `--port`) given without its value is a usage error (exit 2) that names it.
 2. A command of 05 · Operational CLI that is not built yet exits 2 with "cai `<command>` is not available yet; it comes with `<task>`."
 3. `cai serve [--workspace <folder>] [--port <port>]` starts caid (FEAT-005), prints where it serves and where the token is, and stops cleanly on SIGINT or SIGTERM (exit 0). A refused start prints the failing step and reason and exits 1. A bare folder argument (`cai serve <folder>`) is accepted too.
 4. `cai check` reads `workspace.yaml` (port, autonomy, ranking and backup settings) and loads the model. Each model finding is printed as `<severity> model/<file>[:<line>] (<item>): <message> [<rule>]`, errors on stderr and warnings on stdout, then a summary line. Any error exits 1; warnings alone exit 0.
@@ -45,7 +45,7 @@ Outcome: a `cai` command with the commands whose engine parts exist: `serve`, `c
 
 ## Acceptance criteria
 
-- AC-018.1: Given the CLI, when `cai help` runs, then every command is listed; when no command, an unknown command or an unknown option is given, then it exits 2 and names the problem.
+- AC-018.1: Given the CLI, when `cai help` runs, then every command is listed; when no command, an unknown command, an unknown option or a value option without its value is given, then it exits 2 and names the problem.
 - AC-018.2: Given a command of 05 that is not built yet, when it runs, then it exits 2 and says it is not available yet.
 - AC-018.3: Given a valid workspace, when `cai check` runs, then it exits 0; given a model error or an invalid `workspace.yaml`, then it prints the error and exits 1.
 - AC-018.4: Given a workspace in Git with a broken but unstaged model file, when `cai check --staged` runs, then it exits 0; once the broken file is staged, it exits 1; outside Git it says a repository is needed.

@@ -54,6 +54,11 @@ describe("FEAT-018 operational CLI", () => {
     expect([unknown.code, unknown.err]).toEqual([EXIT.usage, expect.stringContaining("Unknown command")]);
     const option = await cai("check", "--verbose", "--workspace", workspace());
     expect([option.code, option.err]).toEqual([EXIT.usage, expect.stringContaining("--verbose")]);
+    // A value option without its value does not fall back to CAI_WORKSPACE or the working folder.
+    for (const argv of [["check", "--workspace"], ["check", "--workspace", "--staged"], ["serve", "--port"]]) {
+      const missing = await cai(...argv);
+      expect([missing.code, missing.err]).toEqual([EXIT.usage, expect.stringMatching(/^--(workspace|port) needs a value/)]);
+    }
   });
 
   it("AC-018.2: a command of 05 that is not built yet says which task brings it", async () => {

@@ -228,3 +228,16 @@ export async function rejectEdge(store: Store, id: string): Promise<void> {
 export async function closeEdge(store: Store, id: string, at = new Date().toISOString(), props?: Record<string, unknown>): Promise<void> {
   await store.graph.updateEdge(id, { valid_to: at, props });
 }
+
+/**
+ * The current core edges `p` would supersede if it were proposed now (FEAT-010 behaviour 6), without
+ * writing anything. caid uses it to check the `edge.supersede` autonomy level before `proposeEdge`
+ * (FEAT-006). Empty for a working edge, a relation of cardinality many, or an edge that already exists.
+ */
+export async function wouldSupersede(store: Store, model: ModelLoadResult, p: EdgeProposal): Promise<string[]> {
+  if ((p.layer ?? "core") !== "core" || relationOf(model, p.type)?.cardinality !== "one") return [];
+  const state: State = p.state ?? "baseline";
+  if ((await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer: "core", state, current: true })).length > 0) return [];
+  const others = await store.graph.findEdges({ from: p.from, type: p.type, layer: "core", state, current: true });
+  return others.filter((e) => e.to !== p.to && !isRejected(e)).map((e) => e.id);
+}

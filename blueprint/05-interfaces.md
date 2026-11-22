@@ -170,7 +170,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 - caid refuses to start on an invalid workspace config or model (→ 04 · Responsibilities of caid) and when another caid holds the database lock.
 - Non-local origins and calls without the session token are rejected.
 - `validate_notes` returns each validation error with its field and rule; the Studio shows the same as diagnostics.
-- Tool calls at autonomy level `propose` are queued, not executed (`202`); at `blocked` they are refused (`403 blocked`).
+- Tool calls at autonomy level `propose` are queued, not executed (answered `status: queued`, FEAT-016); at `blocked` they are refused (`403 blocked`).
 - Error codes, their HTTP statuses and the error body are in FEAT-016; MCP tools return the same codes as tool errors (FEAT-017).
 - Connector status is `GET /connectors` (→ 02 · Connectors).
 - Source freshness and Source link integrity are the health checks that surface connector problems (→ 01).
