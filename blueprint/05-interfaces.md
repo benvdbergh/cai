@@ -37,7 +37,7 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 | Area | HTTP endpoint (Studio, cai-mcp) | MCP tool |
 | --- | --- | --- |
 | Workspace | `GET /workspace`, `POST /workspace/activate` | none (Studio and CLI) |
-| Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`, `as_of`; returns nodes and chunks with rank | `search_context` |
+| Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`; `as_of` is not accepted yet (refused as `bad-param`; it comes with the edge traversal, G5); returns nodes and chunks with rank | `search_context` |
 | Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority (FEAT-016) | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
 | Graph backup | `POST /graph/backup`: a manual backup of the graph (FEAT-009); restoring runs with caid stopped | none (Studio and CLI) |

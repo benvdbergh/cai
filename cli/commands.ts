@@ -213,7 +213,7 @@ const COMMANDS: Record<string, Command> = {
           const store = await openStore(dir, model, { dimensions: config.embedding.dimensions });
           try {
             const embedder = localEmbedder(config.embedding);
-            report = await ingestVault(store, model, dir, { ...(full ? { check: { full: true } } : {}), ...(embedder ? { embed: (t: string[]) => embedder.embed(t) } : {}) });
+            report = await ingestVault(store, model, dir, { graph: config.graph, ...(full ? { check: { full: true } } : {}), ...(embedder ? { embed: (t: string[]) => embedder.embed(t) } : {}) });
           } finally {
             await store.close();
           }
@@ -226,6 +226,7 @@ const COMMANDS: Record<string, Command> = {
       io.out(
         `Ingested ${report.mode === "git" ? "from Git" : "by content hash"}${report.full ? " (full)" : ""}: ${report.added.length} added, ${report.updated.length} updated, ${renamed} renamed, ${report.archived.length} archived; ${report.chunks} chunks${report.embedded ? ", embedded" : ", not embedded"}.`,
       );
+      if (report.relinked.length > 0) io.out(`${report.relinked.length} earlier notes were linked to entities that this run created.`);
       if (report.unlinked.length > 0) io.out(`${report.unlinked.length} notes are linked to no entity.`);
       if (report.needs_text.length > 0) io.out(`${report.needs_text.length} files need text and were not indexed.`);
       for (const f of report.findings) io.out(`${f.severity} ${f.path || "(run)"} ${f.rule}: ${f.message}`);

@@ -21,12 +21,20 @@ export class EmbeddingUnavailableError extends Error {
   }
 }
 
+export type EmbedPurpose = "document" | "query";
+
+/** A search is waiting on a query embedding, so it gives up sooner than a first model load may take. */
+export const EMBED_QUERY_TIMEOUT_MS = 15_000;
+
 export interface Embedder {
   /** Where requests go, for messages: `http://127.0.0.1:<port>`. */
   readonly url: string;
   readonly dimensions: number;
-  /** One vector per text, in order. Throws EmbeddingUnavailableError. */
-  embed(texts: string[]): Promise<number[][]>;
+  /**
+   * One vector per text, in order. `purpose` picks the model's prefix: "document" (the default) for
+   * what is stored, "query" for what a person searches. Throws EmbeddingUnavailableError.
+   */
+  embed(texts: string[], purpose?: EmbedPurpose): Promise<number[][]>;
 }
 
 function post(port: number, path: string, body: unknown, timeoutMs: number): Promise<{ status: number; text: string }> {
@@ -54,10 +62,12 @@ export function localEmbedder(settings: EmbeddingSettings, options: { timeoutMs?
   const unavailable = (why: string) => new EmbeddingUnavailableError(`The embedding runtime at ${url} (model ${settings.model}): ${why}`);
   const now = options.now ?? Date.now;
   let down: { until: number; error: EmbeddingUnavailableError } | undefined;
-  const call = async (texts: string[]): Promise<number[][]> => {
+  const call = async (texts: string[], purpose: EmbedPurpose): Promise<number[][]> => {
     let res;
+    const prefix = purpose === "query" ? settings.queryPrefix : settings.documentPrefix;
+    const timeout = options.timeoutMs ?? (purpose === "query" ? EMBED_QUERY_TIMEOUT_MS : EMBED_TIMEOUT_MS);
     try {
-      res = await post(settings.port, "/api/embed", { model: settings.model, input: texts, keep_alive: `${settings.idleMinutes}m` }, options.timeoutMs ?? EMBED_TIMEOUT_MS);
+      res = await post(settings.port, "/api/embed", { model: settings.model, input: prefix ? texts.map((t) => prefix + t) : texts, keep_alive: `${settings.idleMinutes}m` }, timeout);
     } catch (e) {
       throw unavailable(`cannot be reached (${(e as Error).message}).`);
     }
@@ -80,11 +90,11 @@ export function localEmbedder(settings: EmbeddingSettings, options: { timeoutMs?
   return {
     url,
     dimensions: settings.dimensions,
-    async embed(texts) {
+    async embed(texts, purpose = "document") {
       if (texts.length === 0) return [];
       if (down && now() < down.until) throw down.error;
       try {
-        const vectors = await call(texts);
+        const vectors = await call(texts, purpose);
         down = undefined;
         return vectors;
       } catch (e) {

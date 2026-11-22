@@ -31,8 +31,11 @@ export interface ParsedNote {
   sections: Section[];
 }
 
-const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
-const FENCE = /^[ \t]{0,3}(```|~~~)/;
+// An optional closing run of #s counts only after a space ("## Title ##"), so "# Migrating to C#" keeps its #.
+const HEADING = /^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+// A code fence opens with three or more backticks or tildes (CommonMark); a closing fence uses the same
+// character, is at least as long and has nothing after it.
+const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;
 
 function fileTitle(path: string): string {
   const name = path.split("/").pop() ?? path;
@@ -66,7 +69,7 @@ export function parseNote(path: string, content: string): ParsedNote {
   let current: Section = { heading_path: [], start: bodyStart + 1, end: bodyStart, text: "" };
   let body: string[] = [];
   let firstH1: string | undefined;
-  let inFence = false;
+  let fence: { char: string; length: number } | undefined;
   const flush = () => {
     const text = body.join("\n").trim();
     if (text !== "" || current.heading_path.length > 0) sections.push({ ...current, text });
@@ -74,8 +77,18 @@ export function parseNote(path: string, content: string): ParsedNote {
   };
   for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i]!;
-    if (FENCE.test(line)) inFence = !inFence;
-    const m = inFence ? null : HEADING.exec(line);
+    const f = FENCE.exec(line);
+    let isFenceLine = false;
+    if (fence) {
+      if (f && f[1]![0] === fence.char && f[1]!.length >= fence.length && f[2]!.trim() === "") {
+        fence = undefined;
+        isFenceLine = true;
+      }
+    } else if (f && !(f[1]![0] === "`" && f[2]!.includes("`"))) {
+      fence = { char: f[1]![0]!, length: f[1]!.length };
+      isFenceLine = true;
+    }
+    const m = fence || isFenceLine ? null : HEADING.exec(line);
     if (m) {
       flush();
       const level = m[1]!.length;

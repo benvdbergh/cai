@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
 import { loadModel } from "../model/load.ts";
-import { type NearestOptions, openStore, type Store, type StoredNode } from "../store/index.ts";
+import { type NearestOptions, openStore, type Store, type StoredChunk, type StoredNode } from "../store/index.ts";
 import { computePriority, DEFAULT_RANKING, fuse, RRF_K, search, SearchError, searchSettingsFrom } from "./index.ts";
 
 const NOW = new Date("2026-11-21T00:00:00Z");
@@ -39,13 +39,13 @@ function node(id: string, over: Partial<StoredNode> = {}): StoredNode {
 }
 
 /** A stand-in store: `text` and `vector` are the ranked ID lists the two indexes return. */
-function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = []) {
+function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = [], chunks: StoredChunk[] = []) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const calls = { text: [] as number[], vector: [] as NearestOptions[] };
   const store = {
-    graph: { getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), getChunks: async () => [] },
+    graph: { getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), getChunks: async (ids: string[]) => chunks.filter((c) => ids.includes(c.id)) },
     vectors: {
-      textChunks: async () => [],
+      textChunks: async (_t: string, o: { k: number }) => chunks.slice(0, o.k).map((c, i) => ({ id: c.id, score: 100 - i })),
       nearestChunks: async () => [],
       textNodes: async (_t: string, o: { k: number }) => {
         calls.text.push(o.k);
@@ -164,6 +164,23 @@ describe("FEAT-008 ranking and filters", () => {
     const r = await search(store, { text: "x", limit: 1 }, { now: NOW });
     expect(r.nodes.map((h) => h.id)).toEqual(["AP-LATE"]);
     expect(calls.text).toEqual([200, 800]);
+  });
+
+  it("AC-008.8: never asks an index for more than 25,600 candidates", async () => {
+    const working = Array.from({ length: 30_000 }, (_, i) => node(`MEM-${String(i).padStart(5, "0")}`, { layer: "working", state: null }));
+    const { store, calls } = fakeStore(working, working.map((n) => n.id));
+    const r = await search(store, { text: "x", limit: 1 }, { now: NOW });
+    expect(r.nodes).toEqual([]);
+    expect(calls.text).toEqual([200, 800, 3200, 12_800, 25_600]);
+  });
+
+  it("AC-008.5: a type filter on passages matches the entity types the note describes", async () => {
+    const notes = [node("NOTE-1", { kind: "note", type: "Note", domain: null }), node("NOTE-2", { kind: "note", type: "Note", domain: null })];
+    const chunk = (id: string, note: string, types: string[]): StoredChunk => ({ id, node_id: note, heading_path: [], text_ref: `${note}.md#L1-L2`, entity_ids: [], entity_types: types, domains: [] });
+    const { store } = fakeStore(notes, [], [], [chunk("NOTE-1#1", "NOTE-1", ["App"]), chunk("NOTE-2#1", "NOTE-2", ["Team"])]);
+    expect((await search(store, { text: "x", type: "App" }, { now: NOW })).chunks.map((c) => c.id)).toEqual(["NOTE-1#1"]);
+    expect((await search(store, { text: "x", type: "Note" }, { now: NOW })).chunks).toHaveLength(2);
+    expect((await search(store, { text: "x" }, { now: NOW })).chunks).toHaveLength(2);
   });
 
   it("AC-008.9: archived nodes are left out", async () => {
