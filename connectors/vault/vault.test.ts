@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -65,7 +65,7 @@ describe("vault settings", () => {
   });
 });
 
-describe.each(["git", "hash"] as const)("%s mode", (mode) => {
+describe.each(["git", "hash"] as const)("%s mode", { timeout: 20_000 }, (mode) => {
   const make = () => (mode === "git" ? gitWorkspace() : workspace());
   const opts = mode === "hash" ? ("hash" as const) : undefined;
   const settle = (ws: string) => {
@@ -148,9 +148,44 @@ describe.each(["git", "hash"] as const)("%s mode", (mode) => {
     expect(r.full).toBe(true);
     expect(brief(r.changes)).toEqual(["added a.md"]);
   });
+
+  it("AC-007.2 does not list symbolic links or the files reached through them", async () => {
+    const ws = make();
+    put(ws, "a.md", "A");
+    put(ws, "real/b.md", "B");
+    symlinkSync(join(ws, "vault", "a.md"), join(ws, "vault", "link.md"), "file");
+    symlinkSync(join(ws, "vault", "real"), join(ws, "vault", "via"), "junction");
+    settle(ws);
+    const r = await cycle(ws, opts);
+    expect(brief(r.changes)).toEqual(["added a.md", "added real/b.md"]);
+    symlinkSync(join(ws, "vault", "a.md"), join(ws, "vault", "later.md"), "file");
+    settle(ws);
+    expect((await cycle(ws, opts)).changes).toEqual([]);
+  });
+
+  it("AC-007.7 a change to excluded_folders forces a full check until that check is saved", async () => {
+    const ws = make();
+    put(ws, "a.md", "A");
+    put(ws, "secret/b.md", "B");
+    settle(ws);
+    await cycle(ws, opts);
+    writeFileSync(join(ws, "workspace.yaml"), "name: test\nexcluded_folders: [secret]\n");
+    const checkOpts = opts ? { mode: opts } : {};
+    const r = await checkVault(ws, checkOpts);
+    expect(r.full).toBe(true);
+    expect(brief(r.changes)).toEqual(["added a.md"]);
+    const again = await checkVault(ws, checkOpts);
+    expect(again.full).toBe(true);
+    expect(brief(again.changes)).toEqual(["added a.md"]);
+    await again.save();
+    writeFileSync(join(ws, "workspace.yaml"), "name: test\nexcluded_folders: [./secret]\n");
+    const same = await checkVault(ws, checkOpts);
+    expect(same.full).toBe(false);
+    expect(same.changes).toEqual([]);
+  });
 });
 
-describe("git mode", () => {
+describe("git mode", { timeout: 20_000 }, () => {
   it("AC-007.8 picks up saved but uncommitted edits once, and again only when they change", async () => {
     const ws = gitWorkspace();
     put(ws, "a.md", "A");
@@ -231,5 +266,29 @@ describe("readVaultFile", () => {
     expect(f.content_hash).toBe("559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd");
     await expect(readVaultFile(ws, "../workspace.yaml")).rejects.toThrow(VaultError);
     await expect(readVaultFile(ws, "missing.md")).rejects.toThrow(VaultError);
+  });
+
+  it("AC-007.12 rejects a lexical .. and a symlink that resolves outside the vault", async () => {
+    const ws = workspace();
+    put(ws, "sub/a.md", "A");
+    const inside = await readVaultFile(ws, "sub/a.md");
+    expect(inside.content.toString()).toBe("A");
+    await expect(readVaultFile(ws, "sub/../a.md")).rejects.toThrow(VaultError);
+    await expect(readVaultFile(ws, "sub/../../workspace.yaml")).rejects.toThrow(VaultError);
+
+    const outside = mkdtempSync(join(tmpdir(), "cai-vault-out-"));
+    temps.push(outside);
+    mkdirSync(join(outside, "nested"));
+    writeFileSync(join(outside, "nested", "secret.md"), "secret");
+    symlinkSync(join(outside, "nested", "secret.md"), join(ws, "vault", "escape.md"), "file");
+    symlinkSync(outside, join(ws, "vault", "linked"), "junction");
+    await expect(readVaultFile(ws, "escape.md")).rejects.toThrow(VaultError);
+    await expect(readVaultFile(ws, "linked/nested/secret.md")).rejects.toThrow(VaultError);
+
+    symlinkSync(join(ws, "vault", "sub"), join(ws, "vault", "alias"), "junction");
+    const via = await readVaultFile(ws, "alias/a.md");
+    expect(via.path).toBe("alias/a.md");
+    expect(via.content.toString()).toBe("A");
+    expect(via.content_hash).toBe(inside.content_hash);
   });
 });

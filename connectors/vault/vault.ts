@@ -4,8 +4,8 @@
 // when the caller says the changes were handled.
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isSkipped, readVaultConfig, type VaultConfig, VaultError } from "./config.ts";
 
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed";
@@ -24,7 +24,7 @@ export type CheckMode = "git" | "hash";
 
 export interface VaultCheck {
   mode: CheckMode;
-  /** No usable cursor: every file in the vault is listed as added. */
+  /** No usable cursor, or `excluded_folders` changed since the last save: every file is listed as added. */
   full: boolean;
   /** Changes sorted by path. */
   changes: VaultChange[];
@@ -50,6 +50,8 @@ export interface VaultFile {
 const LAST_COMMIT = "last-commit";
 const DIRTY_FILE = join("cache", "vault-dirty.json");
 const SCAN_FILE = join("cache", "vault-scan.json");
+/** Excluded folders at the last saved check, so a later change can force a full check (FEAT-007 open question). */
+const EXCLUDED_FILE = join("cache", "vault-excluded.json");
 
 function sha256(content: Buffer): string {
   return createHash("sha256").update(content).digest("hex");
@@ -78,7 +80,7 @@ function toFs(config: VaultConfig, path: string): string {
   return join(config.root, ...path.split("/"));
 }
 
-/** Reads a regular file under the vault; null when it is missing or not a regular file. */
+/** Reads a regular file under the vault; null when it is missing, a symlink, or not a regular file. */
 async function readRegular(config: VaultConfig, path: string): Promise<Buffer | null> {
   const file = toFs(config, path);
   try {
@@ -89,18 +91,54 @@ async function readRegular(config: VaultConfig, path: string): Promise<Buffer | 
   }
 }
 
-/** FEAT-007 behaviour 6, "fetch an item": one vault file with its content hash. */
+/** True when `target` is the root itself or sits outside it. A name like `..hidden` is inside. */
+function outside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === "" || isAbsolute(rel) || rel.split(sep).includes("..");
+}
+
+/**
+ * Fetch one vault file and its content hash (AC-007.12).
+ * A lexical `..` is refused, and so is a symlink — including a directory symlink along the path —
+ * whose real path leaves the vault. A symlink that stays inside is read.
+ */
 export async function readVaultFile(workspaceDir: string, path: string): Promise<VaultFile> {
   const config = readVaultConfig(workspaceDir);
-  const file = resolve(config.root, path);
-  const rel = relative(config.root, file);
-  if (rel === "" || rel.startsWith("..") || resolve(config.root, rel) !== file) {
+  if (path.replaceAll("\\", "/").split("/").includes("..")) {
     throw new VaultError(`${path} is not a file inside the vault.`);
   }
-  const vaultPath = rel.split(sep).join("/");
-  const content = await readRegular(config, vaultPath);
-  if (content === null) throw new VaultError(`${vaultPath} is not a file in the vault.`);
+  const file = resolve(config.root, path);
+  if (outside(config.root, file)) throw new VaultError(`${path} is not a file inside the vault.`);
+  let realRoot: string;
+  let realFile: string;
+  try {
+    realRoot = await realpath(config.root);
+    realFile = await realpath(file);
+  } catch {
+    throw new VaultError(`${path} is not a file in the vault.`);
+  }
+  if (outside(realRoot, realFile)) throw new VaultError(`${path} is not a file inside the vault.`);
+  try {
+    if (!(await lstat(realFile)).isFile()) throw new VaultError(`${path} is not a file in the vault.`);
+  } catch (e) {
+    if (e instanceof VaultError) throw e;
+    throw new VaultError(`${path} is not a file in the vault.`);
+  }
+  const content = await readFile(realFile);
+  const vaultPath = relative(config.root, file).split(sep).join("/");
   return { path: vaultPath, content, content_hash: sha256(content) };
+}
+
+function sameExcluded(a: readonly string[], b: readonly string[]): boolean {
+  const norm = (xs: readonly string[]) => [...new Set(xs)].sort().join("\0");
+  return norm(a) === norm(b);
+}
+
+/** No saved list, or a different list than the one this check would record. */
+async function excludedFoldersChanged(config: VaultConfig): Promise<boolean> {
+  const saved = await readJson<{ excluded?: unknown }>(join(stateDir(config), EXCLUDED_FILE));
+  if (!saved || !Array.isArray(saved.excluded) || saved.excluded.some((f) => typeof f !== "string")) return true;
+  return !sameExcluded(saved.excluded, config.excluded);
 }
 
 // ---------- change list helpers ----------
@@ -142,17 +180,35 @@ function pairRenames(deleted: Side[], added: Side[], hints: Map<string, string> 
   return { renames, deleted: [...gone.values()], added: restAdded };
 }
 
-async function withHashes(config: VaultConfig, changes: VaultChange[], known: Map<string, string> = new Map()): Promise<VaultChange[]> {
-  for (const c of changes) {
-    if (c.kind === "deleted") continue;
-    const k = known.get(c.path);
-    if (k !== undefined) c.content_hash = k;
-    else {
-      const content = await readRegular(config, c.path);
-      if (content !== null) c.content_hash = sha256(content);
+/** True when the path, or a directory along it, is a symbolic link. Listings do not follow those. */
+async function reachedThroughLink(config: VaultConfig, path: string): Promise<boolean> {
+  const parts = path.split("/");
+  for (let i = 0; i < parts.length; i++) {
+    try {
+      if ((await lstat(toFs(config, parts.slice(0, i + 1).join("/")))).isSymbolicLink()) return true;
+    } catch {
+      return false;
     }
   }
-  return changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return false;
+}
+
+async function withHashes(config: VaultConfig, changes: VaultChange[], known: Map<string, string> = new Map()): Promise<VaultChange[]> {
+  const listed: VaultChange[] = [];
+  for (const c of changes) {
+    // A symlink is never a listed file (FEAT-007 behaviour 2). A deletion has no file to stat.
+    if (c.kind !== "deleted" && (await reachedThroughLink(config, c.path))) continue;
+    if (c.kind !== "deleted") {
+      const k = known.get(c.path);
+      if (k !== undefined) c.content_hash = k;
+      else {
+        const content = await readRegular(config, c.path);
+        if (content !== null) c.content_hash = sha256(content);
+      }
+    }
+    listed.push(c);
+  }
+  return listed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 function buildChanges(before: Map<string, string | null>, after: Map<string, string | null>, hints?: Map<string, string>): VaultChange[] {
@@ -192,6 +248,8 @@ async function walk(config: VaultConfig, dir = "", out: string[] = []): Promise<
   for (const e of entries) {
     const path = dir === "" ? e.name : `${dir}/${e.name}`;
     if (isSkipped(path, config.excluded)) continue;
+    // Symbolic links are not followed and are not listed (FEAT-007 behaviour 2).
+    if (e.isSymbolicLink()) continue;
     if (e.isDirectory()) await walk(config, path, out);
     else if (e.isFile()) out.push(path);
   }
@@ -407,9 +465,19 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
  */
 export async function checkVault(workspaceDir: string, options: CheckOptions = {}): Promise<VaultCheck> {
   const config = readVaultConfig(workspaceDir);
+  // Changing excluded_folders does not list the newly excluded files as deleted. The check is full,
+  // and ingestion reconciles that list against the graph (FEAT-007 behaviour 4 and its open question).
+  const forceFull = options.full === true || (await excludedFoldersChanged(config));
+  let result: VaultCheck;
   if (options.mode !== "hash") {
     const repo = await findRepo(config);
-    if (repo !== null) return gitCheck(config, repo, options.full === true);
-  }
-  return hashCheck(config, options.full === true);
+    result = repo !== null ? await gitCheck(config, repo, forceFull) : await hashCheck(config, forceFull);
+  } else result = await hashCheck(config, forceFull);
+  const saveCursor = result.save;
+  result.full = result.full || forceFull;
+  result.save = async () => {
+    await saveCursor();
+    await writeAtomic(join(stateDir(config), EXCLUDED_FILE), `${JSON.stringify({ excluded: [...new Set(config.excluded)].sort() })}\n`);
+  };
+  return result;
 }
