@@ -1,6 +1,6 @@
 // 07 · Assumption A4: ports 7421 and 11434 are defaults and changeable in workspace.yaml
 // (ports.caid, ports.embedding). The embedding half is FEAT-019.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,13 +49,15 @@ describe("A4: the caid port", () => {
     writeFileSync(join(dir, "workspace.yaml"), "name: ports\n");
     expect(readWorkspace(dir).embedding.port).toBe(11434);
 
-    cpSync(join(FIXTURE, "vault"), join(dir, "vault"), { recursive: true });
+    // A few notes are enough to show where the requests go; 04 · Embedding batches 16 chunks.
+    mkdirSync(join(dir, "vault"));
+    const sections = Array.from({ length: 20 }, (_, i) => `## Section ${i + 1}\n\nBerth ${i + 1} at the ferry terminal.`).join("\n\n");
+    writeFileSync(join(dir, "vault", "terminal.md"), `---\ntitle: Terminal\nnote_kind: note\nstatus: active\nsummary: The ferry terminal\n---\n\n# Terminal\n\n${sections}\n`);
     const runtime = await startFakeRuntime({ dimensions: 4 });
     try {
       writeFileSync(join(dir, "workspace.yaml"), `name: ports\nconnectors:\n  vault:\n    root: vault\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: 4\n`);
       expect(readWorkspace(dir).embedding.port).toBe(runtime.port);
-      // A whole fixture vault with vector indexes needs more than the 64 MB the other tests use.
-      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 512 * 1024 * 1024 }, dailyBackups: false });
+      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false });
       try {
         const report = await caid.ingesting();
         const last = await new CaidClient({ workspace: dir }).call(operation("ingest.last"));
@@ -64,7 +66,7 @@ describe("A4: the caid port", () => {
         expect(report?.findings.filter((f) => f.rule === "embedding.unavailable")).toEqual([]);
         expect(runtime.requests.length).toBeGreaterThan(0);
         // 04 · Embedding: chunks go in batches of at most 16.
-        expect(Math.max(...runtime.requests.map((r) => r.input.length))).toBeLessThanOrEqual(16);
+        expect(Math.max(...runtime.requests.map((r) => r.input.length))).toBe(16);
       } finally {
         await caid.stop();
       }
