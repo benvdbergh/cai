@@ -287,18 +287,40 @@ function commandError(e: unknown): string {
   return (stderr || err.message || String(e)).trim();
 }
 
+/** icacls listing → account names. The first line may start with the file path. */
+function aceIdentities(file: string, listing: string): string[] {
+  const wanted = file.replaceAll("/", "\\").toLowerCase();
+  const identities: string[] = [];
+  for (const raw of listing.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line.toLowerCase().startsWith(wanted)) line = line.slice(file.length).trim();
+    const mark = line.lastIndexOf(":(");
+    if (mark <= 0 || !line.endsWith(")")) continue;
+    const identity = line.slice(0, mark).trim();
+    if (identity) identities.push(identity);
+  }
+  return identities;
+}
+
 /** FEAT-005 behaviour 9. POSIX keeps mode 0o600. Windows chmod ignores the DACL, so set one with icacls. */
 function protectSessionFile(file: string): void {
   if (process.platform !== "win32") {
     chmodSync(file, 0o600); // the mode on create is masked by the umask
     return;
   }
+  const run = (args: string[]) => execFileSync("icacls", args, { windowsHide: true, stdio: "pipe" });
   try {
-    const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
+    const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).replace(/^\uFEFF/, "");
     const sid = /"(S-\d+(?:-\d+)+)"/.exec(csv)?.[1];
     if (!sid) throw new Error(`whoami did not report the current user's SID: ${csv.trim()}`);
-    // Drop inherited ACEs (other accounts that can read the workspace) and grant only this user.
-    execFileSync("icacls", [file, "/inheritance:r", "/grant:r", `*${sid}:(R,W,D)`], { windowsHide: true, stdio: "pipe" });
+    // /inheritance:r drops inherited ACEs only. An elevated token's default DACL also
+    // puts explicit SYSTEM and Administrators entries on the file, so remove whatever remains.
+    run([file, "/inheritance:r"]);
+    const existing = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (existing.length > 0) run([file, "/remove", ...existing]);
+    run([file, "/grant:r", `*${sid}:(R,W,D)`]);
+    const left = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (left.length !== 1) throw new Error(`icacls left ${left.length} entries on the session file: ${left.join(", ")}`);
   } catch (e) {
     throw new Error(commandError(e));
   }
