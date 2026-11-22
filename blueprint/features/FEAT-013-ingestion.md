@@ -3,6 +3,7 @@ id: FEAT-013
 title: Ingestion of vault changes, with chunking
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05, 06]
 source: Phase 1 task "Ingestion" (07 · Phase 1 — Engine); chunk text search deferred to it by FEAT-003, FEAT-004 and FEAT-008
 ---

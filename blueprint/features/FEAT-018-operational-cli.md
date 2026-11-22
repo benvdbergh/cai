@@ -3,6 +3,7 @@ id: FEAT-018
 title: Operational CLI (first commands)
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05, 06]
 source: Phase 1 task "Operational CLI" (07 · Phase 1 — Engine)
 ---

@@ -3,6 +3,7 @@ id: FEAT-016
 title: API contract (payload schemas, error codes, versioning)
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05]
 source: Phase 1 task "Specify payload schemas, error codes, pagination and API versioning for the HTTP API and MCP tools in 05 (G3)" (07 · Phase 1 — Engine)
 ---

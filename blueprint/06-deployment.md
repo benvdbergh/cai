@@ -3,7 +3,7 @@ id: "06"
 title: Deployment & Operations
 status: approved
 owner: Engineering / Operations
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 # 06 — Deployment & Operations
@@ -104,7 +104,7 @@ The graph database's vector and full-text extensions are not bundled with the `@
 - Benchmark tools and release scripts live in `tools/`. There is no Engine hygiene lint, pre-push hook or Engine hygiene health check (D46, D47).
 - Each roadmap phase ends with an exit gate that must be met before the next starts (→ 07).
 
-Continuous integration (`.github/workflows/ci.yml`) runs on every pull request and on `main`, on Windows and Linux: typecheck and the unit tests; `cai test` joins it once the CLI exists. A versioning scheme and release cadence are not defined yet (→ 07 · Open questions and gaps, G2).
+The CLI exists. FEAT-018 leaves `cai test` to the fixture tests, so that command is not a CI step. Continuous integration (`.github/workflows/ci.yml`) runs on every pull request and on `main`, on Windows and Linux: typecheck and the unit tests, including the caid benchmark. The test step timeout is 30 minutes. A versioning scheme and release cadence are not defined yet (→ 07 · Open questions and gaps, G2).
 
 ## 9. Monitoring, logging and observability
 

@@ -3,7 +3,7 @@ id: "05"
 title: Interfaces & Integrations
 status: approved
 owner: API / Engineering
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 # 05 — Interfaces & Integrations
@@ -186,7 +186,7 @@ v4.1 defines the endpoint and tool inventory above but not: retry and rate-limit
 | --- | --- | --- |
 | `connectors.vault.root` | `vault/` | Root folder of the vault |
 | `excluded_folders` | none | Folders skipped by ingestion |
-| `embedding.provider` | local | Embedding model provider; `none` turns embedding off (proposed, FEAT-019) |
+| `embedding.provider` | local | Embedding model provider; `none` turns embedding off (FEAT-019) |
 | `agent.provider` | none | Model provider for agent steps in automations |
 
 ## 18. Decisions owned by this document

@@ -3,6 +3,7 @@ id: FEAT-003
 title: Storage adapters and generated tables
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [03, 04]
 source: Phase 1 tasks "Storage adapters", "Typed node and relationship tables generated from the model" and "Generic Node and Edge tables" (07 · Phase 1 — Engine)
 ---

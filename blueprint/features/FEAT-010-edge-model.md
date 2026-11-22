@@ -3,6 +3,7 @@ id: FEAT-010
 title: Generic edge model with confidence and reconciliation
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05]
 source: Phase 1 task "Generic edge model with confidence and reconciliation" (07 · Phase 1 — Engine)
 ---
