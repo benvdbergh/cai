@@ -59,6 +59,16 @@ export function readSession(workspace: string): Session | undefined {
   }
 }
 
+/** The live process that holds the workspace's database lock (`.state/db.lock`), if any. */
+export function lockHolder(workspace: string): number | undefined {
+  try {
+    const { pid } = JSON.parse(readFileSync(join(workspace, ".state", "db.lock"), "utf8")) as { pid?: unknown };
+    return typeof pid === "number" && alive(pid) ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface Reply {
   status: number;
   body: unknown;
@@ -112,11 +122,17 @@ export class CaidClient {
     for (;;) {
       const s = readSession(this.workspace);
       if (s) return s;
-      if (exited !== undefined) {
+      // Another process holds the database: most likely a caid that another agent session started at the
+      // same time, so its session file is still coming. Keep waiting for it rather than failing (04 · Single writer).
+      const holder = lockHolder(this.workspace);
+      if (exited !== undefined && holder === undefined) {
         const last = readFileSync(logFile, "utf8").trim().split(/\r?\n/).pop() ?? "";
         throw new ClientError("caid-start-failed", `caid did not start on ${this.workspace}: ${last || `exit code ${exited}`} (log: ${logFile}).`);
       }
-      if (Date.now() > deadline) throw new ClientError("caid-start-failed", `caid did not start on ${this.workspace} within ${timeout / 1000} s (log: ${logFile}).`);
+      if (Date.now() > deadline) {
+        const held = exited !== undefined && holder !== undefined ? `; process ${holder} holds the database but wrote no session file` : "";
+        throw new ClientError("caid-start-failed", `caid did not start on ${this.workspace} within ${timeout / 1000} s${held} (log: ${logFile}).`);
+      }
       await new Promise((ok) => setTimeout(ok, 200));
     }
   }

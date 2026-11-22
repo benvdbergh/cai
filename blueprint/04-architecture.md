@@ -255,6 +255,7 @@ v1 has no accounts or permissions (D6), so safety comes from keeping everything 
 
 - **Loopback only.** caid binds to 127.0.0.1, rejects non-local origins and requires a random per-session token in a user-only file. The Studio, cai-mcp and the CLI read the token from that file.
 - **Secrets in the keychain.** `workspace.yaml` holds only a keychain entry name; logs redact tokens.
+- **The actor header is trusted, not proven.** caid treats a call as an agent's when cai-mcp sends `CAI-Actor: agent`; a caller with the token that leaves it out is the user. An agent that can run commands as the same OS user can read the token file and call caid directly, outside the autonomy levels. v1 accepts this: everything runs as one local user with no accounts (D6), and the levels bound agents that use cai-mcp, the one contract agents are given.
 - **Read-only queries.** Graph queries run from a named catalog with parameters; no free-form write queries are exposed to agents.
 - **Writes are visible.** Notes and model files change as files and appear in Git history; graph changes go through caid. The pre-commit hook blocks Tier 1 schema errors in enforced folders.
 - **Working memory is untrusted by default.** Working items carry writer and evidence and are excluded from default search, so content from an untrusted source cannot reach default answers until promoted.

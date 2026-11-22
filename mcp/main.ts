@@ -7,7 +7,13 @@ import { McpServer, serveStdio } from "./server.ts";
 const argv = process.argv.slice(2);
 const value = (flag: string) => {
   const i = argv.indexOf(flag);
-  return i >= 0 ? argv[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const v = argv[i + 1];
+  if (v === undefined || v === "" || v.startsWith("--")) {
+    console.error(`cai-mcp: ${flag} needs a value. Usage: cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`);
+    process.exit(2);
+  }
+  return v;
 };
 const workspace = findWorkspace(value("--workspace"));
 if (!workspace) {

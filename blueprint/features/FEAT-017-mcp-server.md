@@ -20,11 +20,11 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 **In:**
 
 - The MCP lifecycle and tool methods over the stdio transport: `initialize` (protocol version negotiation), `notifications/initialized`, `ping`, `tools/list`, `tools/call`.
-- The tools for what caid serves today: `search_context`, `get_node`, `get_model`. Tools that mirror a named query (05: `impact`) are a second list in the registry, `QUERY_TOOLS`, which call `POST /graph/query`.
+- The tools for what caid serves today: `search_context`, `get_node`, `get_model`, and since the graph semantics tasks `set_edges`, `remember` and `promote`. Tools that mirror a named query (05: `impact`) are a second list in the registry, `QUERY_TOOLS`, which call `POST /graph/query`.
 - Input and output schemas and the read-only hint on each tool, from the registry.
 - Calling caid through the shared client, marked as an agent action with the configured profile (FEAT-016 behaviour 7).
 - Starting caid on demand when no caid runs on the workspace (06 · Processes), and reporting why when it does not start.
-- The entry point `cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`, also `npm run cai-mcp --`.
+- The entry point `cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`, also `npm run cai-mcp --`; an option without its value exits 2.
 
 **Out:**
 
@@ -41,7 +41,7 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 4. `tools/call` with an unknown tool name is a `-32602` protocol error. Arguments that fail the input schema are a tool error (`isError: true`) whose text is `bad-param: <each issue>`, without calling caid.
 5. Otherwise cai-mcp calls the operation on caid with `CAI-Actor: agent` and the profile, and returns caid's 200 answer both as `structuredContent` and as JSON text. A caid error is a tool error with text `<code>: <message>`, so the agent sees the same codes as the HTTP API (FEAT-016 behaviour 4). A query tool calls `POST /graph/query` with `{name: <query>, params: <arguments>}`.
 6. **Finding caid.** The workspace is `--workspace`, else `CAI_WORKSPACE`, else the nearest folder up from the working folder with a `workspace.yaml`; without one cai-mcp exits with code 2 and says so on stderr. caid is found through `.state/caid.json`; a session file whose process has ended counts as no caid.
-7. **Starting caid.** When no caid runs, the first tool call starts `cai serve` on the workspace as a detached process, its output appended to `.state/logs/caid.log`, and waits up to 60 seconds for its session file. Concurrent calls share one start. If caid exits first or the wait runs out, the call is a tool error `caid-start-failed` that quotes the log's last line. With `--no-start` the call is `caid-unavailable` instead.
+7. **Starting caid.** When no caid runs, the first tool call starts `cai serve` on the workspace as a detached process, its output appended to `.state/logs/caid.log`, and waits up to 60 seconds for its session file. Concurrent calls share one start. If caid exits first or the wait runs out, the call is a tool error `caid-start-failed` that quotes the log's last line. A caid that exits because another live process holds the database lock (`.state/db.lock`), such as a caid another agent session started at the same moment, is not a failure: the call keeps waiting for that caid's session file until the wait runs out. With `--no-start` the call is `caid-unavailable` instead.
 8. cai-mcp keeps no state between calls beyond the start in progress: every call reads the session file again, so a restarted caid is picked up.
 
 ## Acceptance criteria
@@ -53,6 +53,8 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 - AC-017.5: Given cai-mcp started with `--profile`, when a tool is called, then caid receives the session token, `CAI-API-Version: 1`, `CAI-Actor: agent` and the profile.
 - AC-017.6: Given no running caid and `--no-start`, when a tool is called, then it is a `caid-unavailable` tool error.
 - AC-017.7: Given a workspace with no running caid, when the first tool is called, then cai-mcp starts caid and answers from it.
+- AC-017.8: Given another process holding the database lock when cai-mcp starts caid, when its own caid exits on the lock, then the call waits and answers from the other caid's session file; with no lock holder, a caid that exits is `caid-start-failed` at once.
+- AC-017.9: Given `--workspace` or `--profile` without a value, when cai-mcp starts, then it exits 2 and says the option needs a value.
 
 ## Open questions
 
