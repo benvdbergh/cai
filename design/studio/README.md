@@ -10,11 +10,14 @@ the blueprint wins. Which canvas items are done or still open is tracked in
 
 Mock data uses short IDs such as `AP-0021` for readability. Real core IDs use the `XYZ-a1b2c3d4-e5f6` format from `blueprint/03-domain-data.md` · IDs (D42).
 
-| File            | What it is                                                                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|                 |                                                                                                                                                         |
-| CAI Studio.html | Studio, interactive prototype: the extension's views drawn inside a mock VS Code window (activity bar, side panel groups, editor tabs and all screens). |
-|                 |                                                                                                                                                         |
+| File | What it is |
+| --- | --- |
+| `CAI Studio.html` | Studio, interactive prototype: the extension's views drawn inside a mock VS Code window (activity bar, side panel groups, editor tabs and all screens). |
+| `VSCode.dc.html` | Extension map: each Studio region and the VS Code API that would implement it. |
+| `migration-to-vscode-extension.temp.md` | Temporary extract of the old migration panel from `CAI Studio.html`. |
+| `lib/dc-runtime.js` | Canvas runtime. |
+| `lib/react.production.min.js` | Canvas runtime. |
+| `lib/react-dom.production.min.js` | Canvas runtime. |
 
 **No design system or token files.** The Studio follows the user's VS Code theme through the
 editor's theme variables, with one accent setting, `studio.highlight_color` (D34, → 02 · Visual

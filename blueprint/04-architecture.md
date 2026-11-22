@@ -3,7 +3,7 @@ id: "04"
 title: Architecture & Technology
 status: approved
 owner: Architecture
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 # 04 — Architecture & Technology
@@ -30,7 +30,7 @@ Product principles are in 00. The principles that shape the technical design:
 
 ## 3. System overview
 
-Everything runs on one workstation. Network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 06 · Network). The companion diagram `design/cai-deployment-architecture.html` draws the same topology.
+Everything runs on one workstation. Network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 06 · Network). The companion diagram `architecture/cai-deployment-architecture.html` draws the same topology.
 
 ### 3.1 Components
 
@@ -157,8 +157,8 @@ Git first, no always-on watcher, so a manual vault-file change is knowledge inge
 
 A query runs three steps. Result visibility rules (core, baseline, flags) are product behavior in 01 · Understand; the rank inputs are defined in 03 · Priority.
 
-1. **Find entities:** vector search on `Node.embedding` and full-text search on title, summary and aliases run in parallel (the full-text index makes IDs, acronyms and Jira keys findable) and are merged by reciprocal rank fusion (k = 60). The engine then traverses from the matched nodes. Filters on `kind`, `layer`, `type` and `domain` run after the vector search: the engine requests the top 200 candidates and raises the count until enough rows survive; if the database supports filtered vector search, the engine uses it.
-2. **Find passages:** vector and full-text search on `Chunk`, filtered on the entity IDs, types and domains from step 1 when asked.
+1. **Find nodes:** full-text search on title, summary and aliases and vector search on `Node.embedding` run in parallel and are fused by reciprocal rank fusion (k = 60). The full-text index makes IDs, acronyms and Jira keys findable. Visibility and the request filters then apply. The engine asks for the top 200 candidates and raises the count until enough rows survive; when the database supports filtered vector search, the kind, layer and domain filters are applied in that search. Search does not traverse. Traversal is `POST /graph/traverse` (later, → 07 · G5).
+2. **Find passages:** the same full-text and vector search over `Chunk`, fused the same way. A passage is kept when its note passes the request filters.
 3. **Rank:** `fused_score × layer_weight × priority`.
 
 Priority is recomputed after every ingest run and once a day.

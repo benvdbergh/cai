@@ -1,6 +1,6 @@
 # schema/
 
-Engine schemas: node, edge, front matter and model file formats (→ blueprint/03-domain-data.md, blueprint/04-architecture.md § Engine and workspace boundary).
+JSON Schemas for the model files (→ blueprint/03-domain-data.md, blueprint/04-architecture.md § Engine and workspace boundary). Node and edge columns, including a note's `front_matter`, are generated in `engine/store/schema.ts`.
 
 | File | Describes |
 | --- | --- |

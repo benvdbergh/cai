@@ -3,6 +3,7 @@ id: FEAT-009
 title: Graph backups and restore
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05, 06]
 source: Phase 1 task "Daily or manual graph backups and restore" (07 · Phase 1 — Engine)
 ---

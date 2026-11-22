@@ -3,6 +3,7 @@ id: FEAT-008
 title: Hybrid search with ranking and domain filter
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05]
 source: Phase 1 task "Hybrid search with ranking and domain filter" (07 · Phase 1 — Engine)
 ---
@@ -28,8 +29,8 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 
 **Out:**
 
-- **Passages (step 2).** Chunk text and the Chunk full-text index come with chunking, under Ingestion (FEAT-003, FEAT-004). Until then results carry `chunks: []`; this task's request and result shapes already have room for them.
-- **Query embeddings.** No embedding provider exists yet (05 · Providers). The search function takes an `embed` function; caid passes none, so `POST /search` is full-text only until the embedding provider task wires one in. Nodes have no embeddings before Ingestion anyway.
+- **Passages (step 2).** Not built in this task. Ingestion (FEAT-013) includes them as a second fused search over `Chunk`. This task's request and result shapes already had room for them.
+- **Query embeddings.** Not built in this task. The search function takes an `embed` function. caid passes a query embedding when the provider is available (FEAT-019). Search stays full-text only when that call is absent or fails.
 - Traversal from the matched nodes and the edge rules (edges below `confidence.trusted`, `as_of`): `POST /graph/traverse` and the generic edge model task.
 - Updating `last_seen` and `use_count` when a node is returned, and the daily priority recompute: the working layer task, which owns usage and promotion.
 - The `search_context` MCP tool (MCP server task) and the benchmark runner (its own task).

@@ -3,7 +3,7 @@ id: "01"
 title: Product
 status: approved
 owner: Product management
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 # 01 — Product
@@ -34,7 +34,7 @@ Points elsewhere for: data structures and thresholds on confidence (→ 03), scr
 | C10 | Agent work: domain skills, contract, autonomy | Understand, Remember, Ingest | Section 12 |
 | C11 | Workspace lifecycle | Move | Section 13 |
 
-Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (implemented), FEAT-003 Storage adapters and generated tables (implemented), FEAT-010 Generic edge model with confidence and reconciliation (implemented), FEAT-011 Baseline and target state, the relation vocabulary and the impact query (implemented); C1, C8 → FEAT-004 Named query catalog with vocabulary expansion (implemented); C1 → FEAT-008 Hybrid search with ranking and domain filter (implemented), FEAT-014 Benchmark runner for caid search (implemented); C2 → FEAT-012 Working layer with remember, resolution and promotion (implemented); C3, C5 → FEAT-007 Vault connector with change detection (implemented); C5 → FEAT-013 Ingestion of vault changes, with chunking (implemented); C10 → FEAT-005 caid service skeleton (implemented), FEAT-006 Autonomy-level enforcement and the action log (implemented); not tied to one capability: FEAT-009 Graph backups and restore (implemented), FEAT-016 API contract (implemented), FEAT-017 MCP server (implemented), FEAT-018 Operational CLI (implemented).
+Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (implemented), FEAT-003 Storage adapters and generated tables (implemented), FEAT-010 Generic edge model with confidence and reconciliation (implemented), FEAT-011 Baseline and target state, the relation vocabulary and the impact query (implemented); C1, C8 → FEAT-004 Named query catalog with vocabulary expansion (implemented); C1 → FEAT-008 Hybrid search with ranking and domain filter (implemented), FEAT-014 Benchmark runner for caid search (implemented); C2 → FEAT-012 Working layer with remember, resolution and promotion (implemented); C3, C5 → FEAT-007 Vault connector with change detection (implemented); C5 → FEAT-013 Ingestion of vault changes, with chunking (implemented); C10 → FEAT-005 caid service skeleton (implemented), FEAT-006 Autonomy-level enforcement and the action log (implemented); not tied to one capability: FEAT-009 Graph backups and restore (implemented), FEAT-016 API contract (implemented), FEAT-017 MCP server (implemented), FEAT-018 Operational CLI (implemented), FEAT-019 Local embedding provider (implemented), FEAT-020 `cai ingest run` (implemented).
 
 ## 3. Understand: search and grounded answers
 
@@ -79,7 +79,7 @@ promotion:
     Competitor: { auto_confidence: 0.9 }
 ```
 
-- After each ingest run and once a day, every working entity node with at least `min_evidence` references and classifier confidence of at least `min_confidence` becomes a candidate in the review queue, unless the autonomy level is `blocked`.
+- The candidate pass starts in Phase 2, with the classifier. After each ingest run and once a day, every working entity node with at least `min_evidence` references and classifier confidence of at least `min_confidence` becomes a candidate in the review queue, unless the autonomy level is `blocked`. Until that pass exists, promotion is `POST /working/{id}/promote`.
 - At level `propose` (default) the user decides each candidate. At level `auto`, candidates at or above `auto_confidence` are promoted without review. Merges into a core node are never automatic.
 - A rejected candidate is not proposed again until its evidence has grown by `min_evidence`.
 

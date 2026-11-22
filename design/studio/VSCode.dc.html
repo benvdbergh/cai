@@ -63,7 +63,7 @@ class Component extends DCLogic {
         { region: 'Automations question panel', api: 'Webview + commands', how: 'The question-driven pipeline shows its question, target viewpoint and missing evidence in the Automations webview. Its agent step goes to the IDE agent session through MCP.', change: 'Run ingest-for-question is a command palette entry as well as a button, and starts with a dry-run diff.' },
         { region: 'Health checks', api: 'DiagnosticCollection', how: 'Front matter and model errors and warnings appear in the Problems panel and inline in notes and model files.', change: 'Keeps the Health overview tab as the summary view.' },
         { region: 'Diff before writing', api: 'vscode.diff command', how: 'Ingest plans, model changes, settings and diagram edits open in the built-in diff editor before they are written.', change: 'Uses the built-in diff editor instead of the mock diff panels.' },
-        { region: 'Export conflict prompt', api: 'window.showWarningMessage (modal)', how: 'When graph/ and the database both changed since the last sync, a blocking prompt asks which to keep.', change: 'Uses a modal message instead of an in-page dialog.' },
+        { region: 'Restore prompt', api: 'window.showWarningMessage (modal)', how: 'A restore runs with caid stopped and replaces the live database from a backup. The replaced database is kept as .state/db.replaced.', change: 'Uses a modal message instead of an in-page dialog.' },
         { region: 'MCP registration', api: 'lm.registerMcpServerDefinitionProvider', how: 'The extension registers the CAI MCP server in the IDE it runs in.', change: 'No prototype counterpart. Agents in the IDE get the same tools as every other agent.' }
       ]
     };
