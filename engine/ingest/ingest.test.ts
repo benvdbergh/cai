@@ -116,6 +116,20 @@ describe("FEAT-013 parsing and chunking", () => {
     expect(parseNote("a/bad.md", "---\n- a list\n---\ntext").front_matter).toBeNull();
   });
 
+  it("AC-013.2: a # without a space before it stays in the heading; a closing run after a space does not", () => {
+    const p = parseNote("a.md", "# Migrating to C#\nbody\n## Wrapped ##\nmore\n### F# and C# #\nend");
+    expect(p.sections.map((s) => s.heading_path.at(-1))).toEqual(["Migrating to C#", "Wrapped", "F# and C#"]);
+    expect(p.title).toBe("Migrating to C#");
+  });
+
+  it("AC-013.2: a fence closes only on a fence of the same character and at least the same length", () => {
+    const text = ["# Top", "````", "```", "# inside", "````", "## After", "~~~", "# in tildes", "```", "~~~", "## Last"].join("\n");
+    const p = parseNote("a.md", text);
+    expect(p.sections.map((s) => s.heading_path)).toEqual([["Top"], ["Top", "After"], ["Top", "Last"]]);
+    expect(p.sections[0]!.text).toContain("# inside");
+    expect(p.sections[1]!.text).toContain("# in tildes");
+  });
+
   it("AC-013.3: terms are the words in sorted order", () => {
     expect(termsOf("Gull Isle", "The ramp failed; the RAMP was rebuilt.")).toBe("failed gull isle ramp ramp rebuilt the the was");
   });
@@ -186,6 +200,74 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(edges.find((e) => e.to === "TM-00000001-0001")?.valid_to).not.toBeNull();
     expect(edges.find((e) => e.to === "TM-00000001-0002")).toMatchObject({ role: "supporting", valid_to: null });
     expect(report).toMatchObject({ edges_added: 1, edges_closed: 1 });
+  });
+
+  it("AC-013.4: editing a note keeps its aliases, usage and priority", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, "# Portal\n\nOld."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const before = await noteByPath(store, "systems/portal.md");
+    await store.graph.updateNode(before!.id, { use_count: 5, last_seen: "2026-11-01T00:00:00.000Z", priority: 0.9, aliases: ["Ticket shop"] });
+
+    put(v, "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, "# Portal\n\nNew."));
+    const report = await ingestVault(store, model, ws);
+    expect(report.updated).toEqual(["systems/portal.md"]);
+    const after = await noteByPath(store, "systems/portal.md");
+    expect(after).toMatchObject({ id: before!.id, use_count: 5, priority: 0.9, aliases: ["Ticket shop"] });
+    expect(after!.last_seen).toMatch(/^2026-11-01/);
+  });
+
+  it("AC-013.4: DESCRIBES links go through the edge rules and carry a state", async () => {
+    const ws = workspace();
+    put(join(ws, "vault"), "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, "# Portal"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = await noteByPath(store, "systems/portal.md");
+    const edges = await store.graph.findEdges({ from: n!.id, type: "DESCRIBES" });
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ state: "baseline", confidence: 1, created_by: "ingest" });
+  });
+
+  it("AC-013.7: an entity_id that moves to another note in one run is not a duplicate", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    const fm = (extra: Record<string, unknown>) => ({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", ...extra });
+    put(v, "systems/old.md", note(fm({ entity_id: "AP-00000001-0001" }), "# Portal"));
+    put(v, "systems/new.md", note(fm({}), "# Portal, new home"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+
+    put(v, "systems/old.md", note(fm({}), "# Portal, moved"));
+    put(v, "systems/new.md", note(fm({ entity_id: "AP-00000001-0001" }), "# Portal, new home"));
+    const report = await ingestVault(store, model, ws);
+    expect(report.findings.filter((f) => f.rule === "entity-id.duplicate")).toEqual([]);
+    const primary = async (path: string) => (await describesOf(store, (await noteByPath(store, path))!.id)).filter((e) => e.role === "primary" && e.valid_to === null);
+    expect(await primary("systems/new.md")).toHaveLength(1);
+    expect(await primary("systems/old.md")).toHaveLength(0);
+  });
+
+  it("AC-013.4: a related_entity_ids entry whose entity appears in a later run is linked then", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001", related_entity_ids: ["TM-00000001-0001"] }, "# Portal\n\nWords."));
+    const { store, model } = await open(ws);
+    const first = await ingestVault(store, model, ws);
+    expect(first.findings.map((f) => f.rule)).toContain("related-entity.unknown");
+
+    put(v, "org/digital.md", note({ title: "Digital team", note_kind: "entity", status: "active", summary: "Runs the apps", entity_id: "TM-00000001-0001" }, "# Digital team"));
+    const second = await ingestVault(store, model, ws);
+    expect(second.added).toEqual(["org/digital.md"]);
+    expect(second.relinked).toEqual(["systems/portal.md"]);
+    const n = await noteByPath(store, "systems/portal.md");
+    expect(await describesOf(store, n!.id)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ to: "TM-00000001-0001", role: "supporting", valid_to: null }), expect.objectContaining({ to: "AP-00000001-0001", role: "primary" })]),
+    );
+    const chunk = (await store.graph.getChunks([(await chunksOf(store, n!.id))[0]!.id]))[0]!;
+    expect(chunk.entity_ids).toEqual(expect.arrayContaining(["TM-00000001-0001", "AP-00000001-0001"]));
+    // A third run changes nothing for it.
+    expect((await ingestVault(store, model, ws)).relinked).toEqual([]);
   });
 
   it("AC-013.5: a rename keeps the note's ID; a deletion archives it and removes it from search", async () => {

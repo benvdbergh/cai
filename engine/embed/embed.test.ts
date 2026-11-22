@@ -20,13 +20,13 @@ const closedPort = () =>
 
 describe("embedding settings", () => {
   it("AC-019.1: defaults to the local provider on port 11434 with 768 dimensions", () => {
-    expect(readEmbeddingSettings({})).toEqual({ provider: "local", port: 11434, model: DEFAULT_EMBEDDING_MODEL, idleMinutes: 10, dimensions: DEFAULT_DIMENSIONS });
+    expect(readEmbeddingSettings({})).toEqual({ provider: "local", port: 11434, model: DEFAULT_EMBEDDING_MODEL, idleMinutes: 10, dimensions: DEFAULT_DIMENSIONS, queryPrefix: "search_query: ", documentPrefix: "search_document: " });
     expect(DEFAULT_EMBEDDING_PORT).toBe(11434);
   });
 
   it("AC-019.1: reads ports.embedding and the embedding keys from workspace.yaml", () => {
     const s = readEmbeddingSettings({ ports: { embedding: 12000 }, embedding: { provider: "none", model: "mxbai-embed-large", idle_minutes: 3, dimensions: 1024 } });
-    expect(s).toEqual({ provider: "none", port: 12000, model: "mxbai-embed-large", idleMinutes: 3, dimensions: 1024 });
+    expect(s).toEqual({ provider: "none", port: 12000, model: "mxbai-embed-large", idleMinutes: 3, dimensions: 1024, queryPrefix: "", documentPrefix: "" });
   });
 
   it("AC-019.2: refuses a hosted provider, a bad port and a bad model name", () => {
@@ -47,9 +47,23 @@ describe("the local embedder", () => {
     const vectors = await e.embed(["ferry timetable", "berth plan"]);
     expect(vectors).toHaveLength(2);
     expect(vectors.every((v) => v.length === 4)).toBe(true);
-    expect(rt.requests).toEqual([{ model: DEFAULT_EMBEDDING_MODEL, input: ["ferry timetable", "berth plan"], keep_alive: "7m" }]);
+    // The default model, nomic-embed-text, is trained with a prefix for stored text.
+    expect(rt.requests).toEqual([{ model: DEFAULT_EMBEDDING_MODEL, input: ["search_document: ferry timetable", "search_document: berth plan"], keep_alive: "7m" }]);
     expect(await e.embed([])).toEqual([]);
     expect(rt.requests).toHaveLength(1);
+  });
+
+  it("AC-019.3: puts the query prefix on search text, takes workspace overrides, and none for an unlisted model", async () => {
+    const rt = await startFakeRuntime({ dimensions: 4 });
+    runtimes.push(rt);
+    const e = localEmbedder(readEmbeddingSettings({ ports: { embedding: rt.port }, embedding: { dimensions: 4 } }))!;
+    await e.embed(["where is the ramp"], "query");
+    expect(rt.requests[0]!.input).toEqual(["search_query: where is the ramp"]);
+
+    const own = readEmbeddingSettings({ embedding: { model: "mxbai-embed-large", query_prefix: "Represent this sentence for searching relevant passages: " } });
+    expect(own.queryPrefix).toBe("Represent this sentence for searching relevant passages: ");
+    expect(own.documentPrefix).toBe("");
+    expect(() => readEmbeddingSettings({ embedding: { document_prefix: 3 } })).toThrow(/embedding.document_prefix/);
   });
 
   it("AC-019.4: reports an unreachable runtime, a missing model and the wrong vector size as unavailable", async () => {

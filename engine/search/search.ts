@@ -206,7 +206,7 @@ export async function search(store: Store, request: SearchRequest, options: Sear
       hits.sort(byRank);
       return { nodes: hits.slice(0, limit), chunks: await passages(store, req, limit, ranking, now, vector) };
     }
-    candidates *= 4;
+    candidates = Math.min(candidates * 4, MAX_CANDIDATES);
   }
 }
 
@@ -230,7 +230,10 @@ async function passages(store: Store, req: SearchRequest, limit: number, ranking
     const hits: ChunkHit[] = [];
     for (const c of chunks) {
       const note = notes.get(c.node_id);
-      if (!note || !visible(note, req)) continue;
+      // A passage is a passage of a note; `type` names the entity types the note describes (04 · Search step 2),
+      // or "Note" for passages of any note.
+      if (!note || !visible(note, { ...req, type: undefined })) continue;
+      if (req.type !== undefined && req.type !== "Note" && !c.entity_types.includes(req.type)) continue;
       const fusedScore = fused.get(c.id) ?? 0;
       const priority = note.priority ?? computePriority(note, ranking, now);
       const matched: MatchedBy[] = [];
@@ -253,6 +256,6 @@ async function passages(store: Store, req: SearchRequest, limit: number, ranking
     }
     const exhausted = text.length < candidates && near.length < candidates;
     if (hits.length >= limit || exhausted || candidates >= MAX_CANDIDATES) return hits.sort(byRank).slice(0, limit);
-    candidates *= 4;
+    candidates = Math.min(candidates * 4, MAX_CANDIDATES);
   }
 }

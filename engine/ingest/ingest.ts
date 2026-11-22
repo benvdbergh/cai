@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
+import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import type { NodeInput, Store, StoredNode } from "../store/index.ts";
 import { isTextFile, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
@@ -24,6 +25,8 @@ export interface IngestOptions {
   /** Passed to the vault check: `full` re-reads every file, `mode: "hash"` forces the content-hash scan. */
   check?: CheckOptions;
   embed?: Embed;
+  /** `confidence.*` settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
+  graph?: GraphSettings;
   now?: () => Date;
 }
 
@@ -46,6 +49,8 @@ export interface IngestReport {
   archived: string[];
   /** Files that are not text: listed, not indexed, outside the resolved count (01 · Inputs). */
   needs_text: string[];
+  /** Notes that were not in the check but named an entity this run created in `related_entity_ids`: their links and chunks were redone. */
+  relinked: string[];
   /** In-scope notes linked to no entity, hubs excepted: what Phase 2's review queue lists as unclassified. */
   unlinked: string[];
   entities_created: string[];
@@ -99,6 +104,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const check = await checkVault(workspace, options.check);
   const now = () => (options.now ? options.now() : new Date()).toISOString();
   const hasTypes = model.types.length > 0;
+  const graphSettings = options.graph ?? DEFAULT_GRAPH_SETTINGS;
   const report: IngestReport = {
     mode: check.mode,
     full: check.full,
@@ -107,6 +113,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     renamed: [],
     archived: [],
     needs_text: [],
+    relinked: [],
     unlinked: [],
     entities_created: [],
     edges_added: 0,
@@ -167,21 +174,28 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const touched: Touched[] = [];
   const claimed = new Map<string, string>(); // entity ID → path of the note that defines it in this run
   const changes: VaultChange[] = check.changes.filter((x) => x.kind !== "deleted");
+  // Read and parse every changed note first, so a note that gives up an entity_id in this run
+  // (the ID moves to another note) does not make the new holder look like a duplicate.
+  const loaded: { c: VaultChange; abs: string; mtime: string; parsed: ParsedNote }[] = [];
+  const declaredBy = new Map<string, string | undefined>(); // stored path → entity_id the note declares now
   for (const c of changes) {
     if (!isTextFile(c.path)) {
       report.needs_text.push(c.path);
       continue;
     }
     const abs = join(vault.root, ...c.path.split("/"));
-    let content: string;
-    let mtime: string;
     try {
-      content = await readFile(abs, "utf8");
-      mtime = (await stat(abs)).mtime.toISOString();
+      const content = await readFile(abs, "utf8");
+      const mtime = (await stat(abs)).mtime.toISOString();
+      const parsed = parseNote(c.path, content);
+      loaded.push({ c, abs, mtime, parsed });
+      const declared = parsed.front_matter?.entity_id;
+      declaredBy.set(c.kind === "renamed" && c.from !== undefined ? c.from : c.path, typeof declared === "string" ? declared.trim() : undefined);
     } catch {
-      continue; // removed since the check; the next check reports it
+      // removed since the check; the next check reports it
     }
-    const parsed = parseNote(c.path, content);
+  }
+  for (const { c, abs, mtime, parsed } of loaded) {
     const fm = parsed.front_matter;
     if (parsed.front_matter_error) find(c.path, "warning", "front-matter.unreadable", parsed.front_matter_error);
     if (fm) {
@@ -214,7 +228,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
           "MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE b.id = $id AND e.valid_to IS NULL AND e.role = 'primary' AND a.id <> $note RETURN a.path AS path, a.status AS status",
           { id: entityId, note: id },
         )) as { path: string; status: string | null }[];
-        const other = holders.find((h) => h.status !== "archived" && h.path !== c.from);
+        // A holder that this run rewrites without the ID has given it up.
+        const other = holders.find((h) => h.status !== "archived" && h.path !== c.from && !(declaredBy.has(h.path) && declaredBy.get(h.path) !== entityId));
         if (other) {
           find(c.path, "error", "entity-id.duplicate", `entity_id ${entityId} is already defined by ${other.path}.`);
         } else {
@@ -228,8 +243,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     if (primary) {
       const existing = await store.graph.getTypedNode(primary.id);
       const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
-      // Entities embed from title and summary (04 · Embedding).
-      const vector = embed ? (await embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
+      // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
+      const vector = embed && (!existing || existing.kind === "entity") ? (await embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
       if (!existing) {
         await store.graph.writeNode({
           id: primary.id,
@@ -287,7 +302,20 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     };
     if (previous) {
       const stored = await store.graph.getTypedNode(previous.id);
-      await store.graph.replaceNode({ ...note, created_at: stored?.created_at ?? undefined, created_by: stored?.created_by ?? WRITER });
+      // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
+      await store.graph.replaceNode({
+        ...note,
+        created_at: stored?.created_at ?? undefined,
+        created_by: stored?.created_by ?? WRITER,
+        ...(stored
+          ? {
+              aliases: stored.aliases,
+              last_seen: stored.last_seen ?? undefined,
+              use_count: stored.use_count,
+              priority: stored.priority ?? undefined,
+            }
+          : {}),
+      });
       if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
         report.renamed.push({ from: c.from, to: c.path });
         byPath.delete(c.from);
@@ -296,6 +324,34 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     if (!previous) await store.graph.writeNode(note);
     byPath.set(c.path, { id, path: c.path, status });
     touched.push({ id, path: c.path, parsed, hash: c.content_hash ?? "", ...(primary ? { primary: primary.id } : {}) });
+  }
+
+  // ---- notes outside this run that named an entity this run created: their links resolve now ----
+  // A `related_entity_ids` entry whose entity did not exist yet was only reported; without this the
+  // link would wait until the note changed again (03 · Front matter, D18).
+  if (hasTypes && report.entities_created.length > 0) {
+    const created = new Set(report.entities_created);
+    const inRun = new Set(touched.map((t) => t.id));
+    const stored = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status, n.front_matter AS fm")) as {
+      id: string;
+      path: string;
+      status: string | null;
+      fm: unknown;
+    }[];
+    for (const row of stored) {
+      if (inRun.has(row.id) || row.status === "archived" || !isTextFile(row.path)) continue;
+      const fm = typeof row.fm === "string" ? safeJson(row.fm) : row.fm;
+      const related = stringList((fm as Record<string, unknown> | null | undefined)?.related_entity_ids);
+      if (!related.some((r) => created.has(r))) continue;
+      try {
+        const content = await readFile(join(vault.root, ...row.path.split("/")), "utf8");
+        const primary = (await openDescribes(row.id)).find((e) => e.role === "primary")?.to;
+        touched.push({ id: row.id, path: row.path, parsed: parseNote(row.path, content), hash: "", ...(primary ? { primary } : {}) });
+        report.relinked.push(row.path);
+      } catch {
+        // the file is gone; the next check reports it
+      }
+    }
   }
 
   // ---- pass 2: supporting links, reconciliation of DESCRIBES, chunks ----
@@ -323,18 +379,21 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     }
     for (const [to, role] of wanted) {
       if (current.some((e) => e.to === to && e.role === role)) continue;
-      await store.graph.writeEdge({
-        id: newEdgeId(),
+      // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
+      const target = await store.graph.getNode(to);
+      const result = await proposeEdge(store, model, graphSettings, {
         type: "DESCRIBES",
         from: t.id,
         to,
-        layer: "core",
+        state: target?.state === "target" ? "target" : "baseline",
         confidence: 1,
         evidence: [t.path],
         created_by: WRITER,
         props: { role },
+        by_person: true,
       });
-      report.edges_added++;
+      if (result.outcome === "add") report.edges_added++;
+      else if (result.outcome === "refused" || result.outcome === "dropped") find(t.path, "warning", "link.refused", `The link to ${to} was not made: ${result.reason}`);
     }
 
     const linked = [...wanted.keys()];
@@ -368,6 +427,14 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
 
   await check.save();
   return report;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 async function embedAll(embed: Embed, texts: string[]): Promise<number[][]> {
