@@ -36,7 +36,7 @@ export function parseArgs(argv: string[]): Args {
     if (a.startsWith("--")) {
       const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
       if (inline !== undefined) flags[name] = inline;
-      else if (VALUE_FLAGS.has(name) && argv[i + 1] !== undefined) flags[name] = argv[++i]!;
+      else if (VALUE_FLAGS.has(name) && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--")) flags[name] = argv[++i]!;
       else flags[name] = true;
     } else positionals.push(a);
   }
@@ -288,6 +288,13 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const unknown = Object.keys(args.flags).filter((f) => !cmd.flags.includes(f));
   if (unknown.length > 0) {
     io.err(`Unknown option${unknown.length > 1 ? "s" : ""} for cai ${args.command}: ${unknown.map((f) => `--${f}`).join(", ")}. Usage: ${cmd.usage}`);
+    return EXIT.usage;
+  }
+  // A value option given without its value (`--workspace` last, or followed by another option) is a usage error,
+  // not a silent fall-back to CAI_WORKSPACE or the working folder.
+  const empty = Object.keys(args.flags).filter((f) => VALUE_FLAGS.has(f) && (args.flags[f] === true || args.flags[f] === ""));
+  if (empty.length > 0) {
+    io.err(`--${empty[0]} needs a value. Usage: ${cmd.usage}`);
     return EXIT.usage;
   }
   try {

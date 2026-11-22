@@ -44,7 +44,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 6. **Supersede.** When the relation has cardinality `one` and a different current, non-rejected edge leaves the same node in the same state: at or above `confidence.trusted` the new edge is added and the old one gets a `valid_to` equal to the new edge's `valid_from` and `props.superseded_by`; below it the new edge is added with `props.supersedes` and waits in the review queue, and the old one stays current. Accepting it later closes the old edge the same way.
 7. **Add.** Otherwise the edge is added with an `EDG-` ID, `recorded_at` now and `valid_from` as given or equal to `recorded_at`.
 8. Every result names its outcome, the edge, whether it is queued (stored below `confidence.trusted`), the edges it superseded or would supersede, and any catalog finding.
-9. `PUT /nodes/{id}/edges` takes `{edges: [{type, to, confidence, state?, evidence?, layer?}]}` and answers one result per edge. Each edge is checked against the autonomy gate first, for the caller the `cai-actor` header names, and logged; a refused class is `403 blocked`, an edge at a configured `propose` level is answered `queued` and not written. An unknown node is `404`.
+9. `PUT /nodes/{id}/edges` takes `{edges: [{type, to, confidence, state?, evidence?, layer?}]}` and answers one result per edge. Each edge is checked against the autonomy gate first, for the caller the `cai-actor` header names, and logged; a refused class is `403 blocked`, an edge at a configured `propose` level is answered `queued` and not written. An edge that would supersede a current core edge (behaviour 6) is also checked as `edge.supersede` (01 · Autonomy levels): refused there is `403 blocked`; held back at or above `confidence.trusted` it is answered `queued` and not written; below it, it is stored as in behaviour 6, since the stored successor is the review-queue entry. An unknown node is `404`.
 
 ## Acceptance criteria
 
@@ -58,6 +58,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 - AC-010.8: Given a working node, when a working edge to a core node is proposed, then it is added; a core edge to the working node is refused.
 - AC-010.9: Given `confidence.floor` or `confidence.trusted` that is not a number from 0 to 1, or a floor above trusted, when the settings are read, then they are refused, and missing keys take their defaults.
 - AC-010.10: Given caid on a workspace, when an agent sends `PUT /nodes/{id}/edges`, then each edge is reconciled and logged in the action log, an unknown node is `404` and an unknown field is `400 bad-param`.
+- AC-010.11: Given caid at the default levels, when an agent's edge supersedes a core edge at or above `confidence.trusted`, then it runs and is logged as `edge.supersede` at `notify`; given `edge.supersede: propose`, then it is answered `queued` and the old edge stays current; given `blocked`, then it is `403 blocked`.
 
 ## Open questions
 

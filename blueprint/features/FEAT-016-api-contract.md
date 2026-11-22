@@ -25,7 +25,7 @@ Outcome: one operation registry in the engine is the contract. Each entry names 
 - The error codes and their HTTP statuses, `engine/api/errors.ts`, with the error body `{"error": {"code", "message", "details"?}}`.
 - API versioning: one major version, sent as a response header on every answer and checked when a client sends it.
 - The caller header: cai-mcp marks its calls as agent actions, with the agent profile, so write endpoints can apply the autonomy levels (FEAT-006).
-- The pagination convention for list endpoints, and the 202 answer for a queued action, for the endpoints that come later.
+- The pagination convention for list endpoints, for the endpoints that come later, and the `queued` answer for an action the autonomy levels hold back.
 - The endpoints that exist today in the registry: `GET /workspace`, `GET /model`, `POST /search`, `POST /graph/query`, `POST /graph/backup`, and the new `GET /node/{id}`.
 - A shared caid client, `engine/api/client.ts`, for cai-mcp and the CLI: find the workspace, read the session file, call an operation, check the version.
 
@@ -50,13 +50,13 @@ Outcome: one operation registry in the engine is the contract. Each entry names 
    | 403 | `forbidden` (origin or host), `blocked` (the action class is at autonomy level blocked) |
    | 404 | `not-found` (no endpoint, or no such node or item) |
    | 405 | `method-not-allowed` |
-   | 409 | `conflict` (an ID in use, or an item changed since it was read) |
+   | 409 | `conflict` (an ID in use, or an item changed since it was read), `vault-unreadable` (the vault root is missing or its settings are invalid, FEAT-013) |
    | 413 | `too-large` |
    | 500 | `internal`, without a stack trace |
    | 503 | `unavailable` (caid is stopping) |
 
    cai-mcp and the CLI add three codes of their own when caid cannot answer: `caid-unavailable`, `caid-start-failed` and `version-mismatch`.
-5. **Success.** A request that ran answers `200` with the operation's response body. An agent action that the autonomy levels queue answers `202` with `{"queued": {...}}` naming the review item, instead of running (FEAT-006 · Behaviour; the first such endpoint defines the item's fields).
+5. **Success.** A request that ran answers `200` with the operation's response body. An agent action that the autonomy levels hold back also answers `200`, with `status: "queued"` and `decision: {class, level, reason}` in place of the result (per edge for `set_edges`, FEAT-010); nothing is applied until a person decides (FEAT-006 · Behaviour). Clients therefore read a queued action as a success, not an error.
 6. **Versioning.** The API has one major version, `1`. Every answer, errors included, carries `CAI-API-Version: 1`, and `GET /workspace` returns `api_version`. A request may send `CAI-API-Version`; any value other than caid's version is `400 unsupported-version`. Adding an endpoint or an optional field keeps the version; removing or renaming anything, or changing a field's meaning, raises it. Paths carry no version. The shared client sends the header and refuses an answer whose header is missing or different (`version-mismatch`), so cai-mcp or the CLI from another platform checkout fail clearly.
 7. **Caller.** cai-mcp sends `CAI-Actor: agent` and `CAI-Agent-Profile: <profile>` (default the general profile, FEAT-006). Without `CAI-Actor`, a call is the user's (the Studio, the CLI) and needs no autonomy level. Handlers receive the actor and profile with the checked inputs.
 8. **Pagination.** A list endpoint takes `limit` (default 50, at most 500) and `cursor`, and answers its items with `next_cursor`: an opaque string, or `null` on the last page. A cursor caid did not issue is `400 bad-cursor`. `POST /search` keeps its own `limit` (at most 100) and no cursor, since its results are ranked rather than listed.
