@@ -54,7 +54,8 @@ describe("A4: the caid port", () => {
     try {
       writeFileSync(join(dir, "workspace.yaml"), `name: ports\nconnectors:\n  vault:\n    root: vault\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: 4\n`);
       expect(readWorkspace(dir).embedding.port).toBe(runtime.port);
-      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false });
+      // A whole fixture vault with vector indexes needs more than the 64 MB the other tests use.
+      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 512 * 1024 * 1024 }, dailyBackups: false });
       try {
         const report = await caid.ingesting();
         const last = await new CaidClient({ workspace: dir }).call(operation("ingest.last"));
