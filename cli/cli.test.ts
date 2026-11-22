@@ -139,3 +139,45 @@ describe("FEAT-018 on the database", () => {
     }
   }, 60_000);
 });
+
+describe("FEAT-020 cai ingest run", () => {
+  const note = (title: string, body: string) => `---\ntitle: ${title}\nnote_kind: note\nstatus: active\nsummary: ${title} summary\n---\n\n# ${title}\n\n${body}\n`;
+  function vaultWorkspace(): string {
+    const dir = workspace();
+    writeFileSync(join(dir, "workspace.yaml"), "name: cli-test\nbackup:\n  daily: false\nembedding:\n  provider: none\n");
+    mkdirSync(join(dir, "vault", "systems"), { recursive: true });
+    writeFileSync(join(dir, "vault", "systems", "a.md"), note("Alpha", "quayside crane"));
+    return dir;
+  }
+
+  it("AC-020.1: a usage error without run, or with another ingest command", async () => {
+    expect((await cai("ingest", "--workspace", workspace())).code).toBe(EXIT.usage);
+    const other = await cai("ingest", "scan", "--workspace", workspace());
+    expect([other.code, other.err]).toEqual([EXIT.usage, expect.stringContaining("Phase 2")]);
+  });
+
+  it("AC-020.2: runs one-shot without caid, then through caid, and --full re-reads every note", async () => {
+    const dir = vaultWorkspace();
+    const oneShot = await cai("ingest", "run", "--workspace", dir);
+    expect([oneShot.code, oneShot.out]).toEqual([EXIT.ok, expect.stringMatching(/1 added, 0 updated.*not embedded/)]);
+    expect(existsSync(join(dir, ".state", "db.lock"))).toBe(false);
+
+    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, ingestOnStart: false });
+    running.push(caid);
+    writeFileSync(join(dir, "vault", "systems", "b.md"), note("Beta", "harbour pilot"));
+    const through = await cai("ingest", "run", "--workspace", dir);
+    expect([through.code, through.out]).toEqual([EXIT.ok, expect.stringMatching(/1 added, 0 updated/)]);
+    const full = await cai("ingest", "run", "--full", "--workspace", dir);
+    expect([full.code, full.out]).toEqual([EXIT.ok, expect.stringMatching(/\(full\): 0 added, 2 updated/)]);
+  }, 60_000);
+
+  it("AC-020.3: a front matter finding is printed but does not fail the run; an invalid model does", async () => {
+    const dir = vaultWorkspace();
+    writeFileSync(join(dir, "vault", "systems", "c.md"), "---\ntitle: Gamma\n---\n\n# Gamma\n");
+    const r = await cai("ingest", "run", "--workspace", dir);
+    expect([r.code, r.out]).toEqual([EXIT.ok, expect.stringMatching(/^warning systems\/c\.md front-matter.missing/m)]);
+    const bad = vaultWorkspace();
+    writeFileSync(join(bad, "model", "types.yaml"), "- name: App\n  prefix: AP\n  domain: nowhere\n");
+    expect((await cai("ingest", "run", "--workspace", bad)).code).toBe(EXIT.failed);
+  }, 60_000);
+});

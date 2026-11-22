@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
+import { startFakeRuntime } from "../embed/fake-runtime.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { search } from "../search/index.ts";
 import { openStore, type Store } from "../store/index.ts";
@@ -342,5 +344,84 @@ describe("FEAT-013 in caid", () => {
     expect(r.body.ingest.added).toEqual(["org/b.md"]);
     expect((await call(caid, "POST", "/ingest/run", JSON.stringify({ full: true }))).body.ingest.updated).toHaveLength(2);
     expect(await call(caid, "POST", "/ingest/run", JSON.stringify({ everything: true }))).toMatchObject({ status: 400, body: { error: { code: "bad-param" } } });
+  });
+});
+
+describe("FEAT-019 embedding in caid", () => {
+  function call(caid: Caid, method: string, path: string, body?: string): Promise<{ status: number; body: any }> {
+    const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
+    return new Promise((ok, fail) => {
+      const req = request(
+        { host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } },
+        (res) => {
+          const parts: Buffer[] = [];
+          res.on("data", (c: Buffer) => parts.push(c));
+          res.on("end", () => ok({ status: res.statusCode ?? 0, body: JSON.parse(Buffer.concat(parts).toString("utf8")) }));
+        },
+      );
+      req.on("error", fail);
+      req.end(body);
+    });
+  }
+  const closedPort = () =>
+    new Promise<number>((ok) => {
+      const s = createNetServer().listen(0, "127.0.0.1", () => {
+        const port = (s.address() as { port: number }).port;
+        s.close(() => ok(port));
+      });
+    });
+
+  it("AC-019.6: with the runtime up, notes, entities and chunks get vectors and search matches by vector", async () => {
+    const runtime = await startFakeRuntime({ dimensions: DIM });
+    try {
+      const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: ${DIM}\n`);
+      put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      running.push(caid);
+      const report = await caid.ingesting();
+      expect(report).toMatchObject({ embedded: true, added: ["org/a.md"] });
+      expect(runtime.requests.length).toBeGreaterThan(0);
+      const found = await call(caid, "POST", "/search", JSON.stringify({ text: "quayside crane" }));
+      expect(found.body.chunks[0]).toMatchObject({ path: "org/a.md" });
+      expect(found.body.chunks[0].matched_by).toContain("vector");
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  it("AC-019.7: with the runtime down, caid starts, ingestion warns once and search and remember use full text", async () => {
+    const port = await closedPort();
+    const ws = workspace(`name: test\nports:\n  embedding: ${port}\n`);
+    put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
+    put(join(ws, "vault"), "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "Beta" }, "# B\n\nharbour pilot"));
+    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+    running.push(caid);
+    const report = await caid.ingesting();
+    expect(report?.embedded).toBe(false);
+    expect(report?.added).toHaveLength(2);
+    const warnings = report!.findings.filter((f) => f.rule === "embedding.unavailable");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ severity: "warning", message: expect.stringContaining(`127.0.0.1:${port}`) });
+    const found = await call(caid, "POST", "/search", JSON.stringify({ text: "quayside crane" }));
+    expect(found.status).toBe(200);
+    expect(found.body.chunks[0]).toMatchObject({ path: "org/a.md", matched_by: ["text"] });
+    expect((await call(caid, "POST", "/working", JSON.stringify({ title: "Crane maintenance window" }))).body).toMatchObject({ outcome: "created" });
+  });
+
+  it("AC-019.2: caid refuses a hosted embedding provider; embedding.provider: none makes no calls", async () => {
+    const hosted = workspace("name: test\nembedding:\n  provider: openai\n");
+    await expect(startCaid(hosted, { port: 0, store: OPTS })).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/embedding\.provider/) });
+
+    const runtime = await startFakeRuntime({ dimensions: DIM });
+    try {
+      const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  provider: none\n  dimensions: ${DIM}\n`);
+      put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      running.push(caid);
+      expect(await caid.ingesting()).toMatchObject({ embedded: false, findings: [] });
+      expect(runtime.requests).toEqual([]);
+    } finally {
+      await runtime.close();
+    }
   });
 });

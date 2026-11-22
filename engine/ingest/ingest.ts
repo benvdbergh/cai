@@ -116,6 +116,22 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     findings: [],
   };
   const find = (path: string, severity: FindingSeverity, rule: string, message: string) => report.findings.push({ path, severity, rule, message });
+  // FEAT-019: embeddings are derived, so a failing provider does not stop the run. The first failure
+  // is reported once and the rest of the run goes on without vectors; a later full run fills them.
+  let embedder = options.embed;
+  const embed: Embed | undefined = embedder
+    ? async (texts) => {
+        if (!embedder || texts.length === 0) return [];
+        try {
+          return await embedder(texts);
+        } catch (e) {
+          embedder = undefined;
+          report.embedded = false;
+          find("", "warning", "embedding.unavailable", `Embedding is off for this run: ${(e as Error).message} Search uses full text until a full ingestion runs with the provider available.`);
+          return [];
+        }
+      }
+    : undefined;
 
   const rows = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status")) as unknown as NoteRow[];
   const byPath = new Map(rows.map((r) => [r.path, r]));
@@ -213,7 +229,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       const existing = await store.graph.getTypedNode(primary.id);
       const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
       // Entities embed from title and summary (04 · Embedding).
-      const vector = options.embed ? (await options.embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
+      const vector = embed ? (await embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
       if (!existing) {
         await store.graph.writeNode({
           id: primary.id,
@@ -327,7 +343,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
 
     await store.graph.deleteChunks(t.id);
     const sections = t.parsed.sections;
-    const vectors = options.embed ? await embedAll(options.embed, sections.map((s) => [...s.heading_path, s.text].join("\n"))) : [];
+    const vectors = embed ? await embedAll(embed, sections.map((s) => [...s.heading_path, s.text].join("\n"))) : [];
     for (const [i, s] of sections.entries()) {
       await store.graph.writeChunk({
         id: `${t.id}#${i + 1}`,
@@ -343,8 +359,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       });
       report.chunks++;
     }
-    if (options.embed) {
-      const [vector] = await options.embed([[t.parsed.title, t.parsed.summary ?? ""].join("\n")]);
+    if (embed) {
+      const [vector] = await embed([[t.parsed.title, t.parsed.summary ?? ""].join("\n")]);
       const stored = await store.graph.getTypedNode(t.id);
       if (stored && vector) await store.graph.replaceNode({ ...toInput(stored), embedding: vector });
     }
@@ -356,7 +372,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
 
 async function embedAll(embed: Embed, texts: string[]): Promise<number[][]> {
   const out: number[][] = [];
-  for (let i = 0; i < texts.length; i += EMBED_BATCH) out.push(...(await embed(texts.slice(i, i + EMBED_BATCH))));
+  for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+    const batch = await embed(texts.slice(i, i + EMBED_BATCH));
+    if (batch.length === 0) return [];
+    out.push(...batch);
+  }
   return out;
 }
 

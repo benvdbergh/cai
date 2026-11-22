@@ -95,7 +95,7 @@ The CLI is deliberately small (first commands: FEAT-018): it exists for hooks, t
 | `cai serve` | Login item, manual start |
 | `cai backup`, `cai restore [<backup>]` | Manual graph backup and restore (FEAT-009, FEAT-018) |
 | `cai workspace new`, `use`, `archive`, `wipe` | Lifecycle (the Studio wizard calls the same operations; → 01 · Workspace lifecycle) |
-| `cai ingest run` | Git hooks, OS scheduler |
+| `cai ingest run [--full]` | Git hooks, OS scheduler (FEAT-020) |
 | `cai check [--staged]` | Pre-commit hook |
 | `cai run <automation> [--dry-run]` | OS scheduler |
 | `cai test` | Fixture tests against sample workspaces |
@@ -143,7 +143,7 @@ Confluence makes no calls from caid. An agent may search the linked spaces throu
 
 | Provider | Purpose | Notes |
 | --- | --- | --- |
-| Embedding | Embeds note summaries and chunks | Default local: Ollama-compatible API on 127.0.0.1:11434; replaceable by a hosted API (`embedding.provider`). The Studio shows an indicator for a hosted provider |
+| Embedding | Embeds note summaries and chunks | Default local: Ollama-compatible API on 127.0.0.1:11434; replaceable by a hosted API (`embedding.provider`). The Studio shows an indicator for a hosted provider. Client and settings: FEAT-019 |
 | Model (agent steps) | Agent steps in automations | `agent.provider`, default none |
 
 v1 is local only: no hosted embedding or model provider is configured, and the settings stay at their defaults until the employer approves a hosted provider (D40).
@@ -186,7 +186,7 @@ v4.1 defines the endpoint and tool inventory above but not: retry and rate-limit
 | --- | --- | --- |
 | `connectors.vault.root` | `vault/` | Root folder of the vault |
 | `excluded_folders` | none | Folders skipped by ingestion |
-| `embedding.provider` | local | Embedding model provider |
+| `embedding.provider` | local | Embedding model provider; `none` turns embedding off (proposed, FEAT-019) |
 | `agent.provider` | none | Model provider for agent steps in automations |
 
 ## 18. Decisions owned by this document

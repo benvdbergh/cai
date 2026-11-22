@@ -1,10 +1,13 @@
-// 07 · Assumption A4: port 7421 is a default and changeable in workspace.yaml (ports.caid).
+// 07 · Assumption A4: ports 7421 and 11434 are defaults and changeable in workspace.yaml
+// (ports.caid, ports.embedding). The embedding half is FEAT-019.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_PORT, startCaid } from "./index.ts";
+import { DEFAULT_EMBEDDING_PORT } from "../embed/index.ts";
+import { startFakeRuntime } from "../embed/fake-runtime.ts";
+import { DEFAULT_PORT, readWorkspace, startCaid } from "./index.ts";
 
 const FIXTURE = join(process.cwd(), "tests/fixtures/kestrel-bay-ferries");
 const temps: string[] = [];
@@ -34,6 +37,35 @@ describe("A4: the caid port", () => {
       expect(JSON.parse(readFileSync(caid.sessionFile, "utf8")).port).toBe(port);
     } finally {
       await caid.stop();
+    }
+  });
+
+  it("AC-019.5: the embedding port defaults to 11434 and caid embeds through ports.embedding", async () => {
+    expect(DEFAULT_EMBEDDING_PORT).toBe(11434);
+    const dir = mkdtempSync(join(tmpdir(), "cai-ports-"));
+    temps.push(dir);
+    cpSync(join(FIXTURE, "model"), join(dir, "model"), { recursive: true });
+    writeFileSync(join(dir, "workspace.yaml"), "name: ports\n");
+    expect(readWorkspace(dir).embedding.port).toBe(11434);
+
+    cpSync(join(FIXTURE, "vault"), join(dir, "vault"), { recursive: true });
+    const runtime = await startFakeRuntime({ dimensions: 4 });
+    try {
+      writeFileSync(join(dir, "workspace.yaml"), `name: ports\nconnectors:\n  vault:\n    root: vault\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: 4\n`);
+      expect(readWorkspace(dir).embedding.port).toBe(runtime.port);
+      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false });
+      try {
+        const report = await caid.ingesting();
+        expect(report?.embedded).toBe(true);
+        expect(report?.findings.filter((f) => f.rule === "embedding.unavailable")).toEqual([]);
+        expect(runtime.requests.length).toBeGreaterThan(0);
+        // 04 · Embedding: chunks go in batches of at most 16.
+        expect(Math.max(...runtime.requests.map((r) => r.input.length))).toBeLessThanOrEqual(16);
+      } finally {
+        await caid.stop();
+      }
+    } finally {
+      await runtime.close();
     }
   });
 });

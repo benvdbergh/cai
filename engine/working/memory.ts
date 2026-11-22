@@ -43,7 +43,7 @@ export interface RememberResult {
 }
 
 export interface RememberOptions {
-  /** Embeds title and summary for the similarity check; without it, only exact matches resolve. */
+  /** Embeds title and summary for the similarity check; without it, or when it throws, only exact matches resolve. */
   embed?: (text: string) => Promise<number[]>;
   now?: () => string;
 }
@@ -108,8 +108,9 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
     nodeId = working.id;
   } else {
     let embedding: number[] | undefined;
-    if (options.embed) {
-      embedding = await options.embed([title, req.summary ?? ""].join("\n").trim());
+    // FEAT-019: without a working embedding provider only exact matches resolve.
+    if (options.embed) embedding = await options.embed([title, req.summary ?? ""].join("\n").trim()).catch(() => undefined);
+    if (embedding) {
       const nearest = (await store.vectors.nearestNodes(embedding, { k: 1, layer: "core", kind: "entity" }))[0];
       // The vector index measures cosine distance; similarity is 1 − distance.
       const similarity = nearest ? 1 - nearest.distance : 0;

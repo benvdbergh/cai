@@ -29,7 +29,7 @@ export interface SearchOptions {
   ranking?: RankingSettings;
   /** `confidence.trusted`: core nodes below it are returned flagged. */
   trusted?: number;
-  /** Embeds the query text. Without it, search is full-text only (no embedding provider yet). */
+  /** Embeds the query text (FEAT-019). Without it, or when it throws, search is full-text only. */
   embed?: (text: string) => Promise<number[]>;
   now?: Date;
 }
@@ -156,7 +156,7 @@ export async function search(store: Store, request: SearchRequest, options: Sear
   const ranking = options.ranking ?? DEFAULT_RANKING;
   const trusted = options.trusted ?? DEFAULT_TRUSTED;
   const now = options.now ?? new Date();
-  const vector = options.embed ? await options.embed(req.text) : undefined;
+  const vector = options.embed ? await options.embed(req.text).catch(() => undefined) : undefined;
 
   // Filters the vector index can apply itself (FEAT-003 nearestNodes); the rest run afterwards.
   const pushedLayer: Layer | undefined = req.layer ?? (req.include_working ? undefined : "core");
