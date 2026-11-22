@@ -36,12 +36,12 @@ Outcome: a running caid takes a backup of the graph once a day and on request, o
 ## Behaviour
 
 1. Backups live in `backup.dir` (default `backups/` in the workspace folder). Each is a folder `graph-<UTC time>-<daily|manual>`. The first backup writes a `.gitignore` there so backups stay out of the workspace's Git history. `backup.dir` may not be inside `.state/`.
-2. A backup runs between other store calls, so it is consistent. It is written to `<name>.partial` and renamed when its manifest is written; an unfinished folder is never listed or restored, and is deleted at the next backup.
+2. A backup runs between other store calls, so it is consistent; a graph operation of several writes is one store call (`GraphStore.atomic`, FEAT-010), so a backup never sees half of one. Backups into one folder run one after another, so pruning never removes a backup still being written. It is written to `<name>.partial` and renamed when its manifest is written; an unfinished folder is never listed or restored, and is deleted at the next backup.
 3. After each backup, daily backups beyond the newest `backup.keep` (default 7) are deleted. Manual backups are kept until the user deletes them.
 4. `backup.daily: false` turns off the daily backup. A failed daily backup is reported and retried at the next hourly check.
 5. `POST /graph/backup` takes a manual backup and returns `{"backup": {name, path, created_at, trigger, nodes, edges, chunks}}`.
 6. A restore refuses: while caid (or any store) holds the database lock; when the backup's schema fingerprint differs from the current model's; when the manifest is missing or unreadable, or a data file is missing. In each case the live database is left as it was.
-7. A restore builds the new database beside the live one (`.state/db.restoring`): the tables from the model, then every row from the backup, then the vector and full-text indexes over the loaded rows. It checks each table's row count against the manifest. Only then does it replace `.state/db`; the replaced database is kept as `.state/db.replaced` until the next restore.
+7. A restore builds the new database beside the live one (`.state/db.restoring`): the tables from the model, then every row from the backup, then the vector and full-text indexes over the loaded rows. It checks each table's row count against the manifest. Only then does it replace `.state/db`; the replaced database is kept as `.state/db.replaced` until the next restore. If the swap itself fails, the live database is put back.
 
 ## Acceptance criteria
 

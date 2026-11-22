@@ -159,6 +159,7 @@ const GRAPH_ERRORS: Record<string, ErrorCode> = {
   "not-found": "not-found",
   "not-target": "conflict",
   "endpoint-is-target": "conflict",
+  "not-current": "conflict",
   "not-working": "conflict",
   "not-core": "conflict",
   "unknown-type": "bad-param",

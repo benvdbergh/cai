@@ -49,7 +49,7 @@ export interface EdgeResult {
 }
 
 export class EdgeError extends Error {
-  readonly code: "bad-proposal" | "not-found" | "not-target" | "endpoint-is-target";
+  readonly code: "bad-proposal" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
   constructor(code: EdgeError["code"], message: string) {
     super(message);
     this.name = "EdgeError";
@@ -78,7 +78,7 @@ export function checkCoreEdge(
 ): CatalogFinding | undefined {
   const severity = p.confidence >= settings.trusted ? "error" : "warning";
   if (from.layer !== "core" || to.layer !== "core") {
-    return { severity: "error", rule: "not-core", message: `A core edge connects two core nodes; ${from.layer === "core" ? to.id : from.id} is working.` };
+    return { severity, rule: "not-core", message: `A core edge connects two core nodes; ${from.layer === "core" ? to.id : from.id} is working.` };
   }
   const engine = ENGINE_RELATIONS[p.type];
   if (engine) {
@@ -123,6 +123,11 @@ function checkProposal(p: EdgeProposal): void {
  */
 export async function proposeEdge(store: Store, model: ModelLoadResult, settings: GraphSettings, p: EdgeProposal): Promise<EdgeResult> {
   checkProposal(p);
+  // One transaction: a supersede adds the new edge and closes the old one together.
+  return store.graph.atomic(() => reconcile(store, model, settings, p));
+}
+
+async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSettings, p: EdgeProposal): Promise<EdgeResult> {
   const layer: Layer = p.layer ?? "core";
   const state: State | undefined = layer === "core" ? (p.state ?? "baseline") : undefined;
   const none = { queued: false, superseded: [] as string[] };
@@ -207,11 +212,43 @@ export async function proposeEdge(store: Store, model: ModelLoadResult, settings
   return { outcome: "add", edge_id: id, queued, superseded: [], reason: queued ? `Stored at confidence ${p.confidence}; it waits in the review queue.` : "Nothing matching existed." };
 }
 
-/** Close `oldId` with a `valid_to` equal to the successor's `valid_from` (03 · Supersede). */
-export async function supersedeEdge(store: Store, oldId: string, newId: string): Promise<void> {
-  const [old, next] = [await store.graph.getEdge(oldId), await store.graph.getEdge(newId)];
-  if (!old || !next) throw new EdgeError("not-found", `Edge "${!old ? oldId : newId}" does not exist.`);
-  await store.graph.updateEdge(oldId, { valid_to: next.valid_from ?? new Date().toISOString(), props: { superseded_by: newId } });
+/** The confidence of an edge a person confirmed: it leaves the review queue (03 · Edge confidence). */
+export const ACCEPTED_CONFIDENCE = 1;
+
+/**
+ * A person accepts a queued edge (FEAT-010 behaviour 10): its confidence becomes 1, so it is no
+ * longer stored below `confidence.trusted` and leaves the review queue, and `props.accepted_at`
+ * records the moment. When it is a queued successor (`props.supersedes`), the edge it replaces is
+ * closed with a `valid_to` equal to the successor's `valid_from` (03 · Supersede). One transaction.
+ */
+export async function acceptEdge(store: Store, id: string, at = new Date().toISOString()): Promise<{ superseded: string[] }> {
+  return store.graph.atomic(async () => {
+    const edge = await store.graph.getEdge(id);
+    if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
+    if (edge.valid_to !== null || edge.status === "rejected") throw new EdgeError("not-current", `Edge "${id}" is not a current, non-rejected edge.`);
+    const superseded: string[] = [];
+    const replaces = typeof edge.props.supersedes === "string" ? await store.graph.getEdge(edge.props.supersedes) : undefined;
+    if (replaces && replaces.valid_to === null) {
+      await store.graph.updateEdge(replaces.id, { valid_to: edge.valid_from ?? at, props: { superseded_by: id } });
+      superseded.push(replaces.id);
+    }
+    await store.graph.updateEdge(id, { confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: at } });
+    return { superseded };
+  });
+}
+
+/**
+ * A person accepts `newId` as the successor of `oldId`: `oldId` gets a `valid_to` equal to the
+ * successor's `valid_from` (03 · Supersede) and the successor is accepted (see acceptEdge).
+ */
+export async function supersedeEdge(store: Store, oldId: string, newId: string, at = new Date().toISOString()): Promise<void> {
+  await store.graph.atomic(async () => {
+    const [old, next] = [await store.graph.getEdge(oldId), await store.graph.getEdge(newId)];
+    if (!old || !next) throw new EdgeError("not-found", `Edge "${!old ? oldId : newId}" does not exist.`);
+    if (next.valid_to !== null || next.status === "rejected") throw new EdgeError("not-current", `Edge "${newId}" is not a current, non-rejected edge.`);
+    if (old.valid_to === null) await store.graph.updateEdge(oldId, { valid_to: next.valid_from ?? at, props: { superseded_by: newId } });
+    await store.graph.updateEdge(newId, { confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: at } });
+  });
 }
 
 /** A person rejects an edge: it stays, marked `rejected`, and blocks automated revival. */

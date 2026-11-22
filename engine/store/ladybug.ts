@@ -1,5 +1,6 @@
 // LadybugDB implementation of GraphStore and VectorStore (FEAT-003; 04 · Storage architecture).
 // The only module that imports the database or writes Cypher for storage.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
@@ -106,6 +107,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   readonly graph: GraphStore = this;
   readonly vectors: VectorStore = this;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Set inside `atomic`: store calls made by its function run directly, in its transaction. */
+  private readonly inAtomic = new AsyncLocalStorage<true>();
   private closed = false;
   private projected = 0;
   private readonly types: Map<string, EntityType>;
@@ -130,6 +133,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   /** Run one unit of work at a time on the single connection. */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.inAtomic.getStore()) return fn();
     if (this.closed) return Promise.reject(new StoreError("closed", "The store is closed."));
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => undefined);
@@ -149,6 +153,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   private async transaction(steps: () => Promise<void>): Promise<void> {
+    // Inside `atomic` the enclosing transaction covers these steps.
+    if (this.inAtomic.getStore()) return steps();
     await this.run("BEGIN TRANSACTION");
     try {
       await steps();
@@ -665,8 +671,26 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   // --- named queries -----------------------------------------------------------------------
 
+  atomic<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.inAtomic.getStore()) return fn();
+    return this.serial(async () => {
+      await this.run("BEGIN TRANSACTION");
+      let out: T;
+      try {
+        out = await this.inAtomic.run(true, fn);
+      } catch (e) {
+        await this.run("ROLLBACK").catch(() => undefined);
+        throw e;
+      }
+      await this.run("COMMIT");
+      return out;
+    });
+  }
+
   readQuery(cypher: string, params: Params = {}): Promise<Row[]> {
     return this.serial(async () => {
+      // A write transaction cannot be made read-only, so named queries stay outside `atomic`.
+      if (this.inAtomic.getStore()) throw new StoreError("read-only", "A named query cannot run inside an atomic graph operation.");
       await this.run("BEGIN TRANSACTION READ ONLY");
       let rows: Row[];
       try {

@@ -1,7 +1,7 @@
 // Daily and manual graph backups, retention and restore for a workspace (FEAT-009;
 // 04 · Persistence, 06 · Backup and recovery). The database work is in engine/store.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { parse } from "yaml";
 import type { ModelLoadResult } from "../model/load.ts";
 import { type BackupManifest, type BackupTrigger, MANIFEST, type OpenOptions, readManifest, restoreGraph, type Store, StoreError } from "../store/index.ts";
@@ -49,7 +49,8 @@ export function readBackupSettings(workspaceDir: string): BackupSettings {
   if (typeof keep !== "number" || !Number.isInteger(keep) || keep < 1) throw new Error(`workspace.yaml: backup.keep must be a whole number of at least 1, not ${JSON.stringify(keep)}.`);
   if (typeof daily !== "boolean") throw new Error(`workspace.yaml: backup.daily must be true or false, not ${JSON.stringify(daily)}.`);
   const abs = isAbsolute(dir) ? dir : join(ws, dir);
-  if (resolve(abs).startsWith(join(ws, ".state"))) throw new Error("workspace.yaml: backup.dir may not be inside .state/, which a restore replaces.");
+  const inState = relative(join(ws, ".state"), resolve(abs));
+  if (inState === "" || (!inState.startsWith("..") && !isAbsolute(inState))) throw new Error("workspace.yaml: backup.dir may not be inside .state/, which a restore replaces.");
   return { dir: abs, keep, daily };
 }
 
@@ -95,8 +96,25 @@ export function pruneBackups(settings: BackupSettings): string[] {
   return removed;
 }
 
-/** Take a backup of the open store into `settings.dir`, then prune. */
-export async function takeBackup(store: Store, settings: BackupSettings, trigger: BackupTrigger, now = new Date()): Promise<BackupInfo> {
+/** The backup running or queued per backup folder, so backups and pruning never overlap. */
+const inProgress = new Map<string, Promise<unknown>>();
+
+/**
+ * Take a backup of the open store into `settings.dir`, then prune. Backups into one folder run
+ * one after another, so pruning never deletes the `.partial` folder of a backup still being written.
+ */
+export function takeBackup(store: Store, settings: BackupSettings, trigger: BackupTrigger, now = new Date()): Promise<BackupInfo> {
+  const key = resolve(settings.dir);
+  const run = (inProgress.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => backupNow(store, settings, trigger, now));
+  const tail = run.catch(() => undefined);
+  inProgress.set(key, tail);
+  void tail.then(() => {
+    if (inProgress.get(key) === tail) inProgress.delete(key);
+  });
+  return run;
+}
+
+async function backupNow(store: Store, settings: BackupSettings, trigger: BackupTrigger, now: Date): Promise<BackupInfo> {
   mkdirSync(settings.dir, { recursive: true });
   const ignore = join(settings.dir, ".gitignore");
   if (!existsSync(ignore)) writeFileSync(ignore, "# Graph backups (FEAT-009) stay out of the workspace's Git history.\n*\n");

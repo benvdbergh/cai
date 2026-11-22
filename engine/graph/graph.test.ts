@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadModel } from "../model/load.ts";
 import { impact, parseImpactRequest, prepareQueries, QueryError, relationVocabulary } from "../query/index.ts";
-import { DEFAULT_GRAPH_SETTINGS as S, EdgeError, proposeEdge, readGraphSettings, realize, rejectEdge, supersedeEdge } from "./index.ts";
+import { ACCEPTED_CONFIDENCE, acceptEdge, DEFAULT_GRAPH_SETTINGS as S, EdgeError, proposeEdge, readGraphSettings, realize, rejectEdge, supersedeEdge } from "./index.ts";
 import { entities, openTestGraph, type TestGraph, testWorkspace } from "./testing.ts";
 
 let g: TestGraph;
@@ -69,7 +69,26 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBeNull();
     expect((await g.store.graph.getEdge(next.edge_id!))!.props.supersedes).toBe(old.edge_id);
     await supersedeEdge(g.store, old.edge_id!, next.edge_id!);
-    expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBe((await g.store.graph.getEdge(next.edge_id!))!.valid_from);
+    // covers: AC-010.11
+    const accepted = (await g.store.graph.getEdge(next.edge_id!))!;
+    expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBe(accepted.valid_from);
+    // Accepted: confidence 1, so it is no longer stored below trusted and leaves the review queue.
+    expect(accepted).toMatchObject({ confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: expect.any(String) } });
+    expect((await g.store.graph.getTypedEdge(next.edge_id!))!.confidence).toBe(ACCEPTED_CONFIDENCE);
+  });
+
+  it("AC-010.11: acceptEdge takes a queued edge out of the review queue and closes the edge a queued successor replaces", async () => {
+    await entities(g.store, ["PR-1", "TM-1", "TM-2", "AP-1"]);
+    const low = await core("RUNS_ON", "PR-1", "AP-1", 0.5);
+    expect(await acceptEdge(g.store, low.edge_id!)).toEqual({ superseded: [] });
+    expect((await g.store.graph.getEdge(low.edge_id!))!.confidence).toBe(ACCEPTED_CONFIDENCE);
+    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.5)).toMatchObject({ outcome: "ignore", queued: false });
+
+    const old = await core("OWNED_BY", "PR-1", "TM-1");
+    const next = await core("OWNED_BY", "PR-1", "TM-2", 0.6);
+    expect(await acceptEdge(g.store, next.edge_id!)).toEqual({ superseded: [old.edge_id] });
+    expect((await g.store.graph.getEdge(old.edge_id!))!).toMatchObject({ valid_to: (await g.store.graph.getEdge(next.edge_id!))!.valid_from, props: { superseded_by: next.edge_id } });
+    await expect(acceptEdge(g.store, old.edge_id!)).rejects.toMatchObject({ code: "not-current" });
   });
 
   it("AC-010.6: an edge the catalog does not allow is refused, as a warning below trusted and an error at or above it", async () => {
@@ -94,7 +113,8 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     await entities(g.store, ["PR-1"]);
     await g.store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Idea" });
     expect(await proposeEdge(g.store, g.model, S, { type: "talked about", from: "MEM-1", to: "PR-1", layer: "working", confidence: 0.2 })).toMatchObject({ outcome: "add", queued: false });
-    expect(await core("RUNS_ON", "MEM-1", "PR-1")).toMatchObject({ outcome: "refused", finding: { rule: "not-core" } });
+    expect(await core("RUNS_ON", "MEM-1", "PR-1")).toMatchObject({ outcome: "refused", finding: { rule: "not-core", severity: "error" } });
+    expect(await core("RUNS_ON", "MEM-1", "PR-1", 0.5)).toMatchObject({ outcome: "refused", finding: { rule: "not-core", severity: "warning" } });
   });
 
   it("AC-010.9: invalid confidence thresholds in workspace.yaml are refused; missing keys take the defaults", () => {

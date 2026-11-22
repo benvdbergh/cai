@@ -1,6 +1,7 @@
 // The working layer (FEAT-012): remember, resolution, promotion candidates, promotion and merge.
 export {
   type Classify,
+  liveCoreEntity,
   type MapRelation,
   mergeWorking,
   parseRememberRequest,
@@ -16,4 +17,5 @@ export {
   type RememberRequest,
   type RememberResult,
   WorkingError,
+  workingNode,
 } from "./memory.ts";

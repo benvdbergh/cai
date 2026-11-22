@@ -229,5 +229,21 @@ describe("graph backups and restore (FEAT-009)", () => {
     expect(() => readBackupSettings(workspace("backup:\n  keep: 0\n"))).toThrow(/backup\.keep/);
     expect(() => readBackupSettings(workspace("backup:\n  daily: sometimes\n"))).toThrow(/backup\.daily/);
     expect(() => readBackupSettings(workspace("backup:\n  dir: .state/backups\n"))).toThrow(/backup\.dir/);
+    expect(() => readBackupSettings(workspace("backup:\n  dir: .state\n"))).toThrow(/backup\.dir/);
+    // A sibling folder whose name only starts with .state is fine.
+    expect(readBackupSettings(workspace("backup:\n  dir: .state-archive\n")).dir).toMatch(/\.state-archive$/);
+  });
+
+  it("AC-009.6: a manual backup taken while another backup runs does not break it; both complete", async () => {
+    const dir = workspace();
+    const store = await openTracked(dir);
+    await seed(store);
+    const settings = readBackupSettings(dir);
+    const now = new Date("2026-11-22T10:00:00.000Z");
+    const [daily, manual, again] = await Promise.all([takeBackup(store, settings, "daily", now), takeBackup(store, settings, "manual", now), takeBackup(store, settings, "manual", now)]);
+    expect([daily.trigger, manual.trigger, again.trigger]).toEqual(["daily", "manual", "manual"]);
+    expect(new Set([daily.name, manual.name, again.name]).size).toBe(3);
+    expect(listBackups(settings)).toHaveLength(3);
+    expect(readdirSync(settings.dir).filter((n) => n.endsWith(".partial"))).toEqual([]);
   });
 });

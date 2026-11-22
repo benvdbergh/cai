@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { entities, STORE_OPTIONS, testWorkspace } from "../graph/testing.ts";
+import { DEFAULT_GRAPH_SETTINGS, proposeEdge, rejectEdge } from "../graph/index.ts";
 import { loadModel } from "../model/load.ts";
 import { openStore } from "../store/index.ts";
 import { type Caid, CaidStartError, startCaid } from "./index.ts";
@@ -31,10 +32,10 @@ async function start(dir: string): Promise<Caid> {
 }
 
 /** Calls as an agent through cai-mcp would (the cai-actor header), so the autonomy levels apply. */
-function call(caid: Caid, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+function call(caid: Caid, method: string, path: string, body?: unknown, actor: "agent" | "user" = "agent"): Promise<{ status: number; body: any }> {
   const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
   return new Promise((ok, fail) => {
-    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "cai-actor": "agent" } }, (res) => {
+    const req = request({ host: "127.0.0.1", port: caid.port, method, path, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(actor === "agent" ? { "cai-actor": "agent" } : {}) } }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
       res.on("end", () => {
@@ -68,6 +69,18 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect((await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "RUNS_ON", to: "AP-1", confidence: 0.9, colour: 1 }] })).status).toBe(400);
   });
 
+  it("AC-010.7: a user's PUT /nodes/{id}/edges revives a rejected edge; an agent's does not", async () => {
+    const dir = await workspaceWith(["PR-1", "AP-1"]);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    const edge = await proposeEdge(store, loadModel(dir), DEFAULT_GRAPH_SETTINGS, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.9 });
+    await rejectEdge(store, edge.edge_id!);
+    await store.close();
+    const caid = await start(dir);
+    const edges = { edges: [{ type: "RUNS_ON", to: "AP-1", confidence: 0.9 }] };
+    expect((await call(caid, "PUT", "/nodes/PR-1/edges", edges)).body.results[0]).toMatchObject({ outcome: "ignore" });
+    expect((await call(caid, "PUT", "/nodes/PR-1/edges", edges, "user")).body.results[0]).toMatchObject({ outcome: "update", edge_id: edge.edge_id });
+  });
+
   it("AC-011.10: POST /graph/query with name impact answers grouped by term; GET /model lists the vocabulary", async () => {
     const dir = await workspaceWith(["PR-1", "AP-1"]);
     const caid = await start(dir);
@@ -91,6 +104,10 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     const merged = await call(caid, "POST", `/working/${id}/promote`, { merge_into: "AP-1" });
     expect(merged.body).toMatchObject({ status: "queued", decision: { class: "working.merge" } });
     expect((await call(caid, "POST", "/working", { summary: "no title" })).status).toBe(400);
+    // covers: AC-012.14. Only a live working node is promoted or merged, even when the call would be queued.
+    expect((await call(caid, "POST", "/working/AP-1/promote", { type: "App", confidence: 0.95 })).status).toBe(409);
+    expect((await call(caid, "POST", `/working/${id}/promote`, { merge_into: "PR-404" })).status).toBe(409);
+    expect((await call(caid, "POST", "/working/MEM-404/promote", { type: "App", confidence: 0.95 })).status).toBe(404);
   });
 
   it("AC-012.12: at autonomy level auto, an agent's promote at or above promotion.auto_confidence runs", async () => {

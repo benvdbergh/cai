@@ -1,10 +1,13 @@
 // Single writer (04 · Single writer): one store per database, across and within processes.
 // The embedded database crashes when one process opens the same files twice, so the
 // engine guards the folder itself with a lock file next to it.
-import { closeSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
 import { StoreError } from "./types.ts";
 
 const heldHere = new Set<string>();
+
+/** A lock file younger than this with no readable owner may still be being written by its owner. */
+export const UNREADABLE_LOCK_GRACE_MS = 10_000;
 
 function alive(pid: number): boolean {
   try {
@@ -42,6 +45,17 @@ export function acquireLock(lockPath: string): () => void {
       // A lock left by this process without a live store, or by a process that ended, is stale.
       if (typeof pid === "number" && pid !== process.pid && alive(pid)) {
         throw new StoreError("locked", `Another caid (process ${pid}) already has this workspace's database open.`);
+      }
+      // No readable owner: another process may have created the file and not written it yet.
+      // Only an old unreadable lock (left by a process that crashed while taking it) is stale.
+      if (typeof pid !== "number") {
+        let age = Infinity;
+        try {
+          age = Date.now() - statSync(lockPath).mtimeMs;
+        } catch {
+          // Gone in the meantime: try again.
+        }
+        if (age < UNREADABLE_LOCK_GRACE_MS) throw new StoreError("locked", "Another process is taking this workspace's database lock.");
       }
       rmSync(lockPath, { force: true });
     }

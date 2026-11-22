@@ -93,21 +93,11 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
   const title = req.title.trim();
   const live = ["archived"];
 
-  let outcome: RememberResult["outcome"];
-  let nodeId: string;
-  let merge: RememberResult["merge_proposal"];
   const core = (await store.graph.findNodes({ layer: "core", kind: "entity", name: title, excludeStatus: live }))[0];
   const working = core ? undefined : (await store.graph.findNodes({ layer: "working", name: title, excludeStatus: live }))[0];
-  if (core) {
-    await touch(store, core, at);
-    outcome = "core";
-    nodeId = core.id;
-  } else if (working) {
-    await touch(store, working, at, req.evidence);
-    outcome = "working";
-    nodeId = working.id;
-  } else {
-    let embedding: number[] | undefined;
+  let embedding: number[] | undefined;
+  let merge: RememberResult["merge_proposal"];
+  if (!core && !working) {
     // FEAT-019: without a working embedding provider only exact matches resolve.
     if (options.embed) embedding = await options.embed([title, req.summary ?? ""].join("\n").trim()).catch(() => undefined);
     if (embedding) {
@@ -116,43 +106,59 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
       const similarity = nearest ? 1 - nearest.distance : 0;
       if (nearest && similarity >= settings.mergeThreshold) merge = { into: nearest.id, similarity };
     }
-    nodeId = mintId("MEM");
-    await store.graph.writeNode({
-      id: nodeId,
-      kind: "entity",
-      layer: "working",
-      type: req.label ?? "",
-      type_label: req.label,
-      title,
-      summary: req.summary,
-      evidence: union(req.evidence),
-      status: "active",
-      created_by: req.created_by,
-      created_at: at,
-      last_modified: at,
-      last_seen: at,
-      use_count: 0,
-      embedding,
-      props: { ...(req.domain_hint ? { domain_hint: req.domain_hint } : {}), ...(merge ? { merge_proposal: merge } : {}) },
-    });
-    outcome = "created";
   }
 
-  const edges: EdgeResult[] = [];
-  for (const r of req.relations ?? []) {
-    edges.push(
-      await proposeEdge(store, model, settings, {
-        type: r.relation.trim(),
-        from: nodeId,
-        to: r.to,
+  // One transaction: the node (or its use) and its edges are written together.
+  return store.graph.atomic(async () => {
+    let outcome: RememberResult["outcome"];
+    let nodeId: string;
+    if (core) {
+      await touch(store, core, at);
+      outcome = "core";
+      nodeId = core.id;
+    } else if (working) {
+      await touch(store, working, at, req.evidence);
+      outcome = "working";
+      nodeId = working.id;
+    } else {
+      nodeId = mintId("MEM");
+      await store.graph.writeNode({
+        id: nodeId,
+        kind: "entity",
         layer: "working",
-        confidence: r.confidence ?? 1,
-        evidence: req.evidence,
+        type: req.label ?? "",
+        type_label: req.label,
+        title,
+        summary: req.summary,
+        evidence: union(req.evidence),
+        status: "active",
         created_by: req.created_by,
-      }),
-    );
-  }
-  return { outcome, node_id: nodeId, ...(merge ? { merge_proposal: merge } : {}), edges };
+        created_at: at,
+        last_modified: at,
+        last_seen: at,
+        use_count: 0,
+        embedding,
+        props: { ...(req.domain_hint ? { domain_hint: req.domain_hint } : {}), ...(merge ? { merge_proposal: merge } : {}) },
+      });
+      outcome = "created";
+    }
+
+    const edges: EdgeResult[] = [];
+    for (const r of req.relations ?? []) {
+      edges.push(
+        await proposeEdge(store, model, settings, {
+          type: r.relation.trim(),
+          from: nodeId,
+          to: r.to,
+          layer: "working",
+          confidence: r.confidence ?? 1,
+          evidence: req.evidence,
+          created_by: req.created_by,
+        }),
+      );
+    }
+    return { outcome, node_id: nodeId, ...(merge ? { merge_proposal: merge } : {}), edges };
+  });
 }
 
 // --- promotion -----------------------------------------------------------------------------
@@ -202,7 +208,8 @@ export async function rejectPromotion(store: Store, id: string): Promise<void> {
   await store.graph.updateNode(id, { props: { promotion_rejected_evidence: n.evidence.length } });
 }
 
-async function workingNode(store: Store, id: string): Promise<StoredNode> {
+/** The live working node `id`, or a WorkingError (`not-found`, `not-working`). */
+export async function workingNode(store: Store, id: string): Promise<StoredNode> {
   const n = await store.graph.getNode(id);
   if (!n) throw new WorkingError("not-found", `Node "${id}" does not exist.`);
   if (n.layer !== "working" || n.status === "archived") throw new WorkingError("not-working", `Node "${id}" is not a live working node.`);
@@ -275,29 +282,34 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
   const type = model.types.find((t) => t.name === request.type);
   if (!type) throw new WorkingError("unknown-type", `Type "${request.type}" is not declared in the model.`);
   if (typeof request.confidence !== "number" || !(request.confidence >= 0 && request.confidence <= 1)) throw new WorkingError("bad-request", "promote needs a confidence from 0 to 1.");
+  // 03 · Confidence: below the floor a core item is not created.
+  if (request.confidence < settings.floor) throw new WorkingError("bad-request", `Confidence ${request.confidence} is below confidence.floor (${settings.floor}); no core node is created.`);
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
-  await store.graph.writeNode({
-    id,
-    kind: "entity",
-    layer: "core",
-    type: type.name,
-    state: "baseline",
-    title: n.title,
-    summary: n.summary ?? undefined,
-    aliases: union(n.aliases, [n.id]),
-    evidence: n.evidence,
-    confidence: request.confidence,
-    status: "active",
-    created_by: request.created_by,
-    created_at: at,
-    last_modified: at,
-    last_seen: n.last_seen ?? undefined,
-    use_count: n.use_count,
-    props: request.props,
+  // One transaction: the core node, the archived item and the edges that follow it.
+  return store.graph.atomic(async () => {
+    await store.graph.writeNode({
+      id,
+      kind: "entity",
+      layer: "core",
+      type: type.name,
+      state: "baseline",
+      title: n.title,
+      summary: n.summary ?? undefined,
+      aliases: union(n.aliases, [n.id]),
+      evidence: n.evidence,
+      confidence: request.confidence,
+      status: "active",
+      created_by: request.created_by,
+      created_at: at,
+      last_modified: at,
+      last_seen: n.last_seen ?? undefined,
+      use_count: n.use_count,
+      props: request.props,
+    });
+    await store.graph.updateNode(n.id, { status: "archived", props: { promoted_to: id } });
+    return { node_id: id, edges: await followEdges(store, model, settings, n.id, id, at, mapRelation) };
   });
-  await store.graph.updateNode(n.id, { status: "archived", props: { promoted_to: id } });
-  return { node_id: id, edges: await followEdges(store, model, settings, n.id, id, at, mapRelation) };
 }
 
 /**
@@ -306,11 +318,20 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
  * Merges are never automatic (01 · Autonomy levels); the caller checks `working.merge`.
  */
 export async function mergeWorking(store: Store, model: ModelLoadResult, settings: GraphSettings, id: string, into: string, mapRelation?: MapRelation): Promise<PromoteResult> {
-  const n = await workingNode(store, id);
-  const core = await store.graph.getNode(into);
-  if (!core || core.layer !== "core" || core.kind !== "entity" || core.status === "archived") throw new WorkingError("not-core", `Node "${into}" is not a live core entity.`);
-  const at = new Date().toISOString();
-  await store.graph.updateNode(into, { aliases: union(core.aliases, [n.id]), evidence: union(core.evidence, n.evidence) });
-  await store.graph.updateNode(n.id, { status: "archived", props: { merged_into: into } });
-  return { node_id: into, edges: await followEdges(store, model, settings, n.id, into, at, mapRelation) };
+  // One transaction: the alias, the archived item and the edges that follow it.
+  return store.graph.atomic(async () => {
+    const n = await workingNode(store, id);
+    const core = await liveCoreEntity(store, into);
+    const at = new Date().toISOString();
+    await store.graph.updateNode(into, { aliases: union(core.aliases, [n.id]), evidence: union(core.evidence, n.evidence) });
+    await store.graph.updateNode(n.id, { status: "archived", props: { merged_into: into } });
+    return { node_id: into, edges: await followEdges(store, model, settings, n.id, into, at, mapRelation) };
+  });
+}
+
+/** The live core entity `id`, or a WorkingError (`not-core`): the target of a merge. */
+export async function liveCoreEntity(store: Store, id: string): Promise<StoredNode> {
+  const core = await store.graph.getNode(id);
+  if (!core || core.layer !== "core" || core.kind !== "entity" || core.status === "archived") throw new WorkingError("not-core", `Node "${id}" is not a live core entity.`);
+  return core;
 }

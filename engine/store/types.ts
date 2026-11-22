@@ -218,6 +218,13 @@ export interface GraphStore {
    * timestamps as ISO 8601 strings. A statement that writes is refused.
    */
   readQuery(cypher: string, params?: Record<string, unknown>): Promise<Record<string, unknown>[]>;
+  /**
+   * Run `fn` as one transaction: every store call it makes commits together or not at all, and
+   * no other store call (a backup included) runs in between. For graph operations that take
+   * several writes: supersede, realization, promotion and merge (FEAT-010 to FEAT-012). Nested
+   * calls join the enclosing transaction. `fn` must not catch a store error and carry on writing.
+   */
+  atomic<T>(fn: () => Promise<T>): Promise<T>;
   /** Names of the node and relationship tables in the database. */
   tables(): Promise<{ node: string[]; rel: string[] }>;
   /** Names of the vector and full-text indexes in the database. */

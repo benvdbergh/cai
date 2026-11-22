@@ -167,8 +167,26 @@ export async function restoreGraph(workspaceDir: string, model: ModelLoadResult,
     await conn.close();
     await db.close();
     for (const f of files(old)) rmSync(f, { recursive: true, force: true });
-    files(live).forEach((f, i) => existsSync(f) && renameSync(f, files(old)[i]!));
-    files(fresh).forEach((f, i) => existsSync(f) && renameSync(f, files(live)[i]!));
+    const moved: [string, string][] = [];
+    const placed: string[] = [];
+    try {
+      files(live).forEach((f, i) => {
+        if (!existsSync(f)) return;
+        renameSync(f, files(old)[i]!);
+        moved.push([files(old)[i]!, f]);
+      });
+      files(fresh).forEach((f, i) => {
+        if (!existsSync(f)) return;
+        renameSync(f, files(live)[i]!);
+        placed.push(files(live)[i]!);
+      });
+    } catch (e) {
+      // Put the live database back, so a failed swap leaves it as it was.
+      for (const f of placed) rmSync(f, { recursive: true, force: true });
+      for (const [from, back] of moved) renameSync(from, back);
+      for (const f of files(fresh)) rmSync(f, { recursive: true, force: true });
+      throw e;
+    }
     return manifest;
   } finally {
     release();

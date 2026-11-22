@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -255,6 +255,42 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "locked" });
     await first.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
     expect(await first.graph.getNode("TM-1")).toBeDefined();
+  });
+
+  it("AC-010.12: atomic: a graph operation's writes commit together or not at all, and nested calls join it", async () => {
+    const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
+    const store = await openTracked(dir);
+    const g = store.graph;
+    await expect(
+      g.atomic(async () => {
+        await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
+        await g.atomic(() => g.writeNode({ id: "TM-2", kind: "entity", layer: "core", type: "Team", title: "Data team" }));
+        expect(await g.getNode("TM-1")).toBeDefined(); // reads see the transaction's own writes
+        throw new Error("fails half-way");
+      }),
+    ).rejects.toThrow("fails half-way");
+    expect(await g.getNodes(["TM-1", "TM-2"])).toEqual([]);
+    expect(await g.getTypedNode("TM-1")).toBeUndefined();
+    // Calls from outside wait for the operation; a committed one keeps every write.
+    const op = g.atomic(async () => {
+      await g.writeNode({ id: "TM-3", kind: "entity", layer: "core", type: "Team", title: "Ops team" });
+      await new Promise((r) => setTimeout(r, 20));
+      await g.updateNode("TM-3", { aliases: ["Ops"] });
+    });
+    const outside = g.getNode("TM-3");
+    await op;
+    expect(await outside).toMatchObject({ aliases: ["Ops"] });
+  });
+
+  it("an unreadable lock file is held while it is young, and taken over once it is old", async () => {
+    const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
+    mkdirSync(join(dir, ".state"), { recursive: true });
+    const lock = join(dir, ".state", "db.lock");
+    writeFileSync(lock, "");
+    await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "locked" });
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    await openTracked(dir);
   });
 
   it("AC-003.11: a database built from another model is refused", async () => {

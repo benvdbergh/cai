@@ -8,7 +8,7 @@ import type { Action, AutonomyGate, Decision } from "../autonomy/index.ts";
 import { type EdgeProposal, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
-import { mergeWorking, parseRememberRequest, promote, remember } from "../working/index.ts";
+import { liveCoreEntity, mergeWorking, parseRememberRequest, promote, remember, workingNode } from "../working/index.ts";
 import type { Handler, RequestContext } from "./service.ts";
 
 export interface GraphRouteContext {
@@ -38,7 +38,8 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
       if (!from) throw new ApiError("not-found", `Node "${id}" does not exist.`);
       const results = [];
       for (const e of ctx.body.edges as Record<string, unknown>[]) {
-        const proposal = { ...e, from: id } as unknown as EdgeProposal;
+        // A user's write is a person's (03 · Front matter): it may revive an edge a person rejected.
+        const proposal = { ...e, from: id, by_person: ctx.actor === "user" } as unknown as EdgeProposal;
         const decision = gate(autonomy, ctx, {
           class: proposal.layer === "working" ? "working.write" : "core.write",
           domain: from.domain ?? undefined,
@@ -68,10 +69,11 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
     "working.promote": async (ctx) => {
       const id = ctx.params.id!;
       const body = ctx.body;
-      const node = await store.graph.getNode(id);
-      if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+      // Only a live working node can be promoted or merged, queued or not (404 or 409 otherwise).
+      await workingNode(store, id);
       if (typeof body.merge_into === "string") {
         if (body.type !== undefined || body.confidence !== undefined) throw new ApiError("bad-param", "promote takes either merge_into, or type and confidence.");
+        await liveCoreEntity(store, body.merge_into);
         const decision = gate(autonomy, ctx, { class: "working.merge", targets: [id, body.merge_into], summary: `merge ${id} into ${body.merge_into}` });
         if (decision.outcome === "queue") {
           await store.graph.updateNode(id, { props: { merge_proposal: { into: body.merge_into, by: ctx.actor } } });
