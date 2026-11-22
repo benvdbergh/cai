@@ -157,7 +157,8 @@ The OS scheduler calls the CLI one-shot, so schedules work with the IDE closed. 
 | --- | --- | --- |
 | `embedding.idle_minutes` | 10 | Minutes before the local embedding model stops |
 | `embedding.dimensions` | 768 | Size of the embedding vectors; fixed when the graph database is created (FEAT-003) |
-| `embedding.model` | `nomic-embed-text` | Model the local embedding runtime embeds with (proposed, FEAT-019) |
+| `embedding.model` | `nomic-embed-text` | Model the local embedding runtime embeds with (FEAT-019) |
+| `embedding.query_prefix`, `embedding.document_prefix` | `search_query: ` and `search_document: ` for `nomic-embed-text`, else empty | Text put in front of a search query and in front of stored text, which retrieval models such as `nomic-embed-text` are trained with; set both for another model that needs them. Changing either needs a full ingestion, because stored vectors were made with the old prefix (FEAT-019) |
 | `schedules.*` | per automation | OS-scheduler schedules |
 | `ports.caid`, `ports.embedding` | 7421, 11434 | Local ports |
 | `backup.dir` | `backups` | Folder for graph backups, relative to the workspace; not inside `.state/` (FEAT-009) |

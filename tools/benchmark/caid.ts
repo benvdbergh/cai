@@ -19,13 +19,13 @@ import { type Baseline, BENCHMARK_DIR, type CompanyResult, loadQuestionSet, load
 export const SEARCH_LIMIT = 20;
 
 export interface CaidCompanyResult extends CompanyResult {
-  ingest: { notes: number; entities: number; chunks: number; edges: number; findings: number; ms: number };
+  ingest: { notes: number; entities: number; chunks: number; edges: number; findings: number; embedded: boolean; ms: number };
   restored: { nodes: number; edges: number; chunks: number };
 }
 
 export interface CaidRun {
   question_version: string;
-  method: { name: string; top_k: number; search_limit: number; steps: string; reading: string };
+  method: { name: string; embedding: "off" | "local"; top_k: number; search_limit: number; steps: string; reading: string };
   companies: CaidCompanyResult[];
   overall: { hits: number; total: number };
   /** The keyword baseline on the same question version, and whether caid search reaches it (the exit gate). */
@@ -82,10 +82,19 @@ function call(caid: Caid, token: string, method: string, path: string, body?: un
   });
 }
 
-async function withCaid<T>(ws: string, store: OpenOptions | undefined, fn: (caid: Caid, token: string) => Promise<T>): Promise<T> {
-  // The recorded score (caid-search.json) is full-text search; embedding stays off so a local
-  // embedding runtime does not change it (FEAT-019). A hybrid score is a separate record.
-  const caid = await startCaid(ws, { port: 0, store, dailyBackups: false, ingestOnStart: false, embedder: false });
+export interface CaidRunOptions {
+  store?: OpenOptions;
+  scratch?: string;
+  /**
+   * Embed through the local runtime the workspace names (`ports.embedding`), so search is hybrid.
+   * Off by default: the recorded score (caid-search.json) is full-text search, and a runtime on the
+   * machine must not change it (FEAT-019). A hybrid score is a separate record (caid-search-hybrid.json).
+   */
+  embed?: boolean;
+}
+
+async function withCaid<T>(ws: string, options: CaidRunOptions, fn: (caid: Caid, token: string) => Promise<T>): Promise<T> {
+  const caid = await startCaid(ws, { port: 0, store: options.store, dailyBackups: false, ingestOnStart: false, ...(options.embed ? {} : { embedder: false as const }) });
   try {
     const token = (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
     return await fn(caid, token);
@@ -95,7 +104,7 @@ async function withCaid<T>(ws: string, store: OpenOptions | undefined, fn: (caid
 }
 
 /** Run one company's question file through caid in a scratch copy of its fixture workspace. */
-export async function runCaidCompany(root: string, file: string, options: { store?: OpenOptions; scratch?: string } = {}): Promise<CaidCompanyResult> {
+export async function runCaidCompany(root: string, file: string, options: CaidRunOptions = {}): Promise<CaidCompanyResult> {
   const set = loadQuestionSet(file);
   const scratch = mkdtempSync(join(options.scratch ?? tmpdir(), "cai-benchmark-"));
   const ws = join(scratch, set.company);
@@ -105,7 +114,7 @@ export async function runCaidCompany(root: string, file: string, options: { stor
 
     // 1. Ingest and back up.
     const started = Date.now();
-    const report = await withCaid(ws, options.store, async (caid, token) => {
+    const report = await withCaid(ws, options, async (caid, token) => {
       const r = ((await call(caid, token, "POST", "/ingest/run")) as { ingest: IngestReport }).ingest;
       await call(caid, token, "POST", "/graph/backup");
       return r;
@@ -119,7 +128,7 @@ export async function runCaidCompany(root: string, file: string, options: { stor
     // 3. Ask every question of the restored graph.
     const primary = primaryNotes(join(ws, "vault"));
     const by_category: Record<string, { hits: number; total: number }> = {};
-    const per_question = await withCaid(ws, options.store, async (caid, token) => {
+    const per_question = await withCaid(ws, options, async (caid, token) => {
       const out: { id: string; hit: boolean; top: string[] }[] = [];
       for (const q of set.questions) {
         const result = (await call(caid, token, "POST", "/search", { text: q.question, limit: SEARCH_LIMIT })) as SearchResult;
@@ -146,6 +155,7 @@ export async function runCaidCompany(root: string, file: string, options: { stor
         chunks: report.chunks,
         edges: report.edges_added,
         findings: report.findings.length,
+        embedded: report.embedded,
         ms,
       },
       restored: { nodes: manifest.nodes, edges: manifest.edges, chunks: manifest.chunks },
@@ -160,7 +170,7 @@ export function readKeywordBaseline(root: string, version: string): Baseline {
 }
 
 /** Run every company of a question version and compare with its keyword baseline (FEAT-014). */
-export async function runCaidBenchmark(root: string, version: string, options: { store?: OpenOptions; scratch?: string } = {}): Promise<CaidRun> {
+export async function runCaidBenchmark(root: string, version: string, options: CaidRunOptions = {}): Promise<CaidRun> {
   const baseline = readKeywordBaseline(root, version);
   const companies: CaidCompanyResult[] = [];
   const files = questionFiles(root, version);
@@ -176,6 +186,7 @@ export async function runCaidBenchmark(root: string, version: string, options: {
     question_version: version,
     method: {
       name: "caid search",
+      embedding: options.embed ? "local" : "off",
       top_k: TOP_K,
       search_limit: SEARCH_LIMIT,
       steps: "copy the fixture workspace, POST /ingest/run, POST /graph/backup, stop caid, delete .state/, restore the backup, start caid, POST /search per question",

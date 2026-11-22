@@ -322,7 +322,9 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const dimensions = options.store?.dimensions ?? config.embedding.dimensions;
   const embedder = options.embedder === false ? undefined : (options.embedder ?? localEmbedder({ ...config.embedding, dimensions }));
   const embedTexts = embedder ? (texts: string[]) => embedder.embed(texts) : undefined;
+  // `remember` compares stored text with stored text; a search query takes the model's query prefix.
   const embedText = embedder ? async (text: string) => (await embedder.embed([text]))[0]! : undefined;
+  const embedQuery = embedder ? async (text: string) => (await embedder.embed([text], "query"))[0]! : undefined;
 
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
@@ -330,7 +332,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const ingest = (full: boolean): Promise<IngestReport> => {
     const run = ingestQueue.then(async () => {
       try {
-        const report = await ingestVault(store, model, dir, { ...(full ? { check: { full: true } } : {}), ...(embedTexts ? { embed: embedTexts } : {}) });
+        const report = await ingestVault(store, model, dir, { graph: config.graph, ...(full ? { check: { full: true } } : {}), ...(embedTexts ? { embed: embedTexts } : {}) });
         lastIngest = { report, finished_at: new Date().toISOString() };
         return report;
       } catch (e) {
@@ -367,7 +369,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     },
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
-    search: async ({ body }) => search(store, body as never, { ...config.search, ...(embedText ? { embed: embedText } : {}) }),
+    search: async ({ body }) => search(store, body as never, { ...config.search, ...(embedQuery ? { embed: embedQuery } : {}) }),
     "node.get": async ({ params, query }) =>
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
     "graph.query": async ({ body }) => {

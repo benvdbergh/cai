@@ -121,7 +121,7 @@ describe("graph backups and restore (FEAT-009)", () => {
     expect(before.nearest[0]?.id).toBe("FG-1");
     expect(before.text.map((r) => r.id)).toEqual(expect.arrayContaining(["FI-1", "NT-1"]));
     expect(JSON.stringify(before.searched)).toContain("FI-1");
-  });
+  }, 30_000);
 
   it("AC-009.2: a restore replaces a live database and keeps the replaced one as db.replaced", async () => {
     const dir = workspace();

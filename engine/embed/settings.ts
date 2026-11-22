@@ -18,7 +18,16 @@ export interface EmbeddingSettings {
   idleMinutes: number;
   /** `embedding.dimensions`: the size of every vector; fixed when the graph database is created. */
   dimensions: number;
+  /** `embedding.query_prefix`: put in front of search text. Retrieval models such as nomic-embed-text need it to match documents. */
+  queryPrefix: string;
+  /** `embedding.document_prefix`: put in front of every note, entity and passage text. */
+  documentPrefix: string;
 }
+
+/** Prefixes that retrieval models are trained with; a model not listed here takes none unless the workspace sets them. */
+const MODEL_PREFIXES: { match: RegExp; query: string; document: string }[] = [
+  { match: /^nomic-embed-text/, query: "search_query: ", document: "search_document: " },
+];
 
 export class EmbeddingConfigError extends Error {
   constructor(message: string) {
@@ -51,8 +60,16 @@ export function readEmbeddingSettings(workspace: unknown): EmbeddingSettings {
   if (typeof model !== "string" || model.trim() === "") {
     throw new EmbeddingConfigError(`workspace.yaml: embedding.model must be a model name, not ${JSON.stringify(model)}.`);
   }
+  const prefix = (key: "query_prefix" | "document_prefix", fallback: string): string => {
+    const v = embedding[key] ?? fallback;
+    if (typeof v !== "string") throw new EmbeddingConfigError(`workspace.yaml: embedding.${key} must be text, not ${JSON.stringify(v)}.`);
+    return v;
+  };
+  const known = MODEL_PREFIXES.find((m) => m.match.test(model));
   return {
     provider: provider as EmbeddingProviderName,
+    queryPrefix: prefix("query_prefix", known?.query ?? ""),
+    documentPrefix: prefix("document_prefix", known?.document ?? ""),
     port: whole(ports.embedding, "ports.embedding", 1, 65535, DEFAULT_EMBEDDING_PORT),
     model,
     idleMinutes: whole(embedding.idle_minutes, "embedding.idle_minutes", 0, 24 * 60, DEFAULT_IDLE_MINUTES),

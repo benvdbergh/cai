@@ -144,7 +144,7 @@ const CHUNK_HIT: JsonSchema = object(
 /** The report of one ingestion run (FEAT-013). */
 const INGEST_REPORT: JsonSchema = {
   type: "object",
-  required: ["mode", "full", "added", "updated", "renamed", "archived", "needs_text", "unlinked", "entities_created", "edges_added", "edges_closed", "chunks", "embedded", "findings"],
+  required: ["mode", "full", "added", "updated", "renamed", "archived", "needs_text", "relinked", "unlinked", "entities_created", "edges_added", "edges_closed", "chunks", "embedded", "findings"],
   properties: {
     mode: { type: "string", enum: ["git", "hash"] },
     full: bool,
@@ -153,6 +153,7 @@ const INGEST_REPORT: JsonSchema = {
     renamed: list(object({ from: str, to: str })),
     archived: list(str),
     needs_text: list(str),
+    relinked: list(str),
     unlinked: list(str),
     entities_created: list(str),
     edges_added: { type: "integer" },
