@@ -19,6 +19,11 @@ export interface RealizeResult {
  * its relation has cardinality one. An edge cannot become baseline while an endpoint is target.
  */
 export async function realize(store: Store, model: ModelLoadResult, id: string, at = new Date().toISOString()): Promise<RealizeResult> {
+  // One transaction: the realized edge and the baseline edge it replaces change together.
+  return store.graph.atomic(() => realizeIn(store, model, id, at));
+}
+
+async function realizeIn(store: Store, model: ModelLoadResult, id: string, at: string): Promise<RealizeResult> {
   const edge = await store.graph.getEdge(id);
   if (edge) {
     if (edge.layer !== "core" || edge.state !== "target" || edge.valid_to !== null) throw new EdgeError("not-target", `Edge "${id}" is not a current target edge.`);

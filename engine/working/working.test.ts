@@ -100,6 +100,19 @@ describe("working layer with remember, resolution and promotion (FEAT-012)", () 
     expect(old[0]!.props.promoted_to).toBe(r.edges[0]!.edge_id);
   });
 
+  it("AC-012.14: promotion below confidence.floor is refused, and a promotion that fails half-way changes nothing", async () => {
+    await entities(g.store, ["AP-1"]);
+    const item = await rem({ title: "Month-end close", relations: [{ relation: "runs on", to: "AP-1" }] });
+    await expect(promote(g.store, g.model, S, { id: item.node_id, type: "Process", confidence: S.floor - 0.1 })).rejects.toMatchObject({ code: "bad-request" });
+    const failing: MapRelation = async () => {
+      throw new Error("classifier unavailable");
+    };
+    await expect(promote(g.store, g.model, S, { id: item.node_id, type: "Process", confidence: 0.9 }, failing)).rejects.toThrow("classifier unavailable");
+    expect(await g.store.graph.getNode(item.node_id)).toMatchObject({ status: "active" });
+    expect(await g.store.graph.findNodes({ layer: "core", name: "Month-end close" })).toEqual([]);
+    expect(await g.store.graph.findEdges({ from: item.node_id, current: true })).toHaveLength(1);
+  });
+
   it("AC-012.9: merging makes the working ID an alias of the core node, appends its evidence and archives it", async () => {
     await entities(g.store, ["AP-1"], { evidence: ["vault/app.md"] });
     await entities(g.store, ["PR-1"]);

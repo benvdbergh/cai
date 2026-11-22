@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -228,6 +228,18 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(org.map((n) => n.distance)).toEqual([...org.map((n) => n.distance)].sort((a, b) => a - b));
   });
 
+  it("replaceNode keeps a node's embedding when none is given, and replaces it when one is", async () => {
+    const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
+    await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A", embedding: vec(1, 0) });
+    await store.graph.writeNode({ id: "TM-2", kind: "entity", layer: "core", type: "Team", title: "B", embedding: vec(0, 1) });
+    await store.graph.replaceNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A renamed" });
+    expect((await store.vectors.nearestNodes(vec(1, 0), { k: 1 }))[0]).toMatchObject({ id: "TM-1" });
+    expect((await store.graph.getNode("TM-1"))!.title).toBe("A renamed");
+    await store.graph.replaceNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A renamed", embedding: vec(0, 1) });
+    expect((await store.vectors.nearestNodes(vec(1, 0), { k: 2 })).map((n) => n.id).sort()).toEqual(["TM-1", "TM-2"]);
+    expect((await store.vectors.nearestNodes(vec(0, 1), { k: 1 }))[0]!.distance).toBeCloseTo(0);
+  });
+
   it("nearest chunks come back closest first", async () => {
     const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
     await store.graph.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "N", note: { path: "a.md" } });
@@ -255,6 +267,42 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "locked" });
     await first.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
     expect(await first.graph.getNode("TM-1")).toBeDefined();
+  });
+
+  it("AC-010.13: atomic: a graph operation's writes commit together or not at all, and nested calls join it", async () => {
+    const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
+    const store = await openTracked(dir);
+    const g = store.graph;
+    await expect(
+      g.atomic(async () => {
+        await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
+        await g.atomic(() => g.writeNode({ id: "TM-2", kind: "entity", layer: "core", type: "Team", title: "Data team" }));
+        expect(await g.getNode("TM-1")).toBeDefined(); // reads see the transaction's own writes
+        throw new Error("fails half-way");
+      }),
+    ).rejects.toThrow("fails half-way");
+    expect(await g.getNodes(["TM-1", "TM-2"])).toEqual([]);
+    expect(await g.getTypedNode("TM-1")).toBeUndefined();
+    // Calls from outside wait for the operation; a committed one keeps every write.
+    const op = g.atomic(async () => {
+      await g.writeNode({ id: "TM-3", kind: "entity", layer: "core", type: "Team", title: "Ops team" });
+      await new Promise((r) => setTimeout(r, 20));
+      await g.updateNode("TM-3", { aliases: ["Ops"] });
+    });
+    const outside = g.getNode("TM-3");
+    await op;
+    expect(await outside).toMatchObject({ aliases: ["Ops"] });
+  });
+
+  it("an unreadable lock file is held while it is young, and taken over once it is old", async () => {
+    const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
+    mkdirSync(join(dir, ".state"), { recursive: true });
+    const lock = join(dir, ".state", "db.lock");
+    writeFileSync(lock, "");
+    await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "locked" });
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    await openTracked(dir);
   });
 
   it("AC-003.11: a database built from another model is refused", async () => {

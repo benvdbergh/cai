@@ -178,6 +178,7 @@ Graph queries run from a named catalog of parameterized, read-only Cypher templa
 One embedded database holds the graph, the vector index and the full-text index. The engine talks to it through two interfaces (GraphStore, VectorStore); the first implementation of both is an embedded graph database with vector and full-text extensions. Table and column structures are in 03 · Storage structure.
 
 - Typed tables and generic projections are written in one transaction, so they cannot disagree. The Projection in sync check verifies it (→ 01).
+- A graph operation that takes several writes (reconciling an edge, supersede, realization, promotion, merge) runs as one transaction too, so it applies completely or not at all (D49).
 - The generic tables hold the only embeddings; there is one vector index on `Node.embedding` and one on `Chunk.embedding`.
 - If keeping the generic tables in step proves costly, they can shrink to the search columns only (an assumption to confirm, → 07).
 - At the expected size (under 20,000 nodes) search is fast (→ 06 · Scalability and performance).
