@@ -1,13 +1,13 @@
 // FEAT-017: cai-mcp. The first block drives the server with a stand-in caller; the second runs
 // cai-mcp as a child process against a stand-in caid; the third starts a real caid on demand.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ClientError, type Operation, OPERATIONS, QUERY_TOOLS, type Reply, validate } from "../engine/api/index.ts";
+import { CaidClient, ClientError, type Operation, OPERATIONS, QUERY_TOOLS, type Reply, validate } from "../engine/api/index.ts";
 import { listTools, McpServer, PROTOCOL_VERSIONS } from "./server.ts";
 
 const MAIN = join(process.cwd(), "mcp", "main.ts");
@@ -172,6 +172,13 @@ describe("FEAT-017 cai-mcp over stdio", () => {
     expect(req!.headers).toMatchObject({ authorization: "Bearer t0ken", "cai-api-version": "1", "cai-actor": "agent", "cai-agent-profile": "research" });
   }, 20_000);
 
+  it("AC-017.9: --workspace or --profile without a value exits 2 and says so", async () => {
+    for (const argv of [["--workspace"], ["--workspace", "--no-start"], ["--workspace", tempWorkspace(), "--profile"]]) {
+      const r = spawnSync(process.execPath, [MAIN, ...argv], { encoding: "utf8", input: "" });
+      expect([r.status, r.stderr]).toEqual([2, expect.stringMatching(/needs a value/)]);
+    }
+  });
+
   it("AC-017.6: with --no-start and no caid running, a tool call is a caid-unavailable tool error", async () => {
     const dir = tempWorkspace();
     writeFileSync(join(dir, "workspace.yaml"), "name: x\n");
@@ -196,4 +203,29 @@ describe("FEAT-017 cai-mcp starts caid on demand", () => {
     const tool = listTools().find((t) => t.name === "get_model")!;
     expect(validate(tool.outputSchema, res.structuredContent)).toEqual([]);
   }, 90_000);
+  it("AC-017.8: when another process holds the database while caid starts, the call waits for its session file", async () => {
+    const dir = tempWorkspace();
+    mkdirSync(join(dir, "model"));
+    writeFileSync(join(dir, "workspace.yaml"), "name: race\nbackup:\n  daily: false\n");
+    writeFileSync(join(dir, "model", "domains.yaml"), "- id: systems\n  root: vault/systems\n");
+    writeFileSync(join(dir, "model", "types.yaml"), "- name: App\n  prefix: AP\n  domain: systems\n");
+    writeFileSync(join(dir, "model", "relations.yaml"), "[]\n");
+    // A caid that another agent session started: it holds the lock, and writes its session file later.
+    mkdirSync(join(dir, ".state"), { recursive: true });
+    writeFileSync(join(dir, ".state", "db.lock"), JSON.stringify({ pid: process.pid, since: "now" }));
+    const client = new CaidClient({ workspace: dir, actor: "agent", startOnDemand: true, startTimeoutMs: 30_000 });
+    const session = client.session();
+    // Our own `cai serve` exits on the lock first; the other caid's session file appears after it.
+    await new Promise((ok) => setTimeout(ok, 4000));
+    expect(readFileSync(join(dir, ".state", "logs", "caid.log"), "utf8")).toMatch(/already has this workspace's database open/);
+    await standIn(dir);
+    await expect(session).resolves.toMatchObject({ pid: process.pid, token: "t0ken" });
+  }, 40_000);
+
+  it("AC-017.8: with no process holding the database, a caid that exits is caid-start-failed at once", async () => {
+    const dir = tempWorkspace();
+    writeFileSync(join(dir, "workspace.yaml"), "name: broken\nports:\n  caid: nope\n");
+    const client = new CaidClient({ workspace: dir, startOnDemand: true, startTimeoutMs: 30_000 });
+    await expect(client.session()).rejects.toMatchObject({ code: "caid-start-failed", message: expect.stringMatching(/ports\.caid/) });
+  }, 40_000);
 });

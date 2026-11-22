@@ -257,7 +257,7 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(await first.graph.getNode("TM-1")).toBeDefined();
   });
 
-  it("AC-010.12: atomic: a graph operation's writes commit together or not at all, and nested calls join it", async () => {
+  it("AC-010.13: atomic: a graph operation's writes commit together or not at all, and nested calls join it", async () => {
     const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
     const store = await openTracked(dir);
     const g = store.graph;

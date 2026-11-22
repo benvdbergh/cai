@@ -81,6 +81,36 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect((await call(caid, "PUT", "/nodes/PR-1/edges", edges, "user")).body.results[0]).toMatchObject({ outcome: "update", edge_id: edge.edge_id });
   });
 
+  it("AC-010.11: a set_edges edge that supersedes a core edge is checked as edge.supersede", async () => {
+    // Defaults: notify at or above confidence.trusted, so the supersede runs and is logged with its own class.
+    const dir = await workspaceWith(["PR-1", "TM-1", "TM-2", "TM-3"]);
+    const caid = await start(dir);
+    await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }] });
+    const r = await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-2", confidence: 0.8 }] });
+    expect(r.body.results[0]).toMatchObject({ outcome: "supersede", queued: false });
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "edge.supersede")).toEqual([expect.objectContaining({ level: "notify", outcome: "execute", notify: true })]);
+    // Below trusted the successor is stored as the review-queue entry, and the current edge stays.
+    const low = await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-3", confidence: 0.5 }] });
+    expect(low.body.results[0]).toMatchObject({ outcome: "supersede", queued: true, pending_supersede: r.body.results[0].edge_id });
+  });
+
+  it("AC-010.11: a configured edge.supersede level holds back or refuses the supersede", async () => {
+    const dir = await workspaceWith(["PR-1", "TM-1", "TM-2"], "name: graph-test\nautonomy:\n  edge.supersede: propose\n");
+    const caid = await start(dir);
+    const first = await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }] });
+    const held = await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-2", confidence: 0.95 }] });
+    expect(held.body.results[0]).toMatchObject({ status: "queued", decision: { class: "edge.supersede", level: "propose" } });
+    const node = await call(caid, "GET", "/node/PR-1");
+    expect(node.body.edges.filter((e: { type: string }) => e.type === "OWNED_BY").map((e: { id: string }) => e.id)).toEqual([first.body.results[0].edge_id]);
+
+    const blockedDir = await workspaceWith(["PR-1", "TM-1", "TM-2"], "name: graph-test\nautonomy:\n  edge.supersede: blocked\n");
+    const blocked = await start(blockedDir);
+    await call(blocked, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }] });
+    const refused = await call(blocked, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-2", confidence: 0.9 }] });
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: "blocked" } } });
+  });
+
   it("AC-011.10: POST /graph/query with name impact answers grouped by term; GET /model lists the vocabulary", async () => {
     const dir = await workspaceWith(["PR-1", "AP-1"]);
     const caid = await start(dir);

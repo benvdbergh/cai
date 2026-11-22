@@ -69,7 +69,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBeNull();
     expect((await g.store.graph.getEdge(next.edge_id!))!.props.supersedes).toBe(old.edge_id);
     await supersedeEdge(g.store, old.edge_id!, next.edge_id!);
-    // covers: AC-010.11
+    // covers: AC-010.12
     const accepted = (await g.store.graph.getEdge(next.edge_id!))!;
     expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBe(accepted.valid_from);
     // Accepted: confidence 1, so it is no longer stored below trusted and leaves the review queue.
@@ -77,7 +77,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getTypedEdge(next.edge_id!))!.confidence).toBe(ACCEPTED_CONFIDENCE);
   });
 
-  it("AC-010.11: acceptEdge takes a queued edge out of the review queue and closes the edge a queued successor replaces", async () => {
+  it("AC-010.12: acceptEdge takes a queued edge out of the review queue and closes the edge a queued successor replaces", async () => {
     await entities(g.store, ["PR-1", "TM-1", "TM-2", "AP-1"]);
     const low = await core("RUNS_ON", "PR-1", "AP-1", 0.5);
     expect(await acceptEdge(g.store, low.edge_id!)).toEqual({ superseded: [] });

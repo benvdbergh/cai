@@ -1,11 +1,12 @@
 // caid handlers for graph writes (FEAT-010 to FEAT-012; 05 · HTTP API and MCP tools):
 // `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`) and
 // `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`).
+// An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016); every call is checked against
 // the autonomy levels (FEAT-006) for the caller the cai-actor header names.
 import { ApiError } from "../api/index.ts";
 import type { Action, AutonomyGate, Decision } from "../autonomy/index.ts";
-import { type EdgeProposal, type GraphSettings, proposeEdge } from "../graph/index.ts";
+import { type EdgeProposal, type GraphSettings, proposeEdge, wouldSupersede } from "../graph/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { liveCoreEntity, mergeWorking, parseRememberRequest, promote, remember, workingNode } from "../working/index.ts";
@@ -53,6 +54,24 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
         if (decision.outcome === "queue" && decision.level === "propose") {
           results.push(queued(decision));
           continue;
+        }
+        // 01 · Autonomy levels: superseding a core edge is its own action class (FEAT-006, FEAT-010 behaviour 9).
+        const replaces = await wouldSupersede(store, model, proposal);
+        if (replaces.length > 0) {
+          const sup = gate(autonomy, ctx, {
+            class: "edge.supersede",
+            domain: from.domain ?? undefined,
+            target_type: from.type,
+            confidence: proposal.confidence,
+            targets: [id, proposal.to, ...replaces],
+            summary: `supersede ${replaces.join(", ")} with ${proposal.type} ${id} -> ${proposal.to}`,
+          });
+          // Below confidence.trusted the successor is stored with props.supersedes and the old edge stays
+          // current: that stored edge is the review-queue entry. At or above it, a queued supersede is held back.
+          if (sup.outcome === "queue" && proposal.confidence >= settings.trusted) {
+            results.push(queued(sup));
+            continue;
+          }
         }
         results.push(await proposeEdge(store, model, settings, proposal));
       }
