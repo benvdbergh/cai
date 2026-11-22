@@ -597,9 +597,10 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         const g = this.commonParams(node, "g_");
         g.g_props = JSON.stringify(props);
         g.g_aliases_text = (node.aliases ?? []).join(" ");
-        g.g_embedding = node.embedding ?? null;
         const genericCols: Column[] = [...NODE_COLUMNS, { name: "props", type: "STRING" }, { name: "aliases_text", type: "STRING" }];
-        await this.run(`MATCH (n:Node {id: $g_id}) SET ${sets(genericCols, "g_", "n")}, n.embedding = $g_embedding`, g);
+        // No embedding given: the node keeps the one it has (a rewrite must not drop its vector).
+        if (node.embedding) g.g_embedding = node.embedding;
+        await this.run(`MATCH (n:Node {id: $g_id}) SET ${sets(genericCols, "g_", "n")}${node.embedding ? ", n.embedding = $g_embedding" : ""}`, g);
       });
     });
   }

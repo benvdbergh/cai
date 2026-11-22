@@ -188,7 +188,7 @@ export interface GraphStore {
   writeChunk(chunk: ChunkInput): Promise<void>;
   /**
    * Replace all of an existing node's columns, including a note's path and front matter and the
-   * embedding, in its typed row (core) and its generic row, in one transaction (FEAT-013). The
+   * embedding when one is given (without one the node keeps its embedding), in its typed row (core) and its generic row, in one transaction (FEAT-013). The
    * kind, layer and type cannot change; edges are kept. `updateNode` patches some columns instead.
    */
   replaceNode(node: NodeInput): Promise<void>;

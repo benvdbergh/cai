@@ -228,6 +228,18 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(org.map((n) => n.distance)).toEqual([...org.map((n) => n.distance)].sort((a, b) => a - b));
   });
 
+  it("replaceNode keeps a node's embedding when none is given, and replaces it when one is", async () => {
+    const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
+    await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A", embedding: vec(1, 0) });
+    await store.graph.writeNode({ id: "TM-2", kind: "entity", layer: "core", type: "Team", title: "B", embedding: vec(0, 1) });
+    await store.graph.replaceNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A renamed" });
+    expect((await store.vectors.nearestNodes(vec(1, 0), { k: 1 }))[0]).toMatchObject({ id: "TM-1" });
+    expect((await store.graph.getNode("TM-1"))!.title).toBe("A renamed");
+    await store.graph.replaceNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "A renamed", embedding: vec(0, 1) });
+    expect((await store.vectors.nearestNodes(vec(1, 0), { k: 2 })).map((n) => n.id).sort()).toEqual(["TM-1", "TM-2"]);
+    expect((await store.vectors.nearestNodes(vec(0, 1), { k: 1 }))[0]!.distance).toBeCloseTo(0);
+  });
+
   it("nearest chunks come back closest first", async () => {
     const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
     await store.graph.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "N", note: { path: "a.md" } });
