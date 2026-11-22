@@ -92,6 +92,21 @@ function paramValue(col: Column, v: unknown): unknown {
   return v;
 }
 
+/** A `label_by` map entry, whether the YAML key was a string or a number. */
+function labelAt(map: unknown, key: string | number): string | undefined {
+  if (typeof map !== "object" || map === null || Array.isArray(map)) return undefined;
+  const value = (map as Record<string, unknown>)[String(key)];
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** `label_by: { property, map }` when the node's property value is in the map (03 · Entity types). */
+function labelFromProperty(rule: Record<string, unknown>, props: Record<string, unknown> | undefined): string | undefined {
+  if (typeof rule.property !== "string") return undefined;
+  const raw = props?.[rule.property];
+  if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return undefined;
+  return labelAt(rule.map, String(raw));
+}
+
 /** `{a: $p_a, ...}` for CREATE, wrapping timestamps and dates in their cast functions. */
 function assignments(cols: Column[], prefix: string): string {
   return cols
@@ -112,6 +127,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private closed = false;
   private projected = 0;
   private readonly types: Map<string, EntityType>;
+  /** Domain id to its hierarchy relation (child to parent), for `label_by.hierarchy_level`. */
+  private readonly hierarchyRelation: Map<string, string>;
   private readonly db: InstanceType<typeof lbug.Database>;
   private readonly conn: InstanceType<typeof lbug.Connection>;
   private readonly plan: SchemaPlan;
@@ -129,6 +146,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     this.plan = plan;
     this.release = release;
     this.types = new Map(model.types.map((t) => [t.name, t]));
+    this.hierarchyRelation = new Map(model.domains.filter((d) => d.hierarchy_relation).map((d) => [d.id, d.hierarchy_relation!]));
   }
 
   /** Run one unit of work at a time on the single connection. */
@@ -175,7 +193,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     return { table: node.type!, extra: this.plan.propertyColumns.get(node.type!) ?? [] };
   }
 
-  private normalize(node: NodeInput): NodeInput {
+  private async normalize(node: NodeInput): Promise<NodeInput> {
     if (!node.id || !node.title) throw new StoreError("bad-input", "A node needs an id and a title.");
     if (node.kind !== "entity" && node.layer === "working") {
       throw new StoreError("bad-input", `Node "${node.id}": notes and sources are always core.`);
@@ -193,8 +211,54 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     if (unknown.length > 0) {
       throw new StoreError("unknown-type", `Node "${node.id}": type "${type.name}" declares no propert${unknown.length > 1 ? "ies" : "y"} ${unknown.join(", ")}.`);
     }
-    // 03 · Domains, rule 4: an entity node takes the domain of its type.
-    return { ...node, type_label: node.type_label ?? type.label, domain: type.domain };
+    // 03 · Domains, rule 4, and entity types rule 1: domain comes from the type; type_label is recomputed on write.
+    return { ...node, type_label: await this.entityTypeLabel(node, type), domain: type.domain };
+  }
+
+  /**
+   * `type_label` from `label_by` when a rule matches, otherwise the type's label (03 · Entity types, rule 1).
+   * A property rule maps one property value. A hierarchy_level rule uses the node's depth in its domain's
+   * hierarchy (child to parent; a node with no parent is depth 1).
+   */
+  private async entityTypeLabel(node: NodeInput, type: EntityType): Promise<string> {
+    const rule = type.label_by;
+    if (rule) {
+      const fromProperty = labelFromProperty(rule, node.props);
+      if (fromProperty) return fromProperty;
+      const relation = this.hierarchyRelation.get(type.domain);
+      if (rule.hierarchy_level && relation) {
+        const fromLevel = labelAt(rule.hierarchy_level, await this.hierarchyDepth(node.id, relation));
+        if (fromLevel) return fromLevel;
+      }
+    }
+    return type.label;
+  }
+
+  /** Depth in a child-to-parent hierarchy: 1 at a root, then one more per hop. The shortest path wins. */
+  private async hierarchyDepth(id: string, relation: string): Promise<number> {
+    const seen = new Set<string>();
+    let frontier = [id];
+    let depth = 1;
+    while (frontier.length > 0 && depth < 64) {
+      const next: string[] = [];
+      for (const nodeId of frontier) {
+        if (seen.has(nodeId)) continue;
+        seen.add(nodeId);
+        const rows = await this.run(
+          "MATCH (a:Node {id: $id})-[e:Edge]->(b:Node) WHERE e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') RETURN b.id AS id",
+          { id: nodeId, rel: relation },
+        );
+        if (rows.length === 0) return depth;
+        for (const r of rows) {
+          const parent = r.id as string;
+          if (!seen.has(parent)) next.push(parent);
+        }
+      }
+      if (next.length === 0) return depth;
+      frontier = next;
+      depth += 1;
+    }
+    return depth;
   }
 
   private commonParams(node: NodeInput, prefix: string): Params {
@@ -210,7 +274,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   writeNode(input: NodeInput): Promise<void> {
     return this.serial(async () => {
-      const node = this.normalize(input);
+      const node = await this.normalize(input);
       const typed = this.typedTableOf(node);
       await this.transaction(async () => {
         if (typed) {
@@ -567,7 +631,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   replaceNode(input: NodeInput): Promise<void> {
     return this.serial(async () => {
-      const node = this.normalize(input);
+      const node = await this.normalize(input);
       const current = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id: node.id });
       const c = current[0];
       if (!c) throw new StoreError("not-found", `Node "${node.id}" does not exist.`);

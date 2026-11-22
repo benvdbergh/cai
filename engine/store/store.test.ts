@@ -319,6 +319,39 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(reopened).toMatchObject({ code: "model-changed" });
   });
 
+  it("type_label follows label_by on write: a property map, otherwise depth in the domain hierarchy", async () => {
+    const dir = workspace({
+      domains: "- id: org\n  root: vault/org\n  hierarchy_relation: PART_OF\n",
+      types: [
+        "- name: OrgUnit",
+        "  prefix: OU",
+        "  domain: org",
+        "  label: Organizational unit",
+        "  label_by:",
+        "    property: unit_kind",
+        '    map: { bu: "Business unit", team: Team }',
+        '    hierarchy_level: { 1: "Business unit", 2: Department, 3: Team }',
+        "  properties:",
+        "    unit_kind: { type: string }",
+      ].join("\n"),
+      relations: "- { type: PART_OF, from: [OrgUnit], to: [OrgUnit], cardinality: many, vocabulary: composition }\n",
+    });
+    const store = await openTracked(dir);
+    await store.graph.writeNode({ id: "OU-1", kind: "entity", layer: "core", type: "OrgUnit", title: "Finance", type_label: "Custom" });
+    await store.graph.writeNode({ id: "OU-2", kind: "entity", layer: "core", type: "OrgUnit", title: "Accounting", props: { unit_kind: "team" } });
+    await store.graph.writeNode({ id: "OU-3", kind: "entity", layer: "core", type: "OrgUnit", title: "Payables" });
+    expect((await store.graph.getNode("OU-1"))!.type_label).toBe("Business unit");
+    expect((await store.graph.getTypedNode("OU-2"))!.type_label).toBe("Team");
+    await store.graph.writeEdge({ id: "EDG-1", type: "PART_OF", from: "OU-3", to: "OU-1", layer: "core" });
+    await store.graph.replaceNode({ id: "OU-3", kind: "entity", layer: "core", type: "OrgUnit", title: "Payables" });
+    expect((await store.graph.getNode("OU-3"))!.type_label).toBe("Department");
+    expect((await store.graph.getTypedNode("OU-3"))!.type_label).toBe("Department");
+    await store.graph.writeNode({ id: "OU-4", kind: "entity", layer: "core", type: "OrgUnit", title: "Invoices" });
+    await store.graph.writeEdge({ id: "EDG-2", type: "PART_OF", from: "OU-4", to: "OU-3", layer: "core" });
+    await store.graph.replaceNode({ id: "OU-4", kind: "entity", layer: "core", type: "OrgUnit", title: "Invoices" });
+    expect((await store.graph.getNode("OU-4"))!.type_label).toBe("Team");
+  });
+
   it("refuses an invalid model", async () => {
     const dir = workspace({ domains: DOMAINS, types: "- name: Loose\n  prefix: LO\n" });
     await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "invalid-model" });

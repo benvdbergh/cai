@@ -66,7 +66,7 @@ export function relationVocabulary(model: ModelLoadResult): { terms: VocabularyE
 const HOP_FILTER = [
   "WHERE a.id IN $ids AND r.valid_to IS NULL",
   "AND (r.status IS NULL OR r.status <> 'rejected')",
-  "AND coalesce(r.confidence, 1.0) >= $min_confidence",
+  "AND r.confidence >= $min_confidence",
   "AND (r.state = 'baseline' OR $include_target)",
   "AND (b.state IS NULL OR b.state = 'baseline' OR $include_target)",
   "AND (b.status IS NULL OR b.status <> 'archived')",

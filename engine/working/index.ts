@@ -6,6 +6,7 @@ export {
   mergeWorking,
   parseRememberRequest,
   promote,
+  type PromoteOptions,
   type PromoteRequest,
   type PromoteResult,
   type PromotionCandidate,

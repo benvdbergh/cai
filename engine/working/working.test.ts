@@ -31,7 +31,11 @@ describe("working layer with remember, resolution and promotion (FEAT-012)", () 
     expect(r).toMatchObject({ outcome: "core", node_id: "AP-1", edges: [{ outcome: "add" }] });
     expect(await g.store.graph.findEdges({ from: "AP-1", layer: "working" })).toMatchObject([{ type: "is slow during", to: "PR-1" }]);
     expect((await rem({ title: "BHUB" })).node_id).toBe("AP-1");
-    expect((await g.store.graph.getNode("AP-1"))!.use_count).toBe(2);
+    const reused = await g.store.graph.getNode("AP-1");
+    expect(reused!.use_count).toBe(2);
+    expect(reused!.last_seen).toBeTruthy();
+    // The reuse is a use, so the stored priority matches that last_seen and use_count (03 · Priority).
+    expect(reused!.priority).toBe(1);
     expect(await g.store.graph.findNodes({ layer: "working" })).toHaveLength(0);
   });
 
@@ -111,6 +115,23 @@ describe("working layer with remember, resolution and promotion (FEAT-012)", () 
     expect(await g.store.graph.getNode(item.node_id)).toMatchObject({ status: "active" });
     expect(await g.store.graph.findNodes({ layer: "core", name: "Month-end close" })).toEqual([]);
     expect(await g.store.graph.findEdges({ from: item.node_id, current: true })).toHaveLength(1);
+  });
+
+  it("promotion writes an embedding from title and summary when an embedder is given, and stays full-text searchable without one", async () => {
+    const plain = await rem({ title: "Unembedded service", summary: "Still findable" });
+    const created = await promote(g.store, g.model, S, { id: plain.node_id, type: "App", confidence: 0.9 });
+    expect((await g.store.vectors.textNodes("Unembedded", { k: 5 })).map((m) => m.id)).toContain(created.node_id);
+
+    const item = await rem({ title: "Ledger service", summary: "Closes the month" });
+    const seen: string[] = [];
+    const embedded = await promote(g.store, g.model, S, { id: item.node_id, type: "App", confidence: 0.9 }, undefined, {
+      embed: async (text) => {
+        seen.push(text);
+        return vec(1, 0, 0, 0);
+      },
+    });
+    expect(seen).toEqual(["Ledger service\nCloses the month"]);
+    expect((await g.store.vectors.nearestNodes(vec(1, 0, 0, 0), { k: 5, layer: "core", kind: "entity" })).map((n) => n.id)).toContain(embedded.node_id);
   });
 
   it("AC-012.9: merging makes the working ID an alias of the core node, appends its evidence and archives it", async () => {
