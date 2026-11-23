@@ -17,8 +17,8 @@
     "test:watch": "vitest",
     "benchmark:keyword": "node tools/benchmark/cli.ts",
     "benchmark:caid": "node tools/benchmark/caid-cli.ts",
-    "backup": "node cli/main.ts backup",
-    "restore": "node cli/main.ts restore",
+    "backup": "node cli/main.ts backup --workspace",
+    "restore": "node cli/main.ts restore --workspace",
     "caid": "node cli/main.ts serve",
     "cai": "node cli/main.ts",
     "cai-mcp": "node mcp/main.ts"

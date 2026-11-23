@@ -1,5 +1,5 @@
-# CI-light for Phase 0 (G2): typecheck and the unit tests. `cai test` replaces the
-# unit-test step once the CLI exists.
+# CI-light (G2): typecheck and the unit tests, including the caid benchmark.
+# `cai test` runs the fixture tests (FEAT-018) and is not a CI step.
 name: CI
 
 on:
