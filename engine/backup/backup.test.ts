@@ -108,9 +108,11 @@ describe("graph backups and restore (FEAT-009)", () => {
     const dir = workspace();
     const store = await openTracked(dir);
     await seed(store);
-    const before = await snapshot(store);
+    // Back up before the snapshot: its search counts each hit as a use (FEAT-008), so the live
+    // graph changes once it runs, and the restored graph must match the graph that was backed up.
     const info = await takeBackup(store, readBackupSettings(dir), "manual");
     expect(info).toMatchObject({ trigger: "manual", nodes: 6, edges: 5, chunks: 1 });
+    const before = await snapshot(store);
     await closeAll();
 
     rmSync(join(dir, ".state"), { recursive: true, force: true });
