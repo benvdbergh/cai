@@ -28,6 +28,12 @@ export interface VaultCheck {
   full: boolean;
   /** Changes sorted by path. */
   changes: VaultChange[];
+  /**
+   * Files the listing found but could not read (locked, permission denied), sorted by path.
+   * They are not listed as changes and are not deletions: the caller keeps what it has for them
+   * and does not save the cursor, so they are checked again (FEAT-013 behaviour 14).
+   */
+  unreadable: string[];
   /** Git mode: the commit the check indexed up to (HEAD), or null for a repository without commits. */
   commit: string | null;
   /** Save the cursor, so the next check reports only what changed after this one. */
@@ -81,6 +87,15 @@ function toFs(config: VaultConfig, path: string): string {
 }
 
 /** Reads a regular file under the vault; null when it is missing, a symlink, or not a regular file. */
+/** True when the path is a regular file that exists, readable or not. */
+async function isRegular(config: VaultConfig, path: string): Promise<boolean> {
+  try {
+    return (await lstat(toFs(config, path))).isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function readRegular(config: VaultConfig, path: string): Promise<Buffer | null> {
   const file = toFs(config, path);
   try {
@@ -261,6 +276,7 @@ async function hashCheck(config: VaultConfig, forceFull: boolean): Promise<Vault
   const stored = forceFull ? null : await readJson<ScanState>(stateFile);
   const prev = stored !== null && typeof stored.files === "object" && stored.files !== null ? stored : null;
   const files: Record<string, ScanEntry> = {};
+  const unreadable: string[] = [];
   for (const path of await walk(config)) {
     const file = toFs(config, path);
     let st;
@@ -276,6 +292,11 @@ async function hashCheck(config: VaultConfig, forceFull: boolean): Promise<Vault
     }
     const content = await readRegular(config, path);
     if (content !== null) files[path] = { size: st.size, mtimeMs: st.mtimeMs, hash: sha256(content) };
+    else if (await isRegular(config, path)) {
+      // Still there but unreadable: not a deletion. Keep the old entry so the file is not listed.
+      unreadable.push(path);
+      if (old) files[path] = old;
+    }
   }
   const after = new Map(Object.entries(files).map(([p, e]) => [p, e.hash] as const));
   const full = prev === null;
@@ -287,6 +308,7 @@ async function hashCheck(config: VaultConfig, forceFull: boolean): Promise<Vault
     mode: "hash",
     full,
     changes,
+    unreadable: unreadable.sort(),
     commit: null,
     save: () => writeAtomic(stateFile, JSON.stringify({ files } satisfies ScanState)),
   };
@@ -382,9 +404,15 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
     ),
   ];
 
+  const unreadable = new Set<string>();
+  const readable = async (p: string): Promise<boolean> => {
+    if ((await readRegular(config, p)) !== null) return true;
+    if (await isRegular(config, p)) unreadable.add(p);
+    return false;
+  };
   const blobs = async (paths: string[]): Promise<Map<string, string | null>> => {
     const present: string[] = [];
-    for (const p of paths) if ((await readRegular(config, p)) !== null) present.push(p);
+    for (const p of paths) if (await readable(p)) present.push(p);
     const ids = await hashObjects(top, present.map((p) => prefix + p));
     const m = new Map<string, string | null>(paths.map((p) => [p, null]));
     present.forEach((p, i) => m.set(p, ids[i] ?? null));
@@ -409,7 +437,7 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
       .map(toVault)
       .filter(keep);
     const present: string[] = [];
-    for (const p of new Set(listed)) if ((await readRegular(config, p)) !== null) present.push(p);
+    for (const p of new Set(listed)) if (await readable(p)) present.push(p);
     changes = await withHashes(config, present.map((path): VaultChange => ({ kind: "added", path })));
     after = await blobs(dirty);
   } else {
@@ -441,6 +469,8 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
     const paths = [...candidates];
     const before = new Map<string, string | null>(paths.map((p) => [p, Object.hasOwn(prevFiles, p) ? (prevFiles[p] ?? null) : (lastTree.get(p) ?? null)]));
     after = await blobs(paths);
+    // An unreadable file is not a change: compare it as it was before.
+    for (const p of unreadable) after.set(p, before.get(p) ?? null);
     changes = await withHashes(config, buildChanges(before, after, hints));
   }
   // What was indexed for the files that differ from HEAD, so the next check compares against it.
@@ -451,6 +481,7 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
     mode: "git",
     full: isFull,
     changes,
+    unreadable: [...unreadable].sort(),
     commit: head,
     save: async () => {
       await writeAtomic(dirtyFile, JSON.stringify({ commit: head, files } satisfies DirtyState));

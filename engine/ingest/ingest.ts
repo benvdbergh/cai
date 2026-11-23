@@ -213,8 +213,10 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   };
   const present = new Set(check.changes.filter((c) => c.kind !== "deleted").map((c) => c.path));
   const archivePaths = new Set(check.changes.filter((c) => c.kind === "deleted").map((c) => c.path));
+  // A file the check found but could not read is still in the vault: it is not archived.
+  const unreadable = new Set(check.unreadable);
   if (check.full) {
-    for (const path of byPath.keys()) if (!present.has(path)) archivePaths.add(path);
+    for (const path of byPath.keys()) if (!present.has(path) && !unreadable.has(path)) archivePaths.add(path);
   }
   for (const path of [...archivePaths].sort()) await archiveNote(path);
 
@@ -228,7 +230,9 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const declaredBy = new Map<string, string | undefined>(); // stored path → entity_id the note declares now
   const readNote = options.readNote ?? ((abs: string) => readFile(abs, "utf8"));
   // A listed change that cannot be read must be seen again. The cursor stays where it was (behaviour 14).
-  let unwritten = false;
+  // The same holds for a file the check itself could not read.
+  let unwritten = unreadable.size > 0;
+  for (const path of check.unreadable) find(path, "warning", "file.unreadable", `Could not read ${path}`);
   for (const c of changes) {
     if (!isTextFile(c.path)) {
       report.needs_text.push(c.path);
