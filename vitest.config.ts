@@ -4,5 +4,11 @@ export default defineConfig({
   test: {
     include: ["**/*.test.ts"],
     exclude: ["**/node_modules/**", "tests/fixtures/**"],
+    // Most tests open a LadybugDB database. They take about 1.5 seconds on a
+    // Windows CI runner but slow down several times while other test files run
+    // in parallel, which went past Vitest's 5-second default. Tests with their
+    // own timeout keep it.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
