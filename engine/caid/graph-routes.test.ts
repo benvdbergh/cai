@@ -26,7 +26,7 @@ async function workspaceWith(ids: string[], yaml?: string): Promise<string> {
 }
 
 async function start(dir: string): Promise<Caid> {
-  const caid = await startCaid(dir, { port: 0, store: STORE_OPTIONS, dailyBackups: false });
+  const caid = await startCaid(dir, { port: 0, store: STORE_OPTIONS, dailyBackups: false, dailyPriority: false });
   running.push(caid);
   return caid;
 }

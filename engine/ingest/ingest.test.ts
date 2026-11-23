@@ -418,7 +418,7 @@ describe("FEAT-013 in caid", () => {
     const ws = workspace();
     const v = join(ws, "vault");
     put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     await caid.ingesting();
     const last = await call(caid, "GET", "/ingest/run");
@@ -463,7 +463,7 @@ describe("FEAT-019 embedding in caid", () => {
     try {
       const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: ${DIM}\n`);
       put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
       running.push(caid);
       const report = await caid.ingesting();
       expect(report).toMatchObject({ embedded: true, added: ["org/a.md"] });
@@ -481,7 +481,7 @@ describe("FEAT-019 embedding in caid", () => {
     const ws = workspace(`name: test\nports:\n  embedding: ${port}\n`);
     put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
     put(join(ws, "vault"), "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "Beta" }, "# B\n\nharbour pilot"));
-    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     const report = await caid.ingesting();
     expect(report?.embedded).toBe(false);
@@ -503,7 +503,7 @@ describe("FEAT-019 embedding in caid", () => {
     try {
       const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  provider: none\n  dimensions: ${DIM}\n`);
       put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
       running.push(caid);
       expect(await caid.ingesting()).toMatchObject({ embedded: false, findings: [] });
       expect(runtime.requests).toEqual([]);
