@@ -2,6 +2,7 @@
 // resolution against the core, promotion candidates, promotion and merge into the core.
 import type { ModelLoadResult } from "../model/load.ts";
 import { type EdgeResult, type GraphSettings, mintId, proposeEdge, union } from "../graph/index.ts";
+import { computePriority } from "../search/rank.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 
 export class WorkingError extends Error {
@@ -72,11 +73,14 @@ export function parseRememberRequest(body: unknown): RememberRequest {
   return b as unknown as RememberRequest;
 }
 
-/** Count a use of a node that a writer mentioned (03 · Columns: `last_seen`, `use_count`). */
+/** Count a use of a node that a writer mentioned (03 · Columns: `last_seen`, `use_count`) and store the new priority. */
 async function touch(store: Store, node: StoredNode, at: string, evidence?: string[]): Promise<void> {
+  const last_seen = at;
+  const use_count = node.use_count + 1;
   await store.graph.updateNode(node.id, {
-    last_seen: at,
-    use_count: node.use_count + 1,
+    last_seen,
+    use_count,
+    priority: computePriority({ layer: node.layer, last_seen, last_modified: node.last_modified, use_count }, undefined, new Date(at)),
     ...(node.layer === "working" && evidence ? { evidence: union(node.evidence, evidence) } : {}),
   });
 }
@@ -137,6 +141,7 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
         last_modified: at,
         last_seen: at,
         use_count: 0,
+        priority: computePriority({ layer: "working", last_seen: at, last_modified: at, use_count: 0 }, undefined, new Date(at)),
         embedding,
         props: { ...(req.domain_hint ? { domain_hint: req.domain_hint } : {}), ...(merge ? { merge_proposal: merge } : {}) },
       });
@@ -226,6 +231,15 @@ export interface PromoteRequest {
   created_by?: string;
 }
 
+export interface PromoteOptions {
+  /**
+   * Embeds the new core node from its title and summary joined by a newline, the same document
+   * text other entity writes use. The embedder applies the document prefix (purpose "document").
+   * With no embedder, promotion still succeeds and the node stays searchable by full text.
+   */
+  embed?: (text: string) => Promise<number[]>;
+}
+
 export interface PromoteResult {
   /** The new core node, or the core node merged into. */
   node_id: string;
@@ -277,7 +291,7 @@ async function followEdges(store: Store, model: ModelLoadResult, settings: Graph
  * into the new node's aliases; the working node is archived with `props.promoted_to`.
  * The caller has checked the autonomy level of `working.promote`.
  */
-export async function promote(store: Store, model: ModelLoadResult, settings: GraphSettings, request: PromoteRequest, mapRelation?: MapRelation): Promise<PromoteResult> {
+export async function promote(store: Store, model: ModelLoadResult, settings: GraphSettings, request: PromoteRequest, mapRelation?: MapRelation, options?: PromoteOptions): Promise<PromoteResult> {
   const n = await workingNode(store, request.id);
   const type = model.types.find((t) => t.name === request.type);
   if (!type) throw new WorkingError("unknown-type", `Type "${request.type}" is not declared in the model.`);
@@ -286,6 +300,8 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
   if (request.confidence < settings.floor) throw new WorkingError("bad-request", `Confidence ${request.confidence} is below confidence.floor (${settings.floor}); no core node is created.`);
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
+  // Same document text as other entity writes. A missing or failing embedder does not block promotion.
+  const embedding = options?.embed ? await options.embed([n.title, n.summary ?? ""].join("\n")).catch(() => undefined) : undefined;
   // One transaction: the core node, the archived item and the edges that follow it.
   return store.graph.atomic(async () => {
     await store.graph.writeNode({
@@ -305,6 +321,8 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
       last_modified: at,
       last_seen: n.last_seen ?? undefined,
       use_count: n.use_count,
+      priority: computePriority({ layer: "core", last_seen: n.last_seen, last_modified: at, use_count: n.use_count }, undefined, new Date(at)),
+      ...(embedding ? { embedding } : {}),
       props: request.props,
     });
     await store.graph.updateNode(n.id, { status: "archived", props: { promoted_to: id } });

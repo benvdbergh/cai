@@ -319,6 +319,60 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(reopened).toMatchObject({ code: "model-changed" });
   });
 
+  it("type_label follows label_by on write: a property map, otherwise depth in the domain hierarchy", async () => {
+    const dir = workspace({
+      domains: "- id: org\n  root: vault/org\n  hierarchy_relation: PART_OF\n",
+      types: [
+        "- name: OrgUnit",
+        "  prefix: OU",
+        "  domain: org",
+        "  label: Organizational unit",
+        "  label_by:",
+        "    property: unit_kind",
+        '    map: { bu: "Business unit", team: Team }',
+        '    hierarchy_level: { 1: "Business unit", 2: Department, 3: Team }',
+        "  properties:",
+        "    unit_kind: { type: string }",
+      ].join("\n"),
+      relations: "- { type: PART_OF, from: [OrgUnit], to: [OrgUnit], cardinality: many, vocabulary: composition }\n",
+    });
+    const store = await openTracked(dir);
+    await store.graph.writeNode({ id: "OU-1", kind: "entity", layer: "core", type: "OrgUnit", title: "Finance", type_label: "Custom" });
+    await store.graph.writeNode({ id: "OU-2", kind: "entity", layer: "core", type: "OrgUnit", title: "Accounting", props: { unit_kind: "team" } });
+    await store.graph.writeNode({ id: "OU-3", kind: "entity", layer: "core", type: "OrgUnit", title: "Payables" });
+    expect((await store.graph.getNode("OU-1"))!.type_label).toBe("Business unit");
+    expect((await store.graph.getTypedNode("OU-2"))!.type_label).toBe("Team");
+    // The edge write itself refreshes the label; no rewrite of the node is needed.
+    await store.graph.writeEdge({ id: "EDG-1", type: "PART_OF", from: "OU-3", to: "OU-1", layer: "core" });
+    expect((await store.graph.getNode("OU-3"))!.type_label).toBe("Department");
+    expect((await store.graph.getTypedNode("OU-3"))!.type_label).toBe("Department");
+    await store.graph.writeNode({ id: "OU-4", kind: "entity", layer: "core", type: "OrgUnit", title: "Invoices" });
+    await store.graph.writeEdge({ id: "EDG-2", type: "PART_OF", from: "OU-4", to: "OU-3", layer: "core" });
+    expect((await store.graph.getNode("OU-4"))!.type_label).toBe("Team");
+    // A target edge does not move a baseline node (03 · Baseline and target).
+    await store.graph.writeNode({ id: "OU-5", kind: "entity", layer: "core", type: "OrgUnit", title: "Treasury" });
+    await store.graph.writeEdge({ id: "EDG-3", type: "PART_OF", from: "OU-5", to: "OU-3", layer: "core", state: "target" });
+    expect((await store.graph.getNode("OU-5"))!.type_label).toBe("Business unit");
+    // Closing a parent edge moves the child and its subtree up one level.
+    await store.graph.updateEdge("EDG-1", { valid_to: new Date().toISOString() });
+    expect((await store.graph.getNode("OU-3"))!.type_label).toBe("Business unit");
+    expect((await store.graph.getNode("OU-4"))!.type_label).toBe("Department");
+    expect((await store.graph.getTypedNode("OU-4"))!.type_label).toBe("Department");
+  });
+
+  it("recomputes type labels on open when the model's labels changed", async () => {
+    const types = (label: string) => `- name: Team\n  prefix: TM\n  domain: org\n  label: ${label}\n`;
+    const dir = workspace({ domains: DOMAINS, types: types("Team") });
+    let store = await openStore(dir, loadModel(dir), OPTS);
+    await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferries" });
+    expect((await store.graph.getNode("TM-1"))!.type_label).toBe("Team");
+    await store.close();
+    writeFileSync(join(dir, "model", "types.yaml"), types("Crew"));
+    store = await openTracked(dir);
+    expect((await store.graph.getNode("TM-1"))!.type_label).toBe("Crew");
+    expect((await store.graph.getTypedNode("TM-1"))!.type_label).toBe("Crew");
+  });
+
   it("refuses an invalid model", async () => {
     const dir = workspace({ domains: DOMAINS, types: "- name: Loose\n  prefix: LO\n" });
     await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "invalid-model" });
