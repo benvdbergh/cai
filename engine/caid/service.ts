@@ -2,13 +2,13 @@
 // One process per workspace: loads workspace.yaml and the model, holds the store as the only
 // writer, and serves the HTTP API on 127.0.0.1 behind a per-session token.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
-import { type BackupSettings, type DailyBackups, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { type BackupSettings, CHECK_MS, DAY_MS, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
@@ -43,6 +43,8 @@ export interface CaidOptions {
   store?: OpenOptions;
   /** false turns off the daily graph backup for this run, whatever `backup.daily` says (FEAT-009). */
   dailyBackups?: boolean;
+  /** false turns off the daily priority recompute for this run (03 · Priority). */
+  dailyPriority?: boolean;
   /** false skips the catch-up ingestion of vault changes at start (FEAT-013). */
   ingestOnStart?: boolean;
   /**
@@ -280,29 +282,69 @@ async function contextFor(op: Operation, req: IncomingMessage, url: URL, params:
   return { params, query, body, actor, ...(actor === "agent" && typeof profile === "string" && profile !== "" ? { profile } : {}) };
 }
 
+export interface DailyPriority {
+  /** The check that is running, if any. */
+  readonly running: Promise<void> | undefined;
+  /** Stop checking and wait for a recompute in progress. */
+  stop(): Promise<void>;
+}
+
+interface PriorityState {
+  recomputed_at: string;
+}
+
 /**
- * Recompute stored priority on the daily backup's schedule (03 · Priority).
- * `schedule` is the same switch as that backup: `backup.daily` and `dailyBackups !== false`.
- * The recompute runs after a daily backup is taken, not when that check skips or the backup fails.
+ * While caid runs: recompute stored priority now if the last daily recompute is a day old or there
+ * is none, then check again every `checkMs` (03 · Priority, 06 · Scheduled maintenance). It has its own
+ * schedule, kept in `stateFile`, so it runs whether or not daily backups are on or succeed.
+ * A failure goes to `onError` and is retried on the next check.
  */
 export function startDailyPriority(
   store: Store,
-  backups: BackupSettings,
+  stateFile: string,
   ranking: RankingSettings,
-  schedule: boolean,
   options: { checkMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
-): DailyBackups | undefined {
-  if (!schedule) return undefined;
-  return startDailyBackups(store, backups, {
-    ...options,
-    onDaily: async () => {
-      try {
-        await recomputePriorities(store, { ranking });
-      } catch (e) {
-        console.error(`caid: the daily priority recompute failed: ${(e as Error).message}`);
-      }
+): DailyPriority {
+  const now = options.now ?? (() => new Date());
+  const onError = options.onError ?? ((e: unknown) => console.error(`caid: the daily priority recompute failed: ${(e as Error).message}`));
+  let running: Promise<void> | undefined;
+  let stopped = false;
+  const last = (): number | undefined => {
+    try {
+      const t = Date.parse((JSON.parse(readFileSync(stateFile, "utf8")) as PriorityState).recomputed_at);
+      return Number.isFinite(t) ? t : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const check = () => {
+    if (stopped || running) return;
+    running = (async () => {
+      const at = now();
+      const previous = last();
+      if (previous !== undefined && at.getTime() - previous < DAY_MS) return;
+      await recomputePriorities(store, { ranking, now: at });
+      mkdirSync(dirname(stateFile), { recursive: true });
+      writeFileSync(stateFile, `${JSON.stringify({ recomputed_at: at.toISOString() } satisfies PriorityState)}\n`);
+    })()
+      .catch(onError)
+      .finally(() => {
+        running = undefined;
+      });
+  };
+  const timer = setInterval(check, options.checkMs ?? CHECK_MS);
+  timer.unref();
+  check();
+  return {
+    get running() {
+      return running;
     },
-  });
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      await running;
+    },
+  };
 }
 
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
@@ -485,7 +527,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
   }
 
-  const daily = startDailyPriority(store, backups, config.search.ranking, backups.daily && options.dailyBackups !== false);
+  const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
+  const dailyPriority = options.dailyPriority !== false ? startDailyPriority(store, join(dir, ".state", "cache", "priority-recompute.json"), config.search.ranking) : undefined;
   // 04 · Change detection: when caid was stopped nothing ran, so a start catches up from the diff.
   // It runs behind the listening service; a failure is kept for GET /ingest/run.
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);
@@ -504,6 +547,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         });
         await ingestQueue;
         await daily?.stop();
+        await dailyPriority?.stop();
         await store.close();
         rmSync(sessionFile, { force: true });
       })();
