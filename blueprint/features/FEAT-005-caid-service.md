@@ -3,6 +3,7 @@ id: FEAT-005
 title: caid service skeleton
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05, 06]
 source: Phase 1 task "caid service, single writer to the graph database" (07 · Phase 1 — Engine)
 ---

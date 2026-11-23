@@ -3,6 +3,7 @@ id: FEAT-007
 title: Vault connector with change detection
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05, 06]
 source: Phase 1 task "Vault connector with change detection" (07 · Phase 1 — Engine)
 ---

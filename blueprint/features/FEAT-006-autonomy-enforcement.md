@@ -3,6 +3,7 @@ id: FEAT-006
 title: Autonomy-level enforcement and the action log
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [01, 04, 05, 06]
 source: Phase 1 task "Autonomy-level enforcement, with one general agent profile (D29, D37)" (07 · Phase 1 — Engine)
 ---

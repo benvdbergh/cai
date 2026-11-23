@@ -3,6 +3,7 @@ id: FEAT-020
 title: cai ingest run
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05]
 source: Phase 1 task "caid service, single writer to the graph database" (07 · Phase 1 — Engine); FEAT-018 left `cai ingest run` to the ingestion task, and FEAT-013 did not add it
 ---

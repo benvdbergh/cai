@@ -3,6 +3,7 @@ id: FEAT-011
 title: Baseline and target state, the relation vocabulary and the impact query
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05]
 source: Phase 1 task "Baseline or target state, the relation vocabulary and the impact query" (07 · Phase 1 — Engine)
 ---

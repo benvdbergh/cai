@@ -3,6 +3,7 @@ id: FEAT-019
 title: Local embedding provider
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [04, 05, 06]
 source: Phase 1 assumption A4 for `ports.embedding` (07 · Assumptions to verify), and the "embedding provider" that FEAT-008 and FEAT-013 wait for
 ---

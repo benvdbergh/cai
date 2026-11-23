@@ -3,6 +3,7 @@ id: FEAT-002
 title: Model loader and validation
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [03, 04, 05]
 source: Phase 1 task "Model loader and validation, including domains, roots and hierarchy relations" (07 · Phase 1 — Engine)
 ---

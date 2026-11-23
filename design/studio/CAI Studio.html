@@ -2341,7 +2341,7 @@ class Component extends DCLogic {
       Node: ['+ new core node from the type template', '+ note created under the domain root'],
       Unclassified: ['+ minimal front matter and entity_id written once a domain and type are chosen', '~ file moved from vault/TO BE SORTED under the domain root'],
       'Model proposal': ['+ model/types.yaml: Partner (prefix PT, domain markets, label Partner)', '+ model/templates/_partner.md', '+ model/relations.yaml: Customer WORKS_WITH Partner (association)', '~ model version 14 -> 15, typed schema migrated on apply'],
-      Edge: ['+ edge written to the graph at this confidence', '~ graph/edges.jsonl updated at this confidence']
+      Edge: ['+ edge written to the graph at this confidence']
     };
     const rvAcceptWord = { Edge: 'Accept edge', Node: 'Accept node', Merge: 'Merge nodes', Supersede: 'Accept and retire old edge', Promotion: 'Promote to core', Realisation: 'Confirm realization', Classification: 'Assign domain', Unclassified: 'Classify', 'Model proposal': 'Apply' };
     const sel = selected ? {
@@ -4017,11 +4017,11 @@ class Component extends DCLogic {
       { name: 'sandbox', path: '~/work/workspaces/sandbox', note: 'empty model, used to try a model change' },
       { name: 'northwind-bank', path: '~/work/workspaces/northwind-bank.zip', note: 'previous employer, archived 2 Mar 2026', archived: true }
     ];
-    const wsRows = wsAll.filter(w => (s.wsWiped || []).indexOf(w.name) < 0).map(w => { const arch = w.archived || (s.wsArchived || []).indexOf(w.name) >= 0; const act = w.name === (s.wsActive || 'payments-platform'); return { name: w.name, path: arch && !w.archived ? w.path + '.zip' : w.path, note: arch && !w.archived ? 'archived just now: folder zipped with graph/, .state/ dropped' : w.note,
+    const wsRows = wsAll.filter(w => (s.wsWiped || []).indexOf(w.name) < 0).map(w => { const arch = w.archived || (s.wsArchived || []).indexOf(w.name) >= 0; const act = w.name === (s.wsActive || 'payments-platform'); return { name: w.name, path: arch && !w.archived ? w.path + '.zip' : w.path, note: arch && !w.archived ? 'archived just now: folder zipped with a graph backup, .state/ dropped' : w.note,
       tag: act ? 'active' : (arch ? 'archived' : ''), hasTag: act || arch, canSwitch: !act && !arch, canArchive: !act && !arch, canWipe: !act,
       tagStyle: 'font-size:11px;padding:1px 8px;border-radius:999px;' + (act ? 'background:#1f3326;color:#a9e3b8' : 'background:#2d2d2d;color:#9d9d9d;border:1px solid #4a4a4a'),
       sw: () => this.setState({ wsActive: w.name, wsMsg: 'Switched to ' + w.name + '. Agents and the Studio now see only this workspace.' }),
-      archive: () => this.setState({ wsArchived: (s.wsArchived || []).concat([w.name]), wsMsg: 'cai workspace archive ' + w.name + ': zipped including graph/, .state/ dropped.' }),
+      archive: () => this.setState({ wsArchived: (s.wsArchived || []).concat([w.name]), wsMsg: 'cai workspace archive ' + w.name + ': zipped including a graph backup, .state/ dropped.' }),
       wipe: () => this.setState({ wsWipe: w.name, wsWipeName: '' }) }; });
     const wsSteps = [
       ['Create', 'Scaffold workspaces/<name>/ from a template with an empty model/, a Git repository that ignores .state/, and a starter workspace.yaml.', 'cai workspace new'],

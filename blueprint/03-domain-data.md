@@ -3,7 +3,7 @@ id: "03"
 title: Domain & Data
 status: approved
 owner: Architecture
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 # 03 — Domain & Data Model
@@ -279,7 +279,7 @@ The engine itself contains no company type: every table is generated from `model
 | Table | One row is | Columns |
 | --- | --- | --- |
 | One node table per entity type (generated) | An entity of that type | The common node columns plus one column per property declared for the type |
-| Note, Source (engine, fixed) | Content classified as a note; an external location | The common node columns, plus `path`, `content_hash` and front matter keys (notes) or `source_kind`, `locator`, `content_hash`, `last_synced` (sources) |
+| Note, Source (engine, fixed) | Content classified as a note; an external location | The common node columns, plus `path`, `content_hash`, `note_kind` and `front_matter` (JSON) (notes) or `source_kind`, `locator`, `content_hash`, `last_synced` (sources) |
 | Node (generic) | Any entity, note, source or working item | The common node columns, `type`, and `props`; holds `embedding` |
 | One relationship table per catalog relation (generated), plus DESCRIBES and HAS_SOURCE | A directed relation of that type | The common edge columns; catalog relations declare no properties in v1, DESCRIBES adds `role` and HAS_SOURCE `direction` (FEAT-003) |
 | Edge (generic) | Any relation, including working edges | The common edge columns, `type`, and `props` |
@@ -294,7 +294,7 @@ The engine itself contains no company type: every table is generated from `model
 - `status` is draft, active, deprecated or archived.
 - `type_label` is the human-readable form of the type (→ Entity types). Derived, shown by the Studio and agents.
 - `domain` is derived (→ Domains, rule 4), recomputed on load and when a type, link or file moves. It is empty for working and source nodes and for notes that sit in no domain root and describe nothing.
-- Type-specific attributes are columns of the type's own table; the generic Node row carries the same values as `props` (JSON). Note nodes carry `path`, `content_hash` and the front matter keys; unknown front matter keys are kept in `props`.
+- Type-specific attributes are columns of the type's own table; the generic Node row carries the same values as `props` (JSON). Note nodes carry `path`, `content_hash`, `note_kind` and `front_matter` (JSON).
 - `evidence` lists the references that justify the node: vault file path (relative to the vault root), source locator (for example a Confluence page link an agent found, or a Jira key) or session ID, each counted once. Git is how the vault is tracked, never an evidence kind (D32).
 - `last_modified` changes with content. It, not an `updated_at` or a front matter `confidence`, drives staleness (D10). `last_seen` and `use_count` change when a node is retrieved or mentioned. `priority` is derived (→ Priority).
 - `embedding` comes from title and summary for entity and note nodes; source nodes have none.

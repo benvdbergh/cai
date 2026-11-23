@@ -35,7 +35,7 @@ The CAI specification is maintained as eight modular documents, each owning one 
 
 - American spelling throughout (D23).
 - Decisions keep their original numbers (D1 to D35); new decisions continue from D36 and are logged in 07 · Decision log. Each document ends with the decisions it owns.
-- Personal facts about the current vault (note counts, scan results, source files) are company data and are kept out of this repository, in a private migration baseline next to the workspace (→ 06 · Operational security). The companion diagram is `design/cai-deployment-architecture.html`; the open design gaps are tracked in 07 · Open questions and gaps.
+- Personal facts about the current vault (note counts, scan results, source files) are company data and are kept out of this repository, in a private migration baseline next to the workspace (→ 06 · Operational security). The companion diagram is `architecture/cai-deployment-architecture.html`; the open design gaps are tracked in 07 · Open questions and gaps.
 
 ## 2. Vision, mission and purpose
 

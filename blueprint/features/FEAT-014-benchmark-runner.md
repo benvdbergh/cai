@@ -3,6 +3,7 @@ id: FEAT-014
 title: Benchmark runner for caid search
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [07]
 source: Phase 1 task "Benchmark runner in tools/ that scores caid search against the synthetic benchmark's answer key" and the Phase 1 exit gate (07 · Phase 1 — Engine, D43)
 ---

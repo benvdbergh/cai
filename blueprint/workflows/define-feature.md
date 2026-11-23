@@ -22,6 +22,7 @@ Before anyone builds something new, write down what it is, why it matters and ho
    title: <name>
    status: proposed
    owner: <product owner>
+   last_reviewed: <yyyy-mm-dd>
    docs: [01, 02]          # blueprint documents this feature affects
    source: <issue link>
    ---

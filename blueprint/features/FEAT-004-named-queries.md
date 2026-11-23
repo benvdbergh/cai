@@ -3,6 +3,7 @@ id: FEAT-004
 title: Named query catalog with vocabulary expansion
 status: implemented
 owner: Ben (product owner)
+last_reviewed: 2026-11-22
 docs: [03, 04, 05]
 source: Phase 1 task "Chunk table and vocabulary-aware Cypher templates" (07 · Phase 1 — Engine)
 ---
