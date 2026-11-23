@@ -4,10 +4,11 @@
 // classifier, the review queue and ingest items come with Phase 2.
 import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
 import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { recomputePriorities, type RankingSettings } from "../search/index.ts";
 import type { NodeInput, Store, StoredNode } from "../store/index.ts";
 import { isTextFile, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 
@@ -20,6 +21,27 @@ export const WRITER = "ingest";
 /** Required front matter keys (03 · Front matter). */
 export const REQUIRED_KEYS = ["title", "note_kind", "status", "summary"] as const;
 const STATUSES = new Set(["draft", "active", "deprecated", "archived"]);
+/**
+ * Keys 03 · Front matter names, plus the legacy keys it reads once.
+ * Anything else is stored and warned once. Known keys are not warned again as unknown.
+ */
+const KNOWN_FRONT_MATTER = new Set<string>([
+  ...REQUIRED_KEYS,
+  "entity_id",
+  "related_entity_ids",
+  "source_refs",
+  "jira_key",
+  "confluence",
+  "tags",
+  "template",
+  "confidence",
+  "graph_table",
+  "classification_method",
+]);
+
+function knownFrontMatterKey(key: string): boolean {
+  return KNOWN_FRONT_MATTER.has(key) || key.startsWith("template/") || key.startsWith("template.");
+}
 
 export interface IngestOptions {
   /** Passed to the vault check: `full` re-reads every file, `mode: "hash"` forces the content-hash scan. */
@@ -27,7 +49,11 @@ export interface IngestOptions {
   embed?: Embed;
   /** `confidence.*` settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
   graph?: GraphSettings;
+  /** `ranking.*` already read from workspace.yaml. Omitted values use 03 · Priority's defaults. */
+  ranking?: RankingSettings;
   now?: () => Date;
+  /** Reads one note's text. The default reads the file. A failure means that change was not written, so the cursor is not saved. */
+  readNote?: (absolutePath: string) => Promise<string>;
 }
 
 export type FindingSeverity = "error" | "warning";
@@ -84,19 +110,37 @@ export function typeForId(model: ModelLoadResult, id: string): EntityType | unde
   return model.types.find((t) => id.startsWith(`${t.prefix}-`));
 }
 
-/** The domain whose root folder holds the file at `abs`, if any (03 · Domains, rule 4). */
-function domainOfFile(model: ModelLoadResult, workspace: string, abs: string): string | undefined {
-  for (const d of model.domains) {
-    const root = resolve(workspace, d.root);
-    const rel = relative(root, abs);
-    if (rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep) && resolve(root, rel) === abs) return d.id;
+/**
+ * A declared root `vault` or `vault/<name>` is that folder under the configured vault root,
+ * including when `connectors.vault.root` is `notes/` or an absolute path (03 · Domains, rule 4).
+ */
+function domainRootOnDisk(declared: string, vaultRoot: string, workspace: string): string {
+  const norm = declared.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+  if (norm === "vault" || norm.startsWith("vault/")) {
+    const rest = norm === "vault" ? "" : norm.slice("vault/".length);
+    const parts = rest.split("/").filter((part) => part !== "" && part !== ".");
+    return parts.length === 0 ? vaultRoot : resolve(vaultRoot, ...parts);
   }
-  return undefined;
+  return isAbsolute(declared) ? resolve(declared) : resolve(workspace, declared);
+}
+
+/** The domain whose root folder holds the file at `abs`, if any (03 · Domains, rule 4). */
+function domainOfFile(model: ModelLoadResult, vaultRoot: string, workspace: string, abs: string): string | undefined {
+  let best: { id: string; depth: number } | undefined;
+  for (const d of model.domains) {
+    const root = domainRootOnDisk(d.root, vaultRoot, workspace);
+    const rel = relative(root, abs);
+    if (rel === "" || isAbsolute(rel) || rel.split(sep).includes("..") || resolve(root, rel) !== abs) continue;
+    const depth = d.root.split("/").length;
+    if (!best || depth > best.depth) best = { id: d.id, depth };
+  }
+  return best?.id;
 }
 
 /**
  * Run the vault change check and ingest what it lists (FEAT-013). The check's cursor is saved
- * only after every change is written, so a failed run is repeated in full next time.
+ * only after every change is written, so a failed run is repeated in full next time. Stored
+ * priority is recomputed after that save (03 · Priority), and not when the run fails first.
  */
 export async function ingestVault(store: Store, model: ModelLoadResult, workspaceDir: string, options: IngestOptions = {}): Promise<IngestReport> {
   const workspace = resolve(workspaceDir);
@@ -157,18 +201,28 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     }
   };
 
-  // ---- deletions: the note is archived, its links closed and its chunks removed ----
-  for (const c of check.changes.filter((x) => x.kind === "deleted")) {
-    const row = byPath.get(c.path);
-    if (!row) continue;
+  // A deleted note is archived, its links closed and its chunks removed. A full check lists only
+  // the files still in the vault, so note nodes whose path is not in that list take the same path
+  // (FEAT-007 behaviour 4, FEAT-013 behaviour 3).
+  const archiveNote = async (path: string) => {
+    const row = byPath.get(path);
+    if (!row) return;
     const node = await store.graph.getTypedNode(row.id);
     if (node && node.status !== "archived") {
       await store.graph.replaceNode({ ...toInput(node), status: "archived", last_modified: now() });
-      report.archived.push(c.path);
+      report.archived.push(path);
     }
     await closeAll(row.id);
     await store.graph.deleteChunks(row.id);
+  };
+  const present = new Set(check.changes.filter((c) => c.kind !== "deleted").map((c) => c.path));
+  const archivePaths = new Set(check.changes.filter((c) => c.kind === "deleted").map((c) => c.path));
+  // A file the check found but could not read is still in the vault: it is not archived.
+  const unreadable = new Set(check.unreadable);
+  if (check.full) {
+    for (const path of byPath.keys()) if (!present.has(path) && !unreadable.has(path)) archivePaths.add(path);
   }
+  for (const path of [...archivePaths].sort()) await archiveNote(path);
 
   // ---- pass 1: note nodes, primary entities and primary links ----
   const touched: Touched[] = [];
@@ -178,6 +232,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   // (the ID moves to another note) does not make the new holder look like a duplicate.
   const loaded: { c: VaultChange; abs: string; mtime: string; parsed: ParsedNote }[] = [];
   const declaredBy = new Map<string, string | undefined>(); // stored path → entity_id the note declares now
+  const readNote = options.readNote ?? ((abs: string) => readFile(abs, "utf8"));
+  // A listed change that cannot be read must be seen again. The cursor stays where it was (behaviour 14).
+  // The same holds for a file the check itself could not read.
+  let unwritten = unreadable.size > 0;
+  for (const path of check.unreadable) find(path, "warning", "file.unreadable", `Could not read ${path}`);
   for (const c of changes) {
     if (!isTextFile(c.path)) {
       report.needs_text.push(c.path);
@@ -185,14 +244,15 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     }
     const abs = join(vault.root, ...c.path.split("/"));
     try {
-      const content = await readFile(abs, "utf8");
+      const content = await readNote(abs);
       const mtime = (await stat(abs)).mtime.toISOString();
       const parsed = parseNote(c.path, content);
       loaded.push({ c, abs, mtime, parsed });
       const declared = parsed.front_matter?.entity_id;
       declaredBy.set(c.kind === "renamed" && c.from !== undefined ? c.from : c.path, typeof declared === "string" ? declared.trim() : undefined);
-    } catch {
-      // removed since the check; the next check reports it
+    } catch (e) {
+      unwritten = true;
+      find(c.path, "warning", "file.unreadable", `Could not read ${c.path}: ${(e as Error).message}`);
     }
   }
   for (const { c, abs, mtime, parsed } of loaded) {
@@ -206,6 +266,9 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       }
       if (fm.status !== undefined && !STATUSES.has(String(fm.status))) {
         find(c.path, "warning", "front-matter.status", `status "${String(fm.status)}" is not draft, active, deprecated or archived.`);
+      }
+      for (const key of Object.keys(fm)) {
+        if (!knownFrontMatterKey(key)) find(c.path, "warning", "front-matter.unknown", `Unknown front matter key "${key}".`);
       }
     }
 
@@ -242,10 +305,10 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     // The entity a primary note defines: created when missing; its title and summary follow the note (03 · Front matter).
     if (primary) {
       const existing = await store.graph.getTypedNode(primary.id);
-      const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
       // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
       const vector = embed && (!existing || existing.kind === "entity") ? (await embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
       if (!existing) {
+        // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
         await store.graph.writeNode({
           id: primary.id,
           kind: "entity",
@@ -255,7 +318,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
           title: parsed.title,
           summary: parsed.summary,
           confidence: 1,
-          status,
+          status: "active",
           evidence: [c.path],
           created_by: WRITER,
           created_at: now(),
@@ -278,7 +341,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       }
     }
 
-    const domain = primary ? primary.type.domain : domainOfFile(model, workspace, abs);
+    const domain = primary ? primary.type.domain : domainOfFile(model, vault.root, workspace, abs);
     const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
     const note: NodeInput = {
       id,
@@ -425,7 +488,15 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     }
   }
 
+  // Behaviour 14: save the cursor only when every listed change was read and written. A file that
+  // vanished is still a deletion on the next check; an unreadable file that is still there is tried again.
+  if (unwritten) return report;
   await check.save();
+  // The cursor moved, so this run landed. A throw before save leaves priority and the cursor alone.
+  await recomputePriorities(store, {
+    ...(options.ranking ? { ranking: options.ranking } : {}),
+    ...(options.now ? { now: options.now() } : {}),
+  });
   return report;
 }
 

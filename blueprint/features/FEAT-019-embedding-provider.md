@@ -42,6 +42,7 @@ Outcome: caid embeds through the local Ollama-compatible runtime on `127.0.0.1:p
 5. **Ingestion.** Entities and notes embed from title and summary, chunks from their heading path and section, chunks in batches of at most 16 (04 · Embedding). On the first unavailable error the run carries on without vectors, sets `embedded: false` and adds one warning finding, rule `embedding.unavailable`, with the reason. A later `full` ingestion fills the vectors.
 6. **Search.** The query is embedded and its vector search fused with full text (FEAT-008). If embedding fails, the search runs on full text alone.
 7. **`remember`.** The similarity check that proposes a merge uses the query vector; if embedding fails, only exact title and alias matches resolve (FEAT-012).
+   **Promote.** The new core node is embedded like an ingested entity. A failure does not block promotion.
 8. With `embedding.provider: none`, nothing calls the runtime and `embedded` is false, with no finding.
 9. caid opens the store with `embedding.dimensions`; a database built with another size is refused as FEAT-003 describes.
 

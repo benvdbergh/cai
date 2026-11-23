@@ -204,13 +204,60 @@ export async function search(store: Store, request: SearchRequest, options: Sear
     const exhausted = text.length < candidates && near.length < candidates;
     if (hits.length >= limit || exhausted || candidates >= MAX_CANDIDATES) {
       hits.sort(byRank);
-      return { nodes: hits.slice(0, limit), chunks: await passages(store, req, limit, ranking, now, vector) };
+      const returned = hits.slice(0, limit);
+      const chunkHits = await passages(store, req, limit, ranking, now, vector);
+      // Rank with the priority from before this retrieval, then count the use (03 · Columns, Priority).
+      await recordRetrieval(store, nodes, returned, chunkHits, ranking, now);
+      return { nodes: returned, chunks: chunkHits };
     }
     candidates = Math.min(candidates * 4, MAX_CANDIDATES);
   }
 }
 
 const byRank = (a: { rank: number; id: string }, b: { rank: number; id: string }) => b.rank - a.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A search hit counts as a use: `last_seen`, `use_count`, and the priority those imply (03 · Columns). */
+async function recordRetrieval(store: Store, candidates: StoredNode[], returned: SearchHit[], chunks: ChunkHit[], ranking: RankingSettings, now: Date): Promise<void> {
+  const byId = new Map(candidates.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const used: StoredNode[] = [];
+  const take = (node: StoredNode | undefined) => {
+    if (!node || seen.has(node.id)) return;
+    seen.add(node.id);
+    used.push(node);
+  };
+  for (const hit of returned) take(byId.get(hit.id));
+  const missing = [...new Set(chunks.map((c) => c.node_id))].filter((id) => !seen.has(id));
+  if (missing.length > 0) for (const note of await store.graph.getNodes(missing)) take(note);
+  const last_seen = now.toISOString();
+  for (const node of used) {
+    const use_count = node.use_count + 1;
+    await store.graph.updateNode(node.id, {
+      last_seen,
+      use_count,
+      priority: computePriority({ layer: node.layer, last_seen, last_modified: node.last_modified, use_count }, ranking, now),
+    });
+  }
+}
+
+const PRIORITY_EPSILON = 1e-6;
+
+/**
+ * Store `priority` on every node from 03 · Priority. Ingest calls this after it saves the cursor,
+ * and caid calls it once a day when the daily backup is taken.
+ */
+export async function recomputePriorities(store: Store, options: { ranking?: RankingSettings; now?: Date } = {}): Promise<number> {
+  const ranking = options.ranking ?? DEFAULT_RANKING;
+  const now = options.now ?? new Date();
+  let updated = 0;
+  for (const node of await store.graph.findNodes({})) {
+    const priority = computePriority(node, ranking, now);
+    if (node.priority !== null && Math.abs(node.priority - priority) < PRIORITY_EPSILON) continue;
+    await store.graph.updateNode(node.id, { priority });
+    updated += 1;
+  }
+  return updated;
+}
 
 /**
  * Step 2 (FEAT-013): full-text and vector matches on Chunk, fused the same way as nodes. A passage

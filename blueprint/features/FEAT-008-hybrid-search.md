@@ -32,7 +32,6 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 - **Passages (step 2).** Not built in this task. Ingestion (FEAT-013) includes them as a second fused search over `Chunk`. This task's request and result shapes already had room for them.
 - **Query embeddings.** Not built in this task. The search function takes an `embed` function. caid passes a query embedding when the provider is available (FEAT-019). Search stays full-text only when that call is absent or fails.
 - Traversal from the matched nodes and the edge rules (edges below `confidence.trusted`, `as_of`): `POST /graph/traverse` and the generic edge model task.
-- Updating `last_seen` and `use_count` when a node is returned, and the daily priority recompute: the working layer task, which owns usage and promotion.
 - The `search_context` MCP tool (MCP server task) and the benchmark runner (its own task).
 
 ## Behaviour
@@ -43,6 +42,7 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 4. **Filter.** Default search returns core nodes in state baseline (and notes and sources, which have no state). `include_working` adds working items; an explicit `layer` returns that layer only. `include_target` adds target nodes. Archived nodes are left out. `domain`, `kind` and `type` match exactly; `folder` keeps notes whose vault path is under it; `min_confidence` drops nodes with a confidence below it.
 5. **More candidates.** When fewer than `limit` candidates survive the filters and an index returned all it was asked for, the engine asks both for four times as many, never more than 25,600 (the last step is capped, not skipped). Passages (FEAT-013) are found the same way; `type` on passages matches the entity types the note describes (or `Note`), and the other filters apply through the note.
 6. **Rank.** `rank = fused_score × layer_weight × priority`. `priority` is the stored value when the node has one; otherwise it is computed from `last_seen`, `last_modified` and `use_count` with 03 · Priority's formula. Hits are sorted by rank, highest first, then by ID.
+   A returned node, and the note of a returned passage, counts as a use: its `last_seen`, `use_count` and stored `priority` are updated (03 · Columns). This response ranks with the priority from before that count. `recomputePriorities` runs after ingest and once a day.
 7. **Flag.** A core node whose confidence is below `confidence.trusted` is returned with `flagged: true`.
 8. Search text reaches the full-text index as words only: punctuation and quotes are word breaks, so text cannot change the statement.
 9. `POST /search` takes the request as its JSON body and answers `{nodes, chunks}`; a refused request is `400` with error code `bad-param`. Each node carries its ID, kind, layer, type, type label, domain, state, title, summary, confidence, `flagged`, the note's `path`, `matched_by`, `fused_score`, `priority` and `rank`.

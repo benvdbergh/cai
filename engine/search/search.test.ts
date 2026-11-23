@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
 import { loadModel } from "../model/load.ts";
 import { type NearestOptions, openStore, type Store, type StoredChunk, type StoredNode } from "../store/index.ts";
-import { computePriority, DEFAULT_RANKING, fuse, RRF_K, search, SearchError, searchSettingsFrom } from "./index.ts";
+import { computePriority, DEFAULT_RANKING, fuse, recomputePriorities, RRF_K, search, SearchError, searchSettingsFrom } from "./index.ts";
 
 const NOW = new Date("2026-11-21T00:00:00Z");
 
@@ -43,7 +43,14 @@ function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = [], c
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const calls = { text: [] as number[], vector: [] as NearestOptions[] };
   const store = {
-    graph: { getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), getChunks: async (ids: string[]) => chunks.filter((c) => ids.includes(c.id)) },
+    graph: {
+      getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
+      getChunks: async (ids: string[]) => chunks.filter((c) => ids.includes(c.id)),
+      updateNode: async (id: string, patch: Partial<StoredNode>) => {
+        const n = byId.get(id);
+        if (n) Object.assign(n, patch);
+      },
+    },
     vectors: {
       textChunks: async (_t: string, o: { k: number }) => chunks.slice(0, o.k).map((c, i) => ({ id: c.id, score: 100 - i })),
       nearestChunks: async () => [],
@@ -183,6 +190,16 @@ describe("FEAT-008 ranking and filters", () => {
     expect((await search(store, { text: "x" }, { now: NOW })).chunks).toHaveLength(2);
   });
 
+  it("a returned passage counts as a use of its note, once", async () => {
+    const note = node("NOTE-1", { kind: "note", type: "Note", domain: null, state: null, use_count: 3, priority: null });
+    const chunk = (id: string): StoredChunk => ({ id, node_id: "NOTE-1", heading_path: [], text_ref: "n.md#L1-L2", entity_ids: [], entity_types: [], domains: [] });
+    const { store } = fakeStore([note], [], [], [chunk("NOTE-1#1"), chunk("NOTE-1#2")]);
+    await search(store, { text: "x" }, { now: NOW });
+    expect(note.use_count).toBe(4);
+    expect(note.last_seen).toBe(NOW.toISOString());
+    expect(note.priority).toBe(1);
+  });
+
   it("AC-008.9: archived nodes are left out", async () => {
     const { store } = fakeStore([node("OLD", { status: "archived" }), node("DEP", { status: "deprecated" })], ["OLD", "DEP"]);
     expect((await search(store, { text: "x" }, { now: NOW })).nodes.map((h) => h.id)).toEqual(["DEP"]);
@@ -268,6 +285,31 @@ describe("FEAT-008 on LadybugDB", () => {
     expect(def.nodes[1]!.matched_by).toEqual(["vector"]);
     const all = await search(store, { text: "booking", include_working: true }, { embed: embedQuery });
     expect(all.nodes.map((h) => h.id)).toContain("MEM-1");
+  });
+
+  it("retrieval counts as a use and stores the priority that use produces", async () => {
+    const store = await dbStore();
+    const now = new Date("2026-11-21T00:00:00.000Z");
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
+    await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ticketing portal", last_modified: daysAgo(180), use_count: 0 });
+    const hit = (await search(store, { text: "ticketing" }, { now })).nodes[0]!;
+    expect(hit.priority).toBeCloseTo(0.7);
+    const stored = await store.graph.getNode("AP-1");
+    expect(stored).toMatchObject({ use_count: 1, priority: 1 });
+    expect(stored!.last_seen).toBe(now.toISOString());
+  });
+
+  it("recomputePriorities stores 03 · Priority and leaves a node alone when it already matches", async () => {
+    const store = await dbStore();
+    const now = new Date("2026-11-21T00:00:00.000Z");
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
+    await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ledger", last_modified: daysAgo(720), use_count: 5 });
+    await store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "A rumour", last_modified: daysAgo(30), use_count: 0 });
+    expect(await recomputePriorities(store, { now })).toBe(2);
+    expect((await store.graph.getNode("AP-1"))!.priority).toBeCloseTo(0.8);
+    expect((await store.graph.getNode("AP-1"))!.use_count).toBe(5);
+    expect((await store.graph.getNode("MEM-1"))!.priority).toBeCloseTo(0.5);
+    expect(await recomputePriorities(store, { now })).toBe(0);
   });
 
   it("AC-008.12: punctuation and quotes in the text are read as word breaks and change nothing", async () => {

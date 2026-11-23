@@ -155,8 +155,16 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
     const evidence = union(same.evidence, p.evidence);
     if (isRejected(same)) {
       if (!p.by_person) return { ...none, outcome: "ignore", edge_id: same.id, reason: "A person rejected this edge; automated writes do not revive it." };
-      await store.graph.updateEdge(same.id, { status: null, confidence: p.confidence, evidence });
-      return { ...none, outcome: "update", edge_id: same.id, queued, reason: "A person wrote the rejected edge again, so it is current again." };
+      // A person clears the rejection. Confidence follows the same rule as a current edge: keep the higher (FEAT-010 behaviour 4).
+      const confidence = Math.max(same.confidence ?? 0, p.confidence);
+      await store.graph.updateEdge(same.id, { status: null, confidence, evidence });
+      return {
+        ...none,
+        outcome: "update",
+        edge_id: same.id,
+        queued: layer === "core" && confidence < settings.trusted,
+        reason: "A person wrote the rejected edge again, so it is current again.",
+      };
     }
     const current = same.confidence ?? 0;
     if (p.confidence <= current && evidence.length === same.evidence.length) {

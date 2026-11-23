@@ -26,7 +26,7 @@ async function workspaceWith(ids: string[], yaml?: string): Promise<string> {
 }
 
 async function start(dir: string): Promise<Caid> {
-  const caid = await startCaid(dir, { port: 0, store: STORE_OPTIONS, dailyBackups: false });
+  const caid = await startCaid(dir, { port: 0, store: STORE_OPTIONS, dailyBackups: false, dailyPriority: false });
   running.push(caid);
   return caid;
 }
@@ -109,6 +109,41 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     await call(blocked, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }] });
     const refused = await call(blocked, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-2", confidence: 0.9 }] });
     expect(refused).toMatchObject({ status: 403, body: { error: { code: "blocked" } } });
+  });
+
+  it("a later refused edge writes nothing, and the log records edge.supersede rather than an executed core.write", async () => {
+    const yaml = "name: graph-test\nautonomy:\n  edge.supersede: blocked\n";
+    const dir = await workspaceWith(["PR-1", "AP-1", "TM-1", "TM-2"], yaml);
+    const caid = await start(dir);
+    const first = await call(caid, "PUT", "/nodes/PR-1/edges", { edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }] });
+    const before = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").length;
+    const refused = await call(caid, "PUT", "/nodes/PR-1/edges", {
+      edges: [
+        { type: "RUNS_ON", to: "AP-1", confidence: 0.9 },
+        { type: "OWNED_BY", to: "TM-2", confidence: 0.9 },
+      ],
+    });
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: "blocked" } } });
+    const node = await call(caid, "GET", "/node/PR-1");
+    expect(node.body.edges.filter((e: { type: string }) => e.type === "RUNS_ON")).toEqual([]);
+    expect(node.body.edges.filter((e: { type: string }) => e.type === "OWNED_BY").map((e: { id: string }) => e.id)).toEqual([first.body.results[0].edge_id]);
+    const added = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").slice(before).map((l) => JSON.parse(l));
+    expect(added).toEqual([expect.objectContaining({ class: "edge.supersede", level: "blocked", outcome: "refuse" })]);
+
+    // The second edge would supersede the first edge of the same request, which is not in the graph yet.
+    const fresh = await workspaceWith(["PR-1", "TM-1", "TM-2"], yaml);
+    const blocked = await start(fresh);
+    const both = await call(blocked, "PUT", "/nodes/PR-1/edges", {
+      edges: [
+        { type: "OWNED_BY", to: "TM-1", confidence: 0.9 },
+        { type: "OWNED_BY", to: "TM-2", confidence: 0.9 },
+      ],
+    });
+    expect(both).toMatchObject({ status: 403, body: { error: { code: "blocked" } } });
+    expect((await call(blocked, "GET", "/node/PR-1")).body.edges.filter((e: { type: string }) => e.type === "OWNED_BY")).toEqual([]);
+    const log = readFileSync(join(fresh, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.some((l) => l.class === "core.write" && l.outcome === "execute")).toBe(false);
+    expect(log).toEqual([expect.objectContaining({ class: "edge.supersede", level: "blocked", outcome: "refuse" })]);
   });
 
   it("AC-011.10: POST /graph/query with name impact answers grouped by term; GET /model lists the vocabulary", async () => {

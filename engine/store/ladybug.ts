@@ -1,6 +1,7 @@
 // LadybugDB implementation of GraphStore and VectorStore (FEAT-003; 04 · Storage architecture).
 // The only module that imports the database or writes Cypher for storage.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
@@ -92,6 +93,38 @@ function paramValue(col: Column, v: unknown): unknown {
   return v;
 }
 
+/** A `label_by` map entry, whether the YAML key was a string or a number. */
+/**
+ * A current core hierarchy edge of relation `$rel` from `a` to `b`. Only baseline edges count:
+ * removing every target element leaves the baseline, labels included, unchanged (03 · Baseline and target).
+ */
+const HIERARCHY_EDGE =
+  "e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') AND (e.state IS NULL OR e.state = 'baseline')";
+
+/** CaiSchema key of the label inputs the stored `type_label` values were computed from. */
+const LABELS_KEY = "labels";
+
+/** The model inputs `type_label` depends on, as a key: a change means every label is recomputed on open. */
+function labelsKey(model: ModelLoadResult): string {
+  const types = model.types.map((t) => [t.name, t.label, t.label_by ?? null, t.domain]);
+  const domains = model.domains.map((d) => [d.id, d.hierarchy_relation ?? null]);
+  return createHash("sha256").update(JSON.stringify({ types, domains })).digest("hex");
+}
+
+function labelAt(map: unknown, key: string | number): string | undefined {
+  if (typeof map !== "object" || map === null || Array.isArray(map)) return undefined;
+  const value = (map as Record<string, unknown>)[String(key)];
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** `label_by: { property, map }` when the node's property value is in the map (03 · Entity types). */
+function labelFromProperty(rule: Record<string, unknown>, props: Record<string, unknown> | undefined): string | undefined {
+  if (typeof rule.property !== "string") return undefined;
+  const raw = props?.[rule.property];
+  if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return undefined;
+  return labelAt(rule.map, String(raw));
+}
+
 /** `{a: $p_a, ...}` for CREATE, wrapping timestamps and dates in their cast functions. */
 function assignments(cols: Column[], prefix: string): string {
   return cols
@@ -112,6 +145,9 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private closed = false;
   private projected = 0;
   private readonly types: Map<string, EntityType>;
+  /** Domain id to its hierarchy relation (child to parent), for `label_by.hierarchy_level`. */
+  private readonly hierarchyRelation: Map<string, string>;
+  private readonly hierarchyRelations: Set<string>;
   private readonly db: InstanceType<typeof lbug.Database>;
   private readonly conn: InstanceType<typeof lbug.Connection>;
   private readonly plan: SchemaPlan;
@@ -129,6 +165,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     this.plan = plan;
     this.release = release;
     this.types = new Map(model.types.map((t) => [t.name, t]));
+    this.hierarchyRelation = new Map(model.domains.filter((d) => d.hierarchy_relation).map((d) => [d.id, d.hierarchy_relation!]));
+    this.hierarchyRelations = new Set(this.hierarchyRelation.values());
   }
 
   /** Run one unit of work at a time on the single connection. */
@@ -175,7 +213,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     return { table: node.type!, extra: this.plan.propertyColumns.get(node.type!) ?? [] };
   }
 
-  private normalize(node: NodeInput): NodeInput {
+  private async normalize(node: NodeInput): Promise<NodeInput> {
     if (!node.id || !node.title) throw new StoreError("bad-input", "A node needs an id and a title.");
     if (node.kind !== "entity" && node.layer === "working") {
       throw new StoreError("bad-input", `Node "${node.id}": notes and sources are always core.`);
@@ -193,8 +231,102 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     if (unknown.length > 0) {
       throw new StoreError("unknown-type", `Node "${node.id}": type "${type.name}" declares no propert${unknown.length > 1 ? "ies" : "y"} ${unknown.join(", ")}.`);
     }
-    // 03 · Domains, rule 4: an entity node takes the domain of its type.
-    return { ...node, type_label: node.type_label ?? type.label, domain: type.domain };
+    // 03 · Domains, rule 4, and entity types rule 1: domain comes from the type; type_label is recomputed on write.
+    return { ...node, type_label: await this.entityTypeLabel(node, type), domain: type.domain };
+  }
+
+  /**
+   * `type_label` from `label_by` when a rule matches, otherwise the type's label (03 · Entity types, rule 1).
+   * A property rule maps one property value. A hierarchy_level rule uses the node's depth in its domain's
+   * hierarchy (child to parent; a node with no parent is depth 1).
+   */
+  private async entityTypeLabel(node: NodeInput, type: EntityType): Promise<string> {
+    const rule = type.label_by;
+    if (rule) {
+      const fromProperty = labelFromProperty(rule, node.props);
+      if (fromProperty) return fromProperty;
+      const relation = this.hierarchyRelation.get(type.domain);
+      if (rule.hierarchy_level && relation) {
+        const fromLevel = labelAt(rule.hierarchy_level, await this.hierarchyDepth(node.id, relation));
+        if (fromLevel) return fromLevel;
+      }
+    }
+    return type.label;
+  }
+
+  /** Depth in a child-to-parent hierarchy: 1 at a root, then one more per hop. The shortest path wins. */
+  private async hierarchyDepth(id: string, relation: string): Promise<number> {
+    const seen = new Set<string>();
+    let frontier = [id];
+    let depth = 1;
+    while (frontier.length > 0 && depth < 64) {
+      const next: string[] = [];
+      for (const nodeId of frontier) {
+        if (seen.has(nodeId)) continue;
+        seen.add(nodeId);
+        const rows = await this.run(`MATCH (a:Node {id: $id})-[e:Edge]->(b:Node) WHERE ${HIERARCHY_EDGE} RETURN b.id AS id`, { id: nodeId, rel: relation });
+        if (rows.length === 0) return depth;
+        for (const r of rows) {
+          const parent = r.id as string;
+          if (!seen.has(parent)) next.push(parent);
+        }
+      }
+      if (next.length === 0) return depth;
+      frontier = next;
+      depth += 1;
+    }
+    return depth;
+  }
+
+  /**
+   * Recompute the stored `type_label` of `id` and of every node below it in `relation`'s hierarchy,
+   * after a hierarchy edge changed (03 · Entity types, rule 1). Runs inside the caller's step.
+   */
+  private async refreshHierarchyLabels(id: string, relation: string): Promise<void> {
+    const seen = new Set<string>();
+    let frontier = [id];
+    while (frontier.length > 0) {
+      const next: string[] = [];
+      for (const nodeId of frontier) {
+        if (seen.has(nodeId)) continue;
+        seen.add(nodeId);
+        await this.refreshLabel(nodeId);
+        const rows = await this.run(`MATCH (a:Node)-[e:Edge]->(b:Node {id: $id}) WHERE ${HIERARCHY_EDGE} RETURN a.id AS id`, { id: nodeId, rel: relation });
+        for (const r of rows) if (!seen.has(r.id as string)) next.push(r.id as string);
+      }
+      frontier = next;
+    }
+  }
+
+  /** Recompute one core entity's `type_label` from the model and the graph, and store it when it changed. */
+  private async refreshLabel(id: string): Promise<void> {
+    const g = (await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.type_label AS type_label", { id }))[0];
+    if (!g || g.kind !== "entity" || g.layer !== "core") return;
+    const type = this.types.get(g.type as string);
+    if (!type) return;
+    const row = (await this.run(`MATCH (n:${ident(type.name)} {id: $id}) RETURN n`, { id }))[0];
+    if (!row) return;
+    const stored = this.nodeFromRow(row.n as Row, this.plan.propertyColumns.get(type.name) ?? []);
+    const label = await this.entityTypeLabel({ ...stored, kind: "entity", layer: "core" } as NodeInput, type);
+    if (label === g.type_label) return;
+    await this.run(`MATCH (n:${ident(type.name)} {id: $id}) SET n.type_label = $label`, { id, label });
+    await this.run("MATCH (n:Node {id: $id}) SET n.type_label = $label", { id, label });
+  }
+
+  /**
+   * Recompute every core entity's `type_label` when the labels in the model changed since the last open
+   * (a type's `label` or `label_by`, or a domain's hierarchy relation), and remember the new key.
+   */
+  async refreshLabelsFor(key: string): Promise<void> {
+    await this.serial(() =>
+      this.transaction(async () => {
+        for (const type of this.types.values()) {
+          for (const r of await this.run(`MATCH (n:${ident(type.name)}) RETURN n.id AS id`)) await this.refreshLabel(r.id as string);
+        }
+        await this.run("MATCH (s:CaiSchema {key: $k}) DELETE s", { k: LABELS_KEY });
+        await this.run("CREATE (:CaiSchema {key: $k, value: $v})", { k: LABELS_KEY, v: key });
+      }),
+    );
   }
 
   private commonParams(node: NodeInput, prefix: string): Params {
@@ -210,7 +342,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   writeNode(input: NodeInput): Promise<void> {
     return this.serial(async () => {
-      const node = this.normalize(input);
+      const node = await this.normalize(input);
       const typed = this.typedTableOf(node);
       await this.transaction(async () => {
         if (typed) {
@@ -345,6 +477,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
           params("g_", gcols, { ...values, props: JSON.stringify(edge.props ?? {}) }),
         );
         if (toNumber(created[0]?.n) !== 1) throw new StoreError("not-found", `Edge "${edge.id}": an endpoint has no generic row.`);
+        // A new parent moves the child, and everything below it, to another hierarchy level.
+        if (edge.layer === "core" && this.hierarchyRelations.has(edge.type)) await this.refreshHierarchyLabels(edge.from, edge.type);
       });
     });
   }
@@ -444,7 +578,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   updateEdge(id: string, patch: EdgePatch): Promise<void> {
     return this.serial(async () => {
-      const rows = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer, e.props AS props", { id });
+      const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->() RETURN a.id AS from, e.type AS type, e.layer AS layer, e.props AS props", { id });
       const g = rows[0];
       if (!g) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
       if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
@@ -464,6 +598,9 @@ class LadybugStore implements Store, GraphStore, VectorStore {
           sets.push("e.props = $g_props");
         }
         if (sets.length > 0) await this.run(`MATCH ()-[e:Edge {id: $id}]->() SET ${sets.join(", ")}`, params);
+        // Closing, rejecting or re-stating a hierarchy edge can change the child's level and its subtree's.
+        const moves = patch.valid_to !== undefined || patch.status !== undefined || patch.state !== undefined;
+        if (g.layer === "core" && moves && this.hierarchyRelations.has(g.type as string)) await this.refreshHierarchyLabels(g.from as string, g.type as string);
       });
     });
   }
@@ -567,7 +704,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   replaceNode(input: NodeInput): Promise<void> {
     return this.serial(async () => {
-      const node = this.normalize(input);
+      const node = await this.normalize(input);
       const current = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id: node.id });
       const c = current[0];
       if (!c) throw new StoreError("not-found", `Node "${node.id}" does not exist.`);
@@ -835,6 +972,7 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
       for (const statement of plan.statements) await runRaw(c, statement);
       await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "fingerprint", v: plan.fingerprint });
       await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "dimensions", v: String(plan.dimensions) });
+      await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: LABELS_KEY, v: labelsKey(model) });
     } else {
       if (!tables.has("CaiSchema")) throw new StoreError("not-a-cai-database", `${dbPath} holds a database that cai did not create.`);
       const rows = await runRaw(c, "MATCH (s:CaiSchema) RETURN s.key AS key, s.value AS value");
@@ -848,7 +986,13 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
         );
       }
     }
-    return new LadybugStore(db, c, plan, model, release);
+    const store = new LadybugStore(db, c, plan, model, release);
+    if (!isNew && tables.size > 0) {
+      const key = labelsKey(model);
+      const stored = (await runRaw(c, "MATCH (s:CaiSchema {key: $k}) RETURN s.value AS value", { k: LABELS_KEY }))[0]?.value;
+      if (stored !== key) await store.refreshLabelsFor(key);
+    }
+    return store;
   } catch (e) {
     await conn?.close().catch(() => undefined);
     await db?.close().catch(() => undefined);

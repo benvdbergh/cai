@@ -32,7 +32,7 @@ describe("A4: the caid port", () => {
     cpSync(join(FIXTURE, "model"), join(dir, "model"), { recursive: true });
     const port = await freePort();
     writeFileSync(join(dir, "workspace.yaml"), `name: ports\nports:\n  caid: ${port}\n`);
-    const caid = await startCaid(dir, { store: { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false, ingestOnStart: false });
+    const caid = await startCaid(dir, { store: { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
     try {
       expect(caid.port).toBe(port);
       expect(JSON.parse(readFileSync(caid.sessionFile, "utf8")).port).toBe(port);
@@ -57,7 +57,7 @@ describe("A4: the caid port", () => {
     try {
       writeFileSync(join(dir, "workspace.yaml"), `name: ports\nconnectors:\n  vault:\n    root: vault\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: 4\n`);
       expect(readWorkspace(dir).embedding.port).toBe(runtime.port);
-      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false });
+      const caid = await startCaid(dir, { port: 0, store: { bufferPoolBytes: 64 * 1024 * 1024 }, dailyBackups: false, dailyPriority: false });
       try {
         const report = await caid.ingesting();
         const last = await new CaidClient({ workspace: dir }).call(operation("ingest.last"));

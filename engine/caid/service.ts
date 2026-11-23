@@ -1,14 +1,15 @@
 // caid, the engine service (FEAT-005; 04 · Responsibilities of caid, 05 · HTTP API and MCP tools).
 // One process per workspace: loads workspace.yaml and the model, holds the store as the only
 // writer, and serves the HTTP API on 127.0.0.1 behind a per-session token.
+import { execFileSync } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
-import { type BackupSettings, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { type BackupSettings, CHECK_MS, DAY_MS, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
@@ -16,7 +17,7 @@ import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
-import { search, SearchError, searchSettingsFrom } from "../search/index.ts";
+import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers } from "./graph-routes.ts";
@@ -43,6 +44,8 @@ export interface CaidOptions {
   store?: OpenOptions;
   /** false turns off the daily graph backup for this run, whatever `backup.daily` says (FEAT-009). */
   dailyBackups?: boolean;
+  /** false turns off the daily priority recompute for this run (03 · Priority). */
+  dailyPriority?: boolean;
   /** false skips the catch-up ingestion of vault changes at start (FEAT-013). */
   ingestOnStart?: boolean;
   /**
@@ -280,6 +283,116 @@ async function contextFor(op: Operation, req: IncomingMessage, url: URL, params:
   return { params, query, body, actor, ...(actor === "agent" && typeof profile === "string" && profile !== "" ? { profile } : {}) };
 }
 
+export interface DailyPriority {
+  /** The check that is running, if any. */
+  readonly running: Promise<void> | undefined;
+  /** Stop checking and wait for a recompute in progress. */
+  stop(): Promise<void>;
+}
+
+interface PriorityState {
+  recomputed_at: string;
+}
+
+/**
+ * While caid runs: recompute stored priority now if the last daily recompute is a day old or there
+ * is none, then check again every `checkMs` (03 · Priority, 06 · Scheduled maintenance). It has its own
+ * schedule, kept in `stateFile`, so it runs whether or not daily backups are on or succeed.
+ * A failure goes to `onError` and is retried on the next check.
+ */
+export function startDailyPriority(
+  store: Store,
+  stateFile: string,
+  ranking: RankingSettings,
+  options: { checkMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
+): DailyPriority {
+  const now = options.now ?? (() => new Date());
+  const onError = options.onError ?? ((e: unknown) => console.error(`caid: the daily priority recompute failed: ${(e as Error).message}`));
+  let running: Promise<void> | undefined;
+  let stopped = false;
+  const last = (): number | undefined => {
+    try {
+      const t = Date.parse((JSON.parse(readFileSync(stateFile, "utf8")) as PriorityState).recomputed_at);
+      return Number.isFinite(t) ? t : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const check = () => {
+    if (stopped || running) return;
+    running = (async () => {
+      const at = now();
+      const previous = last();
+      if (previous !== undefined && at.getTime() - previous < DAY_MS) return;
+      await recomputePriorities(store, { ranking, now: at });
+      mkdirSync(dirname(stateFile), { recursive: true });
+      writeFileSync(stateFile, `${JSON.stringify({ recomputed_at: at.toISOString() } satisfies PriorityState)}\n`);
+    })()
+      .catch(onError)
+      .finally(() => {
+        running = undefined;
+      });
+  };
+  const timer = setInterval(check, options.checkMs ?? CHECK_MS);
+  timer.unref();
+  check();
+  return {
+    get running() {
+      return running;
+    },
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      await running;
+    },
+  };
+}
+
+function commandError(e: unknown): string {
+  const err = e as { stderr?: unknown; message?: string };
+  const stderr = typeof err.stderr === "string" ? err.stderr : Buffer.isBuffer(err.stderr) ? err.stderr.toString("utf8") : "";
+  return (stderr || err.message || String(e)).trim();
+}
+
+/** icacls listing → account names. The first line may start with the file path. */
+function aceIdentities(file: string, listing: string): string[] {
+  const wanted = file.replaceAll("/", "\\").toLowerCase();
+  const identities: string[] = [];
+  for (const raw of listing.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line.toLowerCase().startsWith(wanted)) line = line.slice(file.length).trim();
+    const mark = line.lastIndexOf(":(");
+    if (mark <= 0 || !line.endsWith(")")) continue;
+    const identity = line.slice(0, mark).trim();
+    if (identity) identities.push(identity);
+  }
+  return identities;
+}
+
+/** FEAT-005 behaviour 9. POSIX keeps mode 0o600. Windows chmod ignores the DACL, so set one with icacls. */
+function protectSessionFile(file: string): void {
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o600); // the mode on create is masked by the umask
+    return;
+  }
+  const run = (args: string[]) => execFileSync("icacls", args, { windowsHide: true, stdio: "pipe" });
+  try {
+    const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).replace(/^\uFEFF/, "");
+    const sid = /"(S-\d+(?:-\d+)+)"/.exec(csv)?.[1];
+    if (!sid) throw new Error(`whoami did not report the current user's SID: ${csv.trim()}`);
+    // /inheritance:r drops inherited ACEs only. An elevated token's default DACL also
+    // puts explicit SYSTEM and Administrators entries on the file, so remove whatever remains.
+    run([file, "/inheritance:r"]);
+    const existing = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (existing.length > 0) run([file, "/remove", ...existing]);
+    run([file, "/grant:r", `*${sid}:(R,W,D)`]);
+    const left = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (left.length !== 1) throw new Error(`icacls left ${left.length} entries on the session file: ${left.join(", ")}`);
+  } catch (e) {
+    throw new Error(commandError(e));
+  }
+}
+
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
@@ -332,7 +445,12 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const ingest = (full: boolean): Promise<IngestReport> => {
     const run = ingestQueue.then(async () => {
       try {
-        const report = await ingestVault(store, model, dir, { graph: config.graph, ...(full ? { check: { full: true } } : {}), ...(embedTexts ? { embed: embedTexts } : {}) });
+        const report = await ingestVault(store, model, dir, {
+          graph: config.graph,
+          ranking: config.search.ranking,
+          ...(full ? { check: { full: true } } : {}),
+          ...(embedTexts ? { embed: embedTexts } : {}),
+        });
         lastIngest = { report, finished_at: new Date().toISOString() };
         return report;
       } catch (e) {
@@ -441,21 +559,26 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
   port = (server.address() as AddressInfo).port;
 
+  const abandonListen = async (message: string): Promise<never> => {
+    rmSync(sessionFile, { force: true });
+    await new Promise<void>((ok) => server.close(() => ok()));
+    await store.close();
+    throw new CaidStartError("listen", message);
+  };
   const session: SessionFile = { pid: process.pid, port, token, started_at: startedAt };
   try {
     writeFileSync(sessionFile, JSON.stringify(session, null, 2), { mode: 0o600 });
   } catch (e) {
-    await new Promise<void>((ok) => server.close(() => ok()));
-    await store.close();
-    throw new CaidStartError("listen", `caid cannot write ${sessionFile}: ${(e as Error).message}`);
+    await abandonListen(`caid cannot write ${sessionFile}: ${(e as Error).message}`);
   }
   try {
-    chmodSync(sessionFile, 0o600); // the mode on create is masked by the umask
-  } catch {
-    // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
+    protectSessionFile(sessionFile);
+  } catch (e) {
+    await abandonListen(`caid cannot restrict ${sessionFile} to the current user: ${(e as Error).message}`);
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
+  const dailyPriority = options.dailyPriority !== false ? startDailyPriority(store, join(dir, ".state", "cache", "priority-recompute.json"), config.search.ranking) : undefined;
   // 04 · Change detection: when caid was stopped nothing ran, so a start catches up from the diff.
   // It runs behind the listening service; a failure is kept for GET /ingest/run.
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);
@@ -474,6 +597,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         });
         await ingestQueue;
         await daily?.stop();
+        await dailyPriority?.stop();
         await store.close();
         rmSync(sessionFile, { force: true });
       })();

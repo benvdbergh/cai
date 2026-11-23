@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,29 @@ async function start(dir: string): Promise<Caid> {
 }
 
 const tokenOf = (caid: Caid) => (JSON.parse(readFileSync(caid.sessionFile, "utf8")) as { token: string }).token;
+
+function windowsUser(): { name: string; sid: string } {
+  const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).replace(/^\uFEFF/, "").trim();
+  const match = /^"([^"]+)","(S-\d+(?:-\d+)+)"/.exec(csv);
+  const name = match?.[1];
+  const sid = match?.[2];
+  if (!name || !sid) throw new Error(`whoami did not report the current user: ${csv}`);
+  return { name, sid };
+}
+
+/** icacls listing → ACEs. The first line may start with the file path. */
+function sessionAces(file: string, listing: string): { identity: string; rights: string }[] {
+  const wanted = file.replaceAll("/", "\\").toLowerCase();
+  const aces: { identity: string; rights: string }[] = [];
+  for (const raw of listing.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line.toLowerCase().startsWith(wanted)) line = line.slice(file.length).trim();
+    const mark = line.lastIndexOf(":(");
+    if (mark <= 0 || !line.endsWith(")")) continue;
+    aces.push({ identity: line.slice(0, mark).trim(), rights: line.slice(mark + 1) });
+  }
+  return aces;
+}
 
 interface Reply {
   status: number;
@@ -67,6 +91,30 @@ describe("caid service skeleton (FEAT-005)", () => {
     const reply = await call(caid, "GET", "/workspace");
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({ name: "kestrel-bay-ferries", path: dir, model: { domains: 5, types: 10, relations: 11 } });
+  }, 30_000);
+
+  it("FEAT-005 behaviour 9: the session file is readable only by the current user", async (ctx) => {
+    const caid = await start(fixtureWorkspace());
+    const file = caid.sessionFile;
+    expect(JSON.parse(readFileSync(file, "utf8")).token, "the current user must still be able to read the session token").toMatch(/^[0-9a-f]{64}$/);
+    if (process.platform === "win32") {
+      let listing: string;
+      try {
+        listing = execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") ctx.skip("icacls is not installed; cannot verify the user-only DACL on .state/caid.json");
+        throw e;
+      }
+      const aces = sessionAces(file, listing);
+      const me = windowsUser();
+      const allowed = new Set([me.name.toLowerCase(), me.sid.toLowerCase()]);
+      expect(aces, `the session file DACL must name only the current user; icacls said:\n${listing}`).toHaveLength(1);
+      expect(aces[0]?.rights.includes("(I)"), `inherited access would let other workspace readers open the token; icacls said:\n${listing}`).toBe(false);
+      expect(allowed.has(aces[0]?.identity.toLowerCase() ?? ""), `ACE ${aces[0]?.identity} is not ${me.name} (${me.sid}); icacls said:\n${listing}`).toBe(true);
+      expect(/\(R|,R|\(M\)|\(F\)/.test(aces[0]?.rights ?? ""), `the current user must keep read access; icacls said:\n${listing}`).toBe(true);
+      return;
+    }
+    expect(statSync(file).mode & 0o777, "the session file mode must stay 0o600").toBe(0o600);
   }, 30_000);
 
   it("AC-005.2: an invalid model stops start-up at the model step and leaves no lock or session file", async () => {

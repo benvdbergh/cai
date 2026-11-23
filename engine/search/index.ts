@@ -7,6 +7,7 @@ export {
   MAX_LIMIT,
   type MatchedBy,
   parseSearchRequest,
+  recomputePriorities,
   search,
   SearchError,
   type SearchHit,

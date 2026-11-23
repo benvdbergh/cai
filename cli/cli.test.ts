@@ -109,7 +109,7 @@ describe("FEAT-018 on the database", () => {
     const dir = workspace();
     const oneShot = await cai("backup", "--workspace", dir);
     expect([oneShot.code, oneShot.out]).toEqual([EXIT.ok, expect.stringMatching(/^Backed up 0 nodes/)]);
-    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false });
+    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     const through = await cai("backup", "--workspace", dir);
     expect([through.code, through.out]).toEqual([EXIT.ok, expect.stringMatching(/^Backed up 0 nodes/)]);
@@ -134,10 +134,11 @@ describe("FEAT-018 on the database", () => {
     expect((reply.body as { name: string }).name).toBe("cli-test");
     child.kill("SIGTERM");
     if (process.platform === "win32") {
-      // Windows has no SIGTERM: kill() ends the process outright, so there is no clean stop to
-      // check. The stale session file then counts as no caid, because its process has ended.
+      // TerminateProcess never runs the SIGTERM handler, so caid.stop() does not remove the
+      // session file (DEV-001). A dead pid still counts as no caid.
       await exited;
       expect(readSession(dir)).toBeUndefined();
+      expect(existsSync(join(dir, ".state", "caid.json")), "Windows kill leaves .state/caid.json behind (DEV-001)").toBe(true);
     } else {
       expect(await exited).toBe(0);
       expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
@@ -167,7 +168,7 @@ describe("FEAT-020 cai ingest run", () => {
     expect([oneShot.code, oneShot.out]).toEqual([EXIT.ok, expect.stringMatching(/1 added, 0 updated.*not embedded/)]);
     expect(existsSync(join(dir, ".state", "db.lock"))).toBe(false);
 
-    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, ingestOnStart: false });
+    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
     running.push(caid);
     writeFileSync(join(dir, "vault", "systems", "b.md"), note("Beta", "harbour pilot"));
     const through = await cai("ingest", "run", "--workspace", dir);

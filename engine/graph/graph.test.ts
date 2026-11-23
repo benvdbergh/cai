@@ -109,6 +109,16 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getEdge(e.edge_id!))!.status).toBeNull();
   });
 
+  it("re-proposing a rejected edge keeps the higher confidence, the same rule as a current edge", async () => {
+    await entities(g.store, ["PR-1", "AP-1"]);
+    const e = await core("RUNS_ON", "PR-1", "AP-1", 0.9);
+    await rejectEdge(g.store, e.edge_id!);
+    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.4, { by_person: true, evidence: ["vault/b.md"] })).toMatchObject({ outcome: "update", edge_id: e.edge_id });
+    expect(await g.store.graph.getEdge(e.edge_id!)).toMatchObject({ status: null, confidence: 0.9, evidence: ["vault/a.md", "vault/b.md"] });
+    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.95, { by_person: true })).toMatchObject({ outcome: "update" });
+    expect((await g.store.graph.getEdge(e.edge_id!))!.confidence).toBe(0.95);
+  });
+
   it("AC-010.8: a working edge may connect any nodes; a core edge to a working node is refused", async () => {
     await entities(g.store, ["PR-1"]);
     await g.store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Idea" });
@@ -210,6 +220,15 @@ describe("baseline and target state, the relation vocabulary and the impact quer
     expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1", "PR-8"]);
     await rejectEdge(g.store, low.edge_id!);
     expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1"]);
+  });
+
+  it("AC-011.7: an edge with no confidence fails the minimum and is not followed", async () => {
+    const catalog = await landscape();
+    await entities(g.store, ["PR-7"]);
+    await g.store.graph.writeEdge({ id: "EDG-null", type: "RUNS_ON", from: "PR-7", to: "AP-1", layer: "core" });
+    expect((await g.store.graph.getEdge("EDG-null"))!.confidence).toBeNull();
+    const ids = (await run(catalog, { node_id: "AP-1", depth: 1, min_confidence: 0 })).groups.flatMap((x) => x.nodes.map((n) => n.id));
+    expect(ids).toEqual(["PR-1"]);
   });
 
   it("AC-011.8: ownership questions follow assignment when asked for", async () => {
