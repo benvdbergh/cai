@@ -134,10 +134,11 @@ describe("FEAT-018 on the database", () => {
     expect((reply.body as { name: string }).name).toBe("cli-test");
     child.kill("SIGTERM");
     if (process.platform === "win32") {
-      // Windows has no SIGTERM: kill() ends the process outright, so there is no clean stop to
-      // check. The stale session file then counts as no caid, because its process has ended.
+      // TerminateProcess never runs the SIGTERM handler, so caid.stop() does not remove the
+      // session file (DEV-001). A dead pid still counts as no caid.
       await exited;
       expect(readSession(dir)).toBeUndefined();
+      expect(existsSync(join(dir, ".state", "caid.json")), "Windows kill leaves .state/caid.json behind (DEV-001)").toBe(true);
     } else {
       expect(await exited).toBe(0);
       expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);

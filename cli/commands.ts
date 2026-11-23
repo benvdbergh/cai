@@ -104,7 +104,7 @@ function check(dir: string, shown: string, io: Io): number {
 const COMMANDS: Record<string, Command> = {
   serve: {
     usage: "cai serve [--workspace <folder>] [--port <port>]",
-    summary: "Start caid on the workspace and serve until stopped (Ctrl+C).",
+    summary: "Start caid on the workspace and serve until stopped (Ctrl+C, or Ctrl+Break on Windows).",
     flags: ["workspace", "port"],
     async run(args, io) {
       // `cai serve <folder>` works too, so `npm run caid -- <folder>` keeps working.
@@ -120,12 +120,20 @@ const COMMANDS: Record<string, Command> = {
         io.out(`caid serves ${dir} on http://127.0.0.1:${caid.port}; the session token is in ${caid.sessionFile}.`);
         await new Promise<void>((done) => {
           // Exit even if a library leaves a handle open, as the old start script did.
-          const stop = () => void caid.stop().then(() => {
-            setTimeout(() => process.exit(process.exitCode ?? 0), 1000).unref();
-            done();
-          });
+          // On Windows, Ctrl+C is SIGINT and Ctrl+Break is SIGBREAK. process.kill is
+          // TerminateProcess and never enters this handler (DEV-001).
+          let stopping = false;
+          const stop = () => {
+            if (stopping) return;
+            stopping = true;
+            void caid.stop().then(() => {
+              setTimeout(() => process.exit(process.exitCode ?? 0), 1000).unref();
+              done();
+            });
+          };
           process.once("SIGINT", stop);
           process.once("SIGTERM", stop);
+          if (process.platform === "win32") process.once("SIGBREAK", stop);
         });
         return EXIT.ok;
       } catch (e) {

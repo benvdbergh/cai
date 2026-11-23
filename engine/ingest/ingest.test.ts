@@ -148,7 +148,16 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     const report = await ingestVault(store, model, ws);
     const files = (readdirSync(join(ws, "vault"), { recursive: true }) as string[]).filter((f) => f.endsWith(".md"));
     expect(report.added).toHaveLength(files.length);
-    expect(report.findings).toEqual([]);
+    const vaultPath = (f: string) => f.split("\\").join("/");
+    const dated = files.filter((f) => {
+      const text = readFileSync(join(ws, "vault", f), "utf8");
+      if (!text.startsWith("---\n")) return false;
+      const end = text.indexOf("\n---", 4);
+      return end > 0 && /^date:/m.test(text.slice(4, end));
+    });
+    expect(report.findings.map((f) => `${f.path} ${f.severity} ${f.rule} ${f.message}`).sort()).toEqual(
+      dated.map((f) => `${vaultPath(f)} warning front-matter.unknown Unknown front matter key "date".`).sort(),
+    );
 
     const n = await noteByPath(store, "fleet/gull-isle-slipway.md");
     expect(n).toMatchObject({ kind: "note", status: "active", domain: "fleet", title: "Gull Isle slipway" });
@@ -385,6 +394,7 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
       const { store, model } = await open(ws);
       const first = await ingestVault(store, model, ws);
       expect(first).toMatchObject({ mode: useGit ? "git" : "hash", added: ["org/a.md"] });
+      expect((await noteByPath(store, "org/a.md"))?.domain).toBe("org");
       put(outside, "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "B" }, "# B\n\nsecond"));
       if (useGit) {
         g("add", "-A");
@@ -392,8 +402,199 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
       }
       const second = await ingestVault(store, model, ws);
       expect(second).toMatchObject({ added: ["org/b.md"], updated: [] });
+      expect((await noteByPath(store, "org/b.md"))?.domain).toBe("org");
       await store.close();
     }
+  }, 30_000);
+
+  it("AC-013.1: a folder domain is the configured vault root, for notes/ and when the note's entity says otherwise", async () => {
+    const ws = workspace("name: test\nconnectors:\n  vault:\n    root: notes/\n");
+    const notesRoot = join(ws, "notes");
+    mkdirSync(notesRoot);
+    put(notesRoot, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nfolder"));
+    put(notesRoot, "journal/j.md", note({ title: "J", note_kind: "journal", status: "active", summary: "J" }, "# J\n\nloose"));
+    put(notesRoot, "org/app.md", note({ title: "App", note_kind: "entity", status: "draft", summary: "Sells", entity_id: "AP-00000001-0001" }, "# App"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    expect((await noteByPath(store, "org/a.md"))?.domain).toBe("org");
+    expect((await noteByPath(store, "journal/j.md"))?.domain).toBeNull();
+    expect((await noteByPath(store, "org/app.md"))?.domain).toBe("systems");
+    expect((await store.graph.getTypedNode("AP-00000001-0001"))?.status).toBe("active");
+  });
+
+  it("AC-013.1: a new entity is active, and a later note edit does not overwrite its graph status", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/team.md", note({ title: "Team", note_kind: "entity", status: "draft", summary: "Draft team", entity_id: "TM-00000001-0001" }, "# Team"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    expect((await noteByPath(store, "org/team.md"))?.status).toBe("draft");
+    expect((await store.graph.getTypedNode("TM-00000001-0001"))?.status).toBe("active");
+
+    await store.graph.updateNode("TM-00000001-0001", { status: "deprecated" });
+    put(v, "org/team.md", note({ title: "Team renamed", note_kind: "entity", status: "archived", summary: "Note now says archived", entity_id: "TM-00000001-0001" }, "# Team renamed"));
+    await ingestVault(store, model, ws);
+    const entity = await store.graph.getTypedNode("TM-00000001-0001");
+    expect(entity?.status).toBe("deprecated");
+    expect(entity?.title).toBe("Team renamed");
+    expect(entity?.summary).toBe("Note now says archived");
+    expect((await noteByPath(store, "org/team.md"))?.status).toBe("archived");
+  });
+
+  it("AC-013.7: unknown front matter keys stay stored, and each unknown key is warned once", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(
+      v,
+      "org/a.md",
+      note(
+        {
+          title: "A",
+          note_kind: "note",
+          status: "weird",
+          summary: "A",
+          tags: ["x"],
+          template: { kind: "meeting" },
+          confidence: 0.5,
+          graph_table: "Team",
+          classification_method: "manual",
+          source_refs: ["http://example.invalid"],
+          jira_key: "CAI-1",
+          confluence: "page",
+          owner: "Ada",
+          custom_flag: true,
+        },
+        "# A",
+      ),
+    );
+    const { store, model } = await open(ws);
+    const report = await ingestVault(store, model, ws);
+    expect(report.findings.filter((f) => f.rule === "front-matter.status")).toEqual([
+      expect.objectContaining({ path: "org/a.md", severity: "warning", message: expect.stringContaining("weird") }),
+    ]);
+    expect(report.findings.filter((f) => f.rule === "front-matter.unknown").map((f) => f.message).sort()).toEqual([
+      'Unknown front matter key "custom_flag".',
+      'Unknown front matter key "owner".',
+    ]);
+    expect(report.findings.filter((f) => f.rule !== "front-matter.status" && f.rule !== "front-matter.unknown")).toEqual([]);
+    const stored = (await noteByPath(store, "org/a.md"))?.props.front_matter as Record<string, unknown>;
+    expect(stored).toMatchObject({ owner: "Ada", custom_flag: true, confidence: 0.5, status: "weird", graph_table: "Team", jira_key: "CAI-1" });
+  });
+
+  it("AC-013.5: a full check archives note nodes missing from the vault and drops their chunks", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/keep.md", note({ title: "Keep", note_kind: "entity", status: "active", summary: "Stays", entity_id: "TM-00000001-0001" }, "# Keep\n\nHarbour light."));
+    put(v, "org/gone.md", note({ title: "Gone", note_kind: "meeting", status: "active", summary: "Leaves", related_entity_ids: ["TM-00000001-0001"] }, "# Gone\n\nHidden ramp sensor."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const gone = await noteByPath(store, "org/gone.md");
+    expect(await chunksOf(store, gone!.id)).not.toEqual([]);
+    expect(await describesOf(store, gone!.id)).toEqual([expect.objectContaining({ to: "TM-00000001-0001", role: "supporting", valid_to: null })]);
+    unlinkSync(join(v, "org", "gone.md"));
+    const report = await ingestVault(store, model, ws, { check: { full: true } });
+    expect(report.full).toBe(true);
+    expect(report.archived).toEqual(["org/gone.md"]);
+    expect((await store.graph.getNode(gone!.id))?.status).toBe("archived");
+    expect((await describesOf(store, gone!.id)).every((e) => e.valid_to !== null)).toBe(true);
+    expect(await chunksOf(store, gone!.id)).toEqual([]);
+    expect((await noteByPath(store, "org/keep.md"))?.status).toBe("active");
+    const found = await search(store, { text: "hidden ramp" });
+    expect([...found.nodes.map((h) => h.id), ...found.chunks.map((c) => c.node_id)]).not.toContain(gone!.id);
+  });
+
+  it("AC-013.5: changing excluded_folders archives notes that a full check no longer lists", async () => {
+    const ws = workspace("name: test\n");
+    const v = join(ws, "vault");
+    put(v, "org/keep.md", note({ title: "Keep", note_kind: "note", status: "active", summary: "Stays" }, "# Keep\n\nHarbour light."));
+    put(v, "secret/gone.md", note({ title: "Gone", note_kind: "note", status: "active", summary: "Leaves" }, "# Gone\n\nHidden ramp."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const gone = await noteByPath(store, "secret/gone.md");
+    writeFileSync(join(ws, "workspace.yaml"), "name: test\nexcluded_folders: [secret]\n");
+    const report = await ingestVault(store, model, ws);
+    expect(report.full).toBe(true);
+    expect(report.archived).toEqual(["secret/gone.md"]);
+    expect((await store.graph.getNode(gone!.id))?.status).toBe("archived");
+    expect(await chunksOf(store, gone!.id)).toEqual([]);
+    expect((await noteByPath(store, "org/keep.md"))?.status).toBe("active");
+    expect((await ingestVault(store, model, ws)).archived).toEqual([]);
+  });
+
+  it("AC-013.5: a listed change that cannot be read is not checked off, and a vanished file is deleted next time", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    const file = join(v, "org", "a.md");
+    put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nfirst wording"));
+    put(v, "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "B" }, "# B\n\nbeta"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const scan = readFileSync(join(ws, ".state", "cache", "vault-scan.json"), "utf8");
+    const a = await noteByPath(store, "org/a.md");
+    put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nsecond wording"));
+    put(v, "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "B" }, "# B\n\nbeta revised"));
+    const failed = await ingestVault(store, model, ws, {
+      readNote: async (abs) => {
+        if (abs.endsWith("a.md")) {
+          unlinkSync(file);
+          throw new Error("ENOENT: file vanished");
+        }
+        return readFileSync(abs, "utf8");
+      },
+    });
+    expect(failed.updated).toEqual(["org/b.md"]);
+    expect(failed.archived).toEqual([]);
+    expect(failed.findings.map((f) => f.rule)).toEqual(["file.unreadable"]);
+    expect(readFileSync(join(ws, ".state", "cache", "vault-scan.json"), "utf8")).toBe(scan);
+    expect((await chunksOf(store, a!.id))[0]?.terms).not.toContain("second");
+    expect((await chunksOf(store, (await noteByPath(store, "org/b.md"))!.id))[0]?.terms).toContain("revised");
+    const next = await ingestVault(store, model, ws);
+    expect(next.archived).toEqual(["org/a.md"]);
+    expect((await store.graph.getNode(a!.id))?.status).toBe("archived");
+    expect(await chunksOf(store, a!.id)).toEqual([]);
+  });
+
+  it("AC-013.5: an unreadable file that is still there is ingested on the next check", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nfirst wording"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const scan = readFileSync(join(ws, ".state", "cache", "vault-scan.json"), "utf8");
+    put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nthird wording"));
+    const failed = await ingestVault(store, model, ws, {
+      readNote: async () => {
+        throw new Error("EACCES: permission denied");
+      },
+    });
+    expect(failed.updated).toEqual([]);
+    expect(failed.findings.map((f) => f.rule)).toEqual(["file.unreadable"]);
+    expect(readFileSync(join(ws, ".state", "cache", "vault-scan.json"), "utf8")).toBe(scan);
+    const ok = await ingestVault(store, model, ws);
+    expect(ok.updated).toEqual(["org/a.md"]);
+    expect((await chunksOf(store, (await noteByPath(store, "org/a.md"))!.id))[0]?.terms).toContain("third");
+    expect((await ingestVault(store, model, ws)).updated).toEqual([]);
+  });
+
+  it("AC-013.5: a listed change that cannot be written leaves the cursor unmoved", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "A" }, "# A\n\nalpha"));
+    put(v, "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "B" }, "# B\n\nbeta"));
+    const { store, model } = await open(ws);
+    const orig = store.graph.writeNode.bind(store.graph);
+    store.graph.writeNode = async (input) => {
+      if (input.note?.path === "org/b.md") throw new Error("disk full");
+      return orig(input);
+    };
+    await expect(ingestVault(store, model, ws)).rejects.toThrow(/disk full/);
+    expect(await noteByPath(store, "org/a.md")).toBeDefined();
+    expect(await noteByPath(store, "org/b.md")).toBeUndefined();
+    store.graph.writeNode = orig;
+    const second = await ingestVault(store, model, ws);
+    expect(second.updated).toEqual(["org/a.md"]);
+    expect(second.added).toEqual(["org/b.md"]);
+    expect((await noteByPath(store, "org/b.md"))?.title).toBe("B");
   });
 });
 

@@ -1,6 +1,7 @@
 // caid, the engine service (FEAT-005; 04 · Responsibilities of caid, 05 · HTTP API and MCP tools).
 // One process per workspace: loads workspace.yaml and the model, holds the store as the only
 // writer, and serves the HTTP API on 127.0.0.1 behind a per-session token.
+import { execFileSync } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -347,6 +348,51 @@ export function startDailyPriority(
   };
 }
 
+function commandError(e: unknown): string {
+  const err = e as { stderr?: unknown; message?: string };
+  const stderr = typeof err.stderr === "string" ? err.stderr : Buffer.isBuffer(err.stderr) ? err.stderr.toString("utf8") : "";
+  return (stderr || err.message || String(e)).trim();
+}
+
+/** icacls listing → account names. The first line may start with the file path. */
+function aceIdentities(file: string, listing: string): string[] {
+  const wanted = file.replaceAll("/", "\\").toLowerCase();
+  const identities: string[] = [];
+  for (const raw of listing.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line.toLowerCase().startsWith(wanted)) line = line.slice(file.length).trim();
+    const mark = line.lastIndexOf(":(");
+    if (mark <= 0 || !line.endsWith(")")) continue;
+    const identity = line.slice(0, mark).trim();
+    if (identity) identities.push(identity);
+  }
+  return identities;
+}
+
+/** FEAT-005 behaviour 9. POSIX keeps mode 0o600. Windows chmod ignores the DACL, so set one with icacls. */
+function protectSessionFile(file: string): void {
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o600); // the mode on create is masked by the umask
+    return;
+  }
+  const run = (args: string[]) => execFileSync("icacls", args, { windowsHide: true, stdio: "pipe" });
+  try {
+    const csv = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).replace(/^\uFEFF/, "");
+    const sid = /"(S-\d+(?:-\d+)+)"/.exec(csv)?.[1];
+    if (!sid) throw new Error(`whoami did not report the current user's SID: ${csv.trim()}`);
+    // /inheritance:r drops inherited ACEs only. An elevated token's default DACL also
+    // puts explicit SYSTEM and Administrators entries on the file, so remove whatever remains.
+    run([file, "/inheritance:r"]);
+    const existing = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (existing.length > 0) run([file, "/remove", ...existing]);
+    run([file, "/grant:r", `*${sid}:(R,W,D)`]);
+    const left = aceIdentities(file, execFileSync("icacls", [file], { encoding: "utf8", windowsHide: true }));
+    if (left.length !== 1) throw new Error(`icacls left ${left.length} entries on the session file: ${left.join(", ")}`);
+  } catch (e) {
+    throw new Error(commandError(e));
+  }
+}
+
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
@@ -513,18 +559,22 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
   port = (server.address() as AddressInfo).port;
 
+  const abandonListen = async (message: string): Promise<never> => {
+    rmSync(sessionFile, { force: true });
+    await new Promise<void>((ok) => server.close(() => ok()));
+    await store.close();
+    throw new CaidStartError("listen", message);
+  };
   const session: SessionFile = { pid: process.pid, port, token, started_at: startedAt };
   try {
     writeFileSync(sessionFile, JSON.stringify(session, null, 2), { mode: 0o600 });
   } catch (e) {
-    await new Promise<void>((ok) => server.close(() => ok()));
-    await store.close();
-    throw new CaidStartError("listen", `caid cannot write ${sessionFile}: ${(e as Error).message}`);
+    await abandonListen(`caid cannot write ${sessionFile}: ${(e as Error).message}`);
   }
   try {
-    chmodSync(sessionFile, 0o600); // the mode on create is masked by the umask
-  } catch {
-    // Windows keeps the file in the user's own folder; POSIX modes do not apply there.
+    protectSessionFile(sessionFile);
+  } catch (e) {
+    await abandonListen(`caid cannot restrict ${sessionFile} to the current user: ${(e as Error).message}`);
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
