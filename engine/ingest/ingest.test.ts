@@ -4,11 +4,16 @@ import { request } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../search/index.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../search/index.ts")>();
+  return { ...actual, recomputePriorities: vi.fn(async () => 0) } as typeof actual;
+});
 import { type Caid, startCaid } from "../caid/index.ts";
 import { startFakeRuntime } from "../embed/fake-runtime.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { search } from "../search/index.ts";
+import { recomputePriorities, search } from "../search/index.ts";
 import { openStore, type Store } from "../store/index.ts";
 import { EMBED_BATCH, ingestVault, parseNote, termsOf } from "./index.ts";
 
@@ -614,7 +619,7 @@ describe("FEAT-013 in caid", () => {
     const ws = workspace();
     const v = join(ws, "vault");
     put(v, "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     await caid.ingesting();
     const last = await call(caid, "GET", "/ingest/run");
@@ -659,7 +664,7 @@ describe("FEAT-019 embedding in caid", () => {
     try {
       const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  dimensions: ${DIM}\n`);
       put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
       running.push(caid);
       const report = await caid.ingesting();
       expect(report).toMatchObject({ embedded: true, added: ["org/a.md"] });
@@ -677,7 +682,7 @@ describe("FEAT-019 embedding in caid", () => {
     const ws = workspace(`name: test\nports:\n  embedding: ${port}\n`);
     put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
     put(join(ws, "vault"), "org/b.md", note({ title: "B", note_kind: "note", status: "active", summary: "Beta" }, "# B\n\nharbour pilot"));
-    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+    const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     const report = await caid.ingesting();
     expect(report?.embedded).toBe(false);
@@ -699,12 +704,45 @@ describe("FEAT-019 embedding in caid", () => {
     try {
       const ws = workspace(`name: test\nports:\n  embedding: ${runtime.port}\nembedding:\n  provider: none\n  dimensions: ${DIM}\n`);
       put(join(ws, "vault"), "org/a.md", note({ title: "A", note_kind: "note", status: "active", summary: "Alpha" }, "# A\n\nquayside crane"));
-      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false });
+      const caid = await startCaid(ws, { port: 0, store: OPTS, dailyBackups: false, dailyPriority: false });
       running.push(caid);
       expect(await caid.ingesting()).toMatchObject({ embedded: false, findings: [] });
       expect(runtime.requests).toEqual([]);
     } finally {
       await runtime.close();
     }
+  });
+
+  it("recomputes stored priority after a successful ingest, and not when the run fails before the cursor is saved", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    const text = (body: string) => note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, body);
+    put(v, "systems/portal.md", text("# Portal\n\nOld."));
+    const { store, model } = await open(ws);
+    const check = { mode: "hash" as const };
+    vi.mocked(recomputePriorities).mockClear();
+
+    await ingestVault(store, model, ws, { check });
+    expect(recomputePriorities).toHaveBeenCalledTimes(1);
+    expect(recomputePriorities).toHaveBeenCalledWith(store, {});
+
+    const cursorPath = join(ws, ".state", "cache", "vault-scan.json");
+    const cursor = readFileSync(cursorPath, "utf8");
+    put(v, "systems/portal.md", text("# Portal\n\nNew."));
+    vi.mocked(recomputePriorities).mockClear();
+    const readQuery = vi.spyOn(store.graph, "readQuery").mockRejectedValue(new Error("store down"));
+    try {
+      await expect(ingestVault(store, model, ws, { check })).rejects.toThrow(/store down/);
+    } finally {
+      readQuery.mockRestore();
+    }
+    expect(recomputePriorities).not.toHaveBeenCalled();
+    expect(readFileSync(cursorPath, "utf8")).toBe(cursor);
+
+    vi.mocked(recomputePriorities).mockClear();
+    const again = await ingestVault(store, model, ws, { check });
+    expect(again.updated).toEqual(["systems/portal.md"]);
+    expect(recomputePriorities).toHaveBeenCalledTimes(1);
+    expect(recomputePriorities).toHaveBeenCalledWith(store, {});
   });
 });

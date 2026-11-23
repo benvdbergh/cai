@@ -243,8 +243,8 @@ async function recordRetrieval(store: Store, candidates: StoredNode[], returned:
 const PRIORITY_EPSILON = 1e-6;
 
 /**
- * Store `priority` on every node from 03 · Priority. Call this after an ingest run and once a day.
- * Those call sites are left to the packages that own ingest and the caid daily pass.
+ * Store `priority` on every node from 03 · Priority. Ingest calls this after it saves the cursor,
+ * and caid calls it once a day when the daily backup is taken.
  */
 export async function recomputePriorities(store: Store, options: { ranking?: RankingSettings; now?: Date } = {}): Promise<number> {
   const ranking = options.ranking ?? DEFAULT_RANKING;

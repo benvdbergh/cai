@@ -109,7 +109,7 @@ describe("FEAT-018 on the database", () => {
     const dir = workspace();
     const oneShot = await cai("backup", "--workspace", dir);
     expect([oneShot.code, oneShot.out]).toEqual([EXIT.ok, expect.stringMatching(/^Backed up 0 nodes/)]);
-    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false });
+    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false });
     running.push(caid);
     const through = await cai("backup", "--workspace", dir);
     expect([through.code, through.out]).toEqual([EXIT.ok, expect.stringMatching(/^Backed up 0 nodes/)]);
@@ -168,7 +168,7 @@ describe("FEAT-020 cai ingest run", () => {
     expect([oneShot.code, oneShot.out]).toEqual([EXIT.ok, expect.stringMatching(/1 added, 0 updated.*not embedded/)]);
     expect(existsSync(join(dir, ".state", "db.lock"))).toBe(false);
 
-    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, ingestOnStart: false });
+    const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
     running.push(caid);
     writeFileSync(join(dir, "vault", "systems", "b.md"), note("Beta", "harbour pilot"));
     const through = await cai("ingest", "run", "--workspace", dir);
