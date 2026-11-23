@@ -158,7 +158,7 @@ Git first, no always-on watcher, so a manual vault-file change is knowledge inge
 A query runs three steps. Result visibility rules (core, baseline, flags) are product behavior in 01 · Understand; the rank inputs are defined in 03 · Priority.
 
 1. **Find nodes:** full-text search on title, summary and aliases and vector search on `Node.embedding` run in parallel and are fused by reciprocal rank fusion (k = 60). The full-text index makes IDs, acronyms and Jira keys findable. Visibility and the request filters then apply. The engine asks for the top 200 candidates and raises the count until enough rows survive; when the database supports filtered vector search, the kind, layer and domain filters are applied in that search. Search does not traverse. Traversal is `POST /graph/traverse` (later, → 07 · G5).
-2. **Find passages:** the same full-text and vector search over `Chunk`, fused the same way. A passage is kept when its note passes the request filters.
+2. **Find passages:** the same full-text and vector search over `Chunk`, fused the same way. A passage is kept when its note passes the request filters. `type` is the exception: it keeps a passage whose chunk lists that entity type, and `Note` keeps passages of any note.
 3. **Rank:** `fused_score × layer_weight × priority`.
 
 Priority is recomputed after every ingest run and once a day.
