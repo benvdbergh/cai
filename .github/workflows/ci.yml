@@ -1,5 +1,5 @@
-# CI-light for Phase 0 (G2): typecheck and the unit tests. `cai test` replaces the
-# unit-test step once the CLI exists.
+# CI-light (G2): typecheck and the unit tests, including the caid benchmark.
+# `cai test` runs the fixture tests (FEAT-018) and is not a CI step.
 name: CI
 
 on:
@@ -29,5 +29,6 @@ jobs:
       - run: npm run typecheck
         timeout-minutes: 5
       # Verbose, so a hang shows the last test that started.
+      # The caid benchmark test is budgeted at 10 minutes, so this step needs room for the rest of the suite.
       - run: npm test -- --reporter=verbose
-        timeout-minutes: 10
+        timeout-minutes: 30
