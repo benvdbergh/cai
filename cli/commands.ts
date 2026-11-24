@@ -221,7 +221,13 @@ const COMMANDS: Record<string, Command> = {
           const store = await openStore(dir, model, { dimensions: config.embedding.dimensions });
           try {
             const embedder = localEmbedder(config.embedding);
-            report = await ingestVault(store, model, dir, { graph: config.graph, ...(full ? { check: { full: true } } : {}), ...(embedder ? { embed: (t: string[]) => embedder.embed(t) } : {}) });
+            // One-shot ingest uses the same ranking block caid reads from workspace.yaml (A8).
+            report = await ingestVault(store, model, dir, {
+              graph: config.graph,
+              ranking: config.search.ranking,
+              ...(full ? { check: { full: true } } : {}),
+              ...(embedder ? { embed: (t: string[]) => embedder.embed(t) } : {}),
+            });
           } finally {
             await store.close();
           }
