@@ -20,7 +20,7 @@ import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, m
 import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
-import { graphWriteHandlers } from "./graph-routes.ts";
+import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -466,6 +466,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
   const handlers: Record<string, Handler> = {
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
+    ...ingestItemHandlers({ store, autonomy }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({
       domains: model.domains,

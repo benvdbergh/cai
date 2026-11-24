@@ -3,11 +3,13 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
 import { entities, STORE_OPTIONS, testWorkspace } from "../graph/testing.ts";
 import { DEFAULT_GRAPH_SETTINGS, proposeEdge, rejectEdge } from "../graph/index.ts";
 import { loadModel } from "../model/load.ts";
 import { openStore } from "../store/index.ts";
 import { type Caid, CaidStartError, startCaid } from "./index.ts";
+import { ingestItemHandlers } from "./graph-routes.ts";
 
 const temps: string[] = [];
 const running: Caid[] = [];
@@ -183,6 +185,66 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     const r = await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.9 });
     expect(r.status).toBe(200);
     expect(r.body.node_id).toMatch(/^AP-/);
+  });
+
+  it("a typed-node read reports ignored after an ignore decision", async () => {
+    const dir = await workspaceWith([]);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    try {
+      await store.graph.writeNode({
+        id: "NOTE-1",
+        kind: "note",
+        layer: "core",
+        title: "Loose note",
+        note: { path: "vault/org/loose.md", note_kind: "note" },
+      });
+      expect((await store.graph.getTypedNode("NOTE-1"))?.props.ignored).toBeUndefined();
+      const decision = await ingestItemHandlers({
+        store,
+        autonomy: new AutonomyGate(readAutonomySettings({}), join(dir, ".state", "logs", "actions.jsonl")),
+      })["ingest.decide"]!({
+        params: { id: "NOTE-1" },
+        query: {},
+        body: { decision: "ignore" },
+        actor: "user",
+      });
+      expect(decision).toEqual({ id: "NOTE-1", ignored: true });
+      const typed = await store.graph.getTypedNode("NOTE-1");
+      expect(typed?.props.ignored).toBe(true);
+      expect((await store.graph.getNode("NOTE-1"))?.props.ignored).toBe(true);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("ignores one ingest item: props.ignored is true, and a second decide keeps that one mark", async () => {
+    const dir = await workspaceWith([]);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    await store.graph.writeNode({
+      id: "NOTE-1",
+      kind: "note",
+      layer: "core",
+      title: "Loose note",
+      note: { path: "vault/org/loose.md", note_kind: "note" },
+    });
+    await store.close();
+    const caid = await start(dir);
+    const first = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" });
+    expect(first).toMatchObject({ status: 200, body: { id: "NOTE-1", ignored: true } });
+    const node = await call(caid, "GET", "/node/NOTE-1");
+    expect(node.body.node.props.ignored).toBe(true);
+    expect(Object.keys(node.body.node.props).filter((k: string) => k === "ignored")).toEqual(["ignored"]);
+    const props = node.body.node.props;
+    const second = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" });
+    expect(second).toMatchObject({ status: 200, body: { id: "NOTE-1", ignored: true } });
+    const again = await call(caid, "GET", "/node/NOTE-1");
+    expect(again.body.node.props).toEqual(props);
+    expect(again.body.node.props.ignored).toBe(true);
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "review.decide")).toEqual([
+      expect.objectContaining({ outcome: "execute", targets: ["NOTE-1"] }),
+      expect.objectContaining({ outcome: "execute", targets: ["NOTE-1"] }),
+    ]);
   });
 
   it("AC-012.13: invalid resolution or promotion settings stop caid at the workspace step", async () => {

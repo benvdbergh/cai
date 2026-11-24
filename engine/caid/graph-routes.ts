@@ -1,6 +1,7 @@
 // caid handlers for graph writes (FEAT-010 to FEAT-012; 05 · HTTP API and MCP tools):
-// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`) and
-// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`).
+// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`),
+// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`) and
+// `ingest.decide` (`POST /ingest/items/{id}/decide`, ignore only).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016); every call is checked against
 // the autonomy levels (FEAT-006) for the caller the cai-actor header names.
@@ -164,6 +165,23 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
         undefined,
         embedText ? { embed: embedText } : undefined,
       );
+    },
+  };
+}
+
+/** Ignore one ingest item (01 · Items, batches and undo). Confirm, reject, merge and reassign come later. */
+export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonomy">): Record<string, Handler> {
+  const { store, autonomy } = c;
+  return {
+    "ingest.decide": async (ctx) => {
+      const id = ctx.params.id!;
+      const node = await store.graph.getNode(id);
+      if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+      if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
+      const decision = gate(autonomy, ctx, { class: "review.decide", targets: [id], summary: `ignore ingest item ${id}` });
+      if (decision.outcome === "queue") return queued(decision);
+      await store.graph.updateNode(id, { props: { ignored: true } });
+      return { id, ignored: true };
     },
   };
 }

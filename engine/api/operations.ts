@@ -407,6 +407,31 @@ export const OPERATIONS: Operation[] = [
     summary: "The last ingestion run: its report or its error, and when it finished (FEAT-013).",
     response: object({ ingest: { type: ["object", "null"], required: ["finished_at"] } }),
   },
+  {
+    id: "ingest.decide",
+    method: "POST",
+    path: "/ingest/items/{id}/decide",
+    summary: "Ignore one ingest item. The mark is props.ignored on the note (01 · Items, batches and undo).",
+    pathParams: { id: nodeId },
+    body: object(
+      {
+        decision: {
+          type: "string",
+          enum: ["ignore"],
+          description: "Ignore this note. Confirm, reject, merge and reassign are not accepted yet.",
+        },
+      },
+      ["decision"],
+    ),
+    response: object({ id: str, ignored: bool, ...QUEUED_FIELDS }, []),
+    tool: {
+      name: "decide_ingest_item",
+      description:
+        "Ignore one ingest item so it is not proposed again. The note must exist. The mark is props.ignored set to true. A second ignore keeps that one mark. Confirm, reject, merge and reassign are not accepted yet.",
+      readOnly: false,
+    },
+    actionClass: "review.decide",
+  },
 ];
 
 /**

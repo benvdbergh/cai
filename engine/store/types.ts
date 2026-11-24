@@ -200,7 +200,10 @@ export interface GraphStore {
   getNode(id: string): Promise<StoredNode | undefined>;
   /** The generic projections of several nodes, in no particular order; unknown IDs are left out. */
   getNodes(ids: string[]): Promise<StoredNode[]>;
-  /** The typed row of a core entity, note or source, with its properties in `props`. */
+  /**
+   * The typed row of a core entity, note or source, with its properties in `props`.
+   * The ignore mark stays in generic props. This read reports `ignored` as true when that mark is set.
+   */
   getTypedNode(id: string): Promise<StoredNode | undefined>;
   getEdge(id: string): Promise<StoredEdge | undefined>;
   getTypedEdge(id: string): Promise<StoredEdge | undefined>;

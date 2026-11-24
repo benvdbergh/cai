@@ -138,6 +138,7 @@ describe("FEAT-016 on caid", () => {
       ["working.remember", { title: "Ticketing portal", relations: [{ relation: "is slow for", to: "TM-1" }] }],
       ["working.remember", { title: "New idea", evidence: ["session:1"] }],
       ["working.promote", { id: "MEM-1", type: "App", confidence: 0.9 }],
+      ["ingest.decide", { id: "NOTE-1", decision: "ignore" }],
     ];
     expect([...new Set(calls.map((c) => c[0]))].sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
     for (const [id, args] of calls) {
