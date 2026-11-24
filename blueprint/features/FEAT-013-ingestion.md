@@ -30,7 +30,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 
 **Out:**
 
-- Step 4's classifier for notes without `entity_id`, ingest items, batches and revert, the review queue, inbox classification and per-folder enforcement: Phase 2. This feature reports unlinked notes and front matter errors; it decides nothing about them.
+- Step 4's classifier for notes without `entity_id`, ingest items, batches and revert, the review queue, inbox classification and per-folder enforcement: Phase 2. This feature reports unlinked notes and front matter errors. This feature does not decide those notes. A note already marked props.ignored is left out of unlinked.
 - Step 2, normalize, and step 6 for connector keys and `source_refs`, `jira_key`, `confluence` (source nodes, HAS_SOURCE): the connector interface and source link tasks (Phase 4). Typed edges between entities are never in front matter (D3).
 - Step 8, emit: the event stream does not exist yet.
 - The embedding provider itself (05 · Providers): its own task. caid passes no `embed` function, so embeddings stay empty for now.
@@ -62,7 +62,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 - AC-013.4: Given an ingested note, when its text changes and one `related_entity_ids` entry is removed and another added, then the note keeps its ID, its chunks are replaced, the removed link's edge gets a `valid_to`, the new link is added and the unchanged primary link is left as it was.
 - AC-013.5: Given an ingested note, when it is renamed, then the same note node carries the new path; when a note is deleted, its node is archived, its DESCRIBES edges are closed, its chunks are gone and search no longer returns it.
 - AC-013.6: Given a non-text file and a file in an excluded folder, when the vault is ingested, then the first is listed as needs text and neither has a node.
-- AC-013.7: Given notes with a missing required key, an unknown prefix, an entity ID defined twice, and a related ID that names no entity, when they are ingested, then each is reported as the finding behaviour 7 names, no second primary link is made, and notes linked to nothing (hubs excepted) are listed as unlinked.
+- AC-013.7: Given notes with a missing required key, an unknown prefix, an entity ID defined twice, and a related ID that names no entity, when they are ingested, then each is reported as the finding behaviour 7 names, no second primary link is made, and notes linked to nothing (hubs and ignored notes excepted) are listed as unlinked.
 - AC-013.8: Given ingested notes in two domains, when a word of a section is searched, then the passage is returned with its `text_ref` and note path; a domain filter returns only the passages of notes in that domain, and an archived note's passages are not returned.
 - AC-013.9: Given an `embed` function, when notes are ingested, then notes, entities and chunks get vectors, chunks are sent in batches of at most 16, and a search with that function finds a passage by vector.
 - AC-013.10: Given a running caid, when `POST /ingest/run` is sent, then the vault is ingested and the report returned; a body with an unknown key is refused with `400 bad-param`; a caid started on a workspace with vault changes catches up without a request, and `GET /ingest/run` shows that run.

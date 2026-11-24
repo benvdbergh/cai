@@ -187,7 +187,7 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect(r.body.node_id).toMatch(/^AP-/);
   });
 
-  it("a typed-node read reports ignored after an ignore decision", async () => {
+  it("AC-021.1: a typed-node read reports ignored after a user ignore", async () => {
     const dir = await workspaceWith([]);
     const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
     try {
@@ -217,7 +217,7 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     }
   });
 
-  it("ignores one ingest item: props.ignored is true, and a second decide keeps that one mark", async () => {
+  it("AC-021.1: a user ignore keeps one props.ignored mark", async () => {
     const dir = await workspaceWith([]);
     const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
     await store.graph.writeNode({
@@ -229,21 +229,80 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     });
     await store.close();
     const caid = await start(dir);
-    const first = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" });
+    const first = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" }, "user");
     expect(first).toMatchObject({ status: 200, body: { id: "NOTE-1", ignored: true } });
     const node = await call(caid, "GET", "/node/NOTE-1");
     expect(node.body.node.props.ignored).toBe(true);
     expect(Object.keys(node.body.node.props).filter((k: string) => k === "ignored")).toEqual(["ignored"]);
     const props = node.body.node.props;
-    const second = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" });
+    const second = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" }, "user");
     expect(second).toMatchObject({ status: 200, body: { id: "NOTE-1", ignored: true } });
     const again = await call(caid, "GET", "/node/NOTE-1");
     expect(again.body.node.props).toEqual(props);
     expect(again.body.node.props.ignored).toBe(true);
     const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     expect(log.filter((l) => l.class === "review.decide")).toEqual([
-      expect.objectContaining({ outcome: "execute", targets: ["NOTE-1"] }),
-      expect.objectContaining({ outcome: "execute", targets: ["NOTE-1"] }),
+      expect.objectContaining({ actor: "user", outcome: "execute", targets: ["NOTE-1"] }),
+      expect.objectContaining({ actor: "user", outcome: "execute", targets: ["NOTE-1"] }),
+    ]);
+  });
+
+  it("AC-021.2: an agent ignore is queued and does not set the mark", async () => {
+    const dir = await workspaceWith([]);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    await store.graph.writeNode({
+      id: "NOTE-1",
+      kind: "note",
+      layer: "core",
+      title: "Loose note",
+      note: { path: "vault/org/loose.md", note_kind: "note" },
+    });
+    await store.close();
+    const caid = await start(dir);
+    const queued = await call(caid, "POST", "/ingest/items/NOTE-1/decide", { decision: "ignore" });
+    expect(queued).toMatchObject({
+      status: 200,
+      body: { status: "queued", decision: { class: "review.decide", level: "propose", reason: "An agent ignore waits until 01 names a class for it." } },
+    });
+    expect((await call(caid, "GET", "/node/NOTE-1")).body.node.props.ignored).toBeUndefined();
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "review.decide")).toEqual([
+      expect.objectContaining({ actor: "agent", outcome: "queue", level: "propose", targets: ["NOTE-1"] }),
+    ]);
+  });
+
+  it("AC-021.3: a blocked domain refuses an agent ignore and a propose override queues it", async () => {
+    const yaml = "name: graph-test\nautonomy:\n  overrides:\n    - class: review.decide\n      domain: ops\n      level: blocked\n    - class: review.decide\n      domain: fleet\n      level: propose\n";
+    const dir = await workspaceWith([], yaml);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    await store.graph.writeNode({
+      id: "NOTE-OPS",
+      kind: "note",
+      layer: "core",
+      domain: "ops",
+      title: "Ops note",
+      note: { path: "vault/org/ops.md", note_kind: "note" },
+    });
+    await store.graph.writeNode({
+      id: "NOTE-FLEET",
+      kind: "note",
+      layer: "core",
+      domain: "fleet",
+      title: "Fleet note",
+      note: { path: "vault/org/fleet.md", note_kind: "note" },
+    });
+    await store.close();
+    const caid = await start(dir);
+    const refused = await call(caid, "POST", "/ingest/items/NOTE-OPS/decide", { decision: "ignore" });
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: "blocked" } } });
+    const held = await call(caid, "POST", "/ingest/items/NOTE-FLEET/decide", { decision: "ignore" });
+    expect(held).toMatchObject({ status: 200, body: { status: "queued", decision: { class: "review.decide", level: "propose" } } });
+    expect((await call(caid, "GET", "/node/NOTE-OPS")).body.node.props.ignored).toBeUndefined();
+    expect((await call(caid, "GET", "/node/NOTE-FLEET")).body.node.props.ignored).toBeUndefined();
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "review.decide")).toEqual([
+      expect.objectContaining({ outcome: "refuse", level: "blocked", targets: ["NOTE-OPS"] }),
+      expect.objectContaining({ outcome: "queue", level: "propose", targets: ["NOTE-FLEET"] }),
     ]);
   });
 

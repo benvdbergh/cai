@@ -74,7 +74,7 @@ The specification does not name an MVP or MLP separately. **v1 is the scope deli
 | --- | --- | --- | --- |
 | 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Generate the synthetic benchmark: two or three fictional company workspaces under `tests/fixtures/`, each with 30 questions and known answer notes, and record the keyword-search baseline (D43) | Synthetic benchmark baseline recorded (the first model review moved to Phase 2's entry, D48) | Exit gate met; model tasks in progress alongside Phase 1 |
 | 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | After restoring a graph backup, caid search reaches a top-5 hit rate on the synthetic benchmark at least equal to the Phase 0 keyword baseline, on the same question version (D43) | In progress; exit gate met (83 of 90, Nov 21, 2026); FEAT-016, FEAT-019 and FEAT-020 implemented; confirming the impact defaults is still open (Nov 22, 2026) |
-| 2. Model and ingest | Starts once the first model is reviewed (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | In progress; entry done (2026-11-24); exit gate open |
+| 2. Model and ingest | Starts once the first model is reviewed (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | Not started |
 | 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Notifications, Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
 | 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
 | 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent | Second workspace runs with zero engine changes | Not started |
@@ -131,12 +131,12 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 2 — Model and ingest
 
-- [x] Entry: the first model is reviewed (D48)
+- [ ] Entry: the first model is reviewed (D48)
 - [ ] Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content
 - [ ] Scan, plan and apply
 - [ ] Domain-first classifier
 - [ ] Extraction from meeting notes and saved emails (decide Q7, Q8)
-- [ ] Ingest items and batches with revert (decide Q9) *(ignore only: `POST /ingest/items/{id}/decide` stores `props.ignored` on the generic node. A typed read reports that mark. Confirm, reject, merge and reassign are not in this slice)*
+- [ ] Ingest items and batches with revert (decide Q9) *(ignore only, FEAT-021: a user call to `POST /ingest/items/{id}/decide` stores `props.ignored` on the generic node. An agent call is queued. A typed read reports that mark. Confirm, reject, merge and reassign are not in this slice)*
 - [ ] Review queue *(note: a `set_edges` edge or `remember` call held back at level `propose` is answered `queued` but not stored yet; promotions and merges record theirs on the working node, FEAT-012)*
 - [ ] Session recorder
 - [ ] Inbox classification
@@ -148,7 +148,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 **Status (2026-11-24).**
 
-The review finds the ignore mark matches 01, the Phase 2 exit stays open, and the AC-013.4 buffer-pool failure stays open. The review rejected catalog edges stored from a weak link list at confidence 1, and those edges stay rejected.
+The review finds the ignore mark matches 01, the Phase 2 exit stays open, and the AC-013.4 buffer-pool failure stays open.
 
 ### Phase 3 — Studio v1 (VS Code)
 
@@ -278,7 +278,7 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
-- **Nov 24, 2026.** Review rejected catalog edges stored from a weak link list at confidence 1. 03 maps that list to a supporting DESCRIBES edge. The edges stay rejected so automation does not revive them.
+- **Nov 24, 2026.** Phase 2 stays not started. The first model review stays open. An agent ignore is queued. The ignore mark stays one generic `props.ignored` value.
 - **Nov 24, 2026.** A typed node read reports `ignored` as true when generic props hold that mark. The mark stays on the generic row. The Note table has no `ignored` column.
 - **Nov 24, 2026.** `POST /ingest/items/{id}/decide` ignores one note. The handler stores `props.ignored` as true. Confirm, reject, merge and reassign stay out of this slice. The unlinked report skips that mark.
 - **Nov 23, 2026.** Tests get 30 seconds each, and their setup and cleanup hooks get 30 seconds too (`vitest.config.ts`). Before this, Vitest's 5-second default turned Windows CI red on `main` and on open pull requests. The tests that timed out were ones that open LadybugDB (ingestion, the API on caid, the caid ports). They take about 1.5 seconds on a Windows runner and slow to 4 to 6 seconds while other test files run in parallel. Tests that set their own timeout keep it.

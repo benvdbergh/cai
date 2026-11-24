@@ -411,7 +411,7 @@ export const OPERATIONS: Operation[] = [
     id: "ingest.decide",
     method: "POST",
     path: "/ingest/items/{id}/decide",
-    summary: "Ignore one ingest item. The mark is props.ignored on the note (01 · Items, batches and undo).",
+    summary: "Ignore one ingest item. A user call sets props.ignored on the generic note. An agent call is queued (FEAT-021).",
     pathParams: { id: nodeId },
     body: object(
       {
@@ -427,7 +427,7 @@ export const OPERATIONS: Operation[] = [
     tool: {
       name: "decide_ingest_item",
       description:
-        "Ignore one ingest item so it is not proposed again. The note must exist. The mark is props.ignored set to true. A second ignore keeps that one mark. Confirm, reject, merge and reassign are not accepted yet.",
+        "Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet.",
       readOnly: false,
     },
     actionClass: "review.decide",

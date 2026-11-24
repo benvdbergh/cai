@@ -31,6 +31,31 @@ function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, 
 
 const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
 
+/**
+ * An agent ignore waits until 01 names a class for it.
+ * `review.decide` is for edges and its default executes.
+ * Pass the note domain so a domain override can refuse or queue.
+ * A blocked domain still refuses. Any other agent result is queued.
+ */
+function queueAgentIgnore(
+  autonomy: AutonomyGate,
+  ctx: RequestContext,
+  review: Omit<Action, "actor" | "profile">,
+): ReturnType<typeof queued> {
+  const action: Action = { ...review, actor: "agent", ...(ctx.profile ? { profile: ctx.profile } : {}) };
+  const preview = decide(autonomy.settings, action);
+  if (preview.outcome === "refuse" || preview.outcome === "queue") return queued(gate(autonomy, ctx, review));
+  const held: Decision = {
+    class: "review.decide",
+    level: "propose",
+    outcome: "queue",
+    notify: false,
+    reason: "An agent ignore waits until 01 names a class for it.",
+  };
+  autonomy.record(action, held);
+  return queued(held);
+}
+
 export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler> {
   const { store, model, settings, autonomy, embedText } = c;
   return {
@@ -178,8 +203,10 @@ export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonom
       const node = await store.graph.getNode(id);
       if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
       if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
-      const decision = gate(autonomy, ctx, { class: "review.decide", targets: [id], summary: `ignore ingest item ${id}` });
-      if (decision.outcome === "queue") return queued(decision);
+      const review = { class: "review.decide" as const, domain: node.domain ?? undefined, targets: [id], summary: `ignore ingest item ${id}` };
+      // 01 gives ignore to the user and names no class for an agent ignore.
+      if (ctx.actor === "agent") return queueAgentIgnore(autonomy, ctx, review);
+      gate(autonomy, ctx, review);
       await store.graph.updateNode(id, { props: { ignored: true } });
       return { id, ignored: true };
     },

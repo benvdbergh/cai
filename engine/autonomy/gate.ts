@@ -238,6 +238,16 @@ export class AutonomyGate {
 
   check(action: Action): Decision {
     const decision = decide(this.settings, action);
+    this.writeLog(action, decision);
+    return decision;
+  }
+
+  /** Record a held decision. `check` records the result of `decide` instead. */
+  record(action: Action, decision: Decision): void {
+    this.writeLog(action, decision);
+  }
+
+  private writeLog(action: Action, decision: Decision): void {
     const entry: LogEntry = {
       at: new Date().toISOString(),
       actor: action.actor,
@@ -249,6 +259,5 @@ export class AutonomyGate {
     };
     mkdirSync(dirname(this.logPath), { recursive: true });
     appendFileSync(this.logPath, `${JSON.stringify(entry)}\n`);
-    return decision;
   }
 }

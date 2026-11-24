@@ -77,7 +77,7 @@ export interface IngestReport {
   needs_text: string[];
   /** Notes that were not in the check but named an entity this run created in `related_entity_ids`: their links and chunks were redone. */
   relinked: string[];
-  /** In-scope notes linked to no entity, hubs excepted: what Phase 2's review queue lists as unclassified. */
+  /** In-scope notes linked to no entity. Hubs and ignored notes are left out. Phase 2 lists the rest as unclassified. */
   unlinked: string[];
   entities_created: string[];
   edges_added: number;

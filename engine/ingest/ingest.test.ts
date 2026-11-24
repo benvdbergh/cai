@@ -309,7 +309,7 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect((await search(store, { text: "harbourmaster dashboard" })).chunks.map((c) => c.path)).toEqual(["teams/digital.md"]);
   });
 
-  it("a rewrite from the typed read keeps the one ignored mark", async () => {
+  it("AC-021.1: a rewrite from the typed read keeps the one ignored mark", async () => {
     const ws = workspace();
     const v = join(ws, "vault");
     put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Unlinked note" }, "# Loose\n\nNo entity."));
@@ -331,7 +331,7 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(Object.keys(after!.props).filter((k) => k === "ignored")).toEqual(["ignored"]);
   });
 
-  it("an in-place edit keeps the one ignored mark off the unlinked list", async () => {
+  it("AC-013.7: an in-place edit keeps an ignored note off the unlinked list", async () => {
     const ws = workspace();
     const v = join(ws, "vault");
     put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Unlinked note" }, "# Loose\n\nNo entity."));
