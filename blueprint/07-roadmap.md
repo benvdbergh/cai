@@ -30,7 +30,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
-| **Last updated** | Nov 22, 2026 |
+| **Last updated** | Nov 24, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -136,7 +136,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Scan, plan and apply
 - [ ] Domain-first classifier
 - [ ] Extraction from meeting notes and saved emails (decide Q7, Q8)
-- [ ] Ingest items and batches with revert (decide Q9)
+- [ ] Ingest items and batches with revert (decide Q9) *(ignore only, FEAT-021: a user call to `POST /ingest/items/{id}/decide` stores `props.ignored` on the generic node. An agent call is queued. A typed read reports that mark. Confirm, reject, merge and reassign are not in this slice)*
 - [ ] Review queue *(note: a `set_edges` edge or `remember` call held back at level `propose` is answered `queued` but not stored yet; promotions and merges record theirs on the working node, FEAT-012)*
 - [ ] Session recorder
 - [ ] Inbox classification
@@ -145,6 +145,10 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Verify assumption A5 and start tuning defaults (A8)
 - [ ] Email replay on the real vault (D43): take a set of real day-to-day emails, let an agent working through cai draft a response with cited node IDs, compare each with the user's own response and score it correct, partly correct or wrong. Results stay in the private migration baseline; they feed the tuning of defaults (A8)
 - [ ] Exit gate: every in-scope note of the current vault resolved under a reviewed model with domains; the first email replay recorded
+
+**Status (2026-11-24).**
+
+The review finds the ignore mark matches 01, the Phase 2 exit stays open, and the AC-013.4 buffer-pool failure stays open.
 
 ### Phase 3 — Studio v1 (VS Code)
 
@@ -274,6 +278,9 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 24, 2026.** Phase 2 stays not started. The first model review stays open. An agent ignore is queued. The ignore mark stays one generic `props.ignored` value.
+- **Nov 24, 2026.** A typed node read reports `ignored` as true when generic props hold that mark. The mark stays on the generic row. The Note table has no `ignored` column.
+- **Nov 24, 2026.** `POST /ingest/items/{id}/decide` ignores one note. The handler stores `props.ignored` as true. Confirm, reject, merge and reassign stay out of this slice. The unlinked report skips that mark.
 - **Nov 23, 2026.** Tests get 30 seconds each, and their setup and cleanup hooks get 30 seconds too (`vitest.config.ts`). Before this, Vitest's 5-second default turned Windows CI red on `main` and on open pull requests. The tests that timed out were ones that open LadybugDB (ingestion, the API on caid, the caid ports). They take about 1.5 seconds on a Windows runner and slow to 4 to 6 seconds while other test files run in parallel. Tests that set their own timeout keep it.
 - **Nov 23, 2026.** Stored priority is now kept current as 03 · Priority and 04 · Search require: an ingest run recomputes it after its cursor is saved, and caid recomputes it once a day on its own schedule (`.state/cache/priority-recompute.json`), independent of daily backups. Hierarchy type labels follow hierarchy edge writes, baseline edges only, and are recomputed on open when the model's labels change (`engine/store/`).
 - **Nov 22, 2026.** Documentation aligned with the implemented engine and the approved recovery model. The deployment diagram, the studio extension map and the studio prototype describe backup and restore, and the diagram's v1 connectors are the vault, Confluence links, Jira and an org-chart file. The roadmap marks FEAT-016 and FEAT-019 implemented, records `.github/workflows/ci.yml`, and leaves connector retry, rate limits and mapping syntax as the rest of G3. 01's inventory includes FEAT-019 and FEAT-020, and the working-layer candidate pass starts in Phase 2. 04's search steps no longer traverse. 03's note row matches `engine/store/schema.ts`. Code fixes for the audit are separate pull requests.

@@ -272,6 +272,7 @@ One database holds a graph, a vector index and a full-text index (technology and
 
 - **Typed tables are the primary store of core entities and edges.** At model load a node table is generated for each entity type (the common columns plus one column per declared property, with column types taken from the type's JSON Schema) and a relationship table for each catalog relation (spanning the from and to types it allows). Type-specific attributes are real, validated columns. Note and Source are fixed engine tables.
 - **Generic Node and Edge tables serve search and type-agnostic traversal.** They hold one row per node or edge of any kind with the common columns only, the original type in `type`, and `props` (JSON). For core entities, notes and sources they are a projection, written in the same transaction as the typed row so the two cannot disagree (D8). **Working items have no typed table and live only in the generic tables.**
+- An ignore decision sets `ignored: true` on the generic note row. The Note table has no `ignored` column. A typed read reports the mark. The other note props stay the projection of the Note columns (D8).
 - **One vector index on `Node.embedding` and one on `Chunk.embedding`**, plus full-text indexes on Node (title, summary, aliases) and on Chunk, serve every type and domain. Embeddings live only in the generic tables.
 
 The engine itself contains no company type: every table is generated from `model/`.

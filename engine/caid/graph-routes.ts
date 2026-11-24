@@ -1,6 +1,7 @@
 // caid handlers for graph writes (FEAT-010 to FEAT-012; 05 · HTTP API and MCP tools):
-// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`) and
-// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`).
+// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`),
+// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`) and
+// `ingest.decide` (`POST /ingest/items/{id}/decide`, ignore only).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016); every call is checked against
 // the autonomy levels (FEAT-006) for the caller the cai-actor header names.
@@ -29,6 +30,31 @@ function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, 
 }
 
 const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
+
+/**
+ * An agent ignore waits until 01 names a class for it.
+ * `review.decide` is for edges and its default executes.
+ * Pass the note domain so a domain override can refuse or queue.
+ * A blocked domain still refuses. Any other agent result is queued.
+ */
+function queueAgentIgnore(
+  autonomy: AutonomyGate,
+  ctx: RequestContext,
+  review: Omit<Action, "actor" | "profile">,
+): ReturnType<typeof queued> {
+  const action: Action = { ...review, actor: "agent", ...(ctx.profile ? { profile: ctx.profile } : {}) };
+  const preview = decide(autonomy.settings, action);
+  if (preview.outcome === "refuse" || preview.outcome === "queue") return queued(gate(autonomy, ctx, review));
+  const held: Decision = {
+    class: "review.decide",
+    level: "propose",
+    outcome: "queue",
+    notify: false,
+    reason: "An agent ignore waits until 01 names a class for it.",
+  };
+  autonomy.record(action, held);
+  return queued(held);
+}
 
 export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler> {
   const { store, model, settings, autonomy, embedText } = c;
@@ -164,6 +190,25 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
         undefined,
         embedText ? { embed: embedText } : undefined,
       );
+    },
+  };
+}
+
+/** Ignore one ingest item (01 · Items, batches and undo). Confirm, reject, merge and reassign come later. */
+export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonomy">): Record<string, Handler> {
+  const { store, autonomy } = c;
+  return {
+    "ingest.decide": async (ctx) => {
+      const id = ctx.params.id!;
+      const node = await store.graph.getNode(id);
+      if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+      if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
+      const review = { class: "review.decide" as const, domain: node.domain ?? undefined, targets: [id], summary: `ignore ingest item ${id}` };
+      // 01 gives ignore to the user and names no class for an agent ignore.
+      if (ctx.actor === "agent") return queueAgentIgnore(autonomy, ctx, review);
+      gate(autonomy, ctx, review);
+      await store.graph.updateNode(id, { props: { ignored: true } });
+      return { id, ignored: true };
     },
   };
 }

@@ -77,7 +77,7 @@ export interface IngestReport {
   needs_text: string[];
   /** Notes that were not in the check but named an entity this run created in `related_entity_ids`: their links and chunks were redone. */
   relinked: string[];
-  /** In-scope notes linked to no entity, hubs excepted: what Phase 2's review queue lists as unclassified. */
+  /** In-scope notes linked to no entity. Hubs and ignored notes are left out. Phase 2 lists the rest as unclassified. */
   unlinked: string[];
   entities_created: string[];
   edges_added: number;
@@ -365,9 +365,13 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     };
     if (previous) {
       const stored = await store.graph.getTypedNode(previous.id);
+      const generic = await store.graph.getNode(previous.id);
       // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
+      // An ignore mark lives only in generic props (01 · Items, batches and undo). A rewrite keeps that one key.
+      const ignored = ignoredMark(generic?.props);
       await store.graph.replaceNode({
         ...note,
+        ...(ignored ? { props: ignored } : {}),
         created_at: stored?.created_at ?? undefined,
         created_by: stored?.created_by ?? WRITER,
         ...(stored
@@ -461,7 +465,9 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
 
     const linked = [...wanted.keys()];
     const linkedNodes = linked.length > 0 ? await store.graph.getNodes(linked) : [];
-    if (linked.length === 0 && fm?.note_kind !== "hub") report.unlinked.push(t.path);
+    // An ignored note is resolved. The unlinked list is the check that would surface it again.
+    const ignored = (await store.graph.getNode(t.id))?.props.ignored === true;
+    if (linked.length === 0 && fm?.note_kind !== "hub" && !ignored) report.unlinked.push(t.path);
 
     await store.graph.deleteChunks(t.id);
     const sections = t.parsed.sections;
@@ -484,7 +490,10 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     if (embed) {
       const [vector] = await embed([[t.parsed.title, t.parsed.summary ?? ""].join("\n")]);
       const stored = await store.graph.getTypedNode(t.id);
-      if (stored && vector) await store.graph.replaceNode({ ...toInput(stored), embedding: vector });
+      if (stored && vector) {
+        const mark = ignoredMark((await store.graph.getNode(t.id))?.props);
+        await store.graph.replaceNode({ ...toInput(stored), ...(mark ? { props: mark } : {}), embedding: vector });
+      }
     }
   }
 
@@ -518,7 +527,12 @@ async function embedAll(embed: Embed, texts: string[]): Promise<number[][]> {
   return out;
 }
 
-/** A stored typed row back as input for `replaceNode`. */
+/** The one ignore mark, or nothing. A rewrite must not add a second key. */
+function ignoredMark(props: Record<string, unknown> | undefined): { ignored: true } | undefined {
+  return props?.ignored === true ? { ignored: true } : undefined;
+}
+
+/** Build replaceNode input from a typed row. Keep one ignored mark on a note. */
 function toInput(n: StoredNode): NodeInput {
   const base: NodeInput = {
     id: n.id,
@@ -543,7 +557,9 @@ function toInput(n: StoredNode): NodeInput {
   };
   if (n.kind === "note") {
     const p = n.props as { path?: string; content_hash?: string; note_kind?: string; front_matter?: Record<string, unknown> };
-    return { ...base, note: { path: p.path ?? "", content_hash: p.content_hash, note_kind: p.note_kind, front_matter: p.front_matter } };
+    // The typed read copies ignored from generic props. Write that one key back.
+    const mark = ignoredMark(n.props);
+    return { ...base, ...(mark ? { props: mark } : {}), note: { path: p.path ?? "", content_hash: p.content_hash, note_kind: p.note_kind, front_matter: p.front_matter } };
   }
   if (n.kind === "source") {
     const p = n.props as { source_kind?: string; locator?: string; content_hash?: string; last_synced?: string };

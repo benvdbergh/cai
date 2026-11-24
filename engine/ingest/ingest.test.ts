@@ -309,6 +309,49 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect((await search(store, { text: "harbourmaster dashboard" })).chunks.map((c) => c.path)).toEqual(["teams/digital.md"]);
   });
 
+  it("AC-021.1: a rewrite from the typed read keeps the one ignored mark", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Unlinked note" }, "# Loose\n\nNo entity."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const noteId = (await noteByPath(store, "org/loose.md"))!.id;
+    await store.graph.updateNode(noteId, { props: { ignored: true } });
+    const typed = await store.graph.getTypedNode(noteId);
+    expect(typed?.props.ignored).toBe(true);
+    const before = await store.graph.getNode(noteId);
+    expect(Object.keys(before!.props).filter((k) => k === "ignored")).toEqual(["ignored"]);
+
+    unlinkSync(join(v, "org/loose.md"));
+    const report = await ingestVault(store, model, ws);
+    expect(report.archived).toEqual(["org/loose.md"]);
+    const after = await store.graph.getNode(noteId);
+    expect(after?.props.ignored).toBe(true);
+    expect(after?.props).toEqual(before?.props);
+    expect(Object.keys(after!.props).filter((k) => k === "ignored")).toEqual(["ignored"]);
+  });
+
+  it("AC-013.7: an in-place edit keeps an ignored note off the unlinked list", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Unlinked note" }, "# Loose\n\nNo entity."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const noteId = (await noteByPath(store, "org/loose.md"))!.id;
+    await store.graph.updateNode(noteId, { props: { ignored: true } });
+
+    put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Still unlinked" }, "# Loose\n\nEdited in place."));
+    const report = await ingestVault(store, model, ws);
+    expect(report.updated).toEqual(["org/loose.md"]);
+    expect((await noteByPath(store, "org/loose.md"))!.id).toBe(noteId);
+    const after = await store.graph.getNode(noteId);
+    const noteColumns = new Set(["path", "content_hash", "note_kind", "front_matter"]);
+    const marks = Object.fromEntries(Object.entries(after!.props).filter(([k]) => !noteColumns.has(k)));
+    expect(marks).toEqual({ ignored: true });
+    expect(Object.keys(after!.props).filter((k) => k === "ignored")).toEqual(["ignored"]);
+    expect(report.unlinked).not.toContain("org/loose.md");
+  });
+
   it("AC-013.6: non-text files are listed as needs text; excluded folders are skipped", async () => {
     const ws = workspace("name: test\nexcluded_folders: [private]\n");
     const v = join(ws, "vault");

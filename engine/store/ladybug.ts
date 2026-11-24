@@ -404,13 +404,17 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   getTypedNode(id: string): Promise<StoredNode | undefined> {
     return this.serial(async () => {
-      const generic = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id });
+      const generic = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.props AS props", { id });
       const g = generic[0];
       if (!g || g.layer === "working") return undefined;
       const table = g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
       const extra = g.kind === "note" ? NOTE_COLUMNS : g.kind === "source" ? SOURCE_COLUMNS : (this.plan.propertyColumns.get(table) ?? []);
       const rows = await this.run(`MATCH (n:${ident(table)} {id: $id}) RETURN n`, { id });
-      return rows[0] ? this.nodeFromRow(rows[0].n as Row, extra) : undefined;
+      if (!rows[0]) return undefined;
+      const node = this.nodeFromRow(rows[0].n as Row, extra);
+      // The ignore mark stays in generic props. This read reports it.
+      if (genericIgnored(g.props)) node.props.ignored = true;
+      return node;
     });
   }
 
@@ -909,6 +913,12 @@ async function drain(result: QueryResults): Promise<Row[]> {
     for (const r of results) r.close();
   }
   return rows;
+}
+
+/** True when generic props hold the ignore mark. The mark is not a Note column. */
+function genericIgnored(raw: unknown): boolean {
+  if (typeof raw !== "string" || raw.length === 0) return false;
+  return (JSON.parse(raw) as Record<string, unknown>).ignored === true;
 }
 
 /** Load the vector and full-text extensions on a connection, or throw StoreError("extension"). */
