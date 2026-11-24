@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ function writeModel(dir: string, name: string, text: string): void {
 }
 
 const fixtureNames = readdirSync(FIXTURES, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && entry.name !== "benchmark")
+  .filter((entry) => entry.isDirectory() && entry.name !== "benchmark" && existsSync(join(FIXTURES, entry.name, "workspace.yaml")))
   .map((entry) => entry.name)
   .sort();
 

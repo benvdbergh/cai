@@ -1,5 +1,4 @@
-// `cai session record` (FEAT-028). The CLI dispatcher does not register this yet.
-// Integrator: pass the original argv to `run` before `parseArgs`. `parseArgs` keeps one value per flag.
+// `cai session record` (FEAT-028). `cli/commands.ts` calls `run` with the original argv.
 // argv: cai session record [--workspace <folder>] [--path <path>]... [--graph-call <name>]... [<path>...]
 import { existsSync, statSync } from "node:fs";
 import { findWorkspace } from "../engine/api/client.ts";

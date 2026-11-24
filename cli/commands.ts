@@ -2,6 +2,8 @@
 // the OS scheduler, install and tests need (D15). Each one uses caid when it runs and otherwise
 // works one-shot, holding the database lock itself (04 · Single writer).
 import { CaidClient, ClientError, findWorkspace, operation, readSession, replyError } from "../engine/api/index.ts";
+import { run as recordSession, USAGE as SESSION_USAGE } from "./session-record.ts";
+import { runSyncAgents, USAGE as SYNC_USAGE } from "./sync-agents.ts";
 import { readBackupSettings, restoreBackup, takeBackup } from "../engine/backup/index.ts";
 import { CaidStartError, readWorkspace, startCaid } from "../engine/caid/index.ts";
 import { localEmbedder } from "../engine/embed/index.ts";
@@ -57,8 +59,6 @@ export const PLANNED: Record<string, string> = {
   workspace: "the workspace lifecycle (01 · Workspace lifecycle)",
   run: "the automation runner (Phase 4)",
   test: "fixture tests against sample workspaces (06 · Tests)",
-  "sync-agents": "agent adapters and domain skills (Phase 2)",
-  session: "the session recorder (Phase 2)",
 };
 
 function workspaceOf(args: Args, io: Io): string | undefined {
@@ -274,12 +274,17 @@ const COMMANDS: Record<string, Command> = {
 };
 
 export function help(): string {
-  const width = Math.max(...Object.values(COMMANDS).map((c) => c.usage.length));
+  const rows: [string, string][] = [
+    ...Object.values(COMMANDS).map((c) => [c.usage, c.summary] as [string, string]),
+    [SESSION_USAGE, "Record touched paths and graph calls. Store no file contents."],
+    [`cai ${SYNC_USAGE}`, "Write the domain skills and the intent-router skill."],
+  ];
+  const width = Math.max(...rows.map((row) => row[0].length));
   return [
     "cai: the CAI operational CLI. Agents use cai-mcp instead.",
     "",
     "Commands:",
-    ...Object.values(COMMANDS).map((c) => `  ${c.usage.padEnd(width)}  ${c.summary}`),
+    ...rows.map(([usage, summary]) => `  ${usage.padEnd(width)}  ${summary}`),
     "",
     `Not available yet: ${Object.keys(PLANNED).join(", ")}.`,
     "The workspace is --workspace, else CAI_WORKSPACE, else the nearest folder up with a workspace.yaml.",
@@ -288,6 +293,9 @@ export function help(): string {
 
 /** Run one command line; resolves to the exit code. */
 export async function run(argv: string[], io: Io): Promise<number> {
+  // session record keeps repeated flags. parseArgs keeps one value per flag.
+  if (argv[0] === "session") return recordSession(argv, io);
+  if (argv[0] === "sync-agents") return runSyncAgents(argv.slice(1), io);
   const args = parseArgs(argv);
   if (args.command === undefined || args.command === "help" || args.flags.help === true) {
     io.out(help());

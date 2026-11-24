@@ -18,7 +18,10 @@ export const INGEST_BATCH: JsonSchema = object(
   {
     id: { ...str, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
     files: list({ ...str, description: "A workspace path, with forward slashes." }),
-    commit: { ...str, description: "The Git commit of that batch." },
+    commit: {
+      type: ["string", "null"],
+      description: "The Git commit of that batch. Null when apply stored the batch and did not commit.",
+    },
     createdAt: { ...str, description: "When the batch was recorded, as an ISO-8601 time." },
     revertedAt: { ...str, description: "When the batch was reverted. Absent until then." },
   },

@@ -5,6 +5,11 @@
 // To add an endpoint: add an Operation here, then its handler in caid (engine/caid/service.ts,
 // `handlers`, keyed by the operation's id). A test fails while either side is missing.
 import type { ActionClass } from "../autonomy/index.ts";
+import { feat022Operations } from "./feat-022.ts";
+import { feat023Operations } from "./feat-023.ts";
+import { feat026Operations } from "./feat-026.ts";
+import { feat027Operations } from "./feat-027.ts";
+import { feat029Operations } from "./feat-029.ts";
 import type { JsonSchema } from "./schema.ts";
 
 /** The API's major version. Additive changes (a new endpoint, an optional field) keep it; anything else raises it. */
@@ -432,6 +437,11 @@ export const OPERATIONS: Operation[] = [
     },
     actionClass: "review.decide",
   },
+  ...feat022Operations,
+  ...feat023Operations,
+  ...feat026Operations,
+  ...feat027Operations,
+  ...feat029Operations,
 ];
 
 /**

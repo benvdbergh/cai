@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { validate } from "../../api/schema.ts";
 import { feat026Operations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/feat-026.ts";
 import { ingestBatchHandlers } from "../../caid/routes-026.ts";
-import { IngestBatchError, listIngestBatches, recordIngestBatch, type IngestBatchRecord } from "./batch.ts";
+import { appendPendingBatch, IngestBatchError, listIngestBatches, recordIngestBatch, revertIngestBatch, type IngestBatchRecord } from "./batch.ts";
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const platformHead = execFileSync("git", ["rev-parse", "HEAD"], { cwd: platform, encoding: "utf8" }).trim();
@@ -240,5 +240,23 @@ describe("ingest batches (FEAT-026)", () => {
       code: "conflict",
       message: "The CAI platform repository is not a workspace.",
     });
+  });
+
+  it("refuses a batch whose commit is null and changes nothing", () => {
+    const repo = fixture();
+    const head = git(repo, "rev-parse", "HEAD");
+    const record = appendPendingBatch(repo, ["vault/inbox/pending.md"]);
+    const before = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
+    expect(listIngestBatches(repo)).toEqual([expect.objectContaining({ id: record.id, commit: null, files: ["vault/inbox/pending.md"] })]);
+
+    expect(() => revertIngestBatch(repo, record.id)).toThrow(IngestBatchError);
+    try {
+      revertIngestBatch(repo, record.id);
+    } catch (e) {
+      expect(e).toMatchObject({ code: "conflict", message: `Batch ${record.id} has no commit. Revert changes nothing.` });
+    }
+
+    expect(git(repo, "rev-parse", "HEAD")).toBe(head);
+    expect(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")).toBe(before);
   });
 });

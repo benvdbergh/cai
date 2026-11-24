@@ -1,5 +1,4 @@
-// CLI entry for domain-skill assembly (FEAT-031). Tests call `runSyncAgents`.
-// The cai dispatcher does not call this file.
+// CLI entry for domain-skill assembly (FEAT-031). `cai sync-agents` calls `runSyncAgents`.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -9,6 +9,7 @@ import { feat029Operations } from "../../api/feat-029.ts";
 import { readWorkspace } from "../../caid/index.ts";
 import { inboxHandlers } from "../../caid/routes-029.ts";
 import { listInboxTools } from "../../../mcp/tools-029.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
 import { type ClassifyFile, type InboxItem, listInbox, pasteInbox, watchFoldersFrom } from "./index.ts";
 
 const temps: string[] = [];
@@ -229,5 +230,22 @@ describe("FEAT-029 inbox classification", () => {
     expect(tools[0]?.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
     expect(tools[0]?.inputSchema).toMatchObject({ type: "object", additionalProperties: false });
     expect(tools[0]?.outputSchema).toBe(list?.response);
+  });
+
+  it("calls classifyNote when the route has no injected classifier", async () => {
+    const vault = tempDir();
+    put(vault, "TO BE SORTED/harbor.md", "Harbor watch.\n");
+    const model: ModelLoadResult = {
+      valid: true,
+      domains: [{ id: "sort", root: "TO BE SORTED" }],
+      types: [{ name: "Watch", prefix: "WH", domain: "sort", label: "Watch" }],
+      relations: [],
+      unmapped: [],
+      findings: [],
+    };
+    const handlers = inboxHandlers({ vaultRoot: vault, model });
+    const body = (await handlers["ingest.items.list"]!(user)) as { items: InboxItem[] };
+    expect(body.items[0]).toMatchObject({ path: "TO BE SORTED/harbor.md", domain: "sort", folder: "TO BE SORTED" });
+    expect(tree(vault)).toEqual(["TO BE SORTED/harbor.md"]);
   });
 });

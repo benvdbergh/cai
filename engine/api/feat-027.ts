@@ -1,6 +1,7 @@
 // Review queue operations (FEAT-027). Register these on the operation registry.
 // This file does not edit operations.ts. The integrator adds `feat027Operations` there.
-import type { JsonSchema, Operation } from "./index.ts";
+import type { Operation } from "./operations.ts";
+import type { JsonSchema } from "./schema.ts";
 
 const str: JsonSchema = { type: "string" };
 const nullableStr: JsonSchema = { type: ["string", "null"] };

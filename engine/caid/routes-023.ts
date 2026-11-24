@@ -4,6 +4,7 @@ import { ApiError } from "../api/errors.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
+import { classifyNoteForPlan } from "../ingest/plan/classify-adapter.ts";
 import { applyVault, planVault, scanVault, type ClassifyFn } from "../ingest/plan/index.ts";
 import type { Handler } from "./service.ts";
 
@@ -39,8 +40,9 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
 
 /** Handlers keyed by FEAT-023 operation id. */
 export function feat023Handlers(deps: Feat023RouteDeps): Record<string, Handler> {
-  const { workspace, model, store, classify } = deps;
-  const planOptions = { ...(classify ? { classify } : {}), store };
+  const { workspace, model, store } = deps;
+  // Production default is the domain-first classifier. Pass classify to keep the folder fallback.
+  const planOptions = { classify: deps.classify ?? classifyNoteForPlan, store };
   return {
     "ingest.scan": (ctx) => run(async () => ({ scan: await scanVault(workspace, { folder: readFolder(ctx.body) }) })),
     "ingest.plan": (ctx) => run(async () => ({ plan: await planVault(workspace, model, { ...planOptions, folder: readFolder(ctx.body) }) })),

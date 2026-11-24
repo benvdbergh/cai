@@ -1,11 +1,13 @@
 // FEAT-016: the API contract. The first block checks the schema validator and the registry
 // without a database; the second checks caid's answers against the registry on LadybugDB.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
+import { recordIngestBatch } from "../ingest/batch/batch.ts";
 import { loadModel } from "../model/load.ts";
 import { openStore } from "../store/index.ts";
 import { API_VERSION, ApiError, CaidClient, ERROR_STATUS, fillPath, matchPath, operation, OPERATIONS, QUERY_TOOLS, toolInputSchema, validate } from "./index.ts";
@@ -125,6 +127,20 @@ describe("FEAT-016 on caid", () => {
   it("AC-016.4: each operation's answer matches its response schema", async () => {
     const { dir } = await seeded();
     const client = new CaidClient({ workspace: dir });
+    const git = (args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
+    mkdirSync(join(dir, "vault", "systems"), { recursive: true });
+    writeFileSync(join(dir, "vault", "systems", "ticketing.md"), "---\ntitle: Ticketing portal\nnote_kind: entity\nstatus: active\nsummary: Ticketing\nentity_id: AP-1\n---\n\n# Ticketing portal\n");
+    writeFileSync(join(dir, ".gitignore"), ".state/\n");
+    git(["init", "-q", "-b", "main"]);
+    git(["config", "user.name", "Api Tester"]);
+    git(["config", "user.email", "api@example.com"]);
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "Initial."]);
+    writeFileSync(join(dir, "vault", "systems", "batch-note.md"), "---\ntitle: Batch\nnote_kind: note\nstatus: active\nsummary: Batch\n---\n\n# Batch\n");
+    const batch = recordIngestBatch(dir, { id: "batch-api", files: ["vault/systems/batch-note.md"] });
+    const preview = await client.call(operation("model.propose"), {});
+    expect([preview.status, validate(operation("model.propose").response, preview.body)]).toEqual([200, []]);
+    const proposalId = (preview.body as { id: string }).id;
     const calls: [string, Record<string, unknown>][] = [
       ["workspace.get", {}],
       ["model.get", {}],
@@ -139,6 +155,17 @@ describe("FEAT-016 on caid", () => {
       ["working.remember", { title: "New idea", evidence: ["session:1"] }],
       ["working.promote", { id: "MEM-1", type: "App", confidence: 0.9 }],
       ["ingest.decide", { id: "NOTE-1", decision: "ignore" }],
+      ["ingest.scan", {}],
+      ["ingest.plan", {}],
+      ["ingest.apply", {}],
+      ["ingest.batches", {}],
+      ["ingest.revert", { id: batch.id }],
+      ["ingest.items.list", {}],
+      ["ingest.items.paste", { text: "Sort this note.\n" }],
+      ["review.list", {}],
+      ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
+      ["model.propose", {}],
+      ["model.apply", { id: proposalId }],
     ];
     expect([...new Set(calls.map((c) => c[0]))].sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
     for (const [id, args] of calls) {

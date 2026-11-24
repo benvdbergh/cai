@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { type BackupSettings, CHECK_MS, DAY_MS, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
-import { VaultError } from "../../connectors/vault/index.ts";
+import { readVaultConfig, VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
@@ -21,6 +21,11 @@ import { recomputePriorities, type RankingSettings, search, SearchError, searchS
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
+import { modelProposalHandlers } from "./routes-022.ts";
+import { feat023Handlers } from "./routes-023.ts";
+import { ingestBatchHandlers } from "./routes-026.ts";
+import { reviewHandlers } from "./routes-027.ts";
+import { inboxHandlers } from "./routes-029.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -463,10 +468,28 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   };
 
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
+  const workspaceDoc = parse(readFileSync(join(dir, "workspace.yaml"), "utf8"));
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
   const handlers: Record<string, Handler> = {
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store, autonomy }),
+    ...modelProposalHandlers({
+      workspaceDir: dir,
+      autonomy,
+      nodesOfType: async (type) => {
+        const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' AND n.type = $type RETURN n.id AS id", { type });
+        return rows.map((row) => String(row.id));
+      },
+    }),
+    ...feat023Handlers({ workspace: dir, model, store }),
+    ...ingestBatchHandlers({ workspaceDir: dir }),
+    ...reviewHandlers({ store, model, settings: config.graph, autonomy }),
+    ...inboxHandlers({
+      workspaceDir: dir,
+      workspace: workspaceDoc,
+      model,
+      resolveVaultRoot: () => readVaultConfig(dir).root,
+    }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({
       domains: model.domains,

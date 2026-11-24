@@ -7,13 +7,15 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { mintId } from "../../graph/ids.ts";
 
 export const INGEST_BATCHES_FILE = ".state/ingest-batches.json";
 
 export interface IngestBatchRecord {
   id: string;
   files: string[];
-  commit: string;
+  /** A Git commit, or null when apply stored the batch and did not commit. */
+  commit: string | null;
   createdAt: string;
   revertedAt?: string;
 }
@@ -97,7 +99,9 @@ function parseRecord(value: unknown, index: number): IngestBatchRecord {
   if (!Array.isArray(row.files) || row.files.some((file) => typeof file !== "string" || file === "")) {
     throw new IngestBatchError("conflict", `Batch record ${index} has no file list.`);
   }
-  if (typeof row.commit !== "string" || row.commit === "") throw new IngestBatchError("conflict", `Batch record ${index} has no commit.`);
+  if (row.commit !== null && (typeof row.commit !== "string" || row.commit === "")) {
+    throw new IngestBatchError("conflict", `Batch record ${index} has no commit.`);
+  }
   if (typeof row.createdAt !== "string" || row.createdAt === "") throw new IngestBatchError("conflict", `Batch record ${index} has no createdAt.`);
   if (row.revertedAt !== undefined && typeof row.revertedAt !== "string") {
     throw new IngestBatchError("conflict", `Batch record ${index} has a bad revertedAt.`);
@@ -105,7 +109,7 @@ function parseRecord(value: unknown, index: number): IngestBatchRecord {
   return {
     id: row.id,
     files: row.files as string[],
-    commit: row.commit,
+    commit: row.commit === null ? null : (row.commit as string),
     createdAt: row.createdAt,
     ...(typeof row.revertedAt === "string" ? { revertedAt: row.revertedAt } : {}),
   };
@@ -203,8 +207,26 @@ function commitBatch(repo: string, id: string, files: string[]): string {
   }
 }
 
+/**
+ * Append `{ id, files, commit: null, createdAt }` to `.state/ingest-batches.json`.
+ * Do not commit Git. Apply uses this writer. Revert of a null commit refuses.
+ */
+export function appendPendingBatch(workspaceDir: string, files: readonly string[], now = new Date()): IngestBatchRecord {
+  if (files.length === 0) throw new IngestBatchError("bad-param", "A batch needs at least one file.");
+  const root = resolve(workspaceDir);
+  const batches = listIngestBatches(root);
+  const record: IngestBatchRecord = {
+    id: mintId("BATCH"),
+    files: files.map((file) => file.replaceAll("\\", "/")),
+    commit: null,
+    createdAt: now.toISOString(),
+  };
+  writeBatches(root, [...batches, record]);
+  return record;
+}
+
 /** Commit the given paths and append one batch record. */
-export function recordIngestBatch(workspaceDir: string, input: { id: string; files: string[] }, now = new Date()): IngestBatchRecord {
+export function recordIngestBatch(workspaceDir: string, input: { id: string; files: string[] }, now = new Date()): IngestBatchRecord & { commit: string } {
   checkId(input.id);
   if (!Array.isArray(input.files) || input.files.length === 0) {
     throw new IngestBatchError("bad-param", "A batch needs at least one file.");
@@ -221,7 +243,7 @@ export function recordIngestBatch(workspaceDir: string, input: { id: string; fil
   }
   const parent = headCommit(repo);
   const commit = commitBatch(repo, input.id, files);
-  const record: IngestBatchRecord = { id: input.id, files, commit, createdAt: now.toISOString() };
+  const record = { id: input.id, files, commit, createdAt: now.toISOString() };
   try {
     writeBatches(repo, [...batches, record]);
   } catch (e) {
@@ -271,6 +293,7 @@ export function revertIngestBatch(workspaceDir: string, id: string, now = new Da
   const record = index < 0 ? undefined : batches[index];
   if (!record) throw new IngestBatchError("not-found", `Batch ${id} does not exist.`);
   if (record.revertedAt !== undefined) throw new IngestBatchError("conflict", `Batch ${id} is already reverted.`);
+  if (record.commit === null) throw new IngestBatchError("conflict", `Batch ${id} has no commit. Revert changes nothing.`);
   const later = batches.slice(index + 1).find((batch) => sharesFile(batch.files, record.files));
   if (later) {
     const file = sharesFile(later.files, record.files);
