@@ -4,7 +4,7 @@
 // Revert undoes that commit and updates the record. It does not run the ingest pipeline.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { mintId } from "../../graph/ids.ts";
@@ -59,11 +59,21 @@ function git(repo: string, args: string[]): string {
   }
 }
 
+function canonicalDir(p: string): string {
+  const resolved = resolve(p);
+  let full = resolved;
+  try {
+    // Windows CI can hand back the 8.3 temp path. realpath makes both sides the long path.
+    full = realpathSync.native(resolved);
+  } catch {
+    // A missing path keeps the resolved form.
+  }
+  const text = full.replaceAll("\\", "/").replace(/\/$/, "");
+  return process.platform === "win32" ? text.toLowerCase() : text;
+}
+
 function sameDir(a: string, b: string): boolean {
-  const norm = (p: string) => resolve(p).replaceAll("\\", "/").replace(/\/$/, "");
-  const left = norm(a);
-  const right = norm(b);
-  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  return canonicalDir(a) === canonicalDir(b);
 }
 
 /** The engine repository holds these two files. A workspace does not. */
