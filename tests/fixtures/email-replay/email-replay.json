@@ -1,0 +1,29 @@
+[
+  {
+    "id": "kestrel-hold",
+    "email": "FICTION_EMAIL_KESTREL_DELAY",
+    "userResponse": "FICTION_USER_HOLD_SAILING",
+    "draft": "FICTION_HOLD_SAILING",
+    "citedNodeIds": ["node-kestrel-sailing"],
+    "expectedNodeIds": ["node-kestrel-sailing"],
+    "conclusionToken": "FICTION_HOLD_SAILING"
+  },
+  {
+    "id": "pellucid-part",
+    "email": "FICTION_EMAIL_PELLUCID_SAMPLE",
+    "userResponse": "FICTION_USER_BARCODE_SAMPLE",
+    "draft": "FICTION_DRAFT_MISSES_TOKEN",
+    "citedNodeIds": ["node-pellucid-sample"],
+    "expectedNodeIds": ["node-pellucid-sample"],
+    "conclusionToken": "FICTION_BARCODE_SAMPLE"
+  },
+  {
+    "id": "marrowfield-miss",
+    "email": "FICTION_EMAIL_MARROWFIELD_PUMP",
+    "userResponse": "FICTION_USER_ISOLATE_PUMP",
+    "draft": "FICTION_DRAFT_NO_CITATION",
+    "citedNodeIds": [],
+    "expectedNodeIds": ["node-marrowfield-pump"],
+    "conclusionToken": "FICTION_ISOLATE_PUMP"
+  }
+]
