@@ -3,7 +3,7 @@ id: FEAT-031
 title: Domain methods and generated domain skills
 status: proposed
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 docs: [01, 03, 04, 05]
 source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07 · Phase 2 — Model and ingest)
 ---
@@ -26,12 +26,11 @@ Outcome: generic methods live in `methods/`. A run writes one domain skill per d
 - Assemble each skill in `engine/skills/sync-agents.ts` from the method, the overlay and a header.
 - Read the header from `domains.yaml`, `types.yaml`, `relations.yaml` and `expectations.yaml`.
 - Call the generator from `cli/sync-agents.ts`. Tests call that entry.
+- `cli/commands.ts` calls `sync-agents`.
 
 **Out:**
 
-- Do not change the `cai` dispatcher.
 - Do not generate Claude Code, Cursor or MCP adapter files.
-- Do not edit 01, 05 or 07.
 - Do not add a company model or a company fact.
 - Do not copy text from a vault skill.
 
@@ -72,31 +71,6 @@ The defaults below stand until the product owner decides otherwise.
 
 ## Integrator sentences
 
-This change does not edit 01, 05 or 07. Paste the sentences below.
+01 lists FEAT-031 as proposed. 05 names `cai sync-agents`. 07 checks the task. The spec stays proposed.
 
-### 01
-
-Add FEAT-031 to the C10 group in the feature-spec paragraph. Put it after FEAT-006. Paste this text.
-
-`, FEAT-031 Domain methods, the cross-reference method and generated domain skills (proposed)`
-
-### 05
-
-Add these sentences under Agent adapters and hooks:
-
-> Domain skills and the intent-router skill are assembled by `engine/skills/sync-agents.ts`.
-> The parts are the method, the workspace overlay and a header.
-> The header comes from `domains.yaml`, `types.yaml`, `relations.yaml` and `expectations.yaml`.
-> `cli/sync-agents.ts` is the entry that tests call.
-> The dispatcher does not call that entry yet.
-> This slice does not generate Claude Code, Cursor or other MCP adapter files.
-
-### 07
-
-Replace the open task line with this line.
-
-> - [x] Domain methods, cross-reference method and generated domain skills (FEAT-031, proposed; methods in methods/, generator in engine/skills/sync-agents.ts, CLI entry in cli/sync-agents.ts; the cai dispatcher is unchanged)
-
-Add this change-log line.
-
-> - **Nov 24, 2026.** FEAT-031 adds generic domain methods, the cross-reference method and generated domain skills. The cai dispatcher is unchanged. Phase 2 stays not started.
+`cli/commands.ts` calls `runSyncAgents`. This slice does not write Claude Code, Cursor or MCP adapter files.

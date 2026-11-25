@@ -3,7 +3,7 @@ id: FEAT-023
 title: Scan, plan and apply
 status: proposed
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 docs: [01, 04, 05]
 source: Phase 2 task "Scan, plan and apply" (07 · Phase 2 — Model and ingest)
 ---
@@ -22,16 +22,20 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 
 - A scan of every text note. The scan reports parseable front matter, missing keys, legacy aliases, `entity_id`, folder and template tags. Excluded folders are skipped.
 - A plan for each note. The plan proposes a domain, minimal front matter, a type from that domain, a placement and links. Each proposal has a confidence and evidence. The plan is a dry-run diff.
-- Apply by folder. The call writes only when `dry_run` is false and the actor is a user. Apply creates note nodes, entity nodes and links. Apply writes `entity_id` and the missing front matter.
+- Apply by folder follows the `ingest.apply` gate.
+- Apply moves the note into the domain tree.
+- Apply writes `entity_id` and the missing front matter.
+- Apply creates the note node, the entity node and the links.
+- Apply records one Git commit. The trailer is `CAI-Batch: <id>`.
+- One batch record in `.state/ingest-batches.json` stores that commit id.
 - `POST /ingest/scan`, `POST /ingest/plan` and `POST /ingest/apply`. Apply is a dry run by default.
 - MCP tools `ingest_plan` and `ingest_apply`.
-- One batch record in `.state/ingest-batches.json` when apply writes files.
 
 **Out:**
 
 - The domain classifier past the folder default. Another task owns `engine/ingest/classify/`. This feature calls a classify function.
-- Git revert of a batch. Another task owns revert. This feature stores `commit` as null.
-- File moves and note rename. The plan shows the placement. Apply leaves the path. G5 owns the move.
+- Git revert of a batch. FEAT-026 owns revert.
+- `POST /notes/{id}/rename` and `POST /notes/{id}/move`. G5 owns those endpoints.
 - `POST /graph/traverse`, node create, update and delete, and note rename and move.
 - FEAT-013 catch-up ingest, chunking and embeddings. FEAT-021 ignore.
 - Review decisions. Ambiguous notes are listed. They are not written.
@@ -50,10 +54,10 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 9. A hub note (`note_kind` hub, or a file name that starts with `_`) gets no entity and no link.
 10. A note whose generic props hold `ignored: true` is not planned and not listed for review. Apply does not write it.
 11. The plan reports counts per folder and per domain. The counts are linked, planned and review. Hubs and ignored notes stay out of those counts.
-12. Apply writes only when `dry_run` is false and the actor is `user`. Any other call returns the plan and writes nothing. Omitted `dry_run` means true.
+12. Apply writes when `dry_run` is false and the `ingest.apply` gate returns execute. Omitted `dry_run` means true. A user apply executes. An agent apply at the default level stays queued.
 13. A `folder` argument limits the notes. The folder includes its subfolders. An omitted folder means the whole vault.
-14. Apply writes the front matter in the diff, then creates the note node, the entity node and the DESCRIBES links for that approved note. An existing node is kept. Apply does not move the file.
-15. When apply writes one or more files, it appends one record to `.state/ingest-batches.json`. The record has `id`, `files`, `commit` null and `createdAt`. Apply does not commit Git.
+14. Apply moves the note into the planned folder. Apply writes the front matter in the diff. Apply then creates the note node, the entity node and the DESCRIBES links. An existing node is kept.
+15. When apply writes one or more files, it records one Git commit. The trailer is `CAI-Batch: <id>`. The record in `.state/ingest-batches.json` stores that commit id.
 
 The classify function and the batch record have this shape:
 
@@ -71,7 +75,7 @@ interface DomainClassification {
 interface IngestBatchRecord {
   id: string;
   files: string[];
-  commit: null;
+  commit: string;
   createdAt: string;
 }
 ```
@@ -95,13 +99,10 @@ interface IngestBatchRecord {
 
 Proposed defaults, used by this slice until the product owner decides:
 
-- **Apply moves the file.** The plan shows the placement. Apply moves the note into that folder and records one Git commit.
-- **Apply uses the ingest.apply gate.** The default level is propose. At auto, an item at or above `confidence.auto` is applied. The rest are queued. A user apply executes.
 - **One type in the domain is the proposal.** Several types use a single placement match. Otherwise the note is ambiguous.
 - **A missing `note_kind` becomes `note`.** A file whose name starts with `_` becomes `hub`.
 - **A missing `summary` becomes the title.**
 - **Apply does not chunk or embed.** The next FEAT-013 run does that.
-- **The batch file is a JSON list** at `.state/ingest-batches.json`. `commit` is the Git commit id. Revert stays FEAT-026.
 - **A folder argument includes its subfolders.**
 
 ## Implementation notes

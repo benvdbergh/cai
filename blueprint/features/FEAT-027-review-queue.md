@@ -3,7 +3,7 @@ id: FEAT-027
 title: Review queue
 status: proposed
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-11-25
 docs: [01, 03, 05]
 source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 ---
@@ -12,13 +12,13 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 
 ## Problem & outcome
 
-01 · Review queue holds items that wait for a person. The queue is a query over the graph. This slice lists the stored items. Confirm, reject, and merge write to the graph.
+01 · Review queue holds items that wait for a person. The queue is a query over the graph. This slice lists the stored items. Confirm, reject, merge and reassign write to the graph.
 
 ## Scope
 
 **In:** `GET /review`. `POST /review/{id}/decide` with confirm, reject, merge, or reassign. Bulk-accept above a chosen confidence. Tools `list_review_items` and `resolve_review_item`.
 
-**Out:** A second queue store. Ignore. A change to FEAT-021. Model apply. A classifier. An item that is not stored.
+**Out:** A second queue store. Ignore. A change to FEAT-021. A classifier. An item that is not stored.
 
 ## Behaviour
 
@@ -31,7 +31,7 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 7. A `set_edges` call or a `remember` call held at level propose is not stored. The list does not show it.
 8. An ambiguous classification is a note with `props.ambiguous_classification`. The list shows it. The file is not written.
 9. A model proposal is a working node with `props.model_proposal`. The list shows it.
-10. A realization candidate is a target node with `props.realization_candidate`. Confirm calls `realize`.
+10. A realization candidate is a target node with `props.realization_candidate`. Confirm calls `realize`. The target element flips to baseline.
 11. Confirm of an edge calls `acceptEdge`. The confidence becomes 1. The edge leaves the queue. A queued successor also closes the edge it replaces.
 12. Reject of an edge calls `rejectEdge`. The edge stays rejected. A later automated `proposeEdge` does not revive it.
 13. Confirm of a promotion calls `promote` with the stored type and confidence. Reject of a promotion calls `rejectPromotion`.
@@ -39,8 +39,9 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 15. Reassign writes the domain on an unclassified, ambiguous, or unlinked note. Confirm of an unlinked note is refused. Reject of an unlinked note is refused. Ignore is not this endpoint.
 16. Bulk-accept uses id `bulk` and decision confirm. It confirms each listed item whose confidence is a number at or above `min_confidence`. A note has no confidence. A note is left out. One transaction writes the confirms.
 17. The call uses class `review.decide`. A user call executes. A blocked agent call is refused. An agent call at level propose is answered queued. Nothing is written.
-18. Confirm of a promotion also uses `working.promote`. Confirm of a merge also uses `working.merge`. A queued class does not write.
-18. The queue id is `edge:<id>`, `note:<id>`, `promotion:<id>`, or `merge:<id>`.
+18. Confirm of a promotion also uses `working.promote`. Confirm or merge of a merge proposal also uses `working.merge`. Confirm of a realization also uses `target.realize`. Confirm of a model proposal also uses `model.change`. A queued class does not write.
+19. Confirm of a model proposal applies the stored proposal. A proposal that names affected nodes stays held. The model files stay unchanged.
+20. The queue id is `edge:<id>`, `note:<id>`, `unclassified:<id>`, `ambiguous:<id>`, `promotion:<id>`, `merge:<id>`, `model:<id>`, or `realization:<id>`.
 
 ## Acceptance criteria
 
@@ -59,7 +60,6 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 
 - **Reassign.** 01 names reassign. The call writes the chosen domain on the note. It does not link the note.
 - **Unlinked note.** No operation links the note. Confirm and reject are refused. Ignore stays on FEAT-021.
-- **Realization.** No stored candidate exists. This slice does not call `realize`.
 - **Held writes.** A propose-level `set_edges` or `remember` answer is not stored. The list cannot show it.
 - **Promotion edges.** Confirm calls `promote` with no relation map. Working edges stay working. A catalog map is not stored on the proposal.
 
@@ -67,4 +67,4 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 
 Code: `engine/review/`, `engine/api/feat-027.ts`, `engine/caid/routes-027.ts`, `mcp/tools-027.ts`. Tests: `engine/review/review.test.ts`.
 
-The integrator registers `feat027Operations` and `reviewHandlers`. Do not treat this file as a change to 01, 05, or 07.
+The integrator registers `feat027Operations` and `reviewHandlers`. 05 lists these operations. The spec stays proposed.
