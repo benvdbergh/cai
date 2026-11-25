@@ -22,11 +22,11 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 
 | | |
 | --- | --- |
-| **Current phase** | Phase 2 (Model and ingest) is in progress. The Phase 2 entry is still open (D48). |
+| **Current phase** | Phase 2 (Model and ingest) is in progress. The first model is reviewed (D48). |
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
-| **Phase 0 tasks still open** | Set up the first workspace; move the CAI skill's guidance into `methods/`; pick the first three stakeholder questions (D39); draft and review the first model. They no longer block Phase 1 (D48) |
+| **Phase 0 tasks still open** | Set up the first workspace; move the CAI skill's guidance into `methods/`; pick the first three stakeholder questions (D39); draft the first model. The first model is reviewed (D48). |
 | **Phase 1 exit gate** | Met: caid search scores 83 of 90 after a backup restore, against the keyword baseline's 80 (FEAT-014, `tests/fixtures/benchmark/v1/caid-search.json`). FEAT-016, FEAT-019 and FEAT-020 are implemented. Confirming the impact defaults against the benchmark is still open. The endpoints of 05 that no task owned yet are listed as G5 |
-| **Before Phase 2 can start** | The Phase 1 exit gate is met. The first model review is still open (D48). Phase 2 work is in progress. |
+| **Before Phase 2 can start** | The Phase 1 exit gate is met. The first model is reviewed (D48). Phase 2 work is in progress. |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
@@ -74,7 +74,7 @@ The specification does not name an MVP or MLP separately. **v1 is the scope deli
 | --- | --- | --- | --- |
 | 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Generate the synthetic benchmark: two or three fictional company workspaces under `tests/fixtures/`, each with 30 questions and known answer notes, and record the keyword-search baseline (D43) | Synthetic benchmark baseline recorded (the first model review moved to Phase 2's entry, D48) | Exit gate met; model tasks in progress alongside Phase 1 |
 | 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | After restoring a graph backup, caid search reaches a top-5 hit rate on the synthetic benchmark at least equal to the Phase 0 keyword baseline, on the same question version (D43) | In progress; exit gate met (83 of 90, Nov 21, 2026); FEAT-016, FEAT-019 and FEAT-020 implemented; confirming the impact defaults is still open (Nov 22, 2026) |
-| 2. Model and ingest | Phase 2 is in progress. The first model review is still open (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | In progress. The exit gate is not met. |
+| 2. Model and ingest | Phase 2 is in progress. The first model is reviewed (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | In progress. The exit gate is not met. |
 | 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Notifications, Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
 | 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
 | 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent | Second workspace runs with zero engine changes | Not started |
@@ -93,7 +93,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 - [ ] Move the CAI skill's generic guidance into `methods/`
 - [ ] Pick the first three stakeholder questions (D39)
 - [ ] Draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays, from the CAI skill and/or an agent reading the current vault (D13), steered by the first stakeholder questions
-- [ ] Review the first model *(Phase 2 entry, D48; was the Phase 0 exit gate)*
+- [x] Review the first model *(Phase 2 entry, D48; was the Phase 0 exit gate)*
 - [ ] ~~Add the Engine hygiene lint in `tools/` (D44; spec FEAT-001)~~ *(dropped: built, then removed by the user's choice, D46. The repository holds only fictional fixtures, so the risk is low for now. Revisit before real vault data enters this repository)*
 - [x] Set up continuous integration that runs `cai test` (G2); until the CLI exists it runs typecheck and the unit tests, on Windows and Linux
 - [x] Generate the synthetic benchmark under `tests/fixtures/` (D7, D43) *(exit gate)*: three companies (ferry operator, lab-software startup, water utility), about 200 notes per vault, most of them everyday distractors (meetings, journal entries, saved emails, archived drafts); question set v1 with 10 questions per company by the vault generator and 20 by another model
@@ -131,7 +131,7 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 ### Phase 2 — Model and ingest
 
-- [ ] Entry: the first model is reviewed (D48)
+- [x] Entry: the first model is reviewed (D48)
 - [x] Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content (FEAT-022)
 - [x] Scan, plan and apply (FEAT-023). Apply moves a note into the domain tree and records one Git commit.
 - [x] Domain-first classifier (FEAT-024)
@@ -279,6 +279,7 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 25, 2026.** The product owner confirms the first model review. The Phase 0 review task and the Phase 2 entry are checked.
 - **Nov 25, 2026.** FEAT-023, FEAT-027, FEAT-030 and FEAT-031 now match the code. Section 5 says Phase 2 is in progress while the first model review stays open.
 - **Nov 25, 2026.** Phase 2 is in progress. Apply moves files and records a Git commit. The review queue stores the 01 ·8 items and re-checks promote, merge, realize, and model change. Graduation writes `validation.enforced_folders`. `cai check` blocks in those folders. Specs stay proposed. The Phase 2 entry and the exit gate stay open.
 - **Nov 24, 2026.** Phase 2 records FEAT-022, FEAT-023, FEAT-024, FEAT-025, FEAT-026, FEAT-027, FEAT-028, FEAT-029, FEAT-030, FEAT-031, FEAT-032 and FEAT-033. The exit gate stays open. Q7, Q8 and Q9 stay open.
