@@ -18,7 +18,7 @@ source: Phase 2 task "Per-folder enforcement" (07 · Phase 2 — Model and inges
 
 **In:** Coverage per folder. Graduation when coverage reaches the target. The file `.state/enforced-folders.json`. An error for a new unlinked note in a graduated folder. A warning for every other unresolved note. `blocks` false on a warning.
 
-**Out:** The commit gate. A block on a Tier 1 link during ingest. An HTTP path. A CLI command. A write to `validation.enforced_folders`. The review queue. Company data in this repository.
+**Out:** A block on a Tier 1 link during ingest. An HTTP path. Company data in this repository.
 
 ## Behaviour
 
@@ -68,8 +68,8 @@ Proposed defaults, used by this feature unless the product owner decides otherwi
 - **A queued note is not resolved here.** 01 counts a queued note as resolved. The review queue is not a store yet. This feature does not count a queued note as resolved.
 - **An archived note is out of coverage.** Ingest archives a deleted note. 01 does not say to drop archived notes. This feature leaves them out because they are not in the folder.
 - **An empty folder has coverage 1.** A folder with no in-scope notes can graduate. The next new unlinked note is then an error.
-- **`validation.enforced_folders` is not read.** 03 names that setting. This feature stores graduation in the state file.
-- **The commit gate is out of this feature.** 03 says the commit gate blocks Tier 1 errors and unlinked new notes. This feature reports the unlinked-note error. It does not run the commit gate. It does not block a Tier 1 link.
+- **Graduation writes `validation.enforced_folders`.** The state file still holds the graduation record.
+- **`cai check` reads that setting.** It blocks Tier 1 errors and new unlinked notes in those folders. A warning does not block.
 
 ## Implementation notes
 

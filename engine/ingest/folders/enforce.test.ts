@@ -2,12 +2,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parse } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadModel } from "../../model/load.ts";
 import { openStore, type Store } from "../../store/index.ts";
 import {
   coverageByFolder,
   enforcedFoldersPath,
+  commitGateFindings,
   folderCoverage,
   folderFindings,
   folderOf,
@@ -168,6 +170,8 @@ describe("FEAT-030 per-folder enforcement", () => {
     expect(Object.keys(doc).sort()).toEqual(["folders", "version"]);
     expect(Object.keys(doc.folders[0] ?? {}).sort()).toEqual(["coverage", "folder", "graduated_at", "note_ids"]);
     expect(readFileSync(enforcedFoldersPath(ready.dir), "utf8")).not.toContain("linked.md");
+    const yaml = parse(readFileSync(join(ready.dir, "workspace.yaml"), "utf8")) as { validation?: { enforced_folders?: string[] } };
+    expect(yaml.validation?.enforced_folders).toEqual(["org"]);
   });
 
   it("AC-030.4: a second graduate keeps the first time and the note ids", async () => {
@@ -265,5 +269,23 @@ describe("FEAT-030 per-folder enforcement", () => {
     await expect(graduateFolder(store, dir, "secret")).rejects.toThrow(/cannot graduate/);
     await expect(graduateFolder(store, dir, ".hidden")).rejects.toThrow(/cannot graduate/);
     expect(await folderFindings(store, dir)).toEqual([]);
+  });
+
+  it("the commit gate blocks a new unlinked note and a Tier 1 error in an enforced folder", async () => {
+    const { dir, store } = await open();
+    const model = loadModel(dir);
+    expect(await commitGateFindings(dir, model, store)).toEqual([]);
+    await putNote(store, "NOTE-00000001-0001", "org/linked.md");
+    await link(store, "NOTE-00000001-0001", "EDG-00000001-0001");
+    await graduateFolder(store, dir, "org", () => "2026-11-24T12:00:00.000Z");
+    await putNote(store, "NOTE-00000001-0002", "org/new.md");
+    mkdirSync(join(dir, "vault", "org"), { recursive: true });
+    mkdirSync(join(dir, "vault", "other"), { recursive: true });
+    writeFileSync(join(dir, "vault", "org", "broken.md"), "---\nentity_id: TM-00000001-0099\nnote_kind: note\n---\n");
+    writeFileSync(join(dir, "vault", "other", "loose.md"), "---\n---\n");
+    const findings = await commitGateFindings(dir, model, store);
+    expect(findings.some((finding) => finding.path === "org/new.md" && finding.blocks)).toBe(true);
+    expect(findings.some((finding) => finding.path === "org/broken.md" && finding.blocks && finding.message.includes("Missing required"))).toBe(true);
+    expect(findings.some((finding) => finding.path === "other/loose.md")).toBe(false);
   });
 });

@@ -83,7 +83,7 @@ describe("Phase 2 operation registration", () => {
 
     const handlers = {
       ...modelProposalHandlers({ workspaceDir: "ws", autonomy: {} as AutonomyGate, nodesOfType: async () => [] }),
-      ...feat023Handlers({ workspace: "ws", model: {} as ModelLoadResult, store: {} as Store }),
+      ...feat023Handlers({ workspace: "ws", model: {} as ModelLoadResult, store: {} as Store, autonomy: {} as AutonomyGate }),
       ...ingestBatchHandlers({ workspaceDir: "ws" }),
       ...reviewHandlers({ store: {} as Store, model: {} as ModelLoadResult, settings: {} as GraphSettings, autonomy: {} as AutonomyGate }),
       ...inboxHandlers({

@@ -191,25 +191,44 @@ function resetTo(repo: string, before: string | undefined, mode: "mixed" | "hard
   else git(repo, ["reset", `--${mode}`, before]);
 }
 
+/** A missing path is staged only when Git already tracks it. An untracked move has no old path. */
+function pathsToStage(repo: string, files: string[]): string[] {
+  const present: string[] = [];
+  for (const file of files) {
+    if (existsSync(join(repo, ...file.split("/")))) {
+      present.push(file);
+      continue;
+    }
+    try {
+      if (git(repo, ["ls-files", "--", file]) !== "") present.push(file);
+    } catch {
+      // The path is not in the index. The commit records the path that remains.
+    }
+  }
+  return present;
+}
+
 function commitBatch(repo: string, id: string, files: string[]): string {
   const staged = git(repo, ["diff", "--cached", "--name-only"]);
   if (staged !== "") throw new IngestBatchError("conflict", "The index has staged changes. The batch changes nothing.");
   const before = headCommit(repo);
   const messageFile = join(tmpdir(), `cai-batch-${randomBytes(4).toString("hex")}.txt`);
+  const present = pathsToStage(repo, files);
   let committed = false;
   try {
     writeFileSync(messageFile, `Record ingest batch ${id}.\n\nCAI-Batch: ${id}\n`);
-    git(repo, ["add", "-A", "--", ...files]);
-    const added = git(repo, ["diff", "--cached", "--name-only", "--", ...files]);
+    if (present.length === 0) throw new IngestBatchError("bad-param", "The batch has no file changes to commit.");
+    git(repo, ["add", "-A", "--", ...present]);
+    const added = git(repo, ["diff", "--cached", "--name-only", "--", ...present]);
     if (added === "") throw new IngestBatchError("bad-param", "The batch has no file changes to commit.");
-    git(repo, ["commit", "-F", messageFile, "--", ...files]);
+    git(repo, ["commit", "-F", messageFile, "--", ...present]);
     committed = true;
     const sha = headCommit(repo);
     if (!sha) throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
     return sha;
   } catch (e) {
     if (committed) resetTo(repo, before, "mixed");
-    else unstage(repo, files);
+    else unstage(repo, present);
     if (e instanceof IngestBatchError) throw e;
     throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
   } finally {
@@ -219,7 +238,7 @@ function commitBatch(repo: string, id: string, files: string[]): string {
 
 /**
  * Append `{ id, files, commit: null, createdAt }` to `.state/ingest-batches.json`.
- * Do not commit Git. Apply uses this writer. Revert of a null commit refuses.
+ * Do not commit Git. Apply uses `recordIngestBatch`. Revert of a null commit refuses.
  */
 export function appendPendingBatch(workspaceDir: string, files: readonly string[], now = new Date()): IngestBatchRecord {
   if (files.length === 0) throw new IngestBatchError("bad-param", "A batch needs at least one file.");

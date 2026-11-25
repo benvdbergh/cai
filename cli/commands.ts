@@ -7,13 +7,15 @@ import { runSyncAgents, USAGE as SYNC_USAGE } from "./sync-agents.ts";
 import { readBackupSettings, restoreBackup, takeBackup } from "../engine/backup/index.ts";
 import { CaidStartError, readWorkspace, startCaid } from "../engine/caid/index.ts";
 import { localEmbedder } from "../engine/embed/index.ts";
+import { commitGateFindings, readEnforcedFolderSetting } from "../engine/ingest/folders/index.ts";
 import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
 import { loadModel } from "../engine/model/load.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { parse } from "yaml";
 
 export const EXIT = { ok: 0, failed: 1, usage: 2 } as const;
 
@@ -68,9 +70,20 @@ function workspaceOf(args: Args, io: Io): string | undefined {
   return dir;
 }
 
-/** The staged workspace.yaml and model/ files, copied out of the Git index into a temporary folder. */
+function vaultRootName(workspace: string): string {
+  try {
+    const doc = parse(readFileSync(join(workspace, "workspace.yaml"), "utf8")) as { connectors?: { vault?: { root?: unknown } } };
+    const root = doc?.connectors?.vault?.root;
+    if (typeof root === "string" && root.trim() !== "" && !isAbsolute(root)) return root.replaceAll("\\", "/").replace(/\/$/, "");
+  } catch {
+    // A missing file keeps the default vault folder.
+  }
+  return "vault";
+}
+
+/** The staged workspace.yaml, model/, and vault notes, copied out of the Git index into a temporary folder. */
 function stagedCopy(workspace: string): { root: string; dir: string } {
-  const files = execFileSync("git", ["ls-files", "-z", "--", "workspace.yaml", "model"], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+  const files = execFileSync("git", ["ls-files", "-z", "--", "workspace.yaml", "model", vaultRootName(workspace)], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
     .split("\0")
     .filter((f) => f !== "");
   // checkout-index writes paths from the repository root, so the copy sits under the workspace's prefix.
@@ -81,7 +94,7 @@ function stagedCopy(workspace: string): { root: string; dir: string } {
 }
 
 /** Check `dir` (the workspace, or its staged copy) and report on `shown`. */
-function check(dir: string, shown: string, io: Io): number {
+async function check(dir: string, shown: string, io: Io): Promise<number> {
   let errors = 0;
   try {
     readWorkspace(dir);
@@ -95,6 +108,36 @@ function check(dir: string, shown: string, io: Io): number {
     const where = `model/${f.file}${f.line !== undefined ? `:${f.line}` : ""}`;
     (f.severity === "error" ? io.err : io.out)(`${f.severity} ${where}${f.item ? ` (${f.item})` : ""}: ${f.message} [${f.rule}]`);
     if (f.severity === "error") errors++;
+  }
+  let enforced: string[] = [];
+  try {
+    enforced = readEnforcedFolderSetting(dir);
+  } catch (e) {
+    io.err(`error workspace.yaml: ${(e as Error).message}`);
+    errors++;
+  }
+  if (enforced.length > 0) {
+    let store: Awaited<ReturnType<typeof openStore>> | undefined;
+    if (existsSync(join(dir, ".state", "db"))) {
+      try {
+        store = await openStore(dir, model);
+      } catch (e) {
+        io.err(`error graph: ${(e as Error).message}`);
+        errors++;
+      }
+    }
+    try {
+      for (const finding of await commitGateFindings(dir, model, store)) {
+        if (!finding.blocks) continue;
+        io.err(`error ${finding.path}: ${finding.message}`);
+        errors++;
+      }
+    } catch (e) {
+      io.err(`error commit gate: ${(e as Error).message}`);
+      errors++;
+    } finally {
+      await store?.close();
+    }
   }
   const warnings = model.findings.length - model.findings.filter((f) => f.severity === "error").length;
   io.out(`${errors === 0 ? "OK" : "Failed"}: ${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"} in ${shown}.`);
@@ -149,7 +192,7 @@ const COMMANDS: Record<string, Command> = {
     async run(args, io) {
       const workspace = workspaceOf(args, io);
       if (!workspace) return EXIT.usage;
-      if (args.flags.staged !== true) return check(workspace, workspace, io);
+      if (args.flags.staged !== true) return await check(workspace, workspace, io);
       let staged: { root: string; dir: string };
       try {
         staged = stagedCopy(workspace);
@@ -158,7 +201,7 @@ const COMMANDS: Record<string, Command> = {
         return EXIT.failed;
       }
       try {
-        return check(staged.dir, workspace, io);
+        return await check(staged.dir, workspace, io);
       } finally {
         rmSync(staged.root, { recursive: true, force: true });
       }

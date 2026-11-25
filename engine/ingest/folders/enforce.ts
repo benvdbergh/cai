@@ -2,11 +2,14 @@
 // Coverage is the share of in-scope notes that are linked or ignored.
 // A graduated folder reports an error for a new unlinked note.
 // A warning does not block.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { parse } from "yaml";
-import { isSkipped, normalizeFolder } from "../../../connectors/vault/config.ts";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { parse, stringify } from "yaml";
+import { isSkipped, normalizeFolder, readVaultConfig } from "../../../connectors/vault/config.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
+import { REQUIRED_KEYS } from "../ingest.ts";
+import { parseNote } from "../parse.ts";
 
 /** Default of `ingest.coverage_target` (01 · Settings). */
 export const DEFAULT_COVERAGE_TARGET = 0.95;
@@ -303,7 +306,10 @@ function outOfScopeFolder(folder: string, excluded: readonly string[]): boolean 
 export async function graduateFolder(store: Store, workspaceDir: string, folder: string, now: () => string = () => new Date().toISOString()): Promise<GraduatedFolder> {
   const norm = assertFolder(folder);
   const existing = readEnforcedFolders(workspaceDir).find((f) => f.folder === norm);
-  if (existing) return existing;
+  if (existing) {
+    writeEnforcedFolderSetting(workspaceDir, readEnforcedFolders(workspaceDir).map((folder) => folder.folder));
+    return existing;
+  }
   const settings = readSettings(workspaceDir);
   if (outOfScopeFolder(norm, settings.excluded)) {
     throw new FolderEnforcementError(`Folder ${JSON.stringify(norm)} is out of scope. It cannot graduate.`);
@@ -321,8 +327,110 @@ export async function graduateFolder(store: Store, workspaceDir: string, folder:
     coverage: coverage.coverage,
     note_ids: [...new Set(ids)].sort(),
   };
-  writeEnforced(workspaceDir, [...readEnforcedFolders(workspaceDir), record]);
+  const folders = [...readEnforcedFolders(workspaceDir), record];
+  writeEnforced(workspaceDir, folders);
+  writeEnforcedFolderSetting(workspaceDir, folders.map((folder) => folder.folder));
   return record;
+}
+
+/** Read `validation.enforced_folders`. A missing key means no folder is enforced. */
+export function readEnforcedFolderSetting(workspaceDir: string): string[] {
+  const file = join(resolve(workspaceDir), "workspace.yaml");
+  if (!existsSync(file)) return [];
+  let doc: unknown;
+  try {
+    doc = parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new FolderEnforcementError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
+  }
+  const raw = record(record(doc).validation).enforced_folders;
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.some((item) => typeof item !== "string")) {
+    throw new FolderEnforcementError("workspace.yaml: validation.enforced_folders must be a list of folders.");
+  }
+  return raw.map((item) => normalizeFolder(item));
+}
+
+function writeEnforcedFolderSetting(workspaceDir: string, folders: readonly string[]): void {
+  const file = join(resolve(workspaceDir), "workspace.yaml");
+  if (!existsSync(file)) throw new FolderEnforcementError(`${file} does not exist.`);
+  let doc: unknown;
+  try {
+    doc = parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new FolderEnforcementError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
+  }
+  const cfg = record(doc);
+  const validation = record(cfg.validation);
+  validation.enforced_folders = [...new Set(folders.map((folder) => normalizeFolder(folder)))].sort();
+  cfg.validation = validation;
+  writeFileSync(file, stringify(cfg));
+}
+
+export interface CommitGateFinding {
+  path: string;
+  message: string;
+  blocks: boolean;
+}
+
+function walkNotes(dir: string, root: string, out: string[]): void {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const abs = join(dir, entry.name);
+    if (entry.isDirectory()) walkNotes(abs, root, out);
+    else if (entry.isFile() && entry.name.endsWith(".md")) out.push(relative(root, abs).split(sep).join("/"));
+  }
+}
+
+/**
+ * Block Tier 1 errors and new unlinked notes in `validation.enforced_folders`.
+ * A folder that is not in that setting is not blocked.
+ */
+export async function commitGateFindings(workspaceDir: string, model: ModelLoadResult, store?: Store): Promise<CommitGateFinding[]> {
+  const enforced = new Set(readEnforcedFolderSetting(workspaceDir));
+  if (enforced.size === 0) return [];
+  const findings: CommitGateFinding[] = [];
+  if (store) {
+    for (const finding of await folderFindings(store, workspaceDir)) {
+      if (!finding.blocks || !enforced.has(finding.folder)) continue;
+      findings.push({ path: finding.path, message: finding.message, blocks: true });
+    }
+  }
+  let vaultRoot: string;
+  try {
+    vaultRoot = readVaultConfig(workspaceDir).root;
+  } catch {
+    return findings;
+  }
+  const files: string[] = [];
+  walkNotes(vaultRoot, vaultRoot, files);
+  const seen = new Map<string, string>();
+  for (const path of files) {
+    const folder = folderOf(path);
+    if (!enforced.has(folder)) continue;
+    const parsed = parseNote(path, readFileSync(join(vaultRoot, ...path.split("/")), "utf8"));
+    const fm = parsed.front_matter;
+    if (fm?.note_kind === "hub") continue;
+    const entityId = typeof fm?.entity_id === "string" ? fm.entity_id.trim() : "";
+    if (entityId === "") {
+      if (!store) findings.push({ path, message: `New unlinked note ${path} is in an enforced folder.`, blocks: true });
+      continue;
+    }
+    const missing = REQUIRED_KEYS.filter((key) => fm?.[key] === undefined || fm?.[key] === null || fm?.[key] === "");
+    if (missing.length > 0) findings.push({ path, message: `Missing required front matter: ${missing.join(", ")}.`, blocks: true });
+    if (!model.types.some((type) => entityId.startsWith(`${type.prefix}-`))) {
+      findings.push({ path, message: `entity_id ${entityId} has no prefix of a type in the model.`, blocks: true });
+    }
+    const prior = seen.get(entityId);
+    if (prior) findings.push({ path, message: `entity_id ${entityId} is already defined by ${prior}.`, blocks: true });
+    else seen.set(entityId, path);
+    if (store) {
+      const node = await store.graph.getNode(entityId);
+      if (!node || node.kind !== "entity") findings.push({ path, message: `entity_id ${entityId} does not name an entity.`, blocks: true });
+    }
+  }
+  return findings;
 }
 
 function shownFolder(folder: string): string {

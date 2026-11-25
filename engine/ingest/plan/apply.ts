@@ -1,24 +1,35 @@
-// Apply an approved cold-start plan (FEAT-023; 01 · Cold start, step 3).
-// A write runs only when dry_run is false and the caller is a user.
-// Apply does not move files and does not commit Git.
+// Apply an approved cold-start plan (FEAT-023; 01 · Cold start, step 3 and Items, batches and undo).
+// A dry run writes nothing. A real apply moves each file into its domain placement,
+// writes the front matter, and records one Git commit with trailer CAI-Batch.
+// The caller admits each note. The default admits a user and queues an agent.
 import { createHash } from "node:crypto";
-import { readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { stringify } from "yaml";
 import { readVaultConfig } from "../../../connectors/vault/index.ts";
+import { mintId } from "../../graph/ids.ts";
 import { DEFAULT_GRAPH_SETTINGS, proposeEdge } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import { newNoteId, WRITER } from "../ingest.ts";
+import { recordIngestBatch } from "../batch/batch.ts";
 import type { NodeInput, Store, StoredNode } from "../../store/index.ts";
-import { appendIngestBatch } from "./batch.ts";
 import { planVault, type PlanOptions } from "./plan.ts";
 import type { IngestBatchRecord, LinkProposal, PlanNote, PlanReport } from "./types.ts";
+
+export type ApplyAdmit = "execute" | "queue";
 
 export interface ApplyOptions extends PlanOptions {
   /** Omit it, or pass true, to write nothing. Only false can write. */
   dry_run?: boolean;
-  /** Only "user" can write. An agent call returns the plan and writes nothing. */
+  /** A user is admitted. An agent is queued unless `admit` says otherwise. */
   actor?: "user" | "agent";
+  /**
+   * Decide one approved note. `execute` writes it. `queue` stores it and does not write the file.
+   * Omit it to admit a user and queue an agent (the default levels).
+   */
+  admit?: (note: PlanNote) => ApplyAdmit;
+  /** Store ambiguous and unclassified notes in the graph. A dry run never stores them. */
+  storeReview?: boolean;
 }
 
 export interface LinkFinding {
@@ -38,6 +49,8 @@ export interface ApplyResult {
   entities_created: string[];
   links_created: number;
   link_findings: LinkFinding[];
+  /** Vault paths that were queued and not written. */
+  queued: string[];
 }
 
 const STATUSES = new Set(["draft", "active", "deprecated", "archived"]);
@@ -186,9 +199,87 @@ async function writeLink(store: Store, model: ModelLoadResult, item: Prepared, l
     props: { role: link.role },
     by_person: true,
   });
+  if (target.state === "target" && target.props.realization_rejected !== true && result.outcome !== "refused" && result.outcome !== "dropped") {
+    await store.graph.updateNode(target.id, { props: { realization_candidate: { evidence: item.note.path, note: item.noteId } } });
+  }
   if (result.outcome === "add") return "added";
   if (result.outcome === "refused" || result.outcome === "dropped") return { path: item.note.path, to: link.to, reason: result.reason };
   return undefined;
+}
+
+function vaultAbs(root: string, rel: string): string {
+  return join(root, ...rel.split("/"));
+}
+
+function repoRel(workspace: string, abs: string): string {
+  return relative(workspace, abs).split(sep).join("/");
+}
+
+function reviewMark(note: PlanNote): "ambiguous" | "unclassified" | undefined {
+  if (note.status !== "review") return undefined;
+  const text = note.review_reasons.join(" ");
+  if (text.includes("ambiguous") || text.includes("more than one type")) return "ambiguous";
+  return "unclassified";
+}
+
+async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<string, string>, now: string, queued: boolean): Promise<void> {
+  const mark = reviewMark(note);
+  if (!queued && mark === undefined) return;
+  const previousId = existing.get(note.path);
+  if (previousId) {
+    const previous = await store.graph.getNode(previousId);
+    if (previous?.props.classification_rejected === true) return;
+  }
+  const id = previousId ?? newNoteId();
+  const props: Record<string, unknown> = queued
+    ? { ingest_proposal: { placement: note.placement.value, type: note.type.value, confidence: note.type.confidence } }
+    : mark === "ambiguous"
+      ? {
+          ambiguous_classification: {
+            domain: note.domain.value,
+            type: note.type.value,
+            confidence: note.domain.confidence,
+            reasons: note.review_reasons,
+          },
+          unclassified: null,
+        }
+      : { unclassified: true, review_reasons: note.review_reasons, ambiguous_classification: null };
+  const input: NodeInput = {
+    id,
+    kind: "note",
+    layer: "core",
+    title: note.path,
+    status: "active",
+    confidence: note.domain.confidence,
+    evidence: [note.path],
+    created_by: WRITER,
+    created_at: now,
+    last_modified: now,
+    props,
+    note: { path: note.path },
+  };
+  if (previousId) await store.graph.replaceNode(input);
+  else {
+    await store.graph.writeNode(input);
+    existing.set(note.path, id);
+  }
+}
+
+/** Move the note to its placement and write the front matter. Return the repo paths in the commit. */
+async function writePlacement(workspace: string, vaultRoot: string, note: PlanNote): Promise<{ vaultPath: string; files: string[] } | undefined> {
+  const sourceAbs = vaultAbs(vaultRoot, note.path);
+  const destRel = note.placement.value;
+  const destAbs = vaultAbs(vaultRoot, destRel);
+  const original = await readFile(sourceAbs, "utf8");
+  const next = note.diff.length === 0 ? original : renderNote(original, note.front_matter);
+  const moved = destRel !== note.path;
+  if (!moved && next === original) return undefined;
+  if (moved) await mkdir(dirname(destAbs), { recursive: true });
+  if (moved) await rename(sourceAbs, destAbs);
+  await writeFile(destAbs, next, "utf8");
+  const files = [repoRel(workspace, destAbs)];
+  if (moved) files.unshift(repoRel(workspace, sourceAbs));
+  return { vaultPath: destRel, files };
 }
 
 async function existingNotes(store: Store): Promise<Map<string, string>> {
@@ -203,18 +294,18 @@ async function existingNotes(store: Store): Promise<Map<string, string>> {
 
 /**
  * Apply the approved part of the plan.
- * The call writes only when `dry_run` is false and `actor` is `user`.
- * Ambiguous notes are not written. Existing front matter keys change only when the diff lists the change.
+ * A dry run writes nothing. Each approved note is executed or queued.
+ * An executed note moves into the domain tree. One Git commit records the batch.
+ * Ambiguous and unclassified notes are stored in the graph. The file is not written.
  */
 export async function applyVault(workspaceDir: string, model: ModelLoadResult, store: Store, options: ApplyOptions = {}): Promise<ApplyResult> {
   const workspace = resolve(workspaceDir);
   const plan = await planVault(workspace, model, { ...options, store });
-  const write = options.dry_run === false && options.actor === "user";
-  const held = write ? undefined : options.dry_run === false && options.actor !== "user" ? "Only a user can apply." : "Apply is a dry run.";
+  const requested = options.dry_run === false;
   const base: ApplyResult = {
-    dry_run: !write,
-    applied: write,
-    ...(held ? { held } : {}),
+    dry_run: !requested,
+    applied: false,
+    ...(requested ? {} : { held: "Apply is a dry run." }),
     plan,
     batch: null,
     written: [],
@@ -222,25 +313,43 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
     entities_created: [],
     links_created: 0,
     link_findings: [],
+    queued: [],
   };
-  if (!write) return base;
+  if (!requested) return base;
 
-  const vault = readVaultConfig(workspace);
-  const targets = plan.notes.filter(approved);
-  const written: string[] = [];
-  for (const note of targets) {
-    if (note.diff.length === 0) continue;
-    const abs = join(vault.root, ...note.path.split("/"));
-    const original = await readFile(abs, "utf8");
-    const next = renderNote(original, note.front_matter);
-    if (next === original) continue;
-    await writeFile(abs, next, "utf8");
-    written.push(note.path);
+  const admit = options.admit ?? ((note: PlanNote) => (options.actor === "user" ? "execute" : "queue"));
+  const executeNotes: PlanNote[] = [];
+  const queueNotes: PlanNote[] = [];
+  for (const note of plan.notes.filter(approved)) {
+    if (admit(note) === "execute") executeNotes.push(note);
+    else queueNotes.push(note);
   }
 
+  const vault = readVaultConfig(workspace);
   const existing = await existingNotes(store);
+  const now = new Date().toISOString();
+  if (options.storeReview !== false) {
+    for (const note of plan.notes) {
+      if (reviewMark(note) === undefined) continue;
+      await storeWaitingNote(store, note, existing, now, false);
+    }
+  }
+  for (const note of queueNotes) await storeWaitingNote(store, note, existing, now, true);
+
+  const written: string[] = [];
+  const commitFiles: string[] = [];
   const prepared: Prepared[] = [];
-  for (const note of targets) prepared.push(await prepare(store, vault.root, note, existing));
+  for (const note of executeNotes) {
+    const moved = await writePlacement(workspace, vault.root, note);
+    const vaultPath = moved?.vaultPath ?? note.path;
+    if (moved) {
+      written.push(moved.vaultPath);
+      for (const file of moved.files) if (!commitFiles.includes(file)) commitFiles.push(file);
+    }
+    const sourceId = existing.get(note.path);
+    if (sourceId && vaultPath !== note.path) existing.set(vaultPath, sourceId);
+    prepared.push(await prepare(store, vault.root, { ...note, path: vaultPath }, existing));
+  }
   const knownEntities = new Set<string>();
   for (const item of prepared) {
     if (!makesEntity(item.note)) continue;
@@ -248,7 +357,6 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
     if (node?.kind === "entity") knownEntities.add(item.note.entity_id);
   }
 
-  const now = new Date().toISOString();
   const notes_created: string[] = [];
   const entities_created: string[] = [];
   await store.graph.atomic(async () => {
@@ -263,6 +371,20 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
   let links_created = 0;
   for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings);
 
-  const batch = written.length > 0 ? await appendIngestBatch(workspace, written) : null;
-  return { ...base, written, notes_created, entities_created, links_created, link_findings, batch };
+  const batch = commitFiles.length > 0 ? recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;
+  const queued = queueNotes.map((note) => note.path);
+  const applied = executeNotes.length > 0;
+  return {
+    ...base,
+    dry_run: false,
+    applied,
+    ...(applied ? {} : { held: "Apply waits for a person." }),
+    written,
+    notes_created,
+    entities_created,
+    links_created,
+    link_findings,
+    queued,
+    batch,
+  };
 }

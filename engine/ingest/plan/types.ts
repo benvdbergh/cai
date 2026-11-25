@@ -78,7 +78,7 @@ export interface PlanNote {
   review_reasons: string[];
   domain: Scored<string | null>;
   type: Scored<string | null>;
-  /** Proposed vault-relative path. Apply does not move the file. */
+  /** Proposed vault-relative path. Apply moves the file to this path. */
   placement: Scored<string>;
   links: LinkProposal[];
   /** Front matter keys this apply would add or remove. A review note has an empty diff. */
@@ -127,10 +127,10 @@ export interface ScanReport {
   needs_text: string[];
 }
 
-/** One applied batch. Revert is another task. `commit` stays null here. */
+/** One applied batch. `commit` is the Git commit id. */
 export interface IngestBatchRecord {
   id: string;
   files: string[];
-  commit: null;
+  commit: string | null;
   createdAt: string;
 }

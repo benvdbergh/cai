@@ -476,14 +476,15 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     ...modelProposalHandlers({
       workspaceDir: dir,
       autonomy,
+      store,
       nodesOfType: async (type) => {
         const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' AND n.type = $type RETURN n.id AS id", { type });
         return rows.map((row) => String(row.id));
       },
     }),
-    ...feat023Handlers({ workspace: dir, model, store }),
+    ...feat023Handlers({ workspace: dir, model, store, autonomy }),
     ...ingestBatchHandlers({ workspaceDir: dir }),
-    ...reviewHandlers({ store, model, settings: config.graph, autonomy }),
+    ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
     ...inboxHandlers({
       workspaceDir: dir,
       workspace: workspaceDoc,

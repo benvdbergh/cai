@@ -1,11 +1,11 @@
 // Review queue (FEAT-027; 01 · Review queue). The queue is a query over the graph.
 // Confirm, reject, and merge call the existing graph operations. This module does not store a second queue.
 import type { ModelLoadResult } from "../model/load.ts";
-import { acceptEdge, type GraphSettings, rejectEdge } from "../graph/index.ts";
+import { acceptEdge, type GraphSettings, realize, rejectEdge } from "../graph/index.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 
-export const REVIEW_KINDS = ["edge", "unlinked_note", "promotion", "merge"] as const;
+export const REVIEW_KINDS = ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 export const REVIEW_DECISIONS = ["confirm", "reject", "merge", "reassign"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
@@ -22,7 +22,7 @@ export class ReviewError extends Error {
 }
 
 export interface ReviewItem {
-  /** Queue id: `edge:<id>`, `note:<id>`, `promotion:<id>`, `merge:<id>`. */
+  /** Queue id: `edge:<id>`, `note:<id>`, `unclassified:<id>`, `ambiguous:<id>`, `promotion:<id>`, `merge:<id>`, `model:<id>`, or `realization:<id>`. */
   id: string;
   kind: ReviewKind;
   /** Edge id or node id in the graph. */
@@ -48,6 +48,8 @@ export interface DecideRequest {
   decision: ReviewDecision;
   /** Used when `id` is `bulk`. Confirms items at or above this confidence. */
   minConfidence?: number;
+  /** Domain id for a reassign decision (01 · Review queue). */
+  domain?: string;
 }
 
 export interface DecideResult {
@@ -55,13 +57,20 @@ export interface DecideResult {
   decision: ReviewDecision;
   /** True when this call wrote the graph. */
   applied: boolean;
-  results: { id: string; kind: ReviewKind; outcome: "confirmed" | "rejected" | "merged" }[];
+  results: { id: string; kind: ReviewKind; outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized" }[];
 }
 
 const edgeId = (id: string) => `edge:${id}`;
 const noteId = (id: string) => `note:${id}`;
+const unclassifiedId = (id: string) => `unclassified:${id}`;
+const ambiguousId = (id: string) => `ambiguous:${id}`;
 const promotionId = (id: string) => `promotion:${id}`;
 const mergeId = (id: string) => `merge:${id}`;
+const modelId = (id: string) => `model:${id}`;
+const realizationId = (id: string) => `realization:${id}`;
+
+/** Kinds a bulk confirm can write. A note has no confidence decision. A model proposal is a file apply. */
+const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -129,7 +138,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     }
   }
 
-  if (want === undefined || want === "unlinked_note") {
+  if (want === undefined || want === "unlinked_note" || want === "unclassified" || want === "ambiguous") {
     const notes = await store.graph.findNodes({ kind: "note", layer: "core", excludeStatus: ["archived"] });
     const links = new Set(
       (await store.graph.findEdges({ type: "DESCRIBES", layer: "core", current: true })).filter((e) => e.status !== "rejected").map((e) => e.from),
@@ -137,23 +146,73 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     for (const note of notes) {
       // Same rule as the ingest report: no entity link, not a hub, not ignored.
       if (links.has(note.id) || note.props.note_kind === "hub" || note.props.ignored === true) continue;
-      items.push({
-        id: noteId(note.id),
-        kind: "unlinked_note",
-        target_id: note.id,
-        confidence: note.confidence,
-        evidence: note.evidence,
-        cross_domain: false,
-        title: note.title,
-        path: typeof note.props.path === "string" ? note.props.path : null,
-        proposal: null,
-      });
+      if (note.props.classification_rejected === true) continue;
+      const path = typeof note.props.path === "string" ? note.props.path : null;
+      const ambiguous = isObject(note.props.ambiguous_classification);
+      const unclassified = note.props.unclassified === true;
+      if (ambiguous && (want === undefined || want === "ambiguous")) {
+        const proposal = note.props.ambiguous_classification as Record<string, unknown>;
+        items.push({
+          id: ambiguousId(note.id),
+          kind: "ambiguous",
+          target_id: note.id,
+          confidence: typeof proposal.confidence === "number" ? proposal.confidence : note.confidence,
+          evidence: note.evidence,
+          cross_domain: false,
+          title: note.title,
+          path,
+          proposal,
+        });
+        continue;
+      }
+      if (unclassified && (want === undefined || want === "unclassified")) {
+        items.push({
+          id: unclassifiedId(note.id),
+          kind: "unclassified",
+          target_id: note.id,
+          confidence: note.confidence,
+          evidence: note.evidence,
+          cross_domain: false,
+          title: note.title,
+          path,
+          proposal: { reasons: note.props.review_reasons ?? [] },
+        });
+        continue;
+      }
+      if (!ambiguous && !unclassified && (want === undefined || want === "unlinked_note")) {
+        items.push({
+          id: noteId(note.id),
+          kind: "unlinked_note",
+          target_id: note.id,
+          confidence: note.confidence,
+          evidence: note.evidence,
+          cross_domain: false,
+          title: note.title,
+          path,
+          proposal: isObject(note.props.ingest_proposal) ? note.props.ingest_proposal : null,
+        });
+      }
     }
   }
 
-  if (want === undefined || want === "promotion" || want === "merge") {
+  if (want === undefined || want === "promotion" || want === "merge" || want === "model_proposal") {
     const working = await store.graph.findNodes({ layer: "working", kind: "entity", excludeStatus: ["archived"] });
     for (const node of working) {
+      const model = isObject(node.props.model_proposal) ? node.props.model_proposal : undefined;
+      if (model && typeof model.id === "string" && node.props.model_rejected !== true && (want === undefined || want === "model_proposal")) {
+        items.push({
+          id: modelId(node.id),
+          kind: "model_proposal",
+          target_id: node.id,
+          confidence: node.confidence,
+          evidence: node.evidence,
+          cross_domain: false,
+          title: node.title,
+          path: null,
+          proposal: { id: model.id },
+        });
+        continue;
+      }
       const promotion = promotionVisible(node, settings);
       if (promotion && (want === undefined || want === "promotion")) {
         items.push({
@@ -185,6 +244,25 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     }
   }
 
+  if (want === undefined || want === "realization") {
+    const entities = await store.graph.findNodes({ kind: "entity", layer: "core", excludeStatus: ["archived"] });
+    for (const node of entities) {
+      if (node.state !== "target" || node.props.realization_rejected === true || !isObject(node.props.realization_candidate)) continue;
+      const candidate = node.props.realization_candidate;
+      items.push({
+        id: realizationId(node.id),
+        kind: "realization",
+        target_id: node.id,
+        confidence: node.confidence,
+        evidence: typeof candidate.evidence === "string" ? [candidate.evidence] : node.evidence,
+        cross_domain: false,
+        title: node.title,
+        path: null,
+        proposal: candidate,
+      });
+    }
+  }
+
   const min = options.minConfidence;
   const filtered = min === undefined ? items : items.filter((item) => item.confidence !== null && item.confidence >= min);
   return filtered.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -196,14 +274,22 @@ async function itemOrThrow(store: Store, settings: GraphSettings, id: string): P
   return found;
 }
 
+const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
+
 /** Refuse a decision that has no graph operation. Call this before the autonomy gate. */
 export function checkReviewDecision(item: ReviewItem, decision: ReviewDecision): void {
-  if (decision === "reassign") throw new ReviewError("conflict", "No graph operation reassigns a review item.");
+  if (decision === "reassign") {
+    if (!NOTE_KINDS.has(item.kind)) throw new ReviewError("conflict", "Reassign applies to a note in the review queue.");
+    return;
+  }
   if (decision === "merge" && item.kind !== "merge") throw new ReviewError("conflict", "Merge applies to a merge proposal.");
   if (item.kind === "unlinked_note" && decision === "reject") {
     throw new ReviewError("conflict", "Reject does not apply to an unlinked note. Ignore is not this endpoint.");
   }
   if (item.kind === "unlinked_note") throw new ReviewError("conflict", "No graph operation confirms an unlinked note.");
+  if ((item.kind === "ambiguous" || item.kind === "unclassified") && decision === "confirm") {
+    throw new ReviewError("conflict", "Confirm does not link a note. Reassign writes the domain.");
+  }
 }
 
 async function confirmItem(store: Store, model: ModelLoadResult, settings: GraphSettings, item: ReviewItem): Promise<DecideResult["results"][number]> {
@@ -225,6 +311,15 @@ async function confirmItem(store: Store, model: ModelLoadResult, settings: Graph
     await mergeWorking(store, model, settings, item.target_id, into);
     return { id: item.id, kind: item.kind, outcome: "merged" };
   }
+  if (item.kind === "realization") {
+    await realize(store, model, item.target_id);
+    await store.graph.updateNode(item.target_id, { props: { realization_candidate: null } });
+    return { id: item.id, kind: item.kind, outcome: "realized" };
+  }
+  if (item.kind === "model_proposal") {
+    await store.graph.updateNode(item.target_id, { props: { model_proposal: null, model_accepted: true } });
+    return { id: item.id, kind: item.kind, outcome: "confirmed" };
+  }
   throw new ReviewError("conflict", "No graph operation confirms an unlinked note.");
 }
 
@@ -242,25 +337,54 @@ async function rejectItem(store: Store, settings: GraphSettings, item: ReviewIte
     await store.graph.updateNode(item.target_id, { props: { merge_rejected: true, merge_proposal: null } });
     return { id: item.id, kind: item.kind, outcome: "rejected" };
   }
+  if (item.kind === "ambiguous" || item.kind === "unclassified") {
+    await store.graph.updateNode(item.target_id, {
+      props: { classification_rejected: true, ambiguous_classification: null, unclassified: null },
+    });
+    return { id: item.id, kind: item.kind, outcome: "rejected" };
+  }
+  if (item.kind === "model_proposal") {
+    await store.graph.updateNode(item.target_id, { props: { model_rejected: true, model_proposal: null } });
+    return { id: item.id, kind: item.kind, outcome: "rejected" };
+  }
+  if (item.kind === "realization") {
+    await store.graph.updateNode(item.target_id, { props: { realization_rejected: true, realization_candidate: null } });
+    return { id: item.id, kind: item.kind, outcome: "rejected" };
+  }
   throw new ReviewError("conflict", "Reject does not apply to an unlinked note. Ignore is not this endpoint.");
+}
+
+async function reassignItem(store: Store, model: ModelLoadResult, item: ReviewItem, domain: string): Promise<DecideResult["results"][number]> {
+  if (!model.domains.some((entry) => entry.id === domain)) {
+    throw new ReviewError("bad-param", `Domain "${domain}" is not in the model.`);
+  }
+  await store.graph.updateNode(item.target_id, {
+    domain,
+    props: {
+      assigned_domain: domain,
+      review_decision: "reassign",
+      ambiguous_classification: null,
+      unclassified: null,
+    },
+  });
+  return { id: item.id, kind: item.kind, outcome: "reassigned" };
 }
 
 /**
  * Write one review decision to the graph, or confirm every item at or above `minConfidence` when `id` is `bulk`.
- * Reassign is refused. No operation in this module links an unlinked note.
+ * Reassign writes the chosen domain on the note (01 · Review queue). Confirm does not link an unlinked note.
  */
 export async function decideReviewItem(store: Store, model: ModelLoadResult, settings: GraphSettings, request: DecideRequest): Promise<DecideResult> {
   if (!(REVIEW_DECISIONS as readonly string[]).includes(request.decision)) {
     throw new ReviewError("bad-param", `decision must be one of ${REVIEW_DECISIONS.join(", ")}.`);
   }
-  if (request.decision === "reassign") throw new ReviewError("conflict", "No graph operation reassigns a review item.");
   if (request.id === BULK_REVIEW_ID) {
     if (request.decision !== "confirm") throw new ReviewError("bad-param", "Bulk-accept only confirms items.");
     if (request.minConfidence === undefined) throw new ReviewError("bad-param", "Bulk-accept needs min_confidence.");
     checkShare(request.minConfidence, "min_confidence");
     const min = request.minConfidence;
     return store.graph.atomic(async () => {
-      const chosen = (await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= min && item.kind !== "unlinked_note");
+      const chosen = (await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= min && BULK_KINDS.has(item.kind));
       const results: DecideResult["results"] = [];
       for (const item of chosen) results.push(await confirmItem(store, model, settings, item));
       return { id: BULK_REVIEW_ID, decision: "confirm" as const, applied: results.length > 0, results };
@@ -268,6 +392,11 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
   }
   const item = await itemOrThrow(store, settings, request.id);
   checkReviewDecision(item, request.decision);
+  if (request.decision === "reassign") {
+    if (typeof request.domain !== "string" || request.domain === "") throw new ReviewError("bad-param", "Reassign needs a domain.");
+    const outcome = await reassignItem(store, model, item, request.domain);
+    return { id: item.id, decision: request.decision, applied: true, results: [outcome] };
+  }
   const outcome = await (request.decision === "reject" ? rejectItem(store, settings, item) : confirmItem(store, model, settings, item));
   // Confirm of a merge proposal is the same write as merge. Both call mergeWorking.
   if (request.decision === "confirm" && item.kind === "merge") outcome.outcome = "merged";

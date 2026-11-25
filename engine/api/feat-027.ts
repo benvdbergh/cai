@@ -8,7 +8,10 @@ const nullableStr: JsonSchema = { type: ["string", "null"] };
 const nullableNum: JsonSchema = { type: ["number", "null"] };
 const bool: JsonSchema = { type: "boolean" };
 const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
-const kind: JsonSchema = { type: "string", enum: ["edge", "unlinked_note", "promotion", "merge"] };
+const kind: JsonSchema = {
+  type: "string",
+  enum: ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"],
+};
 const decision: JsonSchema = { type: "string", enum: ["confirm", "reject", "merge", "reassign"] };
 
 const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties)): JsonSchema => ({
@@ -45,7 +48,7 @@ export const feat027Operations: Operation[] = [
     tool: {
       name: "list_review_items",
       description:
-        "List items that wait for a person. Include core edges stored below the trust threshold. Include unlinked notes. Include promotion proposals and merge proposals stored on a working node. The list does not show a propose-level write that was not stored. Ambiguous classifications, model proposals, and realization candidates are absent until they are stored.",
+        "List items that wait for a person. The list is a query over the graph. It includes edges, unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
       readOnly: true,
     },
   },
@@ -55,16 +58,17 @@ export const feat027Operations: Operation[] = [
     path: "/review/{id}/decide",
     summary: "Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027).",
     pathParams: {
-      id: {
+        id: {
         type: "string",
         minLength: 1,
-        description: "A queue id (edge:<id>, note:<id>, promotion:<id>, merge:<id>) or bulk.",
+        description: "A queue id or bulk.",
       },
     },
     body: object(
       {
-        decision: { ...decision, description: "confirm, reject, or merge. reassign is refused. ignore is not this endpoint." },
+        decision: { ...decision, description: "confirm, reject, merge, or reassign. ignore is not this endpoint." },
         min_confidence: { ...confidence, description: "Required when id is bulk. Confirms items at or above this confidence." },
+        domain: { ...str, description: "Domain id. Required when decision is reassign." },
       },
       ["decision"],
     ),
@@ -77,14 +81,17 @@ export const feat027Operations: Operation[] = [
         // Success sends the review decision. A queued call sends {class, level, reason} instead.
         decision: { description: "confirm, reject, or merge. When status is queued, this is the autonomy decision." },
         applied: bool,
-        results: { type: "array", items: object({ id: str, kind, outcome: { type: "string", enum: ["confirmed", "rejected", "merged"] } }) },
+        results: {
+          type: "array",
+          items: object({ id: str, kind, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } }),
+        },
         status: { type: "string", enum: ["queued"] },
       },
     },
     tool: {
       name: "resolve_review_item",
       description:
-        "Decide one review item. confirm of an edge sets its confidence to 1. reject of an edge keeps it rejected. confirm of a promotion promotes the working node. confirm or merge of a merge proposal merges it into the stored core node. Use id bulk with decision confirm and min_confidence to confirm every listed item at or above that confidence. reassign is refused. ignore is not this tool.",
+        "Decide one review item. confirm of an edge sets its confidence to 1. reject of an edge keeps it rejected. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
       readOnly: false,
     },
     actionClass: "review.decide",

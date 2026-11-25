@@ -22,15 +22,15 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 
 | | |
 | --- | --- |
-| **Current phase** | Phase 1 (Engine), in progress; the open Phase 0 model tasks run alongside it (D48) |
+| **Current phase** | Phase 2 (Model and ingest) is in progress. The Phase 2 entry is still open (D48). |
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
 | **Phase 0 tasks still open** | Set up the first workspace; move the CAI skill's guidance into `methods/`; pick the first three stakeholder questions (D39); draft and review the first model. They no longer block Phase 1 (D48) |
 | **Phase 1 exit gate** | Met: caid search scores 83 of 90 after a backup restore, against the keyword baseline's 80 (FEAT-014, `tests/fixtures/benchmark/v1/caid-search.json`). FEAT-016, FEAT-019 and FEAT-020 are implemented. Confirming the impact defaults against the benchmark is still open. The endpoints of 05 that no task owned yet are listed as G5 |
-| **Before Phase 2 can start** | Phase 1 exit gate met; first model reviewed (D48) |
+| **Before Phase 2 can start** | The Phase 1 exit gate is met. The first model review is still open (D48). Phase 2 work is in progress. |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
-| **Last updated** | Nov 24, 2026 |
+| **Last updated** | Nov 25, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -133,14 +133,14 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 
 - [ ] Entry: the first model is reviewed (D48)
 - [x] Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content (FEAT-022)
-- [x] Scan, plan and apply (FEAT-023). Apply does not move files. A batch record keeps a null commit.
+- [x] Scan, plan and apply (FEAT-023). Apply moves a note into the domain tree and records one Git commit.
 - [x] Domain-first classifier (FEAT-024)
 - [x] Extraction from meeting notes and saved emails (FEAT-025). Q7 and Q8 are not decided.
 - [x] Ingest items and batches with revert (FEAT-026). Q9 is not decided. FEAT-021 ignore stays.
-- [x] Review queue (FEAT-027). Reassign is refused. Unstored propose-level writes are absent.
+- [x] Review queue (FEAT-027). The queue lists stored edges, notes, promotions, merges, model proposals, and realization candidates. Reassign writes the domain.
 - [x] Session recorder (FEAT-028)
 - [x] Inbox classification (FEAT-029)
-- [x] Per-folder enforcement (FEAT-030). The commit gate stays open. Tier 1 link blocking stays open.
+- [x] Per-folder enforcement (FEAT-030). Graduation writes `validation.enforced_folders`. `cai check` blocks Tier 1 errors and new unlinked notes in those folders.
 - [x] Domain methods, cross-reference method and generated domain skills (FEAT-031)
 - [ ] Verify assumption A5 and start tuning defaults (A8). A5 does not hold (DEV-002, Nov 24, 2026). A8 stays open.
 - [ ] Email replay on the real vault (D43): take a set of real day-to-day emails, let an agent working through cai draft a response with cited node IDs, compare each with the user's own response and score it correct, partly correct or wrong. Results stay in the private migration baseline; they feed the tuning of defaults (A8). FEAT-032 scores a local file only. This checkbox stays open.
@@ -279,6 +279,7 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 25, 2026.** Phase 2 is in progress. Apply moves files and records a Git commit. The review queue stores the 01 ·8 items and re-checks promote, merge, realize, and model change. Graduation writes `validation.enforced_folders`. `cai check` blocks in those folders. Specs stay proposed. The Phase 2 entry and the exit gate stay open.
 - **Nov 24, 2026.** Phase 2 records FEAT-022, FEAT-023, FEAT-024, FEAT-025, FEAT-026, FEAT-027, FEAT-028, FEAT-029, FEAT-030, FEAT-031, FEAT-032 and FEAT-033. The exit gate stays open. Q7, Q8 and Q9 stay open.
 - **Nov 24, 2026.** Phase 2 stays not started. The first model review stays open. An agent ignore is queued. The ignore mark stays one generic `props.ignored` value.
 - **Nov 24, 2026.** A typed node read reports `ignored` as true when generic props hold that mark. The mark stays on the generic row. The Note table has no `ignored` column.

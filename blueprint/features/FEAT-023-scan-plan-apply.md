@@ -82,8 +82,8 @@ interface IngestBatchRecord {
 - AC-023.2: Given a note under a domain root, when a plan is built, then the plan proposes a domain, minimal front matter, a type, a placement and links, each with confidence and evidence, and the note file is unchanged.
 - AC-023.3: Given a loaded model, when the default classifier reads a path under a domain root, then it proposes that domain with confidence 0.5 and method `folder`; a path outside every root has domain null, ambiguous true and confidence 0.
 - AC-023.4: Given an ambiguous note, when the plan is built and a user applies with `dry_run` false, then the note is on the review list, its diff is empty, and the file is unchanged.
-- AC-023.5: Given a planned note, when apply runs with `dry_run` omitted or true, then nothing is written; when a user applies with `dry_run` false, then the file gains `entity_id` and the missing front matter keys, the graph has a note node, an entity node and a link, and `.state/ingest-batches.json` gains one record with `commit` null.
-- AC-023.6: Given a planned note, when an agent applies with `dry_run` false, then the file and the graph stay unchanged.
+- AC-023.5: Given a planned note, when apply runs with `dry_run` omitted or true, then nothing is written. When a user applies with `dry_run` false, the file moves into the domain tree, the file gains `entity_id` and the missing front matter keys, the graph has a note node, an entity node and a link, and `.state/ingest-batches.json` gains one record whose `commit` is that Git commit.
+- AC-023.6: Given a planned note, when an agent applies with `dry_run` false at the default level, then the file stays unchanged and the answer is queued.
 - AC-023.7: Given notes in two folders, when a user applies one folder, then only notes in that folder change.
 - AC-023.8: Given an existing front matter key, when a plan is built, then the diff does not replace that key; a legacy alias is a removal in the diff, and apply removes only that key.
 - AC-023.9: Given linked, planned and ambiguous notes, when the plan is built, then the counts per folder and per domain name linked, planned and review.
@@ -95,13 +95,13 @@ interface IngestBatchRecord {
 
 Proposed defaults, used by this slice until the product owner decides:
 
-- **Apply does not move files.** The plan shows the placement. G5 owns rename and move.
-- **An agent apply does not write.** FEAT-006 can let `ingest.apply` run at `auto`. This slice waits for that decision. The handler writes only for actor `user`.
+- **Apply moves the file.** The plan shows the placement. Apply moves the note into that folder and records one Git commit.
+- **Apply uses the ingest.apply gate.** The default level is propose. At auto, an item at or above `confidence.auto` is applied. The rest are queued. A user apply executes.
 - **One type in the domain is the proposal.** Several types use a single placement match. Otherwise the note is ambiguous.
 - **A missing `note_kind` becomes `note`.** A file whose name starts with `_` becomes `hub`.
 - **A missing `summary` becomes the title.**
 - **Apply does not chunk or embed.** The next FEAT-013 run does that.
-- **The batch file is a JSON list** at `.state/ingest-batches.json`. `commit` stays null. This slice does not revert Git.
+- **The batch file is a JSON list** at `.state/ingest-batches.json`. `commit` is the Git commit id. Revert stays FEAT-026.
 - **A folder argument includes its subfolders.**
 
 ## Implementation notes
@@ -110,4 +110,4 @@ Built beside this proposal for review. Tests name `AC-023.n`.
 
 - `scanVault`, `planVault` and `applyVault` live in `engine/ingest/plan/`. `defaultClassify` is the folder default.
 - `feat023Operations` lives in `engine/api/feat-023.ts`. `feat023Handlers` lives in `engine/caid/routes-023.ts`. `feat023Tools` lives in `mcp/tools-023.ts`.
-- The live registry and `engine/caid/service.ts` do not include these operations yet. Add the operations and the handlers in one change. cai-mcp then lists `ingest_plan` and `ingest_apply` from the registry.
+- The live registry and `engine/caid/service.ts` include these operations. cai-mcp lists `ingest_plan` and `ingest_apply` from the registry.

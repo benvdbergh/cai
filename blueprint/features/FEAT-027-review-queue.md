@@ -29,16 +29,17 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 5. A promotion item is a live working node with `props.promotion_proposal`. After a rejection the item returns only when its evidence has grown by `promotion.min_evidence`.
 6. A merge item is a live working node whose `props.merge_proposal` is an object with `into`.
 7. A `set_edges` call or a `remember` call held at level propose is not stored. The list does not show it.
-8. An ambiguous classification is not stored. The list does not show it.
-9. A model proposal is not stored. The list does not show it.
-10. A realization candidate is not stored. The list does not show it. Do not call `realize`.
+8. An ambiguous classification is a note with `props.ambiguous_classification`. The list shows it. The file is not written.
+9. A model proposal is a working node with `props.model_proposal`. The list shows it.
+10. A realization candidate is a target node with `props.realization_candidate`. Confirm calls `realize`.
 11. Confirm of an edge calls `acceptEdge`. The confidence becomes 1. The edge leaves the queue. A queued successor also closes the edge it replaces.
 12. Reject of an edge calls `rejectEdge`. The edge stays rejected. A later automated `proposeEdge` does not revive it.
 13. Confirm of a promotion calls `promote` with the stored type and confidence. Reject of a promotion calls `rejectPromotion`.
 14. Confirm or merge of a merge proposal calls `mergeWorking` with the stored `into`. Reject sets `props.merge_rejected` to true and sets `props.merge_proposal` to null. This slice does not write `props.merge_proposal` again.
-15. Reassign has no graph operation. The call is refused. Confirm of an unlinked note is refused. Reject of an unlinked note is refused. Ignore is not this endpoint.
+15. Reassign writes the domain on an unclassified, ambiguous, or unlinked note. Confirm of an unlinked note is refused. Reject of an unlinked note is refused. Ignore is not this endpoint.
 16. Bulk-accept uses id `bulk` and decision confirm. It confirms each listed item whose confidence is a number at or above `min_confidence`. A note has no confidence. A note is left out. One transaction writes the confirms.
 17. The call uses class `review.decide`. A user call executes. A blocked agent call is refused. An agent call at level propose is answered queued. Nothing is written.
+18. Confirm of a promotion also uses `working.promote`. Confirm of a merge also uses `working.merge`. A queued class does not write.
 18. The queue id is `edge:<id>`, `note:<id>`, `promotion:<id>`, or `merge:<id>`.
 
 ## Acceptance criteria
@@ -52,11 +53,11 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 - AC-027.7: Given a merge proposal, when a person merges it, then `mergeWorking` archives the working node. When a person rejects it, the proposal is cleared and the item leaves the queue.
 - AC-027.8: Given queued edges at confidence 0.5 and 0.65, when bulk-accept runs at `min_confidence` 0.6, then only the 0.65 edge is confirmed.
 - AC-027.9: Given `review.decide` at propose, when an agent confirms an edge, then the answer is queued and the edge stays. When a user confirms it, the edge leaves the queue. Given `review.decide` blocked for a domain, an agent confirm there is refused.
-- AC-027.10: Given a target node and a reassign or ignore decision, when the queue is listed, then the target node is absent. Reassign is refused. Ignore is refused.
+- AC-027.10: Given a target node without a realization candidate, when the queue is listed, then the target node is absent. Reassign of an edge is refused. Ignore is refused. Reassign of an ambiguous note writes the domain.
 
 ## Open questions
 
-- **Reassign.** 01 names reassign. No graph operation reassigns an item. The call is refused until 01 names the operation.
+- **Reassign.** 01 names reassign. The call writes the chosen domain on the note. It does not link the note.
 - **Unlinked note.** No operation links the note. Confirm and reject are refused. Ignore stays on FEAT-021.
 - **Realization.** No stored candidate exists. This slice does not call `realize`.
 - **Held writes.** A propose-level `set_edges` or `remember` answer is not stored. The list cannot show it.

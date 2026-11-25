@@ -286,6 +286,94 @@ describe("review queue (FEAT-027)", () => {
     });
   });
 
+  it("an agent confirm of a promotion waits on working.promote, and a user confirm promotes", async () => {
+    await withGraph(async (g) => {
+      await entities(g.store, ["AP-1"]);
+      await g.store.graph.writeNode({
+        id: "MEM-P",
+        kind: "entity",
+        layer: "working",
+        type: "fact",
+        title: "Promote me",
+        status: "active",
+        evidence: ["a.md", "b.md"],
+        props: { promotion_proposal: { type: "App", confidence: 0.8, by: "agent" } },
+      });
+      const handlers = reviewHandlers({
+        store: g.store,
+        model: g.model,
+        settings: S,
+        autonomy: new AutonomyGate(readAutonomySettings({}), join(g.dir, ".state", "logs", "actions.jsonl")),
+      });
+      const queued = await handlers["review.decide"]!({
+        params: { id: "promotion:MEM-P" },
+        query: {},
+        body: { decision: "confirm" },
+        actor: "agent",
+      });
+      expect(queued).toMatchObject({ status: "queued", decision: { class: "working.promote", level: "propose" } });
+      expect((await g.store.graph.getNode("MEM-P"))?.status).not.toBe("archived");
+      const applied = await handlers["review.decide"]!({
+        params: { id: "promotion:MEM-P" },
+        query: {},
+        body: { decision: "confirm" },
+        actor: "user",
+      });
+      expect(applied).toMatchObject({ applied: true });
+      expect((await g.store.graph.getNode("MEM-P"))?.status).toBe("archived");
+    });
+  });
+
+  it("reassign writes the domain on an ambiguous note, and an edge reassign is refused", async () => {
+    await withGraph(async (g) => {
+      await g.store.graph.writeNode({
+        id: "NOTE-AMB",
+        kind: "note",
+        layer: "core",
+        title: "Which domain",
+        status: "active",
+        confidence: 0.5,
+        note: { path: "inbox/which.md", note_kind: "note" },
+        props: { ambiguous_classification: { domain: null, type: null, confidence: 0.5, reasons: ["The domain is ambiguous."] } },
+      });
+      const before = await listReviewItems(g.store, S);
+      expect(before.map((item) => item.kind)).toContain("ambiguous");
+      const result = await decideReviewItem(g.store, g.model, S, { id: "ambiguous:NOTE-AMB", decision: "reassign", domain: "org" });
+      expect(result.results[0]).toMatchObject({ outcome: "reassigned" });
+      const node = await g.store.graph.getNode("NOTE-AMB");
+      expect(node?.domain).toBe("org");
+      expect(node?.props.assigned_domain).toBe("org");
+      expect(node?.props.review_decision).toBe("reassign");
+      expect((await listReviewItems(g.store, S)).some((item) => item.kind === "ambiguous")).toBe(false);
+    });
+  });
+
+  it("lists a stored model proposal and a stored realization candidate", async () => {
+    await withGraph(async (g) => {
+      await g.store.graph.writeNode({
+        id: "MEM-MODEL",
+        kind: "entity",
+        layer: "working",
+        type: "model",
+        title: "proposal-1",
+        status: "active",
+        props: { model_proposal: { id: "proposal-1" } },
+      });
+      await g.store.graph.writeNode({
+        id: "AP-9",
+        kind: "entity",
+        layer: "core",
+        type: "App",
+        state: "target",
+        title: "Future app",
+        status: "active",
+      });
+      await g.store.graph.updateNode("AP-9", { props: { realization_candidate: { evidence: "systems/future.md" } } });
+      const items = await listReviewItems(g.store, S);
+      expect(items.map((item) => item.kind).sort()).toEqual(["model_proposal", "realization"]);
+    });
+  });
+
   it("does not list a target node, and reassign and ignore are refused", async () => {
     // covers: AC-027.10
     await withGraph(async (g) => {

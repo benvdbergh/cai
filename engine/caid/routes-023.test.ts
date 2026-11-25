@@ -1,8 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "../api/errors.ts";
+import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
 import { loadModel } from "../model/load.ts";
 import { openStore, type Store } from "../store/index.ts";
 import { parseNote } from "../ingest/parse.ts";
@@ -37,9 +39,17 @@ describe("FEAT-023 routes", () => {
     put(root, "vault/systems/desk.md", "---\ntitle: Desk\n---\n\nSells tickets.\n");
     const model = loadModel(root);
     expect(model.valid).toBe(true);
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "Ferry Tester"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", ["config", "user.email", "tester@ferry.example"], { cwd: root, stdio: "ignore" });
     const store = await openStore(root, model, OPTS);
     stores.push(store);
-    const handlers = feat023Handlers({ workspace: root, model, store });
+    const handlers = feat023Handlers({
+      workspace: root,
+      model,
+      store,
+      autonomy: new AutonomyGate(readAutonomySettings({}), join(root, ".state", "logs", "actions.jsonl")),
+    });
     expect(Object.keys(handlers).sort()).toEqual(["ingest.apply", "ingest.plan", "ingest.scan"]);
     const call = (body: Record<string, unknown>, actor: "user" | "agent") =>
       handlers["ingest.apply"]!({ params: {}, query: {}, body, actor });
@@ -48,8 +58,8 @@ describe("FEAT-023 routes", () => {
     expect(dry).toMatchObject({ applied: false, dry_run: true });
     expect(readFileSync(join(root, "vault/systems/desk.md"), "utf8")).not.toContain("entity_id");
 
-    const agent = (await call({ dry_run: false }, "agent")) as { applied: boolean; held?: string };
-    expect(agent).toMatchObject({ applied: false, held: "Only a user can apply." });
+    const agent = (await call({ dry_run: false }, "agent")) as { applied: boolean; status?: string; decision?: { class: string; level: string } };
+    expect(agent).toMatchObject({ applied: false, status: "queued", decision: { class: "ingest.apply", level: "propose" } });
     expect(readFileSync(join(root, "vault/systems/desk.md"), "utf8")).not.toContain("entity_id");
 
     const user = (await call({ dry_run: false }, "user")) as { applied: boolean; written: string[] };

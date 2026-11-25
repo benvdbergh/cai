@@ -18,14 +18,18 @@ import {
   ReviewError,
 } from "../review/index.ts";
 import type { Store } from "../store/index.ts";
+import { applyProposal, ProposalError } from "../model/propose/index.ts";
 import { WorkingError } from "../working/index.ts";
 import type { Handler, RequestContext } from "./service.ts";
+import { loadStoredProposal, saveStoredProposal } from "./routes-022.ts";
 
 export interface ReviewRouteContext {
   store: Store;
   model: ModelLoadResult;
   settings: GraphSettings;
   autonomy: AutonomyGate;
+  /** Workspace folder. Confirm of a model proposal writes the model files here. */
+  workspaceDir?: string;
 }
 
 const API_CODE: Record<string, ErrorCode> = {
@@ -83,8 +87,64 @@ async function domainOf(store: Store, model: ModelLoadResult, item: ReviewItem):
   return (await store.graph.getNode(item.target_id))?.domain ?? undefined;
 }
 
-function actionFor(item: ReviewItem, decision: string, domain: string | undefined): Omit<Action, "actor" | "profile"> {
-  return { class: "review.decide", ...(domain ? { domain } : {}), targets: [item.id], summary: `${decision} ${item.id}` };
+/**
+ * The review decision uses `review.decide`.
+ * A confirm that promotes or merges also uses `working.promote` or `working.merge` (01 · Autonomy levels).
+ * A confirm that realizes a target uses `target.realize`. A model confirm uses `model.change`.
+ */
+function actionsFor(item: ReviewItem, decision: string, domain: string | undefined): Omit<Action, "actor" | "profile">[] {
+  const review: Omit<Action, "actor" | "profile"> = {
+    class: "review.decide",
+    ...(domain ? { domain } : {}),
+    targets: [item.id],
+    summary: `${decision} ${item.id}`,
+  };
+  const follow: Omit<Action, "actor" | "profile">[] = [];
+  if (decision === "confirm" && item.kind === "promotion") {
+    const type = typeof item.proposal?.type === "string" ? item.proposal.type : undefined;
+    follow.push({
+      class: "working.promote",
+      ...(domain ? { domain } : {}),
+      ...(type ? { target_type: type } : {}),
+      ...(item.confidence !== null ? { confidence: item.confidence } : {}),
+      targets: [item.target_id],
+      summary: `promote ${item.target_id}`,
+    });
+  }
+  if ((decision === "confirm" || decision === "merge") && item.kind === "merge") {
+    const into = typeof item.proposal?.into === "string" ? item.proposal.into : item.target_id;
+    follow.push({
+      class: "working.merge",
+      ...(domain ? { domain } : {}),
+      targets: [item.target_id, into],
+      summary: `merge ${item.target_id}`,
+    });
+  }
+  if (decision === "confirm" && item.kind === "realization") {
+    follow.push({
+      class: "target.realize",
+      ...(domain ? { domain } : {}),
+      targets: [item.target_id],
+      summary: `realize ${item.target_id}`,
+    });
+  }
+  if (decision === "confirm" && item.kind === "model_proposal") {
+    follow.push({
+      class: "model.change",
+      targets: [item.target_id],
+      summary: `apply model proposal ${item.target_id}`,
+    });
+  }
+  return [review, ...follow];
+}
+
+/** Run each class in order. The first queued class stops the write. A refusal throws. */
+function firstQueue(autonomy: AutonomyGate, ctx: RequestContext, actions: Omit<Action, "actor" | "profile">[]): Decision | undefined {
+  for (const action of actions) {
+    const result = gate(autonomy, ctx, action);
+    if (result.outcome === "queue") return result;
+  }
+  return undefined;
 }
 
 /** Handlers keyed by feat027Operations ids. caid serves them when the integrator registers both. */
@@ -110,10 +170,12 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
 
     "review.decide": async (ctx) => {
       try {
-        requireFields(ctx.body, new Set(["decision", "min_confidence"]));
+        requireFields(ctx.body, new Set(["decision", "min_confidence", "domain"]));
         const decision = REVIEW_DECISIONS.find((item) => item === ctx.body.decision);
         if (decision === undefined) throw new ReviewError("bad-param", `decision must be one of ${REVIEW_DECISIONS.join(", ")}. Ignore is not this endpoint.`);
         const minConfidence = confidenceOf(ctx.body.min_confidence, "min_confidence");
+        const domainName = typeof ctx.body.domain === "string" ? ctx.body.domain : undefined;
+        if (ctx.body.domain !== undefined && domainName === undefined) throw new ReviewError("bad-param", "domain must be a domain id.");
         const id = ctx.params.id ?? "";
         if (id === "") throw new ReviewError("bad-param", "The review id is required.");
 
@@ -122,25 +184,52 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           if (decision !== "confirm" || minConfidence === undefined) {
             return await decideReviewItem(store, model, settings, { id, decision, ...(minConfidence !== undefined ? { minConfidence } : {}) });
           }
-          const selected = (await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= minConfidence && item.kind !== "unlinked_note");
-          const actions = await Promise.all(selected.map(async (item) => actionFor(item, decision, await domainOf(store, model, item))));
+          const selected = (await listReviewItems(store, settings)).filter(
+            (item) => item.confidence !== null && item.confidence >= minConfidence && (item.kind === "edge" || item.kind === "promotion" || item.kind === "merge" || item.kind === "realization"),
+          );
+          const actions = (await Promise.all(selected.map(async (item) => actionsFor(item, decision, await domainOf(store, model, item))))).flat();
           if (actions.length === 0) actions.push({ class: "review.decide", targets: [BULK_REVIEW_ID], summary: `bulk-accept above ${minConfidence}` });
           const refused = actions.find((action) => decide(autonomy.settings, actor(action)).outcome === "refuse");
           if (refused) gate(autonomy, ctx, refused);
-          const held = actions.find((action) => decide(autonomy.settings, actor(action)).outcome === "queue");
-          if (held) return queued(gate(autonomy, ctx, held));
-          for (const action of actions) gate(autonomy, ctx, action);
+          const held = firstQueue(autonomy, ctx, actions);
+          if (held) return queued(held);
           return await decideReviewItem(store, model, settings, { id, decision, minConfidence });
         }
 
-        if (decision === "reassign") throw new ReviewError("conflict", "No graph operation reassigns a review item.");
         const item = (await listReviewItems(store, settings)).find((entry) => entry.id === id);
         if (!item) throw new ReviewError("not-found", `Review item "${id}" is not in the queue.`);
         checkReviewDecision(item, decision);
-        const action = actionFor(item, decision, await domainOf(store, model, item));
-        const result = gate(autonomy, ctx, action);
-        if (result.outcome === "queue") return queued(result);
-        return await decideReviewItem(store, model, settings, { id, decision, ...(minConfidence !== undefined ? { minConfidence } : {}) });
+        if (decision === "reassign" && domainName === undefined) throw new ReviewError("bad-param", "Reassign needs a domain.");
+        const held = firstQueue(autonomy, ctx, actionsFor(item, decision, domainName ?? (await domainOf(store, model, item))));
+        if (held) return queued(held);
+        if (decision === "confirm" && item.kind === "model_proposal" && c.workspaceDir) {
+          const proposalId = typeof item.proposal?.id === "string" ? item.proposal.id : "";
+          const proposal = loadStoredProposal(c.workspaceDir, proposalId);
+          if (!proposal) throw new ReviewError("not-found", `Proposal "${proposalId}" does not exist.`);
+          let applied: { status: string };
+          try {
+            applied = applyProposal(c.workspaceDir, proposal);
+          } catch (error) {
+            if (error instanceof ProposalError) throw new ReviewError("conflict", error.message);
+            throw error;
+          }
+          if (applied.status === "held") {
+            return queued({
+              class: "model.change",
+              level: "propose",
+              outcome: "queue",
+              notify: false,
+              reason: "The proposal names affected nodes. The model files stay unchanged.",
+            });
+          }
+          saveStoredProposal(c.workspaceDir, { ...proposal, status: "applied" });
+        }
+        return await decideReviewItem(store, model, settings, {
+          id,
+          decision,
+          ...(minConfidence !== undefined ? { minConfidence } : {}),
+          ...(domainName !== undefined ? { domain: domainName } : {}),
+        });
       } catch (e) {
         asApi(e);
       }

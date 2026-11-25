@@ -4,7 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "../api/errors.ts";
 import { decide, type Action, type AutonomyGate, type Decision } from "../autonomy/index.ts";
+import { mintId } from "../graph/ids.ts";
 import { applyProposal, migrateTypedSchema, parseProposalRequest, proposeFromContent, ProposalError, readModelVersion, type ModelProposal } from "../model/propose/index.ts";
+import type { Store } from "../store/index.ts";
 import type { Handler, RequestContext } from "./service.ts";
 
 export interface ProposalRouteContext {
@@ -12,6 +14,8 @@ export interface ProposalRouteContext {
   autonomy: AutonomyGate;
   /** Node ids that use a type. The handler asks once per named type. */
   nodesOfType(type: string): Promise<readonly string[]>;
+  /** When set, a proposal is also stored in the graph so the review queue can list it. */
+  store?: Store;
 }
 
 function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, "actor" | "profile">): Decision {
@@ -31,13 +35,13 @@ function proposalFile(workspaceDir: string, id: string): string {
   return join(workspaceDir, ".state", "model-proposals", `${id}.json`);
 }
 
-function saveProposal(workspaceDir: string, proposal: ModelProposal): void {
+export function saveStoredProposal(workspaceDir: string, proposal: ModelProposal): void {
   const file = proposalFile(workspaceDir, proposal.id);
   mkdirSync(join(workspaceDir, ".state", "model-proposals"), { recursive: true });
   writeFileSync(file, `${JSON.stringify(proposal, null, 2)}\n`);
 }
 
-function loadProposal(workspaceDir: string, id: string): ModelProposal | undefined {
+export function loadStoredProposal(workspaceDir: string, id: string): ModelProposal | undefined {
   try {
     return JSON.parse(readFileSync(proposalFile(workspaceDir, id), "utf8")) as ModelProposal;
   } catch {
@@ -90,7 +94,20 @@ export function modelProposalHandlers(c: ProposalRouteContext): Record<string, H
       } catch (e) {
         asApi(e);
       }
-      saveProposal(c.workspaceDir, proposal);
+      saveStoredProposal(c.workspaceDir, proposal);
+      if (c.store) {
+        await c.store.graph.writeNode({
+          id: mintId("MEM"),
+          kind: "entity",
+          layer: "working",
+          type: "model",
+          title: proposal.id,
+          status: "active",
+          confidence: 1,
+          evidence: [],
+          props: { model_proposal: { id: proposal.id } },
+        });
+      }
       return proposal;
     },
     "model.apply": async (ctx) => {
@@ -98,7 +115,7 @@ export function modelProposalHandlers(c: ProposalRouteContext): Record<string, H
       gate(c.autonomy, ctx, { class: "model.change", summary: "apply model proposal" });
       const id = ctx.body.id;
       if (typeof id !== "string" || id.trim() === "") throw new ApiError("bad-param", "Apply needs a proposal id.");
-      const proposal = loadProposal(c.workspaceDir, id);
+      const proposal = loadStoredProposal(c.workspaceDir, id);
       if (!proposal) throw new ApiError("not-found", `Proposal "${id}" does not exist.`);
       if (proposal.status === "applied") {
         try {
@@ -113,7 +130,7 @@ export function modelProposalHandlers(c: ProposalRouteContext): Record<string, H
       } catch (e) {
         asApi(e);
       }
-      if (result.status === "applied") saveProposal(c.workspaceDir, { ...proposal, status: "applied" });
+      if (result.status === "applied") saveStoredProposal(c.workspaceDir, { ...proposal, status: "applied" });
       return result;
     },
   };

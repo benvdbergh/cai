@@ -67,7 +67,7 @@ Outcome: generic methods live in `methods/`. A run writes one domain skill per d
 The defaults below stand until the product owner decides otherwise.
 
 - **Output folder.** Skills go to `<workspace>/.cai/skills` unless `--out` is set. The folder is not git-ignored in this slice.
-- **Dispatcher.** `cli/commands.ts` still reports `sync-agents` as not available. Wire it in a later change.
+- **Dispatcher.** `cli/commands.ts` calls `sync-agents`. Adapter files stay out of this slice.
 - **Adapters.** 05 also names Claude Code, Cursor and MCP registration files. This slice does not write them.
 
 ## Integrator sentences

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -22,6 +23,14 @@ function tempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "cai-feat023-"));
   temps.push(dir);
   return dir;
+}
+
+function gitRepo(dir: string): void {
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Ferry Tester");
+  git("config", "user.email", "tester@ferry.example");
 }
 
 function put(root: string, path: string, text: string): void {
@@ -316,6 +325,7 @@ describe("FEAT-023 scan, plan and apply", () => {
     // covers: AC-023.12
     const root = tempDir();
     writeVault(root);
+    gitRepo(root);
     put(root, "vault/org/teams/old.md", OLD);
     const { store, model } = await open(root);
     await store.graph.writeNode({
@@ -335,7 +345,7 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(dry.applied).toBe(false);
     expect(dry.dry_run).toBe(true);
     expect(dryTrue.applied).toBe(false);
-    expect(agent).toMatchObject({ applied: false, dry_run: true, held: "Only a user can apply." });
+    expect(agent).toMatchObject({ applied: false, dry_run: false, held: "Apply waits for a person." });
     expect(existsSync(join(root, ".state", "ingest-batches.json"))).toBe(false);
     for (const path of unchanged) expect(readVaultFile(root, path)).toBe(before.get(path));
 
@@ -344,9 +354,10 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(applied.dry_run).toBe(false);
     expect(validate(responseOf("ingest.apply"), applied)).toEqual([]);
     for (const path of unchanged) expect(readVaultFile(root, path)).toBe(before.get(path));
-    expect(existsSync(join(root, "vault/systems/apps/booking.md"))).toBe(false);
+    expect(existsSync(join(root, "vault/systems/booking.md"))).toBe(false);
+    expect(existsSync(join(root, "vault/systems/apps/booking.md"))).toBe(true);
 
-    const booking = parseNote("systems/booking.md", readVaultFile(root, "systems/booking.md"));
+    const booking = parseNote("systems/apps/booking.md", readVaultFile(root, "systems/apps/booking.md"));
     expect(booking.front_matter).toMatchObject({ title: "Ticket desk", owner: "Ada", "template/kind": "daily" });
     expect(booking.front_matter?.confidence).toBeUndefined();
     expect(booking.front_matter?.entity_id).toMatch(/^AP-[0-9a-f]{8}-[0-9a-f]{4}$/);
@@ -355,7 +366,7 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(relief.front_matter?.entity_id).toMatch(/^TM-[0-9a-f]{8}-[0-9a-f]{4}$/);
 
     const notes = (await store.graph.readQuery("MATCH (n:Note) RETURN n.path AS path, n.id AS id")) as { path: string; id: string }[];
-    expect(notes.map((row) => row.path)).toEqual(expect.arrayContaining(["systems/booking.md", "org/teams/relief.md", "org/teams/bridge.md", "org/_org.md"]));
+    expect(notes.map((row) => row.path)).toEqual(expect.arrayContaining(["systems/apps/booking.md", "org/teams/relief.md", "org/teams/bridge.md", "org/_org.md"]));
     const entities = (await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' RETURN n.id AS id, n.title AS title")) as { id: string; title: string }[];
     expect(entities.map((row) => row.title).sort()).toEqual(["Bridge watch", "Relief crew", "Ticket desk"]);
     const edges = (await store.graph.readQuery(
@@ -364,17 +375,18 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(edges).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "org/teams/bridge.md", to: "TM-11111111-2222", role: "primary" }),
-        expect.objectContaining({ path: "systems/booking.md", to: "TM-11111111-2222", role: "supporting" }),
-        expect.objectContaining({ path: "systems/booking.md", to: booking.front_matter?.entity_id, role: "primary" }),
+        expect.objectContaining({ path: "systems/apps/booking.md", to: "TM-11111111-2222", role: "supporting" }),
+        expect.objectContaining({ path: "systems/apps/booking.md", to: booking.front_matter?.entity_id, role: "primary" }),
       ]),
     );
     expect(edges.some((edge) => edge.path === "org/_org.md")).toBe(false);
 
-    const batches = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as { id: string; files: string[]; commit: null; createdAt: string }[];
+    const batches = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as { id: string; files: string[]; commit: string; createdAt: string }[];
     expect(batches).toHaveLength(1);
-    expect(batches[0]).toMatchObject({ commit: null, files: ["org/teams/relief.md", "systems/booking.md"] });
+    expect(batches[0]?.files).toEqual(expect.arrayContaining(["vault/org/teams/relief.md", "vault/systems/booking.md", "vault/systems/apps/booking.md"]));
+    expect(batches[0]?.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(batches[0]?.id).toMatch(/^BATCH-[0-9a-f]{8}-[0-9a-f]{4}$/);
-    expect(typeof batches[0]?.createdAt).toBe("string");
+    expect(execFileSync("git", ["log", "-1", "--format=%B"], { cwd: root, encoding: "utf8" })).toContain(`CAI-Batch: ${batches[0]?.id}`);
 
     await applyVault(root, model, store, { actor: "user", dry_run: false });
     const again = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as unknown[];
@@ -385,13 +397,15 @@ describe("FEAT-023 scan, plan and apply", () => {
     // covers: AC-023.7
     const root = tempDir();
     writeVault(root);
+    gitRepo(root);
     const reliefBefore = readVaultFile(root, "org/teams/relief.md");
     const { store, model } = await open(root);
     const applied = await applyVault(root, model, store, { actor: "user", dry_run: false, folder: "systems" });
-    expect(applied.written).toEqual(["systems/booking.md"]);
+    expect(applied.written).toEqual(["systems/apps/booking.md"]);
     expect(readVaultFile(root, "org/teams/relief.md")).toBe(reliefBefore);
-    expect(parseNote("systems/booking.md", readVaultFile(root, "systems/booking.md")).front_matter?.entity_id).toMatch(/^AP-/);
-    const batches = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as { files: string[] }[];
-    expect(batches[0]?.files).toEqual(["systems/booking.md"]);
+    expect(parseNote("systems/apps/booking.md", readVaultFile(root, "systems/apps/booking.md")).front_matter?.entity_id).toMatch(/^AP-/);
+    const batches = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as { files: string[]; commit: string }[];
+    expect(batches[0]?.files).toEqual(expect.arrayContaining(["vault/systems/booking.md", "vault/systems/apps/booking.md"]));
+    expect(batches[0]?.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 });

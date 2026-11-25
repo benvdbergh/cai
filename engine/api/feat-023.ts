@@ -78,7 +78,7 @@ const planReport = object({
 const batch = object({
   id: str,
   files: list(str),
-  commit: { type: "null" },
+  commit: { type: ["string", "null"] },
   createdAt: str,
 });
 
@@ -95,7 +95,7 @@ const applyBody = object(
     dry_run: {
       type: "boolean",
       default: true,
-      description: "When true, or when omitted, write nothing. Only false writes, and only for a user.",
+      description: "When true, or when omitted, write nothing. False runs the ingest.apply gate.",
     },
   },
   [],
@@ -113,8 +113,9 @@ const applyResponse = object(
     entities_created: list(str),
     links_created: int,
     link_findings: list(object({ path: str, to: str, reason: str })),
+    queued: list(str),
   },
-  ["dry_run", "applied", "plan", "batch", "written", "notes_created", "entities_created", "links_created", "link_findings"],
+  ["dry_run", "applied", "plan", "batch", "written", "notes_created", "entities_created", "links_created", "link_findings", "queued"],
 );
 
 /** Cold-start operations (FEAT-023). Merge them into the registry with their handlers. */
@@ -144,12 +145,12 @@ export const feat023Operations: Operation[] = [
     id: "ingest.apply",
     method: "POST",
     path: "/ingest/apply",
-    summary: "Apply one folder of the plan. The default is a dry run. A user call with dry_run false writes the approved notes.",
+    summary: "Apply one folder of the plan. The default is a dry run. A write follows the ingest.apply gate.",
     body: applyBody,
     response: applyResponse,
     tool: {
       name: "ingest_apply",
-      description: "Apply a folder plan. The default is a dry run. A user call with dry_run false writes the approved notes.",
+      description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items at or above confidence.auto are applied and the rest are queued.",
       readOnly: false,
     },
     actionClass: "ingest.apply",
