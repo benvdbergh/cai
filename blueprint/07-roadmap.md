@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-25
 ---
 
 # 07 — Roadmap & Delivery
@@ -22,15 +22,15 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 
 | | |
 | --- | --- |
-| **Current phase** | Phase 1 (Engine), in progress; the open Phase 0 model tasks run alongside it (D48) |
+| **Current phase** | Phase 2 (Model and ingest) is in progress. The Phase 2 entry is still open (D48). |
 | **Specification** | Rev 4.1, split into the modular documents 00 to 07; no design change pending |
 | **Phase 0 tasks still open** | Set up the first workspace; move the CAI skill's guidance into `methods/`; pick the first three stakeholder questions (D39); draft and review the first model. They no longer block Phase 1 (D48) |
 | **Phase 1 exit gate** | Met: caid search scores 83 of 90 after a backup restore, against the keyword baseline's 80 (FEAT-014, `tests/fixtures/benchmark/v1/caid-search.json`). FEAT-016, FEAT-019 and FEAT-020 are implemented. Confirming the impact defaults against the benchmark is still open. The endpoints of 05 that no task owned yet are listed as G5 |
-| **Before Phase 2 can start** | Phase 1 exit gate met; first model reviewed (D48) |
+| **Before Phase 2 can start** | The Phase 1 exit gate is met. The first model review is still open (D48). Phase 2 work is in progress. |
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
-| **Last updated** | Nov 24, 2026 |
+| **Last updated** | Nov 25, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -74,7 +74,7 @@ The specification does not name an MVP or MLP separately. **v1 is the scope deli
 | --- | --- | --- | --- |
 | 0. Separate | Set up the platform repository and a first workspace; move the CAI skill's generic guidance into `methods/`; draft `domains.yaml`, `types.yaml`, `relations.yaml` and the first overlays. The first model is inspired by the CAI skill and/or proposed by an agent given access to the current vault, then reviewed; this is the first migration step. Generate the synthetic benchmark: two or three fictional company workspaces under `tests/fixtures/`, each with 30 questions and known answer notes, and record the keyword-search baseline (D43) | Synthetic benchmark baseline recorded (the first model review moved to Phase 2's entry, D48) | Exit gate met; model tasks in progress alongside Phase 1 |
 | 1. Engine | caid; autonomy-level enforcement; storage adapters; typed node and relationship tables generated from the model; generic Node and Edge tables (layer, validity, ranking and label columns); the Chunk table and vocabulary-aware Cypher templates; model loader and validation, including domains, roots and hierarchy relations; daily or manual graph backups and restore; generic edge model with confidence and reconciliation; hybrid search with ranking and domain filter; baseline or target state, the relation vocabulary and the impact query; working layer with `remember`, resolution and promotion settings; the vault connector with change detection; ingestion; MCP server; operational CLI | After restoring a graph backup, caid search reaches a top-5 hit rate on the synthetic benchmark at least equal to the Phase 0 keyword baseline, on the same question version (D43) | In progress; exit gate met (83 of 90, Nov 21, 2026); FEAT-016, FEAT-019 and FEAT-020 implemented; confirming the impact defaults is still open (Nov 22, 2026) |
-| 2. Model and ingest | Starts once the first model is reviewed (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | Not started |
+| 2. Model and ingest | Phase 2 is in progress. The first model review is still open (D48). Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content, scan, plan and apply, domain-first classifier, extraction from meeting notes and saved emails, ingest items and batches with revert, review queue, session recorder, inbox classification, per-folder enforcement, domain methods, cross-reference method and generated domain skills | The current vault has every in-scope note resolved (linked, in the review queue, or ignored) under a reviewed model with domains; the first email replay on the real vault is recorded (D43) | In progress. The exit gate is not met. |
 | 3. Studio v1 (VS Code) | Ingest (inbox and bulk adoption), Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query, Viewpoints (create, edit, agent tools, editable diagram layout), Review queue (including model proposals), Notifications, Working memory, Settings (including the autonomy matrix and highlight color), Health overview, Front matter view, Completeness view with matrix, slice and gap lenses, Graph explorer, Workspace wizard, status bar, diagnostics | Fewer than 50 open review items and no failed check in the health overview | Not started |
 | 4. Connectors and automations | Connector interface, then the reference connectors: Jira work items, Confluence links, org chart; source link integrity; connector status in the Studio; automation runner with dry-run; first automations including the domain tree review and question-driven ingestion | A Jira project is in the graph and Confluence pages are linked from notes, both from the platform | Not started |
 | 5. Portability proof | Create a second, fictional workspace with a different domain set and model end to end; agent adapters for a second agent | Second workspace runs with zero engine changes | Not started |
@@ -132,23 +132,24 @@ Tasks break the scope in section 5 into trackable items; the scope column stays 
 ### Phase 2 — Model and ingest
 
 - [ ] Entry: the first model is reviewed (D48)
-- [ ] Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content
-- [ ] Scan, plan and apply
-- [ ] Domain-first classifier
-- [ ] Extraction from meeting notes and saved emails (decide Q7, Q8)
-- [ ] Ingest items and batches with revert (decide Q9) *(ignore only, FEAT-021: a user call to `POST /ingest/items/{id}/decide` stores `props.ignored` on the generic node. An agent call is queued. A typed read reports that mark. Confirm, reject, merge and reassign are not in this slice)*
-- [ ] Review queue *(note: a `set_edges` edge or `remember` call held back at level `propose` is answered `queued` but not stored yet; promotions and merges record theirs on the working node, FEAT-012)*
-- [ ] Session recorder
-- [ ] Inbox classification
-- [ ] Per-folder enforcement
-- [ ] Domain methods, cross-reference method and generated domain skills
-- [ ] Verify assumption A5 and start tuning defaults (A8)
-- [ ] Email replay on the real vault (D43): take a set of real day-to-day emails, let an agent working through cai draft a response with cited node IDs, compare each with the user's own response and score it correct, partly correct or wrong. Results stay in the private migration baseline; they feed the tuning of defaults (A8)
+- [x] Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content (FEAT-022)
+- [x] Scan, plan and apply (FEAT-023). Apply moves a note into the domain tree and records one Git commit.
+- [x] Domain-first classifier (FEAT-024)
+- [x] Extraction from meeting notes and saved emails (FEAT-025). Q7 and Q8 are not decided.
+- [x] Ingest items and batches with revert (FEAT-026). Q9 is not decided. FEAT-021 ignore stays.
+- [x] Review queue (FEAT-027). The queue lists stored edges, notes, promotions, merges, model proposals, and realization candidates. Reassign writes the domain.
+- [x] Session recorder (FEAT-028)
+- [x] Inbox classification (FEAT-029)
+- [x] Per-folder enforcement (FEAT-030). Graduation writes `validation.enforced_folders`. `cai check` blocks Tier 1 errors and new unlinked notes in those folders.
+- [x] Domain methods, cross-reference method and generated domain skills (FEAT-031)
+- [ ] Verify assumption A5 and start tuning defaults (A8). A5 does not hold (DEV-002, Nov 24, 2026). A8 stays open.
+- [ ] Email replay on the real vault (D43): take a set of real day-to-day emails, let an agent working through cai draft a response with cited node IDs, compare each with the user's own response and score it correct, partly correct or wrong. Results stay in the private migration baseline; they feed the tuning of defaults (A8). FEAT-032 scores a local file only. This checkbox stays open.
 - [ ] Exit gate: every in-scope note of the current vault resolved under a reviewed model with domains; the first email replay recorded
 
 **Status (2026-11-24).**
 
 The review finds the ignore mark matches 01, the Phase 2 exit stays open, and the AC-013.4 buffer-pool failure stays open.
+Phase 2 is in progress. The exit gate is not met. Q7, Q8 and Q9 stay open.
 
 ### Phase 3 — Studio v1 (VS Code)
 
@@ -213,10 +214,10 @@ Facts stay with their owning document; this list tracks what is still an assumpt
 | A2 | The embedded database's vector and full-text extensions work as described, including filtered vector search; relationship tables can span several node tables (otherwise one is generated per pair of endpoint types) | 04 · Technology stack | Phase 1 | Verified on Linux, Nov 20, 2026 (`lbug` 0.14.3, `tools/spikes/ladybug/`): one relationship table spans several node tables; vector search, filtered vector search through a projected graph and full-text search work and follow later inserts; export and import keep data and both indexes. Vector results come back unsorted, so queries order by distance. Verified on Windows and Linux CI, Nov 21, 2026 (`@ladybugdb/core` 0.22.3): the 18 store tests pass on both |
 | A3 | Typed storage is worth the cost of keeping generic tables in step; if not, they shrink to the search columns only | 04 · Storage architecture | Phase 1 | Holds, Nov 21, 2026 (`tools/spikes/storage-cost/`, Linux, `@ladybugdb/core` 0.22.3): the typed row adds about 2 ms to a node write (5.9 against 3.8 ms for a generic-only working item) and about 5 ms to an edge write (15 against 10 ms), so a full rebuild of 20,000 nodes costs well under a minute more and an incremental ingest milliseconds. Ingesting a 200-note fixture vault takes about 5 s. The typed tables carry the named queries (FEAT-004), so the generic tables stay as they are |
 | A4 | Ports 7421 and 11434 are defaults and changeable | 06 · Environment configuration | Phase 1 | Holds, Nov 21 and 22, 2026: 7421 is the default and caid listens on `ports.caid` from `workspace.yaml`; 11434 is the default and caid embeds through the runtime on `ports.embedding` (FEAT-019; `engine/caid/ports.test.ts`) |
-| A5 | Agents run with the vault as their working directory | Stated here only | Phase 2 | Open |
+| A5 | Agents run with the vault as their working directory | Stated here only | Phase 2 | Does not hold, Nov 24, 2026 (DEV-002, AC-033.1). Agents keep the process working directory. findWorkspace selects the workspace folder. The vault root is connectors.vault.root. |
 | A6 | The vault lives inside the workspace repository by default; a referenced vault outside it is supported, with its own repository or a content-hash scan. The default is now decided (D36); what remains to verify is that the referenced-vault fallback works | 05 · Connector catalog | Phase 1 | Verified, Nov 21, 2026: a vault outside the workspace folder, named by an absolute `connectors.vault.root`, is ingested in Git mode when it has its own repository and by the content-hash scan when it has none, and a second run ingests only the change (AC-013.11) |
 | A7 | All Jira work items in the configured projects become nodes; scope is set by JQL | 05 · Connector catalog | Phase 4 | Open |
-| A8 | Defaults chosen to be tuned on the real vault (thresholds, ranking, autonomy levels, promotion) | Settings in 01, 03, 06 | Phases 2 and 3 | Open |
+| A8 | Defaults chosen to be tuned on the real vault (thresholds, ranking, autonomy levels, promotion) | Settings in 01, 03, 06 | Phases 2 and 3 | Open. Defaults were not tuned. One-shot cai ingest run now passes ranking.*. |
 | A9 | The vector and full-text extensions can ship with the install. The `lbug` npm package does not bundle them: `INSTALL` downloads them from the vendor's extension server at runtime, which a locked-down workstation may block. Building them from the package's source works (`tools/spikes/ladybug/`); a static link into the engine's build is the other option | 04 · Technology stack, 06 · Network | Phase 1 | The user accepted the runtime download (Nov 20, 2026). CI found that the vendor's server returns 404 for `lbug` 0.14.3's build: `lbug` is a stale package name. The engine moved to LadybugDB's current package, `@ladybugdb/core` 0.22.3, whose builds the server serves (Nov 21, 2026). `CAI_LBUG_EXTENSION_DIR` loads local builds for a workstation that blocks the download. Verified, Nov 21, 2026: built from LadybugDB's repository at tag v0.22.3 (about two minutes on 4 cores, steps in `tools/spikes/ladybug/README.md`), the local builds load through `CAI_LBUG_EXTENSION_DIR` and every engine test passes on them, in a sandbox that could not reach the vendor's server. The runtime download stays the default |
 
 ## 9. Risks and delivery constraints
@@ -278,6 +279,9 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 25, 2026.** FEAT-023, FEAT-027, FEAT-030 and FEAT-031 now match the code. Section 5 says Phase 2 is in progress while the first model review stays open.
+- **Nov 25, 2026.** Phase 2 is in progress. Apply moves files and records a Git commit. The review queue stores the 01 ·8 items and re-checks promote, merge, realize, and model change. Graduation writes `validation.enforced_folders`. `cai check` blocks in those folders. Specs stay proposed. The Phase 2 entry and the exit gate stay open.
+- **Nov 24, 2026.** Phase 2 records FEAT-022, FEAT-023, FEAT-024, FEAT-025, FEAT-026, FEAT-027, FEAT-028, FEAT-029, FEAT-030, FEAT-031, FEAT-032 and FEAT-033. The exit gate stays open. Q7, Q8 and Q9 stay open.
 - **Nov 24, 2026.** Phase 2 stays not started. The first model review stays open. An agent ignore is queued. The ignore mark stays one generic `props.ignored` value.
 - **Nov 24, 2026.** A typed node read reports `ignored` as true when generic props hold that mark. The mark stays on the generic row. The Note table has no `ignored` column.
 - **Nov 24, 2026.** `POST /ingest/items/{id}/decide` ignores one note. The handler stores `props.ignored` as true. Confirm, reject, merge and reassign stay out of this slice. The unlinked report skips that mark.

@@ -107,6 +107,8 @@ export interface NodePatch {
   priority?: number;
   /** Merged into the generic row's `props`; for a core entity, keys must not be declared properties. */
   props?: Record<string, unknown>;
+  /** Domain id. Reassign writes this column (01 · Review queue). */
+  domain?: string;
 }
 
 /** Fields an update may change on an edge (FEAT-010, FEAT-011). */

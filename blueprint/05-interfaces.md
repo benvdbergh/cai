@@ -46,13 +46,13 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 | Hard delete | `DELETE /nodes/{id}` | `delete_node` |
 | Sources | `GET /sources/{node}`, `PUT /nodes/{id}/sources` | `link_source` |
 | Working memory | `POST /working`, `POST /working/{id}/promote` | `remember`, `promote` |
-| Review | `GET /review`, `POST /review/{id}/decide` | `list_review_items`, `resolve_review_item` |
+| Review | `GET /review`, `POST /review/{id}/decide` (FEAT-027) | `list_review_items`, `resolve_review_item` (FEAT-027) |
 | Notifications | `GET /notifications` | none |
-| Model | `GET /model`, `POST /model/propose`, `POST /model/apply` (applying migrates the typed schema; approval is a person's decision in the Studio) | `get_model`, `propose_model_change` |
+| Model | `GET /model`; `POST /model/propose` and `POST /model/apply` (FEAT-022). Apply migrates the typed schema. A person approves the change. Apply has no MCP tool. | `get_model`, `propose_model_change` (FEAT-022) |
 | Domains | `GET /domains`, `GET /domains/{id}`, `POST /place` | `get_domain`, `where_does_this_belong` |
 | Viewpoints | `GET /viewpoints`, `GET/PUT/DELETE /viewpoints/{id}`, `POST /viewpoints/{id}/run` | `list_viewpoints`, `get_viewpoint`, `save_viewpoint`, `delete_viewpoint`, `run_viewpoint` |
 | Notes | `POST /notes/validate`, `POST /notes/{id}/rename`, `POST /notes/{id}/move` | `validate_notes`, `rename_note`, `move_note` |
-| Ingest | `POST /ingest/run` (FEAT-013: runs the vault check and ingests what changed; `GET /ingest/run` gives the last run's report), `POST /ingest/scan`, `/ingest/plan`, `/ingest/apply` (dry run by default), `GET/POST /ingest/items`, `POST /ingest/items/{id}/decide`, `GET /ingest/batches`, `POST /ingest/batches/{id}/revert` | `ingest_plan`, `ingest_apply`, `list_ingest_items`, `decide_ingest_item`, `revert_ingest_batch` |
+| Ingest | `POST /ingest/run` and `GET /ingest/run` (FEAT-013). `POST /ingest/scan`, `/ingest/plan` and `/ingest/apply` (FEAT-023; dry run by default; scan has no MCP tool). `GET /ingest/items` and `POST /ingest/items` (FEAT-029; the POST has no MCP tool). `POST /ingest/items/{id}/decide` (FEAT-021). `GET /ingest/batches` and `POST /ingest/batches/{id}/revert` (FEAT-026). | `ingest_plan`, `ingest_apply` (FEAT-023), `list_ingest_items` (FEAT-029), `decide_ingest_item` (FEAT-021), `revert_ingest_batch` (FEAT-026) |
 | Health | `GET /health`, `GET /health/{check}` (optionally per domain) | `health_summary` |
 | Connectors | `GET /connectors`: per connector, last sync, error counts and skipped items | none |
 | Automations | `GET /automations`, `POST /automations/{id}/run` | `run_automation` |
@@ -99,8 +99,8 @@ The CLI is deliberately small (first commands: FEAT-018): it exists for hooks, t
 | `cai check [--staged]` | Pre-commit hook |
 | `cai run <automation> [--dry-run]` | OS scheduler |
 | `cai test` | Fixture tests against sample workspaces |
-| `cai sync-agents` | Generating agent adapters and domain skills |
-| `cai session record` | Session recorder hooks |
+| `cai sync-agents` | Generating agent adapters and domain skills (FEAT-031) |
+| `cai session record` | Session recorder hooks (FEAT-028) |
 
 ## 8. Connector interface
 
