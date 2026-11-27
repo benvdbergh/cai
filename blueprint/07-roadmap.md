@@ -271,7 +271,11 @@ Still open in the design (tracked in section 3.2):
 
 `architecture/cai-deployment-architecture.html` matches backup and restore in 06 and the CLI and v1 connectors in 05 (Nov 22, 2026). Recovery is a backup and a restore: the workspace holds git-ignored `backups/`, `.state/` is restored from a backup, and the diagram has no Git-tracked `graph/` export, no export writer and no `cai export` command. The CLI list includes `backup`, `restore` and `ingest run`. The v1 connectors drawn are the vault, Confluence links, Jira and an org-chart file; there is no Git remotes connector. The diagram cites rev 4.1; shows `workspace.yaml`, `checks/` and `automations/` in the workspace; lists caid's model loading and schema generation, named query catalog and review queue; draws the org chart as a local file import rather than network traffic; notes agent search of Confluence; limits the 5-second vault poll to when the Studio is open; and labels the hosted model API as serving embeddings and agent steps.
 
-### 10.3 Studio canvas support files
+### 10.3 Functional map
+
+`architecture/cai-functional-architecture.html` groups every feature spec by the job it serves (Nov 25, 2026). Write jobs own the model files, the ingest batch, the review decision, or the working layer. The graph is the source of truth. Answer, viewpoint and quality jobs read that graph. Callers share one contract. A solid chip marks an implemented spec. A dashed chip marks a proposed spec.
+
+### 10.4 Studio canvas support files
 
 The studio files in the repo are `design/studio/README.md`, `design/studio/CAI Studio.html`, `design/studio/VSCode.dc.html` and `design/studio/migration-to-vscode-extension.temp.md` (Nov 22, 2026). The README lists them. The extension map's restore prompt and the prototype's edge-acceptance and workspace-archive wording match backup and restore. The Studio is framed as the VS Code extension, the command palette lists `CAI: Open domain`, the Domains group follows the workspace model instead of a fixed seven domains and names the Organization and Strategy dashboards, and the map adds the hosted-provider indicator, diff before writing, the restore prompt, MCP registration and the hand-off of questions to the IDE's agent.
 
@@ -279,6 +283,9 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 25, 2026.** The host reads the running cai serve when the open folder session does not answer. A view shows fixture rows only when no session answers.
+- **Nov 25, 2026.** Studio views that call caid share one host session. The host reads the port and the token from the session file. The session is the one the Workspace view uses. A view shows fixture rows only when that session does not answer.
+- **Nov 25, 2026.** The functional map groups every feature spec by the job it serves and the record it writes (`architecture/cai-functional-architecture.html`). 04 points to the map. Section 10.3 records it.
 - **Nov 25, 2026.** The product owner confirms the first model review. The Phase 0 review task and the Phase 2 entry are checked.
 - **Nov 25, 2026.** FEAT-023, FEAT-027, FEAT-030 and FEAT-031 now match the code. Section 5 says Phase 2 is in progress while the first model review stays open.
 - **Nov 25, 2026.** Phase 2 is in progress. Apply moves files and records a Git commit. The review queue stores the 01 ·8 items and re-checks promote, merge, realize, and model change. Graduation writes `validation.enforced_folders`. `cai check` blocks in those folders. Specs stay proposed. The Phase 2 entry and the exit gate stay open.

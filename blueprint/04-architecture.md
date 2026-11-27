@@ -30,7 +30,7 @@ Product principles are in 00. The principles that shape the technical design:
 
 ## 3. System overview
 
-Everything runs on one workstation. Network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 06 · Network). The companion diagram `architecture/cai-deployment-architecture.html` draws the same topology.
+Everything runs on one workstation. Network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 06 · Network). The companion diagram `architecture/cai-deployment-architecture.html` draws the same topology. The functional map `architecture/cai-functional-architecture.html` groups every feature spec by the job it serves and the record it writes.
 
 ### 3.1 Components
 

@@ -1,0 +1,355 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
+
+afterEach(() => {
+  cleanup();
+});
+
+function item(overrides: Partial<ReviewItem> & Pick<ReviewItem, "id" | "kind">): ReviewItem {
+  return {
+    target_id: "XYZ-a1b2c3d4-e5f6",
+    confidence: null,
+    evidence: ["Evidence record"],
+    cross_domain: false,
+    title: overrides.id,
+    path: null,
+    proposal: null,
+    ...overrides,
+  };
+}
+
+function caller(options: {
+  items?: ReviewItem[];
+  list?: ReviewCaller["list"];
+  decide?: ReviewCaller["decide"];
+  domains?: string[];
+  applyModel?: ReviewCaller["applyModel"];
+}): ReviewCaller {
+  return {
+    list: options.list ?? (async () => options.items ?? []),
+    decide: options.decide ?? (async () => ({ applied: true })),
+    domains: async () => options.domains ?? ["organization", "portfolio", "processes", "systems"],
+    applyModel: options.applyModel,
+  };
+}
+
+function button(label: string) {
+  return screen.getByRole("button", { name: (value) => value === label });
+}
+
+describe("Review queue view", () => {
+  it("lists every queue kind from fixtures when caid is down", async () => {
+    // covers: AC-038.1
+    render(<View caller={caller({ list: async () => { throw new CaidDown(); } })} />);
+    expect(await screen.findByText(/XYZ-a1b2c3d4-e5f6/)).toBeTruthy();
+    for (const label of ["Edge", "Unlinked note", "Unclassified", "Ambiguous", "Promotion", "Merge", "Model proposal", "Realization"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByText("Cross-domain")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("caid is down. This list is fixture data.");
+  });
+
+  it("shows a model-file diff and the Apply label", async () => {
+    // covers: AC-038.2
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "model:MEM-e1f2a3b4-c5d6",
+              kind: "model_proposal",
+              title: "New type Partner",
+              confidence: 0.72,
+              proposal: {
+                id: "proposal-partner",
+                types: [{ action: "add", name: "Partner" }],
+              },
+            }),
+          ],
+        })}
+      />,
+    );
+    expect(await screen.findByText(/\+ model\/types\.yaml: Partner/)).toBeTruthy();
+    expect(screen.getByText(/The model version increases by one/)).toBeTruthy();
+    expect(button("Apply")).toBeTruthy();
+  });
+
+  it("labels an edge Accept edge", async () => {
+    // covers: AC-038.3
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "edge:EDG-a1b2c3d4-e5f6",
+              kind: "edge",
+              title: "Gateway edge",
+              confidence: 0.58,
+              cross_domain: true,
+              proposal: { type: "DEPENDS_ON", from: "XYZ-a1b2c3d4-e5f6", to: "SRV-b2c3d4e5-f6a7" },
+            }),
+          ],
+        })}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: (value) => value === "Accept edge" })).toBeTruthy();
+    expect(screen.getByText("Cross-domain")).toBeTruthy();
+  });
+
+  it("says an edge write goes to the graph", async () => {
+    // covers: AC-038.4
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "edge:EDG-a1b2c3d4-e5f6",
+              kind: "edge",
+              confidence: 0.58,
+              proposal: { type: "DEPENDS_ON", from: "XYZ-a1b2c3d4-e5f6", to: "SRV-b2c3d4e5-f6a7" },
+            }),
+          ],
+        })}
+      />,
+    );
+    expect(await screen.findByText(/The write goes to the graph/)).toBeTruthy();
+  });
+
+  it("says front matter stays unchanged for an edge", async () => {
+    // covers: AC-038.5
+    render(
+      <View
+        caller={caller({
+          items: [item({ id: "edge:EDG-a1b2c3d4-e5f6", kind: "edge", confidence: 0.5, proposal: { type: "OWNED_BY" } })],
+        })}
+      />,
+    );
+    expect(await screen.findByText("~ Front matter stays unchanged.")).toBeTruthy();
+  });
+
+  it("labels a successor edge Accept and retire the old edge", async () => {
+    // covers: AC-038.6
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "edge:EDG-c3d4e5f6-a7b8",
+              kind: "edge",
+              title: "Successor edge",
+              confidence: 0.66,
+              proposal: { type: "HOSTED_ON", supersedes: "EDG-d4e5f6a7-b8c9" },
+            }),
+          ],
+        })}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: (value) => value === "Accept and retire the old edge" })).toBeTruthy();
+  });
+
+  it("uses the accept label for a promotion, a merge, and a realization", async () => {
+    // covers: AC-038.7
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({ id: "promotion:MEM-b8c9d0e1-f2a3", kind: "promotion", title: "Nightly settlement", confidence: 0.71 }),
+            item({ id: "merge:MEM-c9d0e1f2-a3b4", kind: "merge", title: "Portal merge", confidence: 0.93, proposal: { into: "APP-d0e1f2a3-b4c5" } }),
+            item({ id: "realization:APP-f2a3b4c5-d6e7", kind: "realization", title: "Live scoring", confidence: 0.9 }),
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Nightly settlement/ }));
+    expect(button("Promote to core")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Portal merge/ }));
+    expect(button("Merge")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Live scoring/ }));
+    expect(button("Confirm realization")).toBeTruthy();
+  });
+
+  it("offers Open the note and hides confirm and reject for an unlinked note", async () => {
+    // covers: AC-038.8
+    const onOpenNote = vi.fn();
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "note:NOTE-e5f6a7b8-c9d0",
+              kind: "unlinked_note",
+              target_id: "NOTE-e5f6a7b8-c9d0",
+              title: "Loose note",
+              path: "inbox/loose-note.md",
+            }),
+          ],
+        })}
+        onOpenNote={onOpenNote}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open the note" }));
+    expect(onOpenNote).toHaveBeenCalledWith({ id: "NOTE-e5f6a7b8-c9d0", path: "inbox/loose-note.md" });
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept edge" })).toBeNull();
+    expect(button("Reassign")).toBeTruthy();
+  });
+
+  it("sends reassign with the chosen domain", async () => {
+    // covers: AC-038.9
+    const decide = vi.fn(async () => ({ applied: true }));
+    render(
+      <View
+        caller={caller({
+          decide,
+          domains: ["organization", "portfolio", "processes"],
+          items: [
+            item({
+              id: "ambiguous:NOTE-a7b8c9d0-e1f2",
+              kind: "ambiguous",
+              title: "Chargeback workflow",
+              path: "inbox/chargeback.md",
+              confidence: 0.62,
+              proposal: {
+                domain: "processes",
+                type: "Process",
+                candidates: [
+                  { domain: "processes", confidence: 0.62 },
+                  { domain: "portfolio", confidence: 0.38 },
+                ],
+              },
+            }),
+          ],
+        })}
+      />,
+    );
+    fireEvent.change(await screen.findByRole("combobox", { name: "Domain" }), { target: { value: "portfolio" } });
+    fireEvent.click(button("Assign domain"));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("ambiguous:NOTE-a7b8c9d0-e1f2", { decision: "reassign", domain: "portfolio" });
+    });
+  });
+
+  it("sends bulk confirm at confidence.trusted and keeps the lower item", async () => {
+    // covers: AC-038.10
+    const open = {
+      items: [
+        item({ id: "edge:EDG-11111111-2222", kind: "edge", title: "Trusted gateway edge", confidence: 0.8 }),
+        item({ id: "edge:EDG-33333333-4444", kind: "edge", title: "Low gateway edge", confidence: 0.5 }),
+        item({ id: "note:NOTE-55555555-6666", kind: "unlinked_note", title: "High note stays", confidence: 0.99, path: "inbox/high.md" }),
+        item({
+          id: "model:MEM-77777777-8888",
+          kind: "model_proposal",
+          title: "High model stays",
+          confidence: 0.99,
+          proposal: { id: "proposal-high" },
+        }),
+      ] as ReviewItem[],
+    };
+    const decide = vi.fn(async (id: string, body: { decision: string; min_confidence?: number }) => {
+      if (id === "bulk") {
+        open.items = open.items.filter(
+          (row) =>
+            !(
+              typeof row.confidence === "number" &&
+              row.confidence >= (body.min_confidence ?? 1) &&
+              (row.kind === "edge" || row.kind === "promotion" || row.kind === "merge" || row.kind === "realization")
+            ),
+        );
+      }
+      return { applied: true };
+    });
+    render(<View caller={caller({ list: async () => open.items, decide })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Apply all trusted" }));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", min_confidence: 0.7 });
+    });
+    expect(await screen.findByText("Low gateway edge")).toBeTruthy();
+    expect(screen.getAllByText("High note stays").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("High model stays").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Trusted gateway edge")).toBeNull();
+  });
+
+  it("calls model apply and then confirm", async () => {
+    // covers: AC-038.11
+    const applyModel = vi.fn(async () => ({ status: "applied", version: 15 }));
+    const decide = vi.fn(async () => ({ applied: true }));
+    render(
+      <View
+        caller={caller({
+          decide,
+          applyModel,
+          items: [
+            item({
+              id: "model:MEM-e1f2a3b4-c5d6",
+              kind: "model_proposal",
+              title: "New type Partner",
+              confidence: 0.72,
+              proposal: { id: "proposal-partner", types: [{ action: "add", name: "Partner" }] },
+            }),
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: (value) => value === "Apply" }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("model:MEM-e1f2a3b4-c5d6", { decision: "confirm" }));
+    expect(applyModel).toHaveBeenCalledWith("proposal-partner");
+    expect(applyModel.mock.invocationCallOrder[0]).toBeLessThan(decide.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("keeps a held model proposal and does not confirm it", async () => {
+    // covers: AC-038.12
+    const decide = vi.fn(async () => ({ applied: true }));
+    render(
+      <View
+        caller={caller({
+          decide,
+          applyModel: async () => ({ status: "held" }),
+          items: [
+            item({
+              id: "model:MEM-e1f2a3b4-c5d6",
+              kind: "model_proposal",
+              title: "New type Partner",
+              confidence: 0.72,
+              proposal: { id: "proposal-partner" },
+            }),
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: (value) => value === "Apply" }));
+    expect(await screen.findByText(/The proposal stays held/)).toBeTruthy();
+    expect(decide).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "New type Partner" })).toBeTruthy();
+  });
+
+  it("shows the empty state when the queue has no items", async () => {
+    // covers: AC-038.13
+    render(<View caller={caller({ items: [] })} />);
+    expect(await screen.findByText("The queue is clear.")).toBeTruthy();
+    expect(screen.queryByText(/XYZ-a1b2c3d4-e5f6/)).toBeNull();
+  });
+
+  it("shows the error state and hides the fixture list", async () => {
+    // covers: AC-038.14
+    render(<View caller={caller({ list: async () => { throw new CaidHttpError("The list was refused."); } })} />);
+    expect(await screen.findByText("The review queue did not load.")).toBeTruthy();
+    expect(screen.getByText("The list was refused.")).toBeTruthy();
+    expect(screen.queryByText(/XYZ-a1b2c3d4-e5f6/)).toBeNull();
+    expect(screen.queryByText(/fixture data/)).toBeNull();
+  });
+
+  it("shows the loading state before the list returns", async () => {
+    // covers: AC-038.15
+    let resolveList: (items: ReviewItem[]) => void = () => {};
+    const pending = new Promise<ReviewItem[]>((resolve) => {
+      resolveList = resolve;
+    });
+    render(<View caller={caller({ list: () => pending })} />);
+    expect(screen.getByText("Loading the review queue.")).toBeTruthy();
+    await act(async () => {
+      resolveList([]);
+    });
+    expect(await screen.findByText("The queue is clear.")).toBeTruthy();
+  });
+});

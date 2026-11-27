@@ -1,0 +1,59 @@
+/*
+ * Dark stand-in for the VS Code theme variables.
+ * This stand-in is not the product palette.
+ * The Studio follows the configured VS Code theme.
+ */
+
+:root {
+  color-scheme: dark;
+  --vscode-font-family: system-ui, "Segoe UI", sans-serif;
+  --vscode-font-size: 13px;
+  --vscode-foreground: #cccccc;
+  --vscode-descriptionForeground: #9d9d9d;
+  --vscode-editor-background: #1e1e1e;
+  --vscode-sideBar-background: #252526;
+  --vscode-sideBar-foreground: #cccccc;
+  --vscode-focusBorder: #007fd4;
+  --vscode-contrastBorder: #6fc3df;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-secondaryForeground: #cccccc;
+  --vscode-button-secondaryBackground: #3a3d41;
+  --vscode-input-background: #3c3c3c;
+  --vscode-input-foreground: #cccccc;
+  --vscode-input-border: #6b6b6b;
+  --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-editorError-foreground: #f14c4c;
+  --vscode-editorWarning-foreground: #cca700;
+  --vscode-testing-iconPassed: #73c991;
+  --vscode-charts-green: #89d185;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.cai-preview {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.cai-preview-nav {
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-sideBar-foreground);
+}
+
+.cai-preview-nav h2 {
+  margin: 12px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cai-preview-main {
+  padding: 16px;
+}

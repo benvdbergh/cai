@@ -1,0 +1,85 @@
+.vp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.vp-header,
+.vp-toolbar,
+.vp-chips,
+.vp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.vp-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.vp-main {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+
+.vp-side {
+  flex: 0 1 260px;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vp-panel,
+.vp-query {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.vp-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vp-canvas {
+  position: relative;
+  overflow: auto;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-editor-background);
+}
+
+.vp-element {
+  position: absolute;
+  width: 168px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  text-align: left;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-foreground);
+}
+
+.vp-target {
+  outline: 1px dashed var(--vscode-foreground);
+  outline-offset: 2px;
+}
+
+.vp-pre {
+  margin: 0;
+  white-space: pre;
+  overflow: auto;
+}
+
+.vp-tree-context {
+  opacity: 0.75;
+}

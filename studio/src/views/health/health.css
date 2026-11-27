@@ -1,0 +1,168 @@
+.health {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+}
+
+.health h1,
+.health h2 {
+  margin: 0;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+.health h1 {
+  font-size: 18px;
+}
+
+.health h2 {
+  font-size: 14px;
+}
+
+.health-head,
+.health-split,
+.health-lenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.health-lenses {
+  align-items: center;
+  gap: 12px;
+}
+
+.health-score-card,
+.health-kpi,
+.health-trend,
+.health-panel .cai-list {
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+
+.health-score-card {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.health-score {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.health-kpis {
+  flex: 1 1 420px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.health-kpi {
+  padding: 12px;
+}
+
+.health-kpi strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.health-lens-group {
+  display: flex;
+  gap: 0;
+  width: max-content;
+  padding: 2px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+}
+
+.health-bar-track {
+  flex: 1 1 120px;
+  min-width: 60px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--vscode-editor-background);
+}
+
+.health-bar-fill {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+.health-panel {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.health-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 84px;
+  padding: 8px;
+}
+
+.health-trend-bar {
+  flex: 1 1 0;
+  min-height: 2px;
+  border-radius: 2px;
+  background: var(--vscode-charts-line, var(--vscode-foreground));
+}
+
+.health-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.health-title {
+  flex: 1 1 240px;
+}
+
+.health-detail {
+  flex: 1 1 100%;
+}
+
+.health-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px 10px 36px;
+  list-style: none;
+}
+
+.health-jump,
+.health-problem {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.health-jump {
+  gap: 10px;
+}
+
+.health-problem {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.health-score-num {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}

@@ -1,0 +1,309 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadViewpointBundle } from "./api.ts";
+import { View } from "./View.tsx";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function showList(): Promise<void> {
+  render(<View />);
+  await screen.findByRole("heading", { name: "Capability heatmap" });
+}
+
+describe("Viewpoints view", () => {
+  it("lists user and agent viewpoints and hides a default dashboard", async () => {
+    // covers: AC-037.1
+    await showList();
+    expect(screen.getByRole("button", { name: "Capability heatmap" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Applications without a capability agent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Payments dependency graph" })).toBeTruthy();
+    expect(screen.queryByText("Portfolio dashboard")).toBeNull();
+  });
+
+  it("opens a draft in the edit panel", async () => {
+    // covers: AC-037.2
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Create new viewpoint" }));
+    expect(screen.getByRole("heading", { name: "New viewpoint" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Query" })).toBeTruthy();
+    expect(screen.getByRole("article").getAttribute("data-draft")).toBe("true");
+  });
+
+  it("updates the heading before save", async () => {
+    // covers: AC-037.3
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
+    expect(screen.getByRole("heading", { name: "Thin support" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Diff" })).toBeNull();
+  });
+
+  it("shows the YAML diff on save", async () => {
+    // covers: AC-037.4
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("region", { name: "Diff" }).textContent).toContain("title:");
+  });
+
+  it("keeps the stored title until confirm", async () => {
+    // covers: AC-037.5
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Stored title: Capability heatmap")).toBeTruthy();
+  });
+
+  it("keeps the file id after confirm", async () => {
+    // covers: AC-037.6
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
+    expect(screen.getByText("model/viewpoints/capability-heatmap.yaml")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Thin support" })).toBeTruthy();
+  });
+
+  it("reverts to the confirmed fields", async () => {
+    // covers: AC-037.7
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Temp title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(screen.getByRole("heading", { name: "Capability heatmap" })).toBeTruthy();
+    expect(screen.getByLabelText("Title")).toHaveProperty("value", "Capability heatmap");
+  });
+
+  it("shows the viewpoint file text", async () => {
+    // covers: AC-037.8
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open as YAML" }));
+    expect(screen.getByRole("region", { name: "YAML" }).textContent).toContain("id: capability-heatmap");
+  });
+
+  it("names the five viewpoint tools in the hand-off", async () => {
+    // covers: AC-037.9
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Ask an agent"), { target: { value: "Which teams own no capability?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft viewpoint" }));
+    const status = screen.getByRole("status").textContent ?? "";
+    for (const tool of ["list_viewpoints", "get_viewpoint", "save_viewpoint", "delete_viewpoint", "run_viewpoint"]) {
+      expect(status).toContain(tool);
+    }
+  });
+
+  it("calls no model for the hand-off", async () => {
+    // covers: AC-037.10
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Ask an agent"), { target: { value: "Which teams own no capability?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft viewpoint" }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows the dry-run diff before the pipeline hand-off", async () => {
+    // covers: AC-037.11
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Run question pipeline" }));
+    const diff = screen.getByRole("region", { name: "Diff" }).textContent ?? "";
+    expect(diff).toContain("ingest-for-question");
+    expect(diff).toContain("dry-run: true");
+    expect(screen.queryByText(/sent to the IDE agent/i)).toBeNull();
+  });
+
+  it("shows each selected layout region", async () => {
+    // covers: AC-037.12
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    for (const layout of ["tree", "list", "graph", "matrix", "heatmap"]) {
+      fireEvent.click(screen.getByRole("button", { name: `Layout ${layout}` }));
+      const label = layout.charAt(0).toUpperCase() + layout.slice(1);
+      expect(screen.getByRole("region", { name: label })).toBeTruthy();
+    }
+  });
+
+  it("shows type, name, and domain label on a diagram element", async () => {
+    // covers: AC-037.13
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    expect(screen.getByRole("button", { name: "Payments Gateway, Application, Systems and applications" })).toBeTruthy();
+  });
+
+  it("sets no domain color on a diagram element", async () => {
+    // covers: AC-037.14
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const style = screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("style") ?? "";
+    expect(style.toLowerCase()).not.toContain("background");
+    expect(style).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+  });
+
+  it("draws a target element with a dashed outline", async () => {
+    // covers: AC-037.15
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const target = screen.getByRole("button", { name: /Realtime Rails/ });
+    expect(target.getAttribute("style") ?? "").toContain("dashed");
+    expect(target.classList.contains("vp-target")).toBe(true);
+  });
+
+  it("offers a catalog relation and its term", async () => {
+    // covers: AC-037.16
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    fireEvent.click(screen.getByRole("button", { name: /Payments Gateway/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ledger Service/ }));
+    expect(screen.getByRole("button", { name: "DEPENDS_ON (serving)" })).toBeTruthy();
+  });
+
+  it("offers Propose model change when no relation fits", async () => {
+    // covers: AC-037.17
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    fireEvent.click(screen.getByRole("button", { name: /Payments Gateway/ }));
+    fireEvent.click(screen.getByRole("button", { name: /New Platform/ }));
+    expect(screen.getByRole("button", { name: "Propose model change" })).toBeTruthy();
+  });
+
+  it("keeps the pending diff open on apply", async () => {
+    // covers: AC-037.18
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Platform" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply to model" }));
+    const diff = screen.getByRole("region", { name: "Diff" }).textContent ?? "";
+    expect(diff).toContain("+ Platform");
+    expect(screen.getByRole("button", { name: "Confirm write" })).toBeTruthy();
+    expect(screen.queryByText(/caid was not called/)).toBeNull();
+  });
+
+  it("lists only the moved position in the diagram diff", async () => {
+    // covers: AC-037.19
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const element = screen.getByRole("button", { name: /Payments Gateway/ });
+    const before = element.getAttribute("data-y");
+    fireEvent.pointerDown(element, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(screen.getByTestId("diagram-canvas"), { clientX: 30, clientY: 40 });
+    expect(screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("data-y")).not.toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: "Save diagram" }));
+    const diff = screen.getByRole("region", { name: "Diff" }).textContent ?? "";
+    expect(diff).toContain("AP-0017");
+    expect(diff).not.toContain("AP-0021");
+  });
+
+  it("clears moved positions on auto layout", async () => {
+    // covers: AC-037.20
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const element = screen.getByRole("button", { name: /Payments Gateway/ });
+    const before = element.getAttribute("data-y");
+    fireEvent.pointerDown(element, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(screen.getByTestId("diagram-canvas"), { clientX: 0, clientY: 50 });
+    fireEvent.click(screen.getByRole("button", { name: "Auto layout" }));
+    expect(screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("data-y")).toBe(before);
+  });
+
+  it("shows the fixture viewpoint", async () => {
+    // covers: AC-037.21
+    await showList();
+    expect(screen.getByText("No viewpoint route is in the operation registry. This list is fixture data.")).toBeTruthy();
+  });
+
+  it("calls no viewpoint route", async () => {
+    // covers: AC-037.22
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    await showList();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows LoadingState while the load is pending", () => {
+    // covers: AC-037.23
+    render(<View load={() => new Promise(() => undefined)} />);
+    expect(screen.getByText("Loading viewpoints")).toBeTruthy();
+  });
+
+  it("shows ErrorState when the load fails", async () => {
+    // covers: AC-037.24
+    render(<View load={() => Promise.reject(new Error("offline"))} />);
+    expect(await screen.findByRole("heading", { name: "Viewpoints did not load" })).toBeTruthy();
+    expect(screen.getByText("offline")).toBeTruthy();
+  });
+
+  it("shows EmptyState when no user or agent viewpoint remains", async () => {
+    // covers: AC-037.25
+    render(
+      <View
+        load={async () => {
+          const bundle = await loadViewpointBundle();
+          return { ...bundle, viewpoints: bundle.viewpoints.filter((vp) => vp.origin === "default") };
+        }}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "No viewpoints yet" })).toBeTruthy();
+    expect(screen.queryByText("Portfolio dashboard")).toBeNull();
+  });
+
+  it("adds a user draft copy", async () => {
+    // covers: AC-037.26
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(screen.getByRole("heading", { name: "Capability heatmap (copy)" })).toBeTruthy();
+    expect(screen.getByRole("article").getAttribute("data-origin")).toBe("user");
+    expect(screen.getByRole("article").getAttribute("data-draft")).toBe("true");
+  });
+
+  it("shows the removal diff before the row leaves", async () => {
+    // covers: AC-037.27
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("region", { name: "Diff" }).textContent).toContain("model/viewpoints/capability-heatmap.yaml");
+    expect(screen.getByRole("button", { name: "Capability heatmap" })).toBeTruthy();
+  });
+
+  it("shows a validation error for an empty title", async () => {
+    // covers: AC-037.28
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert").textContent).toContain("Title is required.");
+  });
+
+  it("opens no diff when save is refused", async () => {
+    // covers: AC-037.29
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("region", { name: "Diff" })).toBeNull();
+  });
+
+  it("lists a position that names a missing node", async () => {
+    // covers: AC-037.30
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    expect(screen.getByText("Position for AP-4040 names a missing node.")).toBeTruthy();
+  });
+
+  it("draws no box for a missing node", async () => {
+    // covers: AC-037.31
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    expect(document.querySelector('[data-id="AP-4040"]')).toBeNull();
+  });
+});

@@ -1,0 +1,879 @@
+// Ingest view (FEAT-035). Classes come from studio/src/ui/theme.css.
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { browserCall as caidBrowserCall } from "../../caid/browser.ts";
+import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import {
+  APPLY_LEVEL,
+  COVERAGE_TARGET,
+  FIXTURE_BATCHES,
+  FIXTURE_DOMAINS,
+  FIXTURE_FILES,
+  FIXTURE_FOLDERS,
+  FIXTURE_PLAN_NOTES,
+  TRUSTED,
+  applyPlanFrontMatter,
+  canApplyFolder,
+  canGraduateFolder,
+  coverageRatio,
+  folderDiffLines,
+  foldersFromPlan,
+  inboxDiffLines,
+  isTrusted,
+  parseBatches,
+  parseDomains,
+  parseItems,
+  parseNeedsText,
+  parsePlan,
+  pastedInboxFile,
+  rankInbox,
+  type DomainOption,
+  type FolderRow,
+  type InboxFile,
+  type IngestBatch,
+  type Placement,
+  type PlanNote,
+} from "./fixture.ts";
+
+const ACCENT = "var(--cai-highlight, var(--vscode-focusBorder))";
+
+const STEPS = [
+  { label: "Scan", note: "Inventory every note." },
+  { label: "Plan", note: "Domain first, then type, then folder." },
+  { label: "Apply", note: "Apply one folder after the diff." },
+  { label: "Review", note: "Ambiguous notes wait in the review queue." },
+  { label: "Graduate", note: "Graduate at the coverage target." },
+];
+
+export type CaidMethod = "GET" | "POST";
+export type CaidCall = (method: CaidMethod, path: string, body?: unknown) => Promise<unknown>;
+
+export interface ViewProps {
+  /** A caller for tests. The extension host forwards the call when this is omitted. */
+  call?: CaidCall;
+  /** `offline` skips the probe. Tests use `live` with a caller. */
+  connection?: "probe" | "offline" | "live";
+}
+
+type Source = "fixture" | "live";
+type Mode = "inbox" | "bulk";
+type Group = "folder" | "domain";
+
+interface Page {
+  status: "loading" | "ready";
+  source: Source;
+  items: InboxFile[];
+  batches: IngestBatch[];
+  domains: DomainOption[];
+  folders: FolderRow[];
+  planNotes: PlanNote[];
+  needsText: number;
+}
+
+interface DiffState {
+  lines: string[];
+  confirm: boolean;
+  folder: string | null;
+}
+
+interface PlacementEdit {
+  domain: string;
+  type: string;
+  folder: string;
+  link: string;
+}
+
+type TableEntry = { kind: "head"; title: string; notes: number } | { kind: "row"; row: FolderRow };
+
+function fixturePage(): Page {
+  return {
+    status: "ready",
+    source: "fixture",
+    items: FIXTURE_FILES,
+    batches: FIXTURE_BATCHES,
+    domains: FIXTURE_DOMAINS,
+    folders: FIXTURE_FOLDERS,
+    planNotes: FIXTURE_PLAN_NOTES,
+    needsText: 2,
+  };
+}
+
+function loadingPage(): Page {
+  return {
+    status: "loading",
+    source: "live",
+    items: [],
+    batches: [],
+    domains: [],
+    folders: [],
+    planNotes: [],
+    needsText: 0,
+  };
+}
+
+export async function browserCall(method: CaidMethod, path: string, body?: unknown): Promise<unknown> {
+  return caidBrowserCall(method, path, body);
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : "The call failed.";
+}
+
+async function loadLive(run: CaidCall): Promise<Page> {
+  const [itemsR, batchesR, modelR, scanR, planR] = await Promise.allSettled([
+    run("GET", "/ingest/items"),
+    run("GET", "/ingest/batches"),
+    run("GET", "/model"),
+    run("POST", "/ingest/scan", {}),
+    run("POST", "/ingest/plan", {}),
+  ]);
+  if (itemsR.status === "rejected") return fixturePage();
+  const parsedDomains = modelR.status === "fulfilled" ? parseDomains(modelR.value) : [];
+  const domains = parsedDomains.length > 0 ? parsedDomains : FIXTURE_DOMAINS;
+  const plan = planR.status === "fulfilled" ? parsePlan(planR.value) : { notes: [], byFolder: {} };
+  return {
+    status: "ready",
+    source: "live",
+    items: parseItems(itemsR.value, domains, plan.notes),
+    batches: batchesR.status === "fulfilled" ? parseBatches(batchesR.value) : [],
+    domains,
+    folders: foldersFromPlan(plan, domains),
+    planNotes: plan.notes,
+    needsText: scanR.status === "fulfilled" ? parseNeedsText(scanR.value) : 0,
+  };
+}
+
+function tableEntries(rows: FolderRow[], group: Group): TableEntry[] {
+  if (group === "folder") return rows.map((row) => ({ kind: "row", row }));
+  const order: string[] = [];
+  const buckets = new Map<string, FolderRow[]>();
+  for (const row of rows) {
+    const list = buckets.get(row.domainTitle);
+    if (!list) {
+      buckets.set(row.domainTitle, [row]);
+      order.push(row.domainTitle);
+    } else {
+      list.push(row);
+    }
+  }
+  const entries: TableEntry[] = [];
+  for (const title of order) {
+    const list = buckets.get(title) ?? [];
+    const notes = list.reduce((sum, row) => sum + row.notes, 0);
+    entries.push({ kind: "head", title, notes });
+    for (const row of list) entries.push({ kind: "row", row });
+  }
+  return entries;
+}
+
+function typeOptions(domains: DomainOption[], domainId: string, current: string): string[] {
+  const types = domains.find((domain) => domain.id === domainId)?.types ?? [];
+  if (current !== "" && !types.includes(current)) return [current, ...types];
+  return types.length > 0 ? types : current === "" ? [] : [current];
+}
+
+export function View({ call, connection = "probe" }: ViewProps) {
+  const run = call ?? browserCall;
+  const [page, setPage] = useState<Page>(() => (connection === "offline" ? fixturePage() : loadingPage()));
+  const [mode, setMode] = useState<Mode>("inbox");
+  const [group, setGroup] = useState<Group>("folder");
+  const [selectedId, setSelectedId] = useState("");
+  const [checked, setChecked] = useState<string[]>([]);
+  const [held, setHeld] = useState<string[]>([]);
+  const [edits, setEdits] = useState<Record<string, PlacementEdit>>({});
+  const [editing, setEditing] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [paste, setPaste] = useState("");
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [diff, setDiff] = useState<DiffState | null>(null);
+  const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (connection === "offline") return;
+    let cancel = false;
+    setPage((current) => ({ ...current, status: "loading" }));
+    loadLive(run).then((next) => {
+      if (!cancel) setPage(next);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [call, connection, run]);
+
+  const ranked = rankInbox(page.items);
+  const selected = ranked.find((file) => file.id === selectedId) ?? ranked[0] ?? null;
+  const trusted = ranked.filter((file) => isTrusted(file.confidence));
+
+  function placementOf(file: InboxFile): Placement {
+    const edit = edits[file.id];
+    if (!edit) {
+      return {
+        domain: file.domain,
+        domainTitle: file.domainTitle,
+        type: file.type,
+        folder: file.folder,
+        link: file.link,
+      };
+    }
+    const domain = page.domains.find((item) => item.id === edit.domain);
+    return {
+      domain: edit.domain,
+      domainTitle: domain?.title ?? edit.domain,
+      type: edit.type,
+      folder: edit.folder,
+      link: edit.link,
+    };
+  }
+
+  function baseEdit(file: InboxFile): PlacementEdit {
+    return edits[file.id] ?? { domain: file.domain, type: file.type, folder: file.folder, link: file.link };
+  }
+
+  function openDiff(lines: string[], confirm: boolean, folder: string | null) {
+    setDiff({ lines, confirm, folder });
+  }
+
+  function onApplyOne() {
+    if (!selected) return;
+    openDiff(inboxDiffLines(selected, placementOf(selected)), false, null);
+  }
+
+  function onApplySelected() {
+    const chosen = ranked.filter((file) => checked.includes(file.id));
+    if (chosen.length === 0) return;
+    openDiff(chosen.flatMap((file) => inboxDiffLines(file, placementOf(file))), false, null);
+  }
+
+  function onApplyTrusted() {
+    if (trusted.length === 0) return;
+    openDiff(trusted.flatMap((file) => inboxDiffLines(file, placementOf(file))), false, null);
+  }
+
+  function onPreview(row: FolderRow) {
+    openDiff(folderDiffLines(row.name, page.planNotes), false, null);
+  }
+
+  function onApplyPlan(row: FolderRow) {
+    openDiff(folderDiffLines(row.name, page.planNotes), true, row.name);
+  }
+
+  async function onConfirm() {
+    if (!diff?.confirm || !diff.folder || page.source !== "live") return;
+    setActionError("");
+    try {
+      await run("POST", "/ingest/apply", { folder: diff.folder, dry_run: false });
+      setNotice("The folder plan is applied.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  function onLeave(file: InboxFile) {
+    setHeld((current) => (current.includes(file.id) ? current : [...current, file.id]));
+    setNotice("The file stays in the inbox.");
+  }
+
+  async function onIgnore(file: InboxFile) {
+    if (page.source !== "live" || !file.noteId) {
+      setNotice(file.noteId ? "caid is down. Ignore makes no call." : "This file has no note id. Ignore makes no call.");
+      return;
+    }
+    setActionError("");
+    try {
+      await run("POST", `/ingest/items/${encodeURIComponent(file.noteId)}/decide`, { decision: "ignore" });
+      setNotice("The note is ignored.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  async function submitText(text: string) {
+    if (text.trim() === "") return;
+    if (page.source !== "live") {
+      const first = text.trim().split("\n")[0] ?? "pasted.md";
+      const name = first.endsWith(".md") ? first : "pasted.md";
+      setPage((current) => ({ ...current, items: [pastedInboxFile(name, text), ...current.items] }));
+      setPaste("");
+      setPasteOpen(false);
+      setNotice("The note is in the fixture inbox.");
+      return;
+    }
+    setActionError("");
+    try {
+      const body = await run("POST", "/ingest/items", { text });
+      setPage((current) => ({ ...current, items: parseItems(body, current.domains, current.planNotes) }));
+      setPaste("");
+      setPasteOpen(false);
+      setNotice("The note is in the inbox.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  async function onAddFiles(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    for (const file of Array.from(list)) {
+      try {
+        await submitText(await file.text());
+      } catch (error) {
+        setActionError(errorText(error));
+        return;
+      }
+    }
+  }
+
+  async function onScan() {
+    if (page.source !== "live") {
+      setNotice("The scan wrote nothing.");
+      return;
+    }
+    setActionError("");
+    try {
+      const body = await run("POST", "/ingest/scan", {});
+      const needsText = parseNeedsText(body);
+      setPage((current) => ({ ...current, needsText }));
+      setNotice("The scan wrote nothing.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  async function onPlan() {
+    if (page.source !== "live") {
+      setNotice("The plan wrote nothing.");
+      return;
+    }
+    setActionError("");
+    try {
+      const body = await run("POST", "/ingest/plan", {});
+      const plan = parsePlan(body);
+      setPage((current) => ({
+        ...current,
+        planNotes: plan.notes,
+        folders: foldersFromPlan(plan, current.domains),
+        items: applyPlanFrontMatter(current.items, plan.notes),
+      }));
+      setNotice("The plan wrote nothing.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  function onGraduate() {
+    setNotice("No HTTP path graduates a folder.");
+  }
+
+  async function onRevert(batch: IngestBatch) {
+    if (batch.revertedAt) return;
+    if (page.source !== "live") {
+      setPage((current) => ({
+        ...current,
+        batches: current.batches.map((item) => (item.id === batch.id ? { ...item, revertedAt: "local" } : item)),
+      }));
+      setNotice("The batch is reverted on this screen.");
+      return;
+    }
+    setActionError("");
+    try {
+      await run("POST", `/ingest/batches/${encodeURIComponent(batch.id)}/revert`, {});
+      setPage((current) => ({
+        ...current,
+        batches: current.batches.map((item) => (item.id === batch.id ? { ...item, revertedAt: "reverted" } : item)),
+      }));
+      setNotice("The batch is reverted.");
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
+  function onDomain(file: InboxFile, domainId: string) {
+    const domain = page.domains.find((item) => item.id === domainId);
+    const current = baseEdit(file);
+    setEdits((prev) => ({
+      ...prev,
+      [file.id]: {
+        ...current,
+        domain: domainId,
+        type: domain?.types[0] ?? current.type,
+        folder: domain ? `vault/${domain.id}/` : current.folder,
+      },
+    }));
+  }
+
+  return (
+    <div className="cai-shell" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16 }}>
+      <header role="banner" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <h1 style={{ margin: 0 }}>Ingest</h1>
+          <p className="cai-muted" style={{ margin: "2px 0 0", maxWidth: 640 }}>
+            Turn unsorted notes, meeting notes, emails, and whole folders into placed, linked knowledge. The view writes only after you apply.
+          </p>
+          <p style={{ margin: "4px 0 0" }}>Apply ingest items: {APPLY_LEVEL}</p>
+        </div>
+        <div role="group" aria-label="Ingest mode" style={{ display: "flex", gap: 4 }}>
+          <button
+            type="button"
+            className={mode === "inbox" ? "cai-button-primary" : "cai-button"}
+            aria-pressed={mode === "inbox"}
+            onClick={() => setMode("inbox")}
+          >
+            {`Inbox · ${ranked.length}`}
+          </button>
+          <button
+            type="button"
+            className={mode === "bulk" ? "cai-button-primary" : "cai-button"}
+            aria-pressed={mode === "bulk"}
+            onClick={() => setMode("bulk")}
+          >
+            Bulk adoption
+          </button>
+        </div>
+      </header>
+
+      {page.status === "loading" ? <LoadingState label="Loading ingest" /> : null}
+
+      {page.status === "ready" ? (
+        <>
+          {page.source === "fixture" ? <p role="status">caid is down. This screen shows fixture data.</p> : null}
+          {actionError !== "" ? (
+            <ErrorState title="The call failed" detail={actionError} onRetry={() => setActionError("")} />
+          ) : null}
+          {notice !== "" ? <p role="status">{notice}</p> : null}
+
+          <section aria-label="Batch history">
+            <button type="button" className="cai-button" aria-expanded={batchOpen} onClick={() => setBatchOpen((open) => !open)}>
+              {batchOpen ? "Hide batch history" : "Show batch history"}
+            </button>
+            {batchOpen ? (
+              <ul className="cai-list" aria-label="Applied batches">
+                {page.batches.map((batch) => (
+                  <li key={batch.id} aria-label={batch.id} className="cai-row" style={{ justifyContent: "space-between" }}>
+                    <span>{batch.id}</span>
+                    <span>{`${batch.files.length} files`}</span>
+                    <span className="cai-muted">{batch.createdAt}</span>
+                    {batch.revertedAt ? <span>reverted</span> : (
+                      <button type="button" className="cai-button" onClick={() => void onRevert(batch)}>
+                        Revert
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          {mode === "inbox" ? (
+            <InboxPane
+              files={ranked}
+              selected={selected}
+              checked={checked}
+              held={held}
+              domains={page.domains}
+              needsText={page.needsText}
+              editing={editing}
+              pasteOpen={pasteOpen}
+              paste={paste}
+              placementOf={placementOf}
+              onSelect={setSelectedId}
+              onToggle={(id) => setChecked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+              onApplyOne={onApplyOne}
+              onApplySelected={onApplySelected}
+              onApplyTrusted={onApplyTrusted}
+              trustedCount={trusted.length}
+              onEditToggle={() => setEditing((value) => !value)}
+              onDomain={onDomain}
+              onType={(file, type) => setEdits((prev) => ({ ...prev, [file.id]: { ...baseEdit(file), type } }))}
+              onFolder={(file, folder) => setEdits((prev) => ({ ...prev, [file.id]: { ...baseEdit(file), folder } }))}
+              onLink={(file, link) => setEdits((prev) => ({ ...prev, [file.id]: { ...baseEdit(file), link } }))}
+              onReset={(file) =>
+                setEdits((prev) => {
+                  const next = { ...prev };
+                  delete next[file.id];
+                  return next;
+                })
+              }
+              onLeave={onLeave}
+              onIgnore={(file) => void onIgnore(file)}
+              onPasteToggle={() => setPasteOpen((value) => !value)}
+              onPasteChange={setPaste}
+              onPasteAdd={() => void submitText(paste)}
+              onAddClick={() => fileInput.current?.click()}
+              onAddFiles={(list) => void onAddFiles(list)}
+              fileInput={fileInput}
+              empty={page.source === "live" && ranked.length === 0}
+            />
+          ) : (
+            <BulkPane
+              folders={page.folders}
+              group={group}
+              onGroup={setGroup}
+              onScan={() => void onScan()}
+              onPlan={() => void onPlan()}
+              onPreview={onPreview}
+              onApplyPlan={onApplyPlan}
+              onGraduate={onGraduate}
+            />
+          )}
+
+          {diff ? (
+            <div role="region" aria-label="Diff" style={{ borderLeft: `2px solid ${ACCENT}`, paddingLeft: 12 }}>
+              <h2 style={{ margin: "0 0 8px" }}>Diff</h2>
+              <ul className="cai-list">
+                {diff.lines.map((line, index) => (
+                  <li key={`${index}-${line}`}>{line}</li>
+                ))}
+              </ul>
+              {diff.confirm ? (
+                <>
+                  <p>The write waits until you confirm.</p>
+                  <button type="button" className="cai-button-primary" onClick={() => void onConfirm()}>
+                    Confirm apply
+                  </button>
+                </>
+              ) : (
+                <p>Preview keeps the folder unchanged.</p>
+              )}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function InboxPane(props: {
+  files: InboxFile[];
+  selected: InboxFile | null;
+  checked: string[];
+  held: string[];
+  domains: DomainOption[];
+  needsText: number;
+  editing: boolean;
+  pasteOpen: boolean;
+  paste: string;
+  placementOf: (file: InboxFile) => Placement;
+  onSelect: (id: string) => void;
+  onToggle: (id: string) => void;
+  onApplyOne: () => void;
+  onApplySelected: () => void;
+  onApplyTrusted: () => void;
+  trustedCount: number;
+  onEditToggle: () => void;
+  onDomain: (file: InboxFile, domainId: string) => void;
+  onType: (file: InboxFile, type: string) => void;
+  onFolder: (file: InboxFile, folder: string) => void;
+  onLink: (file: InboxFile, link: string) => void;
+  onReset: (file: InboxFile) => void;
+  onLeave: (file: InboxFile) => void;
+  onIgnore: (file: InboxFile) => void;
+  onPasteToggle: () => void;
+  onPasteChange: (value: string) => void;
+  onPasteAdd: () => void;
+  onAddClick: () => void;
+  onAddFiles: (list: FileList | null) => void;
+  fileInput: RefObject<HTMLInputElement | null>;
+  empty: boolean;
+}) {
+  const place = props.selected ? props.placementOf(props.selected) : null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          props.onAddFiles(event.dataTransfer.files);
+        }}
+        style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+      >
+        <span>Drop files here, or paste text. Watching vault/TO BE SORTED.</span>
+        <button type="button" className="cai-button" onClick={props.onAddClick}>
+          Add files
+        </button>
+        <button type="button" className="cai-button" aria-pressed={props.pasteOpen} onClick={props.onPasteToggle}>
+          Paste text
+        </button>
+        <input
+          ref={props.fileInput}
+          type="file"
+          multiple
+          aria-label="Add files"
+          style={{ display: "none" }}
+          onChange={(event) => {
+            props.onAddFiles(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </div>
+      {props.pasteOpen ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input
+            aria-label="Pasted note text"
+            className="cai-input"
+            value={props.paste}
+            onChange={(event) => props.onPasteChange(event.target.value)}
+          />
+          <button type="button" className="cai-button" onClick={props.onPasteAdd}>
+            Add to inbox
+          </button>
+        </div>
+      ) : null}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" className="cai-button-primary" disabled={props.checked.length === 0} onClick={props.onApplySelected}>
+          {`Apply selected (${props.checked.length})`}
+        </button>
+        <button type="button" className="cai-button-primary" disabled={props.trustedCount === 0} onClick={props.onApplyTrusted}>
+          {`Apply all trusted (${props.trustedCount})`}
+        </button>
+        <span className="cai-muted">Trusted means confidence 0.70 or higher.</span>
+        {props.needsText > 0 ? (
+          <span className="cai-muted">{`${props.needsText} files need text and are not classified in v1.`}</span>
+        ) : null}
+      </div>
+      {props.empty ? (
+        <EmptyState title="Inbox is empty" detail="New files in TO BE SORTED appear here as they arrive." />
+      ) : (
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+          <ul className="cai-list" aria-label="Inbox files" style={{ flex: "1 1 320px" }}>
+            {props.files.map((file) => {
+              const rowPlace = props.placementOf(file);
+              const on = props.selected?.id === file.id;
+              return (
+                <li key={file.id} className="cai-row" style={{ alignItems: "flex-start", borderLeft: on ? `2px solid ${ACCENT}` : "2px solid transparent" }}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${file.name}`}
+                    checked={props.checked.includes(file.id)}
+                    onChange={() => props.onToggle(file.id)}
+                  />
+                  <button type="button" className="cai-row" aria-pressed={on} onClick={() => props.onSelect(file.id)}>
+                    <span>{file.name}</span>
+                    <span className="cai-muted">{file.sourceLabel}</span>
+                    {file.touched ? <span>touched this session</span> : null}
+                    {props.held.includes(file.id) ? <span>left in inbox</span> : null}
+                    <span>{rowPlace.domainTitle}</span>
+                    <span>{rowPlace.type}</span>
+                    <span>{rowPlace.folder}</span>
+                    <span>{file.confidence.toFixed(2)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {props.selected && place ? (
+            <FileDetail
+              file={props.selected}
+              place={place}
+              domains={props.domains}
+              editing={props.editing}
+              onApply={props.onApplyOne}
+              onEditToggle={props.onEditToggle}
+              onDomain={(domainId) => props.onDomain(props.selected as InboxFile, domainId)}
+              onType={(type) => props.onType(props.selected as InboxFile, type)}
+              onFolder={(folder) => props.onFolder(props.selected as InboxFile, folder)}
+              onLink={(link) => props.onLink(props.selected as InboxFile, link)}
+              onReset={() => props.onReset(props.selected as InboxFile)}
+              onLeave={() => props.onLeave(props.selected as InboxFile)}
+              onIgnore={() => props.onIgnore(props.selected as InboxFile)}
+            />
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FileDetail(props: {
+  file: InboxFile;
+  place: Placement;
+  domains: DomainOption[];
+  editing: boolean;
+  onApply: () => void;
+  onEditToggle: () => void;
+  onDomain: (domainId: string) => void;
+  onType: (type: string) => void;
+  onFolder: (folder: string) => void;
+  onLink: (link: string) => void;
+  onReset: () => void;
+  onLeave: () => void;
+  onIgnore: () => void;
+}) {
+  const types = typeOptions(props.domains, props.place.domain, props.place.type);
+  return (
+    <div style={{ flex: "1 1 320px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <h2 style={{ margin: 0 }}>{props.file.name}</h2>
+      <div role="region" aria-label="Proposal">
+        <p>Domain {props.place.domainTitle}</p>
+        <p>Type {props.place.type}</p>
+        <p>Folder {props.place.folder}</p>
+        <p>Link {props.place.link}</p>
+        <p>Confidence {props.file.confidence.toFixed(2)}</p>
+        {props.file.method !== "" ? <p className="cai-muted">{`Method: ${props.file.method}`}</p> : null}
+      </div>
+      {props.editing ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <label>
+            Domain
+            <select className="cai-input" value={props.place.domain} onChange={(event) => props.onDomain(event.target.value)}>
+              {props.domains.map((domain) => (
+                <option key={domain.id} value={domain.id}>
+                  {domain.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Type
+            <select className="cai-input" value={props.place.type} onChange={(event) => props.onType(event.target.value)}>
+              {types.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Folder
+            <input className="cai-input" value={props.place.folder} onChange={(event) => props.onFolder(event.target.value)} />
+          </label>
+          <label>
+            Link
+            <input className="cai-input" value={props.place.link} onChange={(event) => props.onLink(event.target.value)} />
+          </label>
+          <button type="button" className="cai-button" onClick={props.onReset}>
+            Reset to proposal
+          </button>
+        </div>
+      ) : null}
+      <section role="region" aria-label="Front matter">
+        <h3 style={{ margin: "0 0 6px" }}>Front matter</h3>
+        {props.file.frontMatter.map((line) => (
+          <div key={line}>{`+ ${line}`}</div>
+        ))}
+      </section>
+      <section role="region" aria-label="Extracted items">
+        <h3 style={{ margin: "0 0 6px" }}>Extracted items</h3>
+        {props.file.extracted.map((item) => (
+          <p key={`${item.kind}-${item.text}`}>
+            {`${item.kind}: ${item.text} ${item.confidence.toFixed(2)} ${item.destination}`}
+          </p>
+        ))}
+      </section>
+      <section role="region" aria-label="Evidence">
+        <h3 style={{ margin: "0 0 6px" }}>Evidence</h3>
+        {props.file.evidence.map((item) => (
+          <p key={`${item.ref}-${item.text}`}>{`${item.ref}: ${item.text}`}</p>
+        ))}
+      </section>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="cai-button-primary" onClick={props.onApply}>
+          Apply
+        </button>
+        <button type="button" className="cai-button" aria-pressed={props.editing} onClick={props.onEditToggle}>
+          Edit placement
+        </button>
+        <button type="button" className="cai-button" onClick={props.onLeave}>
+          Leave in inbox
+        </button>
+        <button type="button" className="cai-button" onClick={props.onIgnore}>
+          Ignore
+        </button>
+      </div>
+      <p className="cai-muted">The edit stays on screen. The apply body has no placement fields.</p>
+    </div>
+  );
+}
+
+function BulkPane(props: {
+  folders: FolderRow[];
+  group: Group;
+  onGroup: (group: Group) => void;
+  onScan: () => void;
+  onPlan: () => void;
+  onPreview: (row: FolderRow) => void;
+  onApplyPlan: (row: FolderRow) => void;
+  onGraduate: (row: FolderRow) => void;
+}) {
+  const entries = tableEntries(props.folders, props.group);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <ol aria-label="Bulk adoption steps" style={{ display: "flex", gap: 8, flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0 }}>
+        {STEPS.map((step, index) => (
+          <li key={step.label} style={{ border: `1px solid ${ACCENT}`, padding: "8px 12px" }}>
+            <span>{index + 1}</span> <span>{step.label}</span>
+            <span className="cai-muted">{` ${step.note}`}</span>
+          </li>
+        ))}
+      </ol>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div role="group" aria-label="Folder table grouping" style={{ display: "flex", gap: 4 }}>
+          <button type="button" className={props.group === "folder" ? "cai-button-primary" : "cai-button"} aria-pressed={props.group === "folder"} onClick={() => props.onGroup("folder")}>
+            By folder
+          </button>
+          <button type="button" className={props.group === "domain" ? "cai-button-primary" : "cai-button"} aria-pressed={props.group === "domain"} onClick={() => props.onGroup("domain")}>
+            Group by domain
+          </button>
+        </div>
+        <button type="button" className="cai-button" onClick={props.onScan}>
+          Run scan
+        </button>
+        <button type="button" className="cai-button" onClick={props.onPlan}>
+          Build plan
+        </button>
+      </div>
+      <table aria-label="Folder table">
+        <thead>
+          <tr>
+            <th>Folder</th>
+            <th>Domain</th>
+            <th>Notes</th>
+            <th>Linked</th>
+            <th>Planned</th>
+            <th>In review</th>
+            <th>{`Coverage (target ${Math.round(COVERAGE_TARGET * 100)}%)`}</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) =>
+            entry.kind === "head" ? (
+              <tr key={`head-${entry.title}`}>
+                <th scope="row" colSpan={9}>{`${entry.title} · ${entry.notes} notes`}</th>
+              </tr>
+            ) : (
+              <tr key={entry.row.name}>
+                <td>{entry.row.name}</td>
+                <td>{entry.row.domainTitle}</td>
+                <td>{entry.row.notes}</td>
+                <td>{entry.row.linked}</td>
+                <td>{entry.row.planned}</td>
+                <td>{entry.row.review}</td>
+                <td>{`${Math.round(coverageRatio(entry.row) * 100)}%`}</td>
+                <td>{entry.row.status}</td>
+                <td>
+                  {canApplyFolder(entry.row) ? (
+                    <>
+                      <button type="button" className="cai-button" onClick={() => props.onPreview(entry.row)}>
+                        Preview diff
+                      </button>
+                      <button type="button" className="cai-button" onClick={() => props.onApplyPlan(entry.row)}>
+                        Apply plan
+                      </button>
+                    </>
+                  ) : null}
+                  {canGraduateFolder(entry.row) ? (
+                    <button type="button" className="cai-button" onClick={() => props.onGraduate(entry.row)}>
+                      Graduate
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+      <p className="cai-muted">A folder can graduate at the coverage target. No HTTP path graduates a folder.</p>
+    </div>
+  );
+}

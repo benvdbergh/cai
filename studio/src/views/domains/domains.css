@@ -1,0 +1,77 @@
+.dm-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.dm-page h1,
+.dm-page h2,
+.dm-page h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+.dm-page h1 {
+  font-size: 1.125rem;
+}
+
+.dm-page h2 {
+  font-size: 1rem;
+}
+
+.dm-switch,
+.dm-actions,
+.dm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dm-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.dm-main {
+  flex: 2 1 480px;
+  min-width: 0;
+}
+
+.dm-side {
+  flex: 1 1 260px;
+  min-width: 220px;
+  padding: 12px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 8px;
+}
+
+.dm-target {
+  outline: 1px dashed var(--vscode-descriptionForeground);
+  outline-offset: 2px;
+}
+
+.dm-tree-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.dm-id {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.dm-branch {
+  margin: 4px 0 4px 12px;
+  padding: 0;
+}
+
+.dm-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}

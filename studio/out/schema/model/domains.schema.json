@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cai:model/domains.yaml",
+  "title": "model/domains.yaml",
+  "description": "The workspace's domains (blueprint/03-domain-data.md § Domains). Rules that span entries or files, such as nested roots, are checked by the model loader (engine/model).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "root"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1, "description": "Stable domain identifier" },
+      "title": { "type": "string" },
+      "description": { "type": "string" },
+      "root": { "type": "string", "minLength": 1, "description": "The one folder tree this domain owns, relative to the workspace" },
+      "hierarchy_relation": { "type": "string", "description": "Catalog relation used for drill-down, child to parent (optional)" },
+      "method": { "type": "string", "description": "Engine method in methods/domains/ (optional)" },
+      "overlay": { "type": "string", "description": "This company's specifics, a path relative to the workspace (optional)" }
+    }
+  }
+}

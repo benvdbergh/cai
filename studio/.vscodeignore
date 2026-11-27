@@ -1,0 +1,15 @@
+.vscode/**
+.vscode-test/**
+node_modules/**
+src/**
+!src/ui/theme.css
+**/*.ts
+**/*.tsx
+.git/**
+coverage/**
+index.html
+vitest.config.ts
+vite.config.ts
+tsconfig.json
+package-lock.json
+**/*.vsix

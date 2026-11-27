@@ -1,0 +1,96 @@
+{
+  "name": "cai-studio",
+  "version": "0.0.0",
+  "private": true,
+  "displayName": "CAI Studio",
+  "description": "CAI Studio VS Code extension.",
+  "publisher": "cai",
+  "engines": {
+    "node": ">=22.18",
+    "vscode": "^1.99.0"
+  },
+  "main": "./out/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "preview": "vite --host 127.0.0.1 --port 5190 --strictPort",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "vite build --mode extension && vite build --mode webview",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "^1.99.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "@vscode/vsce": "^4.1.1",
+    "jsdom": "^26.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.0.0",
+    "vitest": "^5.1.1"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cai",
+          "title": "CAI",
+          "icon": "media/cai.svg"
+        }
+      ]
+    },
+    "views": {
+      "cai": [
+        {
+          "id": "cai.views",
+          "name": "Studio",
+          "type": "tree"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "cai.runCheck",
+        "title": "CAI: Run check"
+      },
+      {
+        "command": "cai.switchWorkspace",
+        "title": "CAI: Switch workspace"
+      },
+      {
+        "command": "cai.openDomain",
+        "title": "CAI: Open domain"
+      },
+      {
+        "command": "cai.openView",
+        "title": "CAI: Open view"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "cai.openView",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CAI Studio",
+      "properties": {
+        "studio.highlight_color": {
+          "type": "string",
+          "default": "theme",
+          "description": "Accent color for selection, focus and primary buttons. Use theme or a hex value."
+        }
+      }
+    }
+  }
+}

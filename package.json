@@ -22,7 +22,9 @@
     "restore": "node cli/main.ts restore --workspace",
     "caid": "node cli/main.ts serve",
     "cai": "node cli/main.ts",
-    "cai-mcp": "node mcp/main.ts"
+    "cai-mcp": "node mcp/main.ts",
+    "studio:preview": "npm --prefix studio run preview",
+    "studio:test": "npm --prefix studio run test"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

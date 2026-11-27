@@ -1,0 +1,102 @@
+.cai-shell {
+  --cai-highlight: var(--vscode-focusBorder);
+  box-sizing: border-box;
+  min-height: 100%;
+  margin: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+.cai-shell * {
+  box-sizing: border-box;
+}
+
+.cai-shell ::selection {
+  background: var(--cai-highlight, var(--vscode-focusBorder));
+  color: var(--vscode-editor-background);
+}
+
+.cai-button,
+.cai-button-primary {
+  font: inherit;
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.cai-button {
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.cai-button-primary {
+  color: var(--vscode-button-foreground);
+  background: var(--cai-highlight, var(--vscode-focusBorder));
+  border: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.cai-button:focus-visible,
+.cai-button-primary:focus-visible,
+.cai-input:focus-visible,
+.cai-row:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
+}
+
+.cai-band-ok {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+.cai-band-warn {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.cai-band-fail {
+  color: var(--vscode-editorError-foreground);
+}
+
+.cai-input {
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  font: inherit;
+  padding: 4px 6px;
+}
+
+.cai-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cai-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 12px;
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+}
+
+.cai-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+button.cai-row:disabled {
+  cursor: default;
+}
+
+button.cai-row:disabled:hover {
+  background: transparent;
+}
+
+.cai-muted {
+  color: var(--vscode-descriptionForeground);
+}

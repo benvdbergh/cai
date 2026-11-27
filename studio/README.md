@@ -1,3 +1,7 @@
 # studio/
 
-The CAI Studio VS Code extension (→ blueprint/02-ux-design.md). Empty until Phase 3. Its designs are in `design/studio/`.
+The CAI Studio extension and the browser preview.
+
+The preview uses a dark stand-in for the VS Code theme variables. This stand-in is not the product palette. The Studio follows the VS Code theme.
+
+Designs stay in `design/studio/`.

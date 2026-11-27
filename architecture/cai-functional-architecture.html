@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAI Functional architecture</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Feature map: callers, write jobs, the graph, read jobs, one workspace process. */
+:root {
+  --bg: #f4f6f8; --fg: #18222e; --fg2: #4a586a; --line: #7d8a9c; --ink: #34414f; --surface: #ffffff;
+  --eng: #e3eef8; --engc: #edf3f9; --eng-line: #2e6da4; --ws: #f8efe0; --ws-line: #a8793a; --accent: #b3510a;
+  --rev: #fbf1e8; --rev-line: #b3510a;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
+    --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
+    --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047;
+    --rev: #3a2a1e; --rev-line: #f0a047; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
+  --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
+  --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047;
+  --rev: #3a2a1e; --rev-line: #f0a047; color-scheme: dark;
+}
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans);
+  padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.kicker { font: 600 12px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); margin: 0 0 8px; }
+h1 { font: 600 28px/1.15 var(--font-sans); margin: 0 0 8px; text-wrap: balance; }
+.lead { margin: 0; max-width: 78ch; color: var(--fg2); font-size: 15px; line-height: 1.5; }
+.lead a { color: var(--eng-line); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.scroll svg { display: block; min-width: 1100px; width: 100%; height: auto; }
+figcaption { color: var(--fg2); font-size: 13px; line-height: 1.5; max-width: 90ch; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 28px; margin: 0; padding: 0; list-style: none; }
+.notes li { min-width: 0; font-size: 14px; line-height: 1.5; color: var(--fg2); }
+.notes b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 2px; }
+.notes code { font: 500 12.5px var(--font-mono); color: var(--fg); }
+
+.zone { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.box { stroke-width: 1.4; }
+.neutral { fill: var(--surface); stroke: var(--line); }
+.eng { fill: var(--eng); stroke: var(--eng-line); }
+.engc { fill: var(--engc); stroke: var(--eng-line); stroke-width: 1.8; }
+.ws { fill: var(--ws); stroke: var(--ws-line); }
+.rev { fill: var(--rev); stroke: var(--rev-line); stroke-width: 1.8; }
+.read { fill: var(--bg); stroke: var(--eng-line); }
+.chip { fill: var(--surface); stroke: var(--line); stroke-width: 1.15; }
+.m .chip { stroke: var(--ws-line); }
+.e .chip { stroke: var(--eng-line); }
+.r .chip { stroke: var(--rev-line); }
+.todo { stroke-dasharray: 3.2 2.2; }
+.nm { font: 600 12px var(--font-mono); fill: var(--fg); }
+.tt { font: 600 13px var(--font-mono); fill: var(--fg); }
+.cn { font: 500 11px var(--font-mono); fill: var(--fg); }
+.sb { font: 400 11px var(--font-sans); fill: var(--fg2); }
+.lb { font: 500 11px var(--font-sans); fill: var(--fg2); }
+.zl { font: 600 11px var(--font-sans); letter-spacing: .09em; fill: var(--fg2); }
+.ln { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.mk-ink { fill: var(--ink); }
+.box.todo { stroke-dasharray: 6 4; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head><body>
+
+<div class="wrap">
+  <header>
+    <p class="kicker">CAI · Corporate AI Infrastructure</p>
+    <h1>Functional architecture</h1>
+    <p class="lead">This map gives each feature spec one home. The home is the job the feature does and the record it writes. A solid chip is an implemented spec. A dashed chip is a proposed spec. The <a href="cai-deployment-architecture.html">deployment diagram</a> shows where each part runs.</p>
+  </header>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1280 1164" role="img" aria-label="Functional map of the CAI feature specs. The maintainer, an agent and a stakeholder are the consumers. Sources are the vault, Jira, an org-chart file and Confluence links. The Studio, the HTTP API, cai-mcp and the cai CLI share one contract and call caid. Four write jobs sit above the graph: Model the company writes model files; Ingest and classify writes links, chunks and batches; Review and decide writes decisions and gates every write; Remember writes the working layer. The graph is the source of truth and caid is its only writer. Three use jobs sit below the graph: Answer from the graph, Browse and ask, and Keep quality visible. One workspace process covers caid, backup, settings and the default-wiring check. Each of the 45 feature specs appears once.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-ink"/></marker>
+        </defs>
+
+        <!-- who -->
+        <text class="zl" x="14" y="22">WHO IT SERVES</text>
+        <rect class="box neutral" x="14" y="32" width="248" height="72" rx="8"/>
+        <text class="tt" x="26" y="56">Maintainer</text>
+        <text class="sb" x="26" y="74">One person models, reviews</text>
+        <text class="sb" x="26" y="88">and asks questions.</text>
+
+        <rect class="box neutral" x="274" y="32" width="248" height="72" rx="8"/>
+        <text class="tt" x="286" y="56">Agent</text>
+        <text class="sb" x="286" y="74">Any MCP agent uses the</text>
+        <text class="sb" x="286" y="88">same graph and edits notes.</text>
+
+        <rect class="box neutral" x="534" y="32" width="248" height="72" rx="8"/>
+        <text class="tt" x="546" y="56">Stakeholder</text>
+        <text class="sb" x="546" y="74">Reads a viewpoint that</text>
+        <text class="sb" x="546" y="88">the maintainer built.</text>
+
+        <rect class="box neutral" x="794" y="32" width="472" height="72" rx="8"/>
+        <text class="tt" x="806" y="56">Sources</text>
+        <text class="sb" x="806" y="74">Vault notes, Jira (read), an org-chart file, Confluence links.</text>
+        <text class="sb" x="806" y="88">The vault connector is FEAT-007. v1 makes no external writes.</text>
+
+        <!-- callers -->
+        <text class="zl" x="14" y="128">CALLERS SHARE ONE CONTRACT</text>
+        <rect class="zone" x="14" y="136" width="1252" height="108" rx="10"/>
+        <text class="sb" x="28" y="152">The Studio, cai-mcp and the CLI call caid. The Studio draws views and holds no vault logic.</text>
+
+        <rect class="box eng todo" x="28" y="174" width="296" height="58" rx="7"/>
+        <text class="nm" x="40" y="192">Studio</text>
+        <text class="sb" x="40" y="208">FEAT-034 shell · FEAT-046 status</text>
+        <text class="sb" x="40" y="222">FEAT-047 states and accessibility</text>
+
+        <rect class="box eng" x="338" y="174" width="296" height="58" rx="7"/>
+        <text class="nm" x="350" y="192">HTTP API</text>
+        <text class="sb" x="350" y="208">FEAT-016 operation registry</text>
+        <text class="sb" x="350" y="222">Schemas, errors, API version 1</text>
+
+        <rect class="box eng" x="648" y="174" width="296" height="58" rx="7"/>
+        <text class="nm" x="660" y="192">cai-mcp</text>
+        <text class="sb" x="660" y="208">FEAT-017 stdio proxy</text>
+        <text class="sb" x="660" y="222">One tool per registry operation</text>
+
+        <rect class="box eng" x="958" y="174" width="292" height="58" rx="7"/>
+        <text class="nm" x="970" y="192">cai CLI</text>
+        <text class="sb" x="970" y="208">FEAT-018 serve, check, backup, restore</text>
+        <text class="sb" x="970" y="222">Hooks and the scheduler call it</text>
+
+        <line class="ln" x1="640" y1="244" x2="640" y2="268" marker-end="url(#ah)"/>
+
+        <!-- write jobs -->
+        <text class="zl" x="14" y="262">JOBS THAT CHANGE THE COMPANY MEMORY</text>
+
+        <g class="m">
+          <rect class="box ws" x="14" y="274" width="305" height="348" rx="8"/>
+          <text class="tt" x="26" y="296">Model the company</text>
+          <text class="sb" x="26" y="314">Writes model/ files.</text>
+          <text class="sb" x="26" y="328">A person applies each change.</text>
+          <g><title>FEAT-002 Model loader and validation</title><rect class="chip" x="26" y="342" width="281" height="20" rx="4"/><text class="cn" x="34" y="356">FEAT-002  Load and validate model</text></g>
+          <g><title>FEAT-011 Baseline and target state, the relation vocabulary and the impact query</title><rect class="chip" x="26" y="366" width="281" height="20" rx="4"/><text class="cn" x="34" y="380">FEAT-011  State and vocabulary</text></g>
+          <g><title>FEAT-022 Model proposal from existing content</title><rect class="chip todo" x="26" y="390" width="281" height="20" rx="4"/><text class="cn" x="34" y="404">FEAT-022  Propose a model</text></g>
+          <g><title>FEAT-031 Domain methods and generated domain skills</title><rect class="chip todo" x="26" y="414" width="281" height="20" rx="4"/><text class="cn" x="34" y="428">FEAT-031  Methods and domain skills</text></g>
+          <text class="sb" x="26" y="462">Domains, types, relations and</text>
+          <text class="sb" x="26" y="476">expectations live in the workspace.</text>
+          <text class="sb" x="26" y="490">The engine ships the method.</text>
+          <text class="sb" x="26" y="514">Impact reads this vocabulary.</text>
+          <text class="sb" x="26" y="528">The relation view is FEAT-036.</text>
+        </g>
+
+        <g class="e">
+          <rect class="box eng" x="329" y="274" width="305" height="348" rx="8"/>
+          <text class="tt" x="341" y="296">Ingest and classify</text>
+          <text class="sb" x="341" y="314">Writes links, chunks and batches.</text>
+          <text class="sb" x="341" y="328">Domain first, then type, then link.</text>
+          <g><title>FEAT-007 Vault connector with change detection</title><rect class="chip" x="341" y="342" width="281" height="20" rx="4"/><text class="cn" x="349" y="356">FEAT-007  Vault change check</text></g>
+          <g><title>FEAT-013 Ingestion of vault changes, with chunking</title><rect class="chip" x="341" y="366" width="281" height="20" rx="4"/><text class="cn" x="349" y="380">FEAT-013  Ingest notes and chunks</text></g>
+          <g><title>FEAT-020 cai ingest run</title><rect class="chip" x="341" y="390" width="281" height="20" rx="4"/><text class="cn" x="349" y="404">FEAT-020  cai ingest run</text></g>
+          <g><title>FEAT-023 Scan, plan and apply</title><rect class="chip todo" x="341" y="414" width="281" height="20" rx="4"/><text class="cn" x="349" y="428">FEAT-023  Scan, plan and apply</text></g>
+          <g><title>FEAT-024 Domain-first classifier</title><rect class="chip todo" x="341" y="438" width="281" height="20" rx="4"/><text class="cn" x="349" y="452">FEAT-024  Domain-first classifier</text></g>
+          <g><title>FEAT-025 Extraction from meeting notes and saved emails</title><rect class="chip todo" x="341" y="462" width="281" height="20" rx="4"/><text class="cn" x="349" y="476">FEAT-025  Meeting and email extract</text></g>
+          <g><title>FEAT-026 Ingest batches and revert</title><rect class="chip todo" x="341" y="486" width="281" height="20" rx="4"/><text class="cn" x="349" y="500">FEAT-026  Batches and revert</text></g>
+          <g><title>FEAT-029 Inbox classification</title><rect class="chip todo" x="341" y="510" width="281" height="20" rx="4"/><text class="cn" x="349" y="524">FEAT-029  Inbox classification</text></g>
+          <g><title>FEAT-021 Ignore one ingest item</title><rect class="chip todo" x="341" y="534" width="281" height="20" rx="4"/><text class="cn" x="349" y="548">FEAT-021  Ignore one ingest item</text></g>
+          <g><title>FEAT-028 Session recorder</title><rect class="chip todo" x="341" y="558" width="281" height="20" rx="4"/><text class="cn" x="349" y="572">FEAT-028  Session touch list</text></g>
+          <g><title>FEAT-035 Ingest view</title><rect class="chip todo" x="341" y="582" width="281" height="20" rx="4"/><text class="cn" x="349" y="596">FEAT-035  Ingest view</text></g>
+        </g>
+
+        <g class="r">
+          <rect class="box rev" x="644" y="274" width="305" height="348" rx="8"/>
+          <text class="tt" x="656" y="296">Review and decide</text>
+          <text class="sb" x="656" y="314">Writes the decision on each item.</text>
+          <text class="sb" x="656" y="328">One gate covers every write.</text>
+          <g><title>FEAT-027 Review queue</title><rect class="chip todo" x="656" y="342" width="281" height="20" rx="4"/><text class="cn" x="664" y="356">FEAT-027  Review queue</text></g>
+          <g><title>FEAT-038 Review queue view</title><rect class="chip todo" x="656" y="366" width="281" height="20" rx="4"/><text class="cn" x="664" y="380">FEAT-038  Review queue view</text></g>
+          <g><title>FEAT-006 Autonomy-level enforcement and the action log</title><rect class="chip" x="656" y="390" width="281" height="20" rx="4"/><text class="cn" x="664" y="404">FEAT-006  Autonomy and action log</text></g>
+          <g><title>FEAT-039 Notifications list</title><rect class="chip todo" x="656" y="414" width="281" height="20" rx="4"/><text class="cn" x="664" y="428">FEAT-039  Notifications</text></g>
+          <text class="sb" x="656" y="462">Low confidence waits in this queue.</text>
+          <text class="sb" x="656" y="480">A model proposal waits here too.</text>
+          <text class="sb" x="656" y="498">A promotion waits here too.</text>
+          <text class="sb" x="656" y="526">Autonomy levels gate the write.</text>
+          <text class="sb" x="656" y="544">The log records each action.</text>
+          <text class="sb" x="656" y="572">A notification reports work</text>
+          <text class="sb" x="656" y="586">that already ran.</text>
+        </g>
+
+        <g class="e">
+          <rect class="box eng" x="959" y="274" width="307" height="348" rx="8"/>
+          <text class="tt" x="971" y="296">Remember</text>
+          <text class="sb" x="971" y="314">Writes the working layer.</text>
+          <text class="sb" x="971" y="328">The core stays independent.</text>
+          <g><title>FEAT-012 Working layer with remember, resolution and promotion</title><rect class="chip" x="971" y="342" width="283" height="20" rx="4"/><text class="cn" x="979" y="356">FEAT-012  Remember and promote</text></g>
+          <g><title>FEAT-040 Working memory view</title><rect class="chip todo" x="971" y="366" width="283" height="20" rx="4"/><text class="cn" x="979" y="380">FEAT-040  Working memory view</text></g>
+          <text class="sb" x="971" y="418">An agent calls remember.</text>
+          <text class="sb" x="971" y="436">The user can add an item.</text>
+          <text class="sb" x="971" y="464">Default search hides this layer.</text>
+          <text class="sb" x="971" y="482">Remove the layer and the</text>
+          <text class="sb" x="971" y="496">core stays.</text>
+          <text class="sb" x="971" y="524">Promotion into the core waits</text>
+          <text class="sb" x="971" y="538">for a review decision.</text>
+        </g>
+
+        <text class="lb" x="640" y="646" text-anchor="middle">A trusted apply writes the graph. Low confidence, a promotion and a model change wait for a person.</text>
+        <line class="ln" x1="640" y1="654" x2="640" y2="670" marker-end="url(#ah)"/>
+
+        <!-- graph -->
+        <g class="e">
+          <rect class="box engc" x="14" y="682" width="1252" height="108" rx="10"/>
+          <text class="tt" x="28" y="704">Graph · source of truth</text>
+          <text class="sb" x="28" y="720">caid is the only writer. Note bodies stay in the vault.</text>
+          <text class="sb" x="28" y="734">Core and working stay separate. Baseline and target share this store.</text>
+          <g><title>FEAT-003 Storage adapters and generated tables</title><rect class="chip" x="28" y="748" width="360" height="26" rx="5"/><text class="cn" x="40" y="765">FEAT-003  Storage and generated tables</text></g>
+          <g><title>FEAT-010 Generic edge model with confidence and reconciliation</title><rect class="chip" x="404" y="748" width="400" height="26" rx="5"/><text class="cn" x="416" y="765">FEAT-010  Edges, confidence, reconciliation</text></g>
+          <text class="sb" x="824" y="760">Typed tables follow the model.</text>
+          <text class="sb" x="824" y="774">Generic Node, Edge and Chunk serve search.</text>
+        </g>
+
+        <line class="ln" x1="640" y1="790" x2="640" y2="814" marker-end="url(#ah)"/>
+
+        <!-- use jobs -->
+        <text class="zl" x="14" y="812">JOBS THAT ANSWER AND JUDGE</text>
+
+        <g class="e">
+          <rect class="box read" x="14" y="824" width="410" height="196" rx="8"/>
+          <text class="tt" x="26" y="846">Answer from the graph</text>
+          <text class="sb" x="26" y="864">Writes usage counters only.</text>
+          <g><title>FEAT-008 Hybrid search with ranking and domain filter</title><rect class="chip" x="26" y="878" width="386" height="20" rx="4"/><text class="cn" x="34" y="892">FEAT-008  Hybrid search and rank</text></g>
+          <g><title>FEAT-004 Named query catalog with vocabulary expansion</title><rect class="chip" x="26" y="902" width="386" height="20" rx="4"/><text class="cn" x="34" y="916">FEAT-004  Named query catalog</text></g>
+          <g><title>FEAT-019 Local embedding provider</title><rect class="chip" x="26" y="926" width="386" height="20" rx="4"/><text class="cn" x="34" y="940">FEAT-019  Local embedding provider</text></g>
+          <g><title>FEAT-014 Benchmark runner for caid search</title><rect class="chip" x="26" y="950" width="386" height="20" rx="4"/><text class="cn" x="34" y="964">FEAT-014  Search benchmark</text></g>
+          <g><title>FEAT-032 Email replay scoring harness</title><rect class="chip todo" x="26" y="974" width="386" height="20" rx="4"/><text class="cn" x="34" y="988">FEAT-032  Email replay score</text></g>
+        </g>
+
+        <g class="m">
+          <rect class="box read" x="436" y="824" width="410" height="196" rx="8"/>
+          <text class="tt" x="448" y="846">Browse and ask</text>
+          <text class="sb" x="448" y="864">Saves a viewpoint beside the model.</text>
+          <g><title>FEAT-037 Viewpoints view</title><rect class="chip todo" x="448" y="878" width="386" height="20" rx="4"/><text class="cn" x="456" y="892">FEAT-037  Viewpoints</text></g>
+          <g><title>FEAT-036 Domains group and Relation vocabulary</title><rect class="chip todo" x="448" y="902" width="386" height="20" rx="4"/><text class="cn" x="456" y="916">FEAT-036  Domains and vocabulary</text></g>
+          <g><title>FEAT-045 Graph explorer and Workspace wizard</title><rect class="chip todo" x="448" y="926" width="386" height="20" rx="4"/><text class="cn" x="456" y="940">FEAT-045  Graph explorer and wizard</text></g>
+          <text class="sb" x="448" y="968">A viewpoint stores one stakeholder question.</text>
+          <text class="sb" x="448" y="984">The wizard in FEAT-045 starts a workspace.</text>
+        </g>
+
+        <g class="e">
+          <rect class="box read" x="858" y="824" width="408" height="196" rx="8"/>
+          <text class="tt" x="870" y="846">Keep quality visible</text>
+          <text class="sb" x="870" y="864">Writes folder graduation and check results.</text>
+          <g><title>FEAT-044 Completeness view</title><rect class="chip todo" x="870" y="878" width="384" height="20" rx="4"/><text class="cn" x="878" y="892">FEAT-044  Completeness view</text></g>
+          <g><title>FEAT-042 Health overview</title><rect class="chip todo" x="870" y="902" width="384" height="20" rx="4"/><text class="cn" x="878" y="916">FEAT-042  Health overview</text></g>
+          <g><title>FEAT-043 Front matter view</title><rect class="chip todo" x="870" y="926" width="384" height="20" rx="4"/><text class="cn" x="878" y="940">FEAT-043  Front matter view</text></g>
+          <g><title>FEAT-030 Per-folder enforcement</title><rect class="chip todo" x="870" y="950" width="384" height="20" rx="4"/><text class="cn" x="878" y="964">FEAT-030  Per-folder enforcement</text></g>
+          <text class="sb" x="870" y="988">A graduated folder changes what ingest accepts.</text>
+        </g>
+
+        <!-- runtime -->
+        <g class="e">
+          <rect class="box eng" x="14" y="1036" width="1252" height="92" rx="8"/>
+          <text class="tt" x="28" y="1058">One workspace, one process</text>
+          <text class="sb" x="28" y="1076">Recovery is a backup and a restore. Document 01 specifies automations. Those workflows wait for a feature spec.</text>
+          <g><title>FEAT-005 caid service skeleton</title><rect class="chip" x="28" y="1090" width="290" height="24" rx="4"/><text class="cn" x="40" y="1106">FEAT-005  caid service</text></g>
+          <g><title>FEAT-009 Graph backups and restore</title><rect class="chip" x="330" y="1090" width="290" height="24" rx="4"/><text class="cn" x="342" y="1106">FEAT-009  Backup and restore</text></g>
+          <g><title>FEAT-041 Settings view</title><rect class="chip todo" x="632" y="1090" width="290" height="24" rx="4"/><text class="cn" x="644" y="1106">FEAT-041  Settings view</text></g>
+          <g><title>FEAT-033 Assumption A5 and A8 default wiring</title><rect class="chip todo" x="934" y="1090" width="312" height="24" rx="4"/><text class="cn" x="946" y="1106">FEAT-033  Default wiring A5, A8</text></g>
+        </g>
+
+        <!-- legend -->
+        <rect class="chip" x="14" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="38" y="1154">Implemented</text>
+        <rect class="chip todo" x="140" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="164" y="1154">Proposed</text>
+        <rect class="box ws" x="250" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="274" y="1154">Workspace record</text>
+        <rect class="box eng" x="400" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="424" y="1154">Engine job</text>
+        <rect class="box rev" x="520" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="544" y="1154">Decision gate</text>
+        <rect class="box read" x="660" y="1144" width="18" height="12" rx="2"/>
+        <text class="lb" x="684" y="1154">Reads the graph</text>
+      </svg>
+    </div>
+    <figcaption>Each feature spec appears once. The chip sits on the job that owns the write or the read. The Studio, cai-mcp and the CLI call caid. The Studio draws the views and holds no vault logic. caid is the only writer of the graph. The company model stays in the workspace. Core never depends on the working layer. Document 01 specifies automations. Those workflows wait for a feature spec. Document 05 specifies Jira, the org-chart file and Confluence links. The vault connector is FEAT-007.</figcaption>
+  </figure>
+
+  <ul class="notes">
+    <li><b>One home</b>A Studio screen shows a job. The job owns the feature. The shell, the API, cai-mcp and the CLI add no job of their own.</li>
+    <li><b>Two records</b>The model files hold the company language. The graph holds the nodes, the edges, the review decisions and the working items.</li>
+    <li><b>One writer</b>caid writes the graph. An ingest apply, a review decision and a promotion all use that writer.</li>
+    <li><b>Separate layers</b>Working memory can be removed. The core stays. Default search returns core baseline nodes.</li>
+    <li><b>Question first</b>A viewpoint stores one stakeholder question. Completeness shows the expectations that question still misses.</li>
+    <li><b>Confidence</b>The platform stores a low-confidence link and flags it. The review queue holds that link until a person decides.</li>
+  </ul>
+</div>
+
+</body></html>
