@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Meter, Notice, Page as StudioPage, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import "./view.css";
 import {
   browserCall,
   edgesFromNode,
@@ -60,6 +62,10 @@ function initialPage(connection: ViewProps["connection"]): Page {
 
 function priorityText(priority: number | null): string {
   return priority === null ? "none" : priority.toFixed(2);
+}
+
+function priorityTone(priority: number | null): "ok" | "warn" {
+  return (priority ?? 0) >= 0.7 ? "ok" : "warn";
 }
 
 export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
@@ -284,36 +290,26 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
   }
 
   return (
-    <div className="cai-shell" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16 }}>
-      <header role="banner" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
-        <h1 style={{ margin: 0 }}>Working memory</h1>
-        <p className="cai-muted" style={{ margin: 0 }}>
-          Autonomy, promote to core: <span>{level}</span>. Ranked by priority.
-        </p>
-      </header>
+    <StudioPage
+      banner
+      title="Working memory"
+      actions={<p className="cai-muted">Autonomy, promote to core: <span>{level}</span>. Ranked by priority.</p>}
+    >
       {page.status === "loading" ? <LoadingState label="Loading working memory" /> : null}
       {page.status === "error" ? (
         <ErrorState title="The call failed." detail={page.detail} onRetry={() => setRetry((n) => n + 1)} />
       ) : null}
       {page.status === "ready" ? (
         <>
-          <p className="cai-muted" style={{ margin: 0, maxWidth: 720 }}>
+          <p className="cai-muted">
             Free-form notes and links sit beside the typed core. Priority falls with age and rises with use. Nothing expires. A low-priority item ranks last.
           </p>
-          {page.source === "fixture" ? (
-            <p className="cai-muted" style={{ margin: 0 }}>
-              caid is down. The rows are fixture data.
-            </p>
-          ) : null}
-          {notice !== "" ? (
-            <p role="status" style={{ margin: 0 }}>
-              {notice}
-            </p>
-          ) : null}
+          {page.source === "fixture" ? <Notice tone="warn">caid is down. The rows are fixture data.</Notice> : null}
+          {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
           {page.source === "live" && page.items.length === 0 ? (
             <EmptyState title="No working items." detail="Add an item to record free-form knowledge." />
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div className="work-scroll">
               <table className="cai-list">
                 <caption className="cai-muted">Working nodes by priority</caption>
                 <thead>
@@ -338,25 +334,11 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                         {item.label !== "" ? <div className="cai-muted">{item.label}</div> : null}
                       </td>
                       <td>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            width: 64,
-                            height: 5,
-                            verticalAlign: "middle",
-                            overflow: "hidden",
-                            background: "var(--vscode-widget-border, transparent)",
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: "block",
-                              height: "100%",
-                              width: `${Math.round((item.priority ?? 0) * 100)}%`,
-                              background: "var(--cai-highlight, var(--vscode-focusBorder))",
-                            }}
-                          />
-                        </span>{" "}
+                        <Meter
+                          value={item.priority ?? 0}
+                          tone={priorityTone(item.priority)}
+                          label={`Priority ${item.id}`}
+                        />
                         {priorityText(item.priority)}
                       </td>
                       <td>{item.useCount}</td>
@@ -364,9 +346,9 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                       <td title={item.evidence.join(", ")}>{item.evidence.length}</td>
                       <td>
                         {item.proposed ? (
-                          <span>Promotion proposed</span>
+                          <Pill tone="accent">Promotion proposed</Pill>
                         ) : (
-                          <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+                          <Toolbar>
                             <button
                               type="button"
                               className="cai-button"
@@ -390,7 +372,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                             <button type="button" className="cai-button" onClick={() => onArchive(item)}>
                               Archive
                             </button>
-                          </span>
+                          </Toolbar>
                         )}
                       </td>
                     </tr>
@@ -408,7 +390,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                 if (draft.mode === "promote") void onPromote(item);
                 else void onMerge(item);
               }}
-              style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+              className="cai-toolbar"
             >
               {draft.mode === "promote" ? (
                 <>
@@ -451,15 +433,14 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
               event.preventDefault();
               void onAdd();
             }}
-            style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+            className="cai-toolbar"
           >
             <input
-              className="cai-input"
+              className="cai-input work-title"
               aria-label="New working item"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Add a working item, for example: Vendor X renews in Q2"
-              style={{ flex: "1 1 320px" }}
             />
             <input
               className="cai-input"
@@ -486,10 +467,10 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
               Add item
             </button>
           </form>
-          <h2 style={{ margin: 0 }}>Working edges</h2>
+          <h2>Working edges</h2>
           {page.edges.length === 0 ? <p className="cai-muted">No working edges.</p> : null}
           {page.edges.length > 0 ? (
-            <div style={{ overflowX: "auto" }}>
+            <div className="work-scroll">
               <table className="cai-list">
                 <caption className="cai-muted">Working edges</caption>
                 <thead>
@@ -517,12 +498,12 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
               </table>
             </div>
           ) : null}
-          <p className="cai-muted" style={{ margin: 0 }}>
+          <p className="cai-muted">
             A promotion candidate needs at least 2 evidence references and confidence 0.4. At level auto, a candidate at or above 0.85 is promoted with no review. A merge into a core node is never automatic. A working edge stays free text until both ends are core.
           </p>
         </>
       ) : null}
-    </div>
+    </StudioPage>
   );
 }
 

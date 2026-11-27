@@ -30,7 +30,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
-| **Last updated** | Nov 25, 2026 |
+| **Last updated** | Nov 28, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -156,6 +156,7 @@ Phase 2 is in progress. The exit gate is not met. Q7, Q8 and Q9 stay open.
 - [ ] Decide which views come first (Q4) and which domains use a view kind other than the default (Q13)
 - [ ] Ingest view (inbox and bulk adoption)
 - [ ] Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query (D35)
+- [x] Shared UI kit and one view route. Domains is the reference view.
 - [ ] Viewpoints (create, edit, agent tools, editable diagram layout)
 - [ ] Review queue view (including model proposals)
 - [ ] Notifications list
@@ -283,6 +284,8 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 28, 2026.** Ingest, Review, Notifications, Working memory, Relation vocabulary, Viewpoints, Health, Front matter, Completeness, Graph explorer, Settings, and Workspace use the shared UI kit. Each view keeps its 02 job. Colors stay on the VS Code theme.
+- **Nov 27, 2026.** The Studio adds a shared UI kit and one view route. Domains is the reference view. Colors stay on the VS Code theme. A short addition to 02 section 3 is proposed. It names the shared parts. It adds no second palette.
 - **Nov 25, 2026.** The host reads the running cai serve when the open folder session does not answer. A view shows fixture rows only when no session answers.
 - **Nov 25, 2026.** Studio views that call caid share one host session. The host reads the port and the token from the session file. The session is the one the Workspace view uses. A view shows fixture rows only when that session does not answer.
 - **Nov 25, 2026.** The functional map groups every feature spec by the job it serves and the record it writes (`architecture/cai-functional-architecture.html`). 04 points to the map. Section 10.3 records it.

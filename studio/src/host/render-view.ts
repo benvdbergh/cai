@@ -4,7 +4,7 @@ import { isViewId } from "../catalog.ts";
 import type { LiveWorkspace } from "../views/workspace/fixture.ts";
 import { studioView } from "./studio-views.ts";
 
-/** Render one studio view to HTML. The extension host does this. The webview script does it again. */
+/** Render one studio view to HTML. The webview script renders the live tab. This helper stays for the unit test. */
 export function renderStudioView(viewId: string, live?: LiveWorkspace): string {
   if (!isViewId(viewId)) {
     throw new Error("Unknown view.");

@@ -5,7 +5,7 @@ import type { LiveWorkspace } from "../views/workspace/fixture.ts";
 import { forwardCaidCall } from "./caid-call.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
 import { connectedCaid, connectedWorkspace, locateOpenWorkspace, type ConnectedCaid } from "./live-workspace.ts";
-import { renderStudioView } from "./render-view.ts";
+import { studioPanelKey } from "./route.ts";
 
 /** Views that read the running caid. Fixture-only views stay out of this set. */
 const CAID_VIEWS = new Set(["ingest", "domains", "relation-vocabulary", "review", "working-memory"]);
@@ -16,12 +16,14 @@ export function clearOpenViews(): void {
   openPanels.clear();
 }
 
-export function openStudioView(context: vscode.ExtensionContext, viewId: string): void {
+export function openStudioView(context: vscode.ExtensionContext, viewId: string, domainId?: string): void {
   if (!isViewId(viewId)) {
     return;
   }
+  const routedDomain = viewId === "domains" && domainId ? domainId : undefined;
+  const key = studioPanelKey(viewId, routedDomain);
   try {
-    const existing = openPanels.get(viewId);
+    const existing = openPanels.get(key);
     if (existing) {
       existing.reveal(vscode.ViewColumn.Active);
       return;
@@ -32,7 +34,7 @@ export function openStudioView(context: vscode.ExtensionContext, viewId: string)
       retainContextWhenHidden: true,
       localResourceRoots: [context.extensionUri],
     });
-    openPanels.set(viewId, panel);
+    openPanels.set(key, panel);
     context.subscriptions.push(panel);
     const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
     const session = CAID_VIEWS.has(viewId) ? openSession(starts) : undefined;
@@ -40,14 +42,14 @@ export function openStudioView(context: vscode.ExtensionContext, viewId: string)
     const listener = panel.webview.onDidReceiveMessage((message: unknown) => answerCaid(panel, session, message));
     context.subscriptions.push(listener);
     panel.onDidDispose(() => {
-      openPanels.delete(viewId);
+      openPanels.delete(key);
       listener.dispose();
     });
     if (viewId === "workspace") {
       openWorkspace(panel, context, title);
       return;
     }
-    paint(panel, context, viewId, title);
+    paint(panel, context, viewId, title, { domainId: routedDomain });
   } catch {
     // A view error must not throw into the side panel.
   }
@@ -66,7 +68,7 @@ function openWorkspace(panel: vscode.WebviewPanel, context: vscode.ExtensionCont
     (live) => {
       if (!openPanels.has("workspace")) return;
       if (!live && !known) return;
-      paint(panel, context, "workspace", title, live);
+      paint(panel, context, "workspace", title, { live });
     },
     () => {
       if (!openPanels.has("workspace") || !known) return;
@@ -123,10 +125,9 @@ function paint(
   context: vscode.ExtensionContext,
   viewId: string,
   title: string,
-  live?: LiveWorkspace,
+  options?: { domainId?: string; live?: LiveWorkspace },
 ): void {
   try {
-    const body = renderStudioView(viewId, live);
     const css = panel.webview.asWebviewUri(
       vscode.Uri.joinPath(context.extensionUri, "out", "webview", "webview.css"),
     );
@@ -137,12 +138,13 @@ function paint(
     panel.webview.html = webviewDocument({
       title,
       viewId,
-      body,
+      domainId: options?.domainId,
+      body: "",
       cssHref: css.toString(),
       scriptHref: script.toString(),
       cspSource: panel.webview.cspSource,
       accent: accentColor(setting),
-      live,
+      live: options?.live,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The view could not open.";

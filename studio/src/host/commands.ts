@@ -5,8 +5,8 @@ import { openStudioView } from "./panels.ts";
 
 export function registerCommands(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand(COMMANDS.openView, (viewId: string) => {
-      openStudioView(context, viewId);
+    vscode.commands.registerCommand(COMMANDS.openView, (viewId: string, domainId?: string) => {
+      openStudioView(context, viewId, domainId);
     }),
     vscode.commands.registerCommand(COMMANDS.runCheck, () => {
       openStudioView(context, commandView(COMMANDS.runCheck) ?? "health");

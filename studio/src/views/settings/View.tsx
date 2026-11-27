@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from "react";
+import { Card, DiffBlock, Id, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   HEALTH_CHECKS,
@@ -28,27 +29,6 @@ export interface ViewProps {
   fixture?: SettingsFixture;
 }
 
-const pageStyle: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 16,
-  maxWidth: "64rem",
-  padding: 16,
-};
-
-const stackStyle: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
-const wrapStyle: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 8,
-  alignItems: "center",
-};
-
 const LEVEL_LABEL: Record<Level, string> = {
   auto: "auto",
   notify: "notify",
@@ -73,25 +53,22 @@ function SettingLine(props: {
   const { row, value, onChange } = props;
   const band = bandFor(row, value);
   return (
-    <div className="cai-row" data-setting-key={row.key} style={wrapStyle}>
-      <span style={{ flex: "1 1 16rem" }}>
-        <span>{row.key}</span>
-        <span className="cai-muted" style={{ display: "block" }}>
-          {row.meaning}
-        </span>
+    <div className="cai-row" data-setting-key={row.key}>
+      <span>
+        <Id>{row.key}</Id>
+        <span className="cai-muted">{row.meaning}</span>
       </span>
       {row.control === "readonly" || !onChange ? (
-        <span className={band} style={{ width: "12rem" }}>{value}</span>
+        <span className={band}>{value}</span>
       ) : (
         <input
           className={`cai-input ${band}`}
           aria-label={row.key}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          style={{ width: "12rem" }}
         />
       )}
-      <span className="cai-muted" style={{ width: "14rem" }}>{`Default ${row.defaultValue}`}</span>
+      <span className="cai-muted">{`Default ${row.defaultValue}`}</span>
     </div>
   );
 }
@@ -105,13 +82,13 @@ function LevelMatrix(props: {
       {autonomyRows.map((row) => {
         const current = props.draft[row.key] ?? row.defaultValue;
         return (
-          <div key={row.key} className="cai-row" data-autonomy-row="" data-setting-key={row.key} style={wrapStyle}>
-            <span style={{ flex: "1 1 18rem" }}>
+          <div key={row.key} className="cai-row" data-autonomy-row="" data-setting-key={row.key}>
+            <span>
               <span>{row.meaning}</span>
-              <span className="cai-muted" style={{ display: "block" }}>{row.key}</span>
-              {row.note ? <span className="cai-muted" style={{ display: "block" }}>{row.note}</span> : null}
+              <Id>{row.key}</Id>
+              {row.note ? <span className="cai-muted">{row.note}</span> : null}
             </span>
-            <div role="group" aria-label={row.meaning} style={wrapStyle}>
+            <div role="group" aria-label={row.meaning}>
               {LEVELS.map((level) => {
                 const disabled = row.disableLevels?.includes(level) ?? false;
                 const selected = current === level;
@@ -132,9 +109,7 @@ function LevelMatrix(props: {
                 );
               })}
             </div>
-            <span className={current === row.defaultValue ? "cai-band-ok" : "cai-band-warn"}>
-              {`Default ${row.defaultValue}`}
-            </span>
+            <Pill tone={current === row.defaultValue ? "ok" : "warn"}>{`Default ${row.defaultValue}`}</Pill>
           </div>
         );
       })}
@@ -150,7 +125,7 @@ function OverrideForm(props: {
   onAdd: () => void;
 }) {
   return (
-    <div style={stackStyle}>
+    <div>
       <p className="cai-muted">An override names a profile, a domain, an input type, or a target type.</p>
       {props.existing.length === 0 ? <p className="cai-muted">The fixture has no overrides.</p> : (
         <ul className="cai-list">
@@ -161,7 +136,7 @@ function OverrideForm(props: {
           ))}
         </ul>
       )}
-      <div style={wrapStyle}>
+      <Toolbar>
         <label>
           <span className="cai-muted">Class</span>
           <select
@@ -192,7 +167,7 @@ function OverrideForm(props: {
         <input className="cai-input" aria-label="Override input type" placeholder="Input type" value={props.form.inputType} onChange={(event) => props.onChange({ ...props.form, inputType: event.target.value })} />
         <input className="cai-input" aria-label="Override target type" placeholder="Target type" value={props.form.targetType} onChange={(event) => props.onChange({ ...props.form, targetType: event.target.value })} />
         <button type="button" className="cai-button" onClick={props.onAdd}>Add override</button>
-      </div>
+      </Toolbar>
       {props.error ? <p className="cai-band-fail" role="alert">{props.error}</p> : null}
     </div>
   );
@@ -222,14 +197,14 @@ export function View(props: ViewProps = {}) {
 
   if (status === "loading") {
     return (
-      <div className="cai-shell" style={pageStyle}>
+      <div className="cai-shell">
         <LoadingState label="Loading settings" />
       </div>
     );
   }
   if (status === "error") {
     return (
-      <div className="cai-shell" style={pageStyle}>
+      <div className="cai-shell">
         <ErrorState
           title="Settings did not load"
           detail={fixture.errorDetail ?? "The view cannot read the workspace settings."}
@@ -240,7 +215,7 @@ export function View(props: ViewProps = {}) {
   }
   if (status === "empty") {
     return (
-      <div className="cai-shell" style={pageStyle}>
+      <div className="cai-shell">
         <EmptyState
           title="No workspace settings"
           detail="The fixture has no workspace.yaml text."
@@ -256,7 +231,7 @@ export function View(props: ViewProps = {}) {
   const cssValue = highlightCss(highlight, savedHighlight);
   const diff = buildDiff(initial, draft, added);
   const highlightInvalid = highlight.length > 0 && highlight !== "theme" && !/^#[0-9a-fA-F]{6}$/.test(highlight);
-  const previewStyle: CSSProperties = { ...pageStyle, ["--cai-highlight" as string]: cssValue };
+  const previewStyle: CSSProperties = { ["--cai-highlight" as string]: cssValue };
 
   function setValue(key: string, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -288,125 +263,139 @@ export function View(props: ViewProps = {}) {
 
   return (
     <div className="cai-shell" data-testid="settings-preview" style={previewStyle}>
-      <header style={stackStyle}>
-        <h1 style={{ margin: 0 }}>Settings</h1>
-        <p className="cai-muted" style={{ margin: 0 }}>These settings stay in the workspace.</p>
-        <p className="cai-muted" style={{ margin: 0 }}>The embedding provider default is local. The agent provider default is none.</p>
+      <Page
+        title="Settings"
+        lede="These settings stay in the workspace. The embedding provider default is local. The agent provider default is none."
+      >
         {fixture.hostedProvider ? (
-          <p role="status" aria-label="Hosted provider" className="cai-band-warn" style={{ margin: 0 }}>
+          <p role="status" aria-label="Hosted provider" className="cai-notice cai-band-warn">
             A hosted embedding provider or a hosted model provider is on.
           </p>
         ) : null}
-      </header>
 
-      <section role="region" aria-label="Appearance" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Appearance</h2>
-        <p className="cai-muted" style={{ margin: 0 }}>Colors follow the VS Code theme.</p>
-        <p className="cai-muted" style={{ margin: 0 }}>The highlight color is the accent for selection, focus, and primary buttons.</p>
-        <div className="cai-row" data-setting-key="studio.highlight_color" style={wrapStyle}>
-          <span>Highlight color</span>
-          <input
-            className={`cai-input ${highlightInvalid ? "cai-band-fail" : highlight === "theme" ? "cai-band-ok" : "cai-band-warn"}`}
-            aria-label="Highlight color"
-            aria-invalid={highlightInvalid}
-            value={highlight}
-            onChange={(event) => setValue("studio.highlight_color", event.target.value)}
-          />
-          <span className="cai-muted">Default theme</span>
-        </div>
-        <p className="cai-muted" style={{ margin: 0 }}>Use theme or a six-digit hex color. Example: #112233.</p>
-        {highlightInvalid ? <p className="cai-band-fail" role="alert">Use theme or a six-digit hex color.</p> : null}
-      </section>
+        <section role="region" aria-label="Appearance">
+          <Card>
+            <h2>Appearance</h2>
+            <p className="cai-muted">Colors follow the VS Code theme.</p>
+            <p className="cai-muted">The highlight color is the accent for selection, focus, and primary buttons.</p>
+            <div className="cai-row" data-setting-key="studio.highlight_color">
+              <span>Highlight color</span>
+              <input
+                className={`cai-input ${highlightInvalid ? "cai-band-fail" : highlight === "theme" ? "cai-band-ok" : "cai-band-warn"}`}
+                aria-label="Highlight color"
+                aria-invalid={highlightInvalid}
+                value={highlight}
+                onChange={(event) => setValue("studio.highlight_color", event.target.value)}
+              />
+              <span className="cai-muted">Default theme</span>
+            </div>
+            <p className="cai-muted">Use theme or a six-digit hex color. Example: #112233.</p>
+            {highlightInvalid ? <p className="cai-band-fail" role="alert">Use theme or a six-digit hex color.</p> : null}
+          </Card>
+        </section>
 
-      <section role="region" aria-label="Autonomy matrix" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Autonomy matrix</h2>
-        <p className="cai-muted" style={{ margin: 0 }}>One level applies to each action class. The default sits beside the value.</p>
-        <p className="cai-muted" style={{ margin: 0 }}>Agents cannot change these settings.</p>
-        <LevelMatrix draft={draft} onPick={(key, level) => setValue(key, level)} />
-        <OverrideForm form={form} error={formError} existing={existing} onChange={setForm} onAdd={addOverride} />
-      </section>
+        <section role="region" aria-label="Autonomy matrix">
+          <Card>
+            <h2>Autonomy matrix</h2>
+            <p className="cai-muted">One level applies to each action class. The default sits beside the value.</p>
+            <p className="cai-muted">Agents cannot change these settings.</p>
+            <LevelMatrix draft={draft} onPick={(key, level) => setValue(key, level)} />
+            <OverrideForm form={form} error={formError} existing={existing} onChange={setForm} onAdd={addOverride} />
+          </Card>
+        </section>
 
-      <section role="region" aria-label="Search ranking" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Search ranking</h2>
-        <p className="cai-muted" style={{ margin: 0 }}>Priority uses the floor, the half-life, and the use bonus. 03 owns the priority formula.</p>
-        <div className="cai-list">
-          {rankRows.map((row) => (
-            <SettingLine key={row.key} row={row} value={draft[row.key] ?? row.defaultValue} onChange={(value) => setValue(row.key, value)} />
-          ))}
-        </div>
-      </section>
+        <section role="region" aria-label="Search ranking">
+          <Card>
+            <h2>Search ranking</h2>
+            <p className="cai-muted">Priority uses the floor, the half-life, and the use bonus. 03 owns the priority formula.</p>
+            <div className="cai-list">
+              {rankRows.map((row) => (
+                <SettingLine key={row.key} row={row} value={draft[row.key] ?? row.defaultValue} onChange={(value) => setValue(row.key, value)} />
+              ))}
+            </div>
+          </Card>
+        </section>
 
-      <section role="region" aria-label="Thresholds and behavior" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Thresholds and behavior</h2>
-        <p className="cai-muted" style={{ margin: 0 }}>The 5-second vault poll is a fixed default. It is not a setting.</p>
-        <div className="cai-list">
-          {textRows.map((row) => (
-            <SettingLine
-              key={row.key}
-              row={row}
-              value={draft[row.key] ?? row.defaultValue}
-              onChange={row.control === "text" ? (value) => setValue(row.key, value) : undefined}
-            />
-          ))}
-        </div>
-        <h3 style={{ margin: 0 }}>Health check thresholds</h3>
-        <p className="cai-muted" style={{ margin: 0 }}>The warn value and the fail value come from 01. 01 gives no numeric weight.</p>
-        <ul className="cai-list" aria-label="Health check thresholds">
-          {HEALTH_CHECKS.map((check) => (
-            <li key={check.name} className="cai-row" style={wrapStyle}>
-              <span style={{ flex: "1 1 12rem" }}>{check.name}</span>
-              <span>{`Warn ${check.warn}`}</span>
-              <span>{`Fail ${check.fail}`}</span>
-            </li>
-          ))}
-        </ul>
-        <h3 style={{ margin: 0 }}>Schedule triggers</h3>
-        <p className="cai-muted" style={{ margin: 0 }}>The trigger comes from the automation catalog.</p>
-        <ul className="cai-list" aria-label="Schedule triggers">
-          {SCHEDULES.map((item) => (
-            <li key={item.name} className="cai-row" style={wrapStyle}>
-              <span style={{ flex: "1 1 16rem" }}>{item.name}</span>
-              <span className="cai-muted">{item.trigger}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <section role="region" aria-label="Thresholds and behavior">
+          <Card>
+            <h2>Thresholds and behavior</h2>
+            <p className="cai-muted">The 5-second vault poll is a fixed default. It is not a setting.</p>
+            <div className="cai-list">
+              {textRows.map((row) => (
+                <SettingLine
+                  key={row.key}
+                  row={row}
+                  value={draft[row.key] ?? row.defaultValue}
+                  onChange={row.control === "text" ? (value) => setValue(row.key, value) : undefined}
+                />
+              ))}
+            </div>
+            <h3>Health check thresholds</h3>
+            <p className="cai-muted">The warn value and the fail value come from 01. 01 gives no numeric weight.</p>
+            <ul className="cai-list" aria-label="Health check thresholds">
+              {HEALTH_CHECKS.map((check) => (
+                <li key={check.name} className="cai-row">
+                  <span>{check.name}</span>
+                  <span>{`Warn ${check.warn}`}</span>
+                  <span>{`Fail ${check.fail}`}</span>
+                </li>
+              ))}
+            </ul>
+            <h3>Schedule triggers</h3>
+            <p className="cai-muted">The trigger comes from the automation catalog.</p>
+            <ul className="cai-list" aria-label="Schedule triggers">
+              {SCHEDULES.map((item) => (
+                <li key={item.name} className="cai-row">
+                  <span>{item.name}</span>
+                  <span className="cai-muted">{item.trigger}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
 
-      <section role="region" aria-label="Domains and vocabulary" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Domains and vocabulary</h2>
-        <ul className="cai-list">
-          {MODEL_FILES.map((file) => (
-            <li key={file.file} className="cai-row" style={wrapStyle}>
-              <span>{file.file}</span>
-              <span className="cai-muted">{file.what}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="cai-muted" style={{ margin: 0 }}>This list is read-only. Edit the files in the editor.</p>
-      </section>
+        <section role="region" aria-label="Domains and vocabulary">
+          <Card>
+            <h2>Domains and vocabulary</h2>
+            <ul className="cai-list">
+              {MODEL_FILES.map((file) => (
+                <li key={file.file} className="cai-row">
+                  <Id>{file.file}</Id>
+                  <span className="cai-muted">{file.what}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="cai-muted">This list is read-only. Edit the files in the editor.</p>
+          </Card>
+        </section>
 
-      <section role="region" aria-label="Diff for workspace.yaml" style={stackStyle}>
-        <h2 style={{ margin: 0 }}>Diff for workspace.yaml</h2>
-        <p className="cai-muted" style={{ margin: 0 }}>Do not write workspace.yaml before you read the diff.</p>
-        <pre className="cai-list" data-testid="settings-diff">{diff.length > 0 ? diff.join("\n") : "No pending changes."}</pre>
-        <div style={wrapStyle}>
-          <button
-            type="button"
-            className="cai-button-primary"
-            disabled={diff.length === 0}
-            onClick={() => setNotice("The view does not write workspace.yaml.")}
-          >
-            Write workspace.yaml
-          </button>
-          <button type="button" className="cai-button" disabled={diff.length === 0} onClick={discard}>
-            Discard
-          </button>
-        </div>
-        {notice ? <p className="cai-muted">{notice}</p> : null}
-        <h3 style={{ margin: 0 }}>Current workspace.yaml</h3>
-        <p className="cai-muted" style={{ margin: 0 }}>The fixture holds this workspace.yaml text.</p>
-        <pre data-testid="settings-yaml">{fixture.yaml}</pre>
-      </section>
+        <section role="region" aria-label="Diff for workspace.yaml">
+          <Card>
+            <h2>Diff for workspace.yaml</h2>
+            <p className="cai-muted">Do not write workspace.yaml before you read the diff.</p>
+            <div data-testid="settings-diff">
+              {diff.length > 0 ? <DiffBlock lines={diff} /> : "No pending changes."}
+            </div>
+            <Toolbar>
+              <button
+                type="button"
+                className="cai-button-primary"
+                disabled={diff.length === 0}
+                onClick={() => setNotice("The view does not write workspace.yaml.")}
+              >
+                Write workspace.yaml
+              </button>
+              <button type="button" className="cai-button" disabled={diff.length === 0} onClick={discard}>
+                Discard
+              </button>
+            </Toolbar>
+            {notice ? <p className="cai-muted">{notice}</p> : null}
+            <h3>Current workspace.yaml</h3>
+            <p className="cai-muted">The fixture holds this workspace.yaml text.</p>
+            <pre data-testid="settings-yaml">{fixture.yaml}</pre>
+          </Card>
+        </section>
+      </Page>
     </div>
   );
 }

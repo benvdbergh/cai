@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { Card, DiffBlock, Notice, Page, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { FIXTURE } from "./fixture.ts";
 import "./completeness.css";
@@ -166,45 +167,46 @@ function Screen(props: {
 
   return (
     <section className="completeness cai-shell" aria-label="Completeness">
-      <header className="completeness-header">
-        <div>
-          <h1>Completeness</h1>
-          <p>Completeness measures the model against its expectations.</p>
-        </div>
-        <div role="group" aria-label="Completeness lens" className="completeness-lenses">
-          {LENSES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="cai-button"
-              aria-pressed={lens === item.id}
-              onClick={() => setLens(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </header>
+      <Page
+        title="Completeness"
+        lede="Completeness measures the model against its expectations."
+        actions={
+          <Segmented
+            label="Completeness lens"
+            value={lens}
+            options={LENSES.map((item) => ({ id: item.id, label: item.label }))}
+            onChange={(id) => setLens(id as Lens)}
+          />
+        }
+      >
       <div className="completeness-kpis">
         <div className="completeness-kpi" role="group" aria-label="Expectations met">
-          <div className="cai-muted">Expectations met</div>
-          <strong>{counts.met} of {counts.scored}</strong>
-          <div className="cai-muted">At 70% or more satisfied</div>
+          <Card>
+            <div className="cai-muted">Expectations met</div>
+            <strong>{counts.met} of {counts.scored}</strong>
+            <div className="cai-muted">At 70% or more satisfied</div>
+          </Card>
         </div>
         <div className="completeness-kpi" role="group" aria-label="Nodes failing an expectation">
-          <div className="cai-muted">Nodes failing an expectation</div>
-          <strong>{counts.failingNodes}</strong>
-          <div className="cai-muted">Of {counts.nodeTotal} nodes in types that have an expectation</div>
+          <Card>
+            <div className="cai-muted">Nodes failing an expectation</div>
+            <strong>{counts.failingNodes}</strong>
+            <div className="cai-muted">Of {counts.nodeTotal} nodes in types that have an expectation</div>
+          </Card>
         </div>
         <div className="completeness-kpi" role="group" aria-label="Expectations below target">
-          <div className="cai-muted">Expectations below target</div>
-          <strong>{counts.belowTarget}</strong>
-          <div className="cai-muted">Warn or fail</div>
+          <Card>
+            <div className="cai-muted">Expectations below target</div>
+            <strong>{counts.belowTarget}</strong>
+            <div className="cai-muted">Warn or fail</div>
+          </Card>
         </div>
         <div className="completeness-kpi" role="group" aria-label="Types with no expectation">
-          <div className="cai-muted">Types with no expectation</div>
-          <strong>{counts.typesWithout.length}</strong>
-          <div className="cai-muted">{counts.typesWithout.join(", ") || "None"}</div>
+          <Card>
+            <div className="cai-muted">Types with no expectation</div>
+            <strong>{counts.typesWithout.length}</strong>
+            <div className="cai-muted">{counts.typesWithout.join(", ") || "None"}</div>
+          </Card>
         </div>
       </div>
       <div className="completeness-scope" aria-label="Scope">
@@ -217,7 +219,7 @@ function Screen(props: {
         {domainFilter !== "all" ? <span>Domain: {domains.get(domainFilter)?.title}</span> : null}
       </div>
       {report.expectationsDeclared ? null : (
-        <div role="status">No expectations are declared. The view shows model-agnostic facts.</div>
+        <Notice tone="warn">No expectations are declared. The view shows model-agnostic facts.</Notice>
       )}
       {report.expectationsDeclared ? null : (
         <section aria-label="Model-agnostic facts">
@@ -270,6 +272,7 @@ function Screen(props: {
       {lens === "gap" ? (
         <GapLens report={report} proposed={proposed} onPropose={() => setProposed(true)} />
       ) : null}
+      </Page>
     </section>
   );
 }
@@ -462,7 +465,13 @@ function ExpectationDetail(props: {
       {props.stubbed ? (
         <div role="status">
           <p>Proposed stub for {props.expectation.label}.</p>
-          <pre className="completeness-diff">{`+ note from the ${props.type.type} template\n+ proposed core node\n+ proposed ${props.expectation.path} relation`}</pre>
+          <DiffBlock
+            lines={[
+              `+ note from the ${props.type.type} template`,
+              "+ proposed core node",
+              `+ proposed ${props.expectation.path} relation`,
+            ]}
+          />
         </div>
       ) : null}
       <div className="completeness-actions">
@@ -766,14 +775,15 @@ function SliceLens(props: {
   const question = props.report.sliceQuestions[props.questionIndex] ?? props.report.sliceQuestions[0];
   return (
     <div>
-      <div role="group" aria-label="Slice mode" className="completeness-modes">
-        <button type="button" className="cai-button" aria-pressed={props.mode === "node"} onClick={() => props.onMode("node")}>
-          From a node
-        </button>
-        <button type="button" className="cai-button" aria-pressed={props.mode === "question"} onClick={() => props.onMode("question")}>
-          From a question
-        </button>
-      </div>
+      <Segmented
+        label="Slice mode"
+        value={props.mode}
+        options={[
+          { id: "node", label: "From a node" },
+          { id: "question", label: "From a question" },
+        ]}
+        onChange={(id) => props.onMode(id as "node" | "question")}
+      />
       {props.mode === "node" ? (
         node ? <NodeTrace node={node} nodes={props.report.sliceNodes} index={props.nodeIndex} onNode={props.onNode} domains={domains} /> : <p>No start node is available.</p>
       ) : (
@@ -907,9 +917,9 @@ function QuestionFunnel(props: {
         <button type="button" className="cai-button-primary" onClick={props.onQueue}>Run ingest-for-question</button>
       </div>
       {props.queued ? (
-        <div role="status">
+        <Notice tone="info">
           Queued the question-driven pipeline for {props.question.question} The weakest step is {weak?.type ?? "unknown"}.
-        </div>
+        </Notice>
       ) : null}
     </div>
   );
@@ -926,11 +936,13 @@ function GapLens(props: {
         <p className="cai-muted">
           Baseline against target. A target element with no baseline counterpart is to be built. A baseline element that no target element carries forward is a retirement candidate.
         </p>
-        <button type="button" className="cai-button-primary" onClick={props.onPropose}>
-          Propose realization candidates
-        </button>
+        <Toolbar>
+          <button type="button" className="cai-button-primary" onClick={props.onPropose}>
+            Propose realization candidates
+          </button>
+        </Toolbar>
       </div>
-      {props.proposed ? <div role="status">Realization candidates are noted for review.</div> : null}
+      {props.proposed ? <Notice tone="info">Realization candidates are noted for review.</Notice> : null}
       <section className="completeness-unchanged completeness-panel" aria-label="Unchanged">
         <h2>Unchanged</h2>
         <p className="cai-muted">{props.report.unchangedCount} baseline elements stay unchanged.</p>

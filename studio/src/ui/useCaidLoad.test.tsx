@@ -1,0 +1,63 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { CaidCall } from "../caid/browser.ts";
+import { useCaidLoad } from "./useCaidLoad.ts";
+
+const fixture = { id: "fixture" };
+
+describe("useCaidLoad", () => {
+  it("skips the call when the connection is offline", () => {
+    const call = vi.fn<CaidCall>(async () => ({ id: "live" }));
+    const load = vi.fn(async () => ({ id: "live" }));
+    const { result } = renderHook(() =>
+      useCaidLoad({ connection: "offline", call, load, fixture }),
+    );
+    expect(result.current.status).toBe("ready");
+    expect(result.current.source).toBe("fixture");
+    expect(result.current.data).toEqual(fixture);
+    expect(call).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("returns the fixture when a probe gets TypeError", async () => {
+    const call = vi.fn<CaidCall>(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const load = (run: CaidCall) => run("GET", "/model");
+    const { result } = renderHook(() =>
+      useCaidLoad({ connection: "probe", call, load, fixture }),
+    );
+    expect(result.current.status).toBe("loading");
+    await waitFor(() => {
+      expect(result.current.status).toBe("ready");
+    });
+    expect(result.current.source).toBe("fixture");
+    expect(result.current.data).toEqual(fixture);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns an error when a live call rejects", async () => {
+    const call = vi.fn<CaidCall>(async () => {
+      throw new Error("The model is invalid.");
+    });
+    const load = (run: CaidCall) => run("GET", "/model");
+    const { result } = renderHook(() =>
+      useCaidLoad({ connection: "live", call, load, fixture }),
+    );
+    await waitFor(() => {
+      expect(result.current.status).toBe("error");
+    });
+    expect(result.current.detail).toBe("The model is invalid.");
+    expect(result.current.source).toBe("live");
+  });
+
+  it("stays loading while the call is pending", () => {
+    const call = vi.fn<CaidCall>(() => new Promise(() => undefined));
+    const load = (run: CaidCall) => run("GET", "/model");
+    const { result } = renderHook(() =>
+      useCaidLoad({ connection: "live", call, load, fixture }),
+    );
+    expect(result.current.status).toBe("loading");
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});

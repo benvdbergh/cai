@@ -1,45 +1,14 @@
-.rv-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-}
-
-.rv-page h1,
-.rv-page h2,
-.rv-page h3 {
-  margin: 0;
-  font-weight: 600;
-}
-
-.rv-page h1 {
-  font-size: 1.125rem;
-}
-
 .rv-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
 
-.rv-card {
+.rv-grid > section {
   flex: 1 1 280px;
-  padding: 10px 12px;
-  border: 1px solid var(--vscode-panel-border, transparent);
-  border-radius: 8px;
-}
-
-.rv-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .rv-target {
   outline: 1px dashed var(--vscode-descriptionForeground);
   outline-offset: 2px;
-}
-
-.rv-id {
-  font-family: var(--vscode-editor-font-family, monospace);
 }

@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { SHELL_GROUPS, TREE_VIEW_ID, type ViewId } from "../catalog.ts";
+import { openViewArguments } from "./route.ts";
 
 export interface GroupNode {
   kind: "group";
@@ -89,7 +90,7 @@ function treeItem(node: ShellNode): vscode.TreeItem {
     item.command = {
       command: "cai.openView",
       title: node.label,
-      arguments: [node.viewId],
+      arguments: openViewArguments(node.viewId, node.viewId === "domains" ? node.id : undefined),
     };
   } else {
     item.contextValue = "cai.disabled";

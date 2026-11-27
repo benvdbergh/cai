@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { DiffBlock, domainTint, Field, Notice, Page, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { loadViewpointBundle } from "./api.ts";
 import {
@@ -303,13 +304,13 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
   const names = new Map(items.map((item) => [item.id, item.name]));
 
   return (
-    <div className="vp-page cai-shell">
-      <p className="cai-muted">No viewpoint route is in the operation registry. This list is fixture data.</p>
-      <div className="vp-toolbar">
+    <Page title="Viewpoints">
+      <Notice tone="info" status={false}>No viewpoint route is in the operation registry. This list is fixture data.</Notice>
+      <Toolbar>
         <button type="button" className="cai-button-primary" onClick={() => createDraft()}>
           Create new viewpoint
         </button>
-      </div>
+      </Toolbar>
       <ul className="cai-list" aria-label="Viewpoints">
         {listed.map((item) => (
           <li key={item.id}>
@@ -329,8 +330,8 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
               }}
             >
               <span>{item.title}</span>
-              {item.origin === "agent" ? <span>agent</span> : null}
-              {item.draft ? <span>draft</span> : null}
+              {item.origin === "agent" ? <Pill tone="accent">agent</Pill> : null}
+              {item.draft ? <Pill tone="neutral">draft</Pill> : null}
             </button>
           </li>
         ))}
@@ -339,14 +340,14 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
       <article aria-label={vp.title} data-origin={vp.origin} data-draft={vp.draft ? "true" : "false"} data-file-id={vp.id}>
         <div className="vp-header">
           <h1>{vp.title}</h1>
-          {vp.draft ? <span>draft</span> : null}
-          {vp.origin === "agent" ? <span>agent</span> : null}
-          <span className="cai-muted">{vp.state}</span>
+          {vp.draft ? <Pill tone="neutral">draft</Pill> : null}
+          {vp.origin === "agent" ? <Pill tone="accent">agent</Pill> : null}
+          <Pill tone={vp.state === "target" ? "target" : "neutral"}>{vp.state}</Pill>
         </div>
         {vp.question ? <p>{vp.question}</p> : null}
         <p className="cai-muted">model/viewpoints/{vp.id}.yaml</p>
         <p>Stored title: {stored?.title ?? ""}</p>
-        <div className="vp-toolbar">
+        <Toolbar>
           <button type="button" className="cai-button-primary" onClick={() => setEditOpen((open) => !open)}>
             {editOpen ? "Close editor" : "Edit"}
           </button>
@@ -380,18 +381,16 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
               Run question pipeline
             </button>
           ) : null}
-        </div>
-        {message ? <p role="status">{message}</p> : null}
+        </Toolbar>
+        {message ? <Notice tone="info">{message}</Notice> : null}
         {editOpen ? (
           <section className="vp-query" aria-label="Query">
-            <label className="vp-label">
-              Title
+            <Field label="Title">
               <input className="cai-input" value={vp.title} onChange={(event) => patch({ title: event.target.value })} />
-            </label>
-            <label className="vp-label">
-              Question
+            </Field>
+            <Field label="Question">
               <input className="cai-input" value={vp.question} onChange={(event) => patch({ question: event.target.value })} />
-            </label>
+            </Field>
             <div>
               <div className="cai-muted">Domains</div>
               <div className="vp-chips">
@@ -403,7 +402,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
                     aria-pressed={vp.domains.includes(domain.id)}
                     onClick={() => patch({ domains: toggle(vp.domains, domain.id) })}
                   >
-                    {domain.title}
+                    <span style={{ color: domainTint(initial.domains.findIndex((item) => item.id === domain.id)) }}>{domain.title}</span>
                   </button>
                 ))}
               </div>
@@ -453,14 +452,12 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
             <Segment label="Layer" value={vp.layer} options={["core", "core+working"] as const} onPick={(layer) => patch({ layer })} />
             <Segment label="Layout" value={vp.layout} options={LAYOUTS} onPick={(layout) => patch({ layout })} />
             <Segment label="Group by" value={vp.groupBy} options={["none", "parent", "type", "domain"] as const} onPick={(groupBy) => patch({ groupBy })} />
-            <label className="vp-label">
-              Where
+            <Field label="Where">
               <input className="cai-input" value={vp.where} onChange={(event) => patch({ where: event.target.value })} />
-            </label>
-            <label className="vp-label">
-              Measure
+            </Field>
+            <Field label="Measure">
               <input className="cai-input" value={vp.measure} onChange={(event) => patch({ measure: event.target.value })} />
-            </label>
+            </Field>
             <div className="vp-chips">
               {initial.measurePresets.map((preset) => (
                 <button key={preset} type="button" className="cai-button" onClick={() => patch({ measure: preset })}>
@@ -469,7 +466,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
               ))}
             </div>
             <div role={errors.length > 0 ? "alert" : undefined}>{errors[0] ?? "Valid viewpoint."}</div>
-            <div className="vp-toolbar">
+            <Toolbar>
               <button type="button" className="cai-button-primary" onClick={chooseSave}>
                 Save
               </button>
@@ -488,35 +485,34 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
               <button type="button" className="cai-button" onClick={() => setYamlOpen((open) => !open)}>
                 {yamlOpen ? "Close YAML" : "Open as YAML"}
               </button>
-            </div>
+            </Toolbar>
             {yamlOpen ? (
               <section aria-label="YAML">
                 <pre className="vp-pre">{fileText(vp, livePoints)}</pre>
               </section>
             ) : null}
-            <div className="vp-toolbar">
-              <label className="vp-label">
-                Ask an agent
+            <Toolbar>
+              <Field label="Ask an agent">
                 <input className="cai-input" value={ask} onChange={(event) => setAsk(event.target.value)} />
-              </label>
+              </Field>
               <button type="button" className="cai-button" onClick={askAgent}>
                 Draft viewpoint
               </button>
-            </div>
+            </Toolbar>
           </section>
         ) : null}
 
         {pending ? (
           <section aria-label="Diff">
-            <pre className="vp-pre">{pending.diff}</pre>
-            <div className="vp-toolbar">
+            <DiffBlock lines={pending.diff.split("\n")} />
+            <Toolbar>
               <button type="button" className="cai-button-primary" onClick={confirmPending}>
                 {pending.confirmLabel}
               </button>
               <button type="button" className="cai-button" onClick={() => setPending(null)}>
                 Cancel
               </button>
-            </div>
+            </Toolbar>
           </section>
         ) : null}
 
@@ -524,10 +520,10 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
           {rows.length} in scope, measure {vp.measure}
         </p>
         <div className="vp-legend">
-          <span className="cai-band-fail">0 fail</span>
-          <span className="cai-band-warn">1 warn</span>
-          <span className="cai-band-ok">2+ ok</span>
-          <span className="vp-target">target</span>
+          <Pill tone="fail">0 fail</Pill>
+          <Pill tone="warn">1 warn</Pill>
+          <Pill tone="ok">2+ ok</Pill>
+          <Pill tone="target">target</Pill>
         </div>
 
         {rows.length === 0 && vp.layout !== "diagram" ? (
@@ -798,7 +794,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
                   <div className="cai-muted">Legend</div>
                   <ul className="cai-list">
                     {legendDomains(initial, items).map((domain) => (
-                      <li key={domain.id}>{domain.title}</li>
+                      <li key={domain.id} style={{ color: domainTint(initial.domains.findIndex((item) => item.id === domain.id)) }}>{domain.title}</li>
                     ))}
                     <li className="vp-target">Target</li>
                   </ul>
@@ -808,7 +804,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
           </section>
         ) : null}
       </article>
-    </div>
+    </Page>
   );
 }
 
@@ -939,20 +935,16 @@ function Segment<T extends string>({
   onPick: (value: T) => void;
 }): ReactElement {
   return (
-    <div className="vp-chips" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          className="cai-button"
-          aria-label={`${label} ${option}`}
-          aria-pressed={value === option}
-          onClick={() => onPick(option)}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label={label}
+      value={value}
+      prefixNames
+      options={options.map((option) => ({ id: option, label: option }))}
+      onChange={(id) => {
+        const match = options.find((option) => option === id);
+        if (match) onPick(match);
+      }}
+    />
   );
 }
 

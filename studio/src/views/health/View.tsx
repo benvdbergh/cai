@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { Card, Meter, Page, Pill, Segmented } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { healthFixture } from "./fixture.ts";
 import { changeSincePreviousDay, overallScore, topProblems } from "./score.ts";
@@ -56,69 +57,67 @@ function HealthOverview({
   const problems = topProblems(snapshot.checks, 10);
 
   return (
-    <section className="health cai-shell" aria-label="Health overview">
-      <h1>Health overview</h1>
+    <Page title="Health overview">
+      <section className="health" aria-label="Health overview">
       <div className="health-head">
-        <div className="health-score-card">
-          <div className="cai-muted">Workspace score</div>
-          <div className="health-score" aria-label="Workspace score">
-            {score}
-            <span className="cai-muted">/100</span>
+        <Card>
+          <div className="health-score-card">
+            <div className="cai-muted">Workspace score</div>
+            <div className="health-score" aria-label="Workspace score">
+              {score}
+              <span className="cai-muted">/100</span>
+            </div>
+            <div>{changeSincePreviousDay(snapshot.trend)}</div>
+            <div className="cai-muted">Last check {snapshot.lastCheck}</div>
           </div>
-          <div>{changeSincePreviousDay(snapshot.trend)}</div>
-          <div className="cai-muted">Last check {snapshot.lastCheck}</div>
-        </div>
+        </Card>
         <div className="health-kpis">
-          <div className="health-kpi">
-            <div className="cai-muted">Core nodes</div>
-            <strong aria-label="Core nodes">{formatCount(snapshot.coreNodes)}</strong>
-          </div>
-          <div className="health-kpi">
-            <div className="cai-muted">Confirmed edges</div>
-            <strong aria-label="Confirmed edges">{formatCount(snapshot.confirmedEdges)}</strong>
-          </div>
-          <div className="health-kpi">
-            <div className="cai-muted">Working items</div>
-            <strong aria-label="Working items">{formatCount(snapshot.workingItems)}</strong>
-          </div>
+          <Card>
+            <div className="health-kpi">
+              <div className="cai-muted">Core nodes</div>
+              <strong aria-label="Core nodes">{formatCount(snapshot.coreNodes)}</strong>
+            </div>
+          </Card>
+          <Card>
+            <div className="health-kpi">
+              <div className="cai-muted">Confirmed edges</div>
+              <strong aria-label="Confirmed edges">{formatCount(snapshot.confirmedEdges)}</strong>
+            </div>
+          </Card>
+          <Card>
+            <div className="health-kpi">
+              <div className="cai-muted">Working items</div>
+              <strong aria-label="Working items">{formatCount(snapshot.workingItems)}</strong>
+            </div>
+          </Card>
         </div>
       </div>
 
       <div className="health-lenses">
         <h2>Score breakdown</h2>
-        <div className="health-lens-group" role="group" aria-label="Score breakdown">
-          <button
-            type="button"
-            className={lens === "type" ? "cai-button-primary" : "cai-button"}
-            aria-pressed={lens === "type"}
-            onClick={() => setLens("type")}
-          >
-            By type
-          </button>
-          <button
-            type="button"
-            className={lens === "domain" ? "cai-button-primary" : "cai-button"}
-            aria-pressed={lens === "domain"}
-            onClick={() => setLens("domain")}
-          >
-            By domain
-          </button>
-        </div>
+        <Segmented
+          label="Score breakdown"
+          value={lens}
+          options={[
+            { id: "type", label: "By type" },
+            { id: "domain", label: "By domain" },
+          ]}
+          onChange={(id) => setLens(id === "type" ? "type" : "domain")}
+        />
       </div>
       <div className="cai-list">
         {rows.map((row) => (
           <div key={row.label} className={`cai-row health-check cai-band-${row.band}`}>
             <span className="health-title">{row.label}</span>
-            <span className="health-bar-track">
-              <span className={`health-bar-fill cai-band-${row.band}`} style={{ width: `${row.score}%` }} />
-            </span>
+            <Meter value={row.score / 100} tone={row.band} label={`${row.label} score`} />
             <span className="health-score-num">{row.score}</span>
           </div>
         ))}
       </div>
 
       <div className="health-split">
-        <div className="health-panel">
+        <Card>
+          <div className="health-panel">
           <h2>30-day trend</h2>
           <div className="health-trend" role="img" aria-label="30-day trend">
             {snapshot.trend.map((value, index) => (
@@ -130,20 +129,23 @@ function HealthOverview({
               />
             ))}
           </div>
-        </div>
-        <div className="health-panel">
+          </div>
+        </Card>
+        <Card>
+          <div className="health-panel">
           <h2>Top problems</h2>
           <ul className="cai-list" aria-label="Top problems">
             {problems.map((problem) => (
               <li key={problem.text}>
                 <button type="button" className="cai-row health-jump" onClick={() => openTarget(onOpen, problem.target)}>
-                  <span className={`cai-band-${problem.band}`}>{problem.band}</span>
+                  <Pill tone={problem.band}>{problem.band}</Pill>
                   <span>{problem.text}</span>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+          </div>
+        </Card>
       </div>
 
       <h2>Checks</h2>
@@ -154,7 +156,7 @@ function HealthOverview({
           return (
             <div key={check.id}>
               <div className={`cai-row health-check cai-band-${check.band}`} data-check={check.id} data-band={check.band}>
-                <span className={`cai-band-${check.band}`}>{check.band}</span>
+                <Pill tone={check.band}>{check.band}</Pill>
                 <span className="health-title">{check.title}</span>
                 {check.label ? <span className="cai-muted">{check.label}</span> : null}
                 <span className="cai-muted health-detail">{check.detail}</span>
@@ -196,7 +198,8 @@ function HealthOverview({
           );
         })}
       </div>
-    </section>
+      </section>
+    </Page>
   );
 }
 

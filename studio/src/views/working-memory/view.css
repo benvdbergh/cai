@@ -1,0 +1,7 @@
+.work-scroll {
+  overflow-x: auto;
+}
+
+.work-title {
+  flex: 1 1 320px;
+}

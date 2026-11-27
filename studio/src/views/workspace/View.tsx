@@ -1,5 +1,6 @@
 // The Workspace wizard walks setup and does not write a workspace.
 import { useState, type ChangeEvent, type ReactElement } from "react";
+import { Card, DiffBlock, Id, Notice, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   archiveDiff,
@@ -137,17 +138,8 @@ export function View({
 
   return (
     <section className="workspace-view cai-shell" aria-label={WORKSPACE_TITLE}>
-      <div>
-        <h1>{WORKSPACE_TITLE}</h1>
-        <p className="cai-muted workspace-lead">
-          {WORKSPACE_INTRO} {WIZARD_INTRO}
-        </p>
-      </div>
-      {message ? (
-        <p role="status" className="cai-muted">
-          {message}
-        </p>
-      ) : null}
+      <Page title={WORKSPACE_TITLE} lede={`${WORKSPACE_INTRO} ${WIZARD_INTRO}`}>
+      {message ? <Notice tone="info">{message}</Notice> : null}
       {sample ? <p className="cai-muted">{SAMPLE_LABEL}</p> : null}
       <ul className="cai-list" aria-label={sample ? "Sample data" : "Workspaces"}>
         {rows.map((row) => (
@@ -155,116 +147,123 @@ export function View({
             <span className="workspace-main">
               <span>
                 <strong>{row.name}</strong>{" "}
-                {row.tag === "active" ? <span className="cai-band-ok">active</span> : null}{" "}
+                {row.tag === "active" ? <Pill tone="ok">active</Pill> : null}{" "}
                 {row.tag === "archived" ? <span className="cai-muted">archived</span> : null}
               </span>
-              <span className="cai-muted workspace-id">{row.path}</span>
+              <Id>{row.path}</Id>
               <span className="cai-muted">{row.note}</span>
             </span>
-            {row.tag === "" ? (
-              <button type="button" className="cai-button" onClick={() => showSwitch(row.name)}>
-                Switch to {row.name}
-              </button>
-            ) : null}
-            {row.tag === "" ? (
-              <button type="button" className="cai-button" onClick={() => showArchive(row.name)}>
-                Archive {row.name}
-              </button>
-            ) : null}
-            {row.tag !== "active" ? (
-              <button type="button" className="cai-button" onClick={() => startWipe(row.name)}>
-                Wipe {row.name}
-              </button>
-            ) : null}
+            <Toolbar>
+              {row.tag === "" ? (
+                <button type="button" className="cai-button" onClick={() => showSwitch(row.name)}>
+                  Switch to {row.name}
+                </button>
+              ) : null}
+              {row.tag === "" ? (
+                <button type="button" className="cai-button" onClick={() => showArchive(row.name)}>
+                  Archive {row.name}
+                </button>
+              ) : null}
+              {row.tag !== "active" ? (
+                <button type="button" className="cai-button" onClick={() => startWipe(row.name)}>
+                  Wipe {row.name}
+                </button>
+              ) : null}
+            </Toolbar>
           </li>
         ))}
       </ul>
       {wipeTarget ? (
-        <section className="workspace-panel" aria-label="Wipe workspace">
-          <p>Wipe deletes the folder of {wipeTarget} and its keychain entries.</p>
-          <p>Do not wipe the active workspace.</p>
-          <input className="cai-input" aria-label="Workspace name to wipe" value={wipeName} onChange={onWipeName} />
-          <div className="workspace-actions">
-            <button
-              type="button"
-              className="cai-button"
-              onClick={() => {
-                setWipeTarget(null);
-                setWipeName("");
-                setDiff(null);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
+        <section aria-label="Wipe workspace">
+          <Card>
+            <p>Wipe deletes the folder of {wipeTarget} and its keychain entries.</p>
+            <p>Do not wipe the active workspace.</p>
+            <input className="cai-input" aria-label="Workspace name to wipe" value={wipeName} onChange={onWipeName} />
+            <Toolbar>
+              <button
+                type="button"
+                className="cai-button"
+                onClick={() => {
+                  setWipeTarget(null);
+                  setWipeName("");
+                  setDiff(null);
+                }}
+              >
+                Cancel
+              </button>
+            </Toolbar>
+          </Card>
         </section>
       ) : null}
       {wizardOpen ? null : (
-        <div>
+        <Toolbar>
           <button type="button" className="cai-button-primary" onClick={openWizard}>
             Create workspace
           </button>
-        </div>
+        </Toolbar>
       )}
       {wizardOpen && current ? (
-        <section className="workspace-panel" aria-label="New workspace">
-          <h2>New workspace</h2>
-          <input
-            className="cai-input"
-            aria-label="Workspace name"
-            value={name}
-            placeholder="workspace name, for example acme"
-            onChange={(event) => setName(event.target.value)}
-          />
-          <ol className="cai-list workspace-steps" aria-label="Wizard steps">
-            {WIZARD_STEPS.map((item, index) => (
-              <li key={item.id} aria-current={index === step ? "step" : undefined}>
-                <span className="cai-muted">{index < step ? "OK" : String(index + 1)}</span>
-                <span>{item.label}</span>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <h2>
-              {step + 1}. {current.label}
-            </h2>
-            <p>{current.text}</p>
-            <p className="cai-muted workspace-id">{current.cli ? `CLI: ${current.cli}` : "Studio wizard only"}</p>
-          </div>
-          <div className="workspace-actions">
-            <button type="button" className="cai-button-primary" onClick={advance}>
-              {nextLabel}
-            </button>
-            <button type="button" className="cai-button" onClick={closeWizard}>
-              Cancel
-            </button>
-          </div>
+        <section aria-label="New workspace">
+          <Card>
+            <h2>New workspace</h2>
+            <input
+              className="cai-input"
+              aria-label="Workspace name"
+              value={name}
+              placeholder="workspace name, for example acme"
+              onChange={(event) => setName(event.target.value)}
+            />
+            <ol className="cai-list workspace-steps" aria-label="Wizard steps">
+              {WIZARD_STEPS.map((item, index) => (
+                <li key={item.id} aria-current={index === step ? "step" : undefined}>
+                  <span className="cai-muted">{index < step ? "OK" : String(index + 1)}</span>
+                  <span>{item.label}</span>
+                </li>
+              ))}
+            </ol>
+            <div>
+              <h2>
+                {step + 1}. {current.label}
+              </h2>
+              <p>{current.text}</p>
+              <p className="cai-muted">{current.cli ? `CLI: ${current.cli}` : "Studio wizard only"}</p>
+            </div>
+            <Toolbar>
+              <button type="button" className="cai-button-primary" onClick={advance}>
+                {nextLabel}
+              </button>
+              <button type="button" className="cai-button" onClick={closeWizard}>
+                Cancel
+              </button>
+            </Toolbar>
+          </Card>
         </section>
       ) : null}
       {diff ? (
-        <section className="workspace-panel" aria-label="Diff">
-          <h2>{diff.title}</h2>
-          <p>{DO_NOT_WRITE}</p>
-          <ul className="cai-list" aria-label="Diff lines">
-            {diff.lines.map((line) => (
-              <li key={line} className={line.startsWith("-") ? "diff-del workspace-id" : "diff-add workspace-id"}>
-                {line}
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="cai-button-primary" onClick={applyWrite}>
-            Apply write
-          </button>
+        <section aria-label="Diff">
+          <Card>
+            <h2>{diff.title}</h2>
+            <p>{DO_NOT_WRITE}</p>
+            <div aria-label="Diff lines">
+              <DiffBlock lines={diff.lines} />
+            </div>
+            <button type="button" className="cai-button-primary" onClick={applyWrite}>
+              Apply write
+            </button>
+          </Card>
         </section>
       ) : null}
-      <section className="workspace-panel" aria-label="Restore the graph">
-        <h2>Restore the graph</h2>
-        <p>{DO_NOT_EXPORT}</p>
-        <p>{DO_NOT_RESTORE}</p>
-        <p>If .state/ is lost, restore the graph from a backup.</p>
-        <p>Stop caid before you run cai restore.</p>
-        <p className="cai-muted">Usage counters reset.</p>
+      <section aria-label="Restore the graph">
+        <Card>
+          <h2>Restore the graph</h2>
+          <p>{DO_NOT_EXPORT}</p>
+          <p>{DO_NOT_RESTORE}</p>
+          <p>If .state/ is lost, restore the graph from a backup.</p>
+          <p>Stop caid before you run cai restore.</p>
+          <p className="cai-muted">Usage counters reset.</p>
+        </Card>
       </section>
+      </Page>
     </section>
   );
 }

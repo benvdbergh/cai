@@ -9,7 +9,8 @@ export function escapeHtml(value: string): string {
 export function webviewDocument(input: {
   title: string;
   viewId: string;
-  body: string;
+  body?: string;
+  domainId?: string;
   cssHref: string;
   scriptHref: string;
   cspSource: string;
@@ -18,6 +19,7 @@ export function webviewDocument(input: {
 }): string {
   const style = input.accent ? `--cai-highlight:${escapeHtml(input.accent)}` : "";
   const csp = escapeHtml(input.cspSource);
+  const domain = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
   const live = input.live
     ? ` data-workspace-name="${escapeHtml(input.live.name)}" data-workspace-path="${escapeHtml(input.live.path)}"`
     : "";
@@ -30,7 +32,7 @@ export function webviewDocument(input: {
 <title>${escapeHtml(input.title)}</title>
 </head>
 <body class="cai-shell" style="${style}">
-<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${live}>${input.body}</div>
+<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain}${live}>${input.body ?? ""}</div>
 <script src="${escapeHtml(input.scriptHref)}"></script>
 </body>
 </html>`;

@@ -1,9 +1,11 @@
-import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { Id, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
+import { ViewFrame } from "../../ui/kit/ViewFrame.tsx";
 import {
   FIXTURE_NOTIFICATIONS,
   type JumpTarget,
   type NotificationRow,
 } from "./fixture.ts";
+import "./view.css";
 
 export type { JumpTarget, NotificationKind, NotificationRow } from "./fixture.ts";
 export { FIXTURE_NOTIFICATIONS } from "./fixture.ts";
@@ -29,59 +31,9 @@ export interface ViewProps {
   onJump?: (target: JumpTarget) => void;
 }
 
-const pageStyle = {
-  display: "flex",
-  flexDirection: "column" as const,
-  gap: 12,
-  padding: 16,
-};
-
-const listStyle = {
-  border: "1px solid var(--vscode-panel-border, transparent)",
-  borderRadius: 8,
-  listStyle: "none" as const,
-  margin: 0,
-  padding: 0,
-};
-
-const rowStyle = {
-  display: "flex",
-  gap: 12,
-  alignItems: "flex-start" as const,
-  padding: "10px 14px",
-  borderTop: "1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent))",
-};
-
-const idStyle = {
-  flex: "none" as const,
-  fontFamily: "var(--vscode-editor-font-family, monospace)",
-};
-
-const bodyStyle = {
-  flex: "1 1 auto",
-  minWidth: 0,
-};
-
-const titleLineStyle = {
-  display: "flex",
-  gap: 8,
-  alignItems: "center" as const,
-  flexWrap: "wrap" as const,
-};
-
-const kindStyle = {
-  border: "1px solid var(--vscode-panel-border, transparent)",
-  borderRadius: 999,
-  padding: "1px 8px",
-  fontSize: 11,
-};
-
-const timeStyle = {
-  flex: "none" as const,
-  whiteSpace: "nowrap" as const,
-};
-
-const leadStyle = { margin: "2px 0 0", maxWidth: 680 };
+const LEDE =
+  "The list shows work that the agent or the platform already did. The list shows a notify-level action. " +
+  SEPARATION_TEXT;
 
 /** Visible name for a jump link. The target is a node, a note, or a file. */
 export function jumpLabel(target: JumpTarget): string {
@@ -104,21 +56,15 @@ function NotificationRowView({
   onJump?: (target: JumpTarget) => void;
 }) {
   return (
-    <li className="cai-row" style={rowStyle}>
-      <span className="cai-muted" style={idStyle}>
-        {row.id}
-      </span>
-      <span style={bodyStyle}>
-        <span style={titleLineStyle}>
+    <li className="cai-row note-row">
+      <Id>{row.id}</Id>
+      <span className="note-body">
+        <span className="note-title">
           <span>{row.title}</span>
-          <span className="cai-muted" style={kindStyle}>
-            {row.kind}
-          </span>
+          <Pill tone={row.kind === "result" ? "ok" : "accent"}>{row.kind}</Pill>
         </span>
-        <span className="cai-muted" style={{ display: "block", marginTop: 3, fontSize: 12 }}>
-          {row.detail}
-        </span>
-        <span role="group" aria-label={`Jump links for ${row.id}`} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <span className="cai-muted">{row.detail}</span>
+        <Toolbar label={`Jump links for ${row.id}`}>
           {row.targets.map((target) => (
             <button
               key={jumpLabel(target)}
@@ -129,23 +75,12 @@ function NotificationRowView({
               {jumpLabel(target)}
             </button>
           ))}
-        </span>
+        </Toolbar>
       </span>
-      <time className="cai-muted" dateTime={row.at} style={timeStyle}>
+      <time className="cai-muted note-time" dateTime={row.at}>
         {row.when}
       </time>
     </li>
-  );
-}
-
-function ListIntro() {
-  return (
-    <div>
-      <h1 style={{ margin: 0 }}>{LIST_TITLE}</h1>
-      <p className="cai-muted" style={leadStyle}>
-        The list shows work that the agent or the platform already did. The list shows a notify-level action. {SEPARATION_TEXT}
-      </p>
-    </div>
   );
 }
 
@@ -155,35 +90,27 @@ export function View({ model, onRetry, onJump }: ViewProps = {}) {
     status: "ready",
     items: FIXTURE_NOTIFICATIONS,
   };
-
-  let body;
-  if (current.status === "loading") {
-    body = <LoadingState label={LOADING_LABEL} />;
-  } else if (current.status === "error") {
-    body = (
-      <ErrorState
-        title={ERROR_TITLE}
-        detail={current.detail ?? ERROR_DETAIL}
-        onRetry={() => onRetry?.()}
-      />
-    );
-  } else if (current.items.length === 0) {
-    body = <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />;
-  } else {
-    body = (
-      <ul className="cai-list" style={listStyle} aria-label={LIST_TITLE}>
-        {current.items.map((row) => (
-          <NotificationRowView key={row.id} row={row} onJump={onJump} />
-        ))}
-      </ul>
-    );
-  }
+  const ready = current.status === "ready";
 
   return (
-    <div className="cai-shell" style={pageStyle}>
-      <ListIntro />
-      {body}
-    </div>
+    <Page title={LIST_TITLE} lede={LEDE}>
+      <ViewFrame
+        status={current.status}
+        loading={LOADING_LABEL}
+        errorTitle={ERROR_TITLE}
+        errorDetail={current.detail ?? ERROR_DETAIL}
+        onRetry={() => onRetry?.()}
+        empty={ready && current.items.length === 0}
+        emptyTitle={EMPTY_TITLE}
+        emptyDetail={EMPTY_DETAIL}
+      >
+        <ul className="cai-list" aria-label={LIST_TITLE}>
+          {current.items.map((row) => (
+            <NotificationRowView key={row.id} row={row} onJump={onJump} />
+          ))}
+        </ul>
+      </ViewFrame>
+    </Page>
   );
 }
 

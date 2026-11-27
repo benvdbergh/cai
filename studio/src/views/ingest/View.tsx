@@ -1,6 +1,23 @@
-// Ingest view (FEAT-035). Classes come from studio/src/ui/theme.css.
+// Ingest view (FEAT-035). Layout comes from studio/src/ui/kit.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { browserCall as caidBrowserCall } from "../../caid/browser.ts";
+import { browserCall as caidBrowserCall, errorText } from "../../caid/browser.ts";
+import {
+  Card,
+  DataRow,
+  DiffBlock,
+  domainTint,
+  DropZone,
+  Field,
+  Id,
+  Meter,
+  Notice,
+  Page as StudioPage,
+  Pill,
+  SectionLabel,
+  Segmented,
+  Split,
+  Toolbar,
+} from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   APPLY_LEVEL,
@@ -10,7 +27,6 @@ import {
   FIXTURE_FILES,
   FIXTURE_FOLDERS,
   FIXTURE_PLAN_NOTES,
-  TRUSTED,
   applyPlanFrontMatter,
   canApplyFolder,
   canGraduateFolder,
@@ -33,8 +49,6 @@ import {
   type Placement,
   type PlanNote,
 } from "./fixture.ts";
-
-const ACCENT = "var(--cai-highlight, var(--vscode-focusBorder))";
 
 const STEPS = [
   { label: "Scan", note: "Inventory every note." },
@@ -114,8 +128,22 @@ export async function browserCall(method: CaidMethod, path: string, body?: unkno
   return caidBrowserCall(method, path, body);
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message !== "" ? error.message : "The call failed.";
+function confidenceTone(value: number): "ok" | "warn" {
+  return isTrusted(value) ? "ok" : "warn";
+}
+
+function tintIndex(domains: readonly DomainOption[], domainId: string): number {
+  const index = domains.findIndex((domain) => domain.id === domainId);
+  return index < 0 ? 0 : index;
+}
+
+function tintForTitle(domains: readonly DomainOption[], title: string): string {
+  const id = domains.find((domain) => domain.title === title)?.id ?? "";
+  return domainTint(tintIndex(domains, id));
+}
+
+function goesToReview(file: InboxFile): boolean {
+  return !isTrusted(file.confidence);
 }
 
 async function loadLive(run: CaidCall): Promise<Page> {
@@ -402,65 +430,67 @@ export function View({ call, connection = "probe" }: ViewProps) {
   }
 
   return (
-    <div className="cai-shell" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16 }}>
-      <header role="banner" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <h1 style={{ margin: 0 }}>Ingest</h1>
-          <p className="cai-muted" style={{ margin: "2px 0 0", maxWidth: 640 }}>
-            Turn unsorted notes, meeting notes, emails, and whole folders into placed, linked knowledge. The view writes only after you apply.
+    <div className="cai-shell">
+    <StudioPage
+      banner
+      title="Ingest"
+      lede="Turn unsorted notes, meeting notes, emails, and whole folders into placed, linked knowledge. The view writes only after you apply."
+      actions={
+        <>
+          <p className="cai-muted">
+            Apply ingest items: <Id>{APPLY_LEVEL}</Id>
           </p>
-          <p style={{ margin: "4px 0 0" }}>Apply ingest items: {APPLY_LEVEL}</p>
-        </div>
-        <div role="group" aria-label="Ingest mode" style={{ display: "flex", gap: 4 }}>
-          <button
-            type="button"
-            className={mode === "inbox" ? "cai-button-primary" : "cai-button"}
-            aria-pressed={mode === "inbox"}
-            onClick={() => setMode("inbox")}
-          >
-            {`Inbox · ${ranked.length}`}
-          </button>
-          <button
-            type="button"
-            className={mode === "bulk" ? "cai-button-primary" : "cai-button"}
-            aria-pressed={mode === "bulk"}
-            onClick={() => setMode("bulk")}
-          >
-            Bulk adoption
-          </button>
-        </div>
-      </header>
-
+          <Segmented
+            label="Ingest mode"
+            value={mode}
+            options={[
+              { id: "inbox", label: "Inbox", count: ranked.length },
+              { id: "bulk", label: "Bulk adoption" },
+            ]}
+            onChange={(id) => setMode(id === "bulk" ? "bulk" : "inbox")}
+          />
+        </>
+      }
+    >
       {page.status === "loading" ? <LoadingState label="Loading ingest" /> : null}
 
       {page.status === "ready" ? (
         <>
-          {page.source === "fixture" ? <p role="status">caid is down. This screen shows fixture data.</p> : null}
+          {page.source === "fixture" ? <Notice tone="warn">caid is down. This screen shows fixture data.</Notice> : null}
           {actionError !== "" ? (
             <ErrorState title="The call failed" detail={actionError} onRetry={() => setActionError("")} />
           ) : null}
-          {notice !== "" ? <p role="status">{notice}</p> : null}
+          {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
 
           <section aria-label="Batch history">
-            <button type="button" className="cai-button" aria-expanded={batchOpen} onClick={() => setBatchOpen((open) => !open)}>
-              {batchOpen ? "Hide batch history" : "Show batch history"}
-            </button>
-            {batchOpen ? (
-              <ul className="cai-list" aria-label="Applied batches">
-                {page.batches.map((batch) => (
-                  <li key={batch.id} aria-label={batch.id} className="cai-row" style={{ justifyContent: "space-between" }}>
-                    <span>{batch.id}</span>
-                    <span>{`${batch.files.length} files`}</span>
-                    <span className="cai-muted">{batch.createdAt}</span>
-                    {batch.revertedAt ? <span>reverted</span> : (
-                      <button type="button" className="cai-button" onClick={() => void onRevert(batch)}>
-                        Revert
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <Card>
+              <Toolbar>
+                <SectionLabel>Batch history</SectionLabel>
+                <button type="button" className="cai-button" aria-expanded={batchOpen} onClick={() => setBatchOpen((open) => !open)}>
+                  {batchOpen ? "Hide batch history" : "Show batch history"}
+                </button>
+              </Toolbar>
+              {batchOpen ? (
+                <ul className="cai-list" aria-label="Applied batches">
+                  {page.batches.map((batch) => (
+                    <li key={batch.id} aria-label={batch.id}>
+                      <DataRow>
+                        <span className="cai-row">
+                          <Id>{batch.id}</Id>
+                          <span>{`${batch.files.length} files`}</span>
+                          <span className="cai-muted">{batch.createdAt}</span>
+                        </span>
+                        {batch.revertedAt ? <Pill tone="warn">reverted</Pill> : (
+                          <button type="button" className="cai-button" onClick={() => void onRevert(batch)}>
+                            Revert
+                          </button>
+                        )}
+                      </DataRow>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Card>
           </section>
 
           {mode === "inbox" ? (
@@ -506,6 +536,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
           ) : (
             <BulkPane
               folders={page.folders}
+              domains={page.domains}
               group={group}
               onGroup={setGroup}
               onScan={() => void onScan()}
@@ -517,27 +548,26 @@ export function View({ call, connection = "probe" }: ViewProps) {
           )}
 
           {diff ? (
-            <div role="region" aria-label="Diff" style={{ borderLeft: `2px solid ${ACCENT}`, paddingLeft: 12 }}>
-              <h2 style={{ margin: "0 0 8px" }}>Diff</h2>
-              <ul className="cai-list">
-                {diff.lines.map((line, index) => (
-                  <li key={`${index}-${line}`}>{line}</li>
-                ))}
-              </ul>
-              {diff.confirm ? (
-                <>
-                  <p>The write waits until you confirm.</p>
-                  <button type="button" className="cai-button-primary" onClick={() => void onConfirm()}>
-                    Confirm apply
-                  </button>
-                </>
-              ) : (
-                <p>Preview keeps the folder unchanged.</p>
-              )}
-            </div>
+            <Card>
+              <div role="region" aria-label="Diff">
+                <SectionLabel as="h2">Diff</SectionLabel>
+                <DiffBlock lines={diff.lines} />
+                {diff.confirm ? (
+                  <>
+                    <p>The write waits until you confirm.</p>
+                    <button type="button" className="cai-button-primary" onClick={() => void onConfirm()}>
+                      Confirm apply
+                    </button>
+                  </>
+                ) : (
+                  <p>Preview keeps the folder unchanged.</p>
+                )}
+              </div>
+            </Card>
           ) : null}
         </>
       ) : null}
+    </StudioPage>
     </div>
   );
 }
@@ -577,36 +607,39 @@ function InboxPane(props: {
 }) {
   const place = props.selected ? props.placementOf(props.selected) : null;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div
+    <>
+      <DropZone
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
           props.onAddFiles(event.dataTransfer.files);
         }}
-        style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
       >
-        <span>Drop files here, or paste text. Watching vault/TO BE SORTED.</span>
-        <button type="button" className="cai-button" onClick={props.onAddClick}>
-          Add files
-        </button>
-        <button type="button" className="cai-button" aria-pressed={props.pasteOpen} onClick={props.onPasteToggle}>
-          Paste text
-        </button>
-        <input
-          ref={props.fileInput}
-          type="file"
-          multiple
-          aria-label="Add files"
-          style={{ display: "none" }}
-          onChange={(event) => {
-            props.onAddFiles(event.target.files);
-            event.target.value = "";
-          }}
-        />
-      </div>
+        <Toolbar>
+          <span>
+            Drop files here, or paste text. Watching <Id>vault/TO BE SORTED</Id>.
+          </span>
+          <button type="button" className="cai-button" onClick={props.onAddClick}>
+            Add files
+          </button>
+          <button type="button" className="cai-button" aria-pressed={props.pasteOpen} onClick={props.onPasteToggle}>
+            Paste text
+          </button>
+          <input
+            ref={props.fileInput}
+            type="file"
+            multiple
+            hidden
+            aria-label="Add files"
+            onChange={(event) => {
+              props.onAddFiles(event.target.files);
+              event.target.value = "";
+            }}
+          />
+        </Toolbar>
+      </DropZone>
       {props.pasteOpen ? (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Toolbar>
           <input
             aria-label="Pasted note text"
             className="cai-input"
@@ -616,70 +649,84 @@ function InboxPane(props: {
           <button type="button" className="cai-button" onClick={props.onPasteAdd}>
             Add to inbox
           </button>
-        </div>
+        </Toolbar>
       ) : null}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" className="cai-button-primary" disabled={props.checked.length === 0} onClick={props.onApplySelected}>
+      <Toolbar>
+        <button type="button" className="cai-button" disabled={props.checked.length === 0} onClick={props.onApplySelected}>
           {`Apply selected (${props.checked.length})`}
         </button>
         <button type="button" className="cai-button-primary" disabled={props.trustedCount === 0} onClick={props.onApplyTrusted}>
           {`Apply all trusted (${props.trustedCount})`}
         </button>
-        <span className="cai-muted">Trusted means confidence 0.70 or higher.</span>
+        <span className="cai-muted">{`Trusted means confidence 0.70 or higher. Apply ingest items: ${APPLY_LEVEL}.`}</span>
         {props.needsText > 0 ? (
           <span className="cai-muted">{`${props.needsText} files need text and are not classified in v1.`}</span>
         ) : null}
-      </div>
+      </Toolbar>
       {props.empty ? (
         <EmptyState title="Inbox is empty" detail="New files in TO BE SORTED appear here as they arrive." />
       ) : (
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <ul className="cai-list" aria-label="Inbox files" style={{ flex: "1 1 320px" }}>
-            {props.files.map((file) => {
-              const rowPlace = props.placementOf(file);
-              const on = props.selected?.id === file.id;
-              return (
-                <li key={file.id} className="cai-row" style={{ alignItems: "flex-start", borderLeft: on ? `2px solid ${ACCENT}` : "2px solid transparent" }}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${file.name}`}
-                    checked={props.checked.includes(file.id)}
-                    onChange={() => props.onToggle(file.id)}
-                  />
-                  <button type="button" className="cai-row" aria-pressed={on} onClick={() => props.onSelect(file.id)}>
-                    <span>{file.name}</span>
-                    <span className="cai-muted">{file.sourceLabel}</span>
-                    {file.touched ? <span>touched this session</span> : null}
-                    {props.held.includes(file.id) ? <span>left in inbox</span> : null}
-                    <span>{rowPlace.domainTitle}</span>
-                    <span>{rowPlace.type}</span>
-                    <span>{rowPlace.folder}</span>
-                    <span>{file.confidence.toFixed(2)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {props.selected && place ? (
-            <FileDetail
-              file={props.selected}
-              place={place}
-              domains={props.domains}
-              editing={props.editing}
-              onApply={props.onApplyOne}
-              onEditToggle={props.onEditToggle}
-              onDomain={(domainId) => props.onDomain(props.selected as InboxFile, domainId)}
-              onType={(type) => props.onType(props.selected as InboxFile, type)}
-              onFolder={(folder) => props.onFolder(props.selected as InboxFile, folder)}
-              onLink={(link) => props.onLink(props.selected as InboxFile, link)}
-              onReset={() => props.onReset(props.selected as InboxFile)}
-              onLeave={() => props.onLeave(props.selected as InboxFile)}
-              onIgnore={() => props.onIgnore(props.selected as InboxFile)}
-            />
-          ) : null}
-        </div>
+        <Split
+          main={
+            <Card>
+              <ul className="cai-list" aria-label="Inbox files">
+                {props.files.map((file) => {
+                  const rowPlace = props.placementOf(file);
+                  const on = props.selected?.id === file.id;
+                  return (
+                    <li key={file.id}>
+                      <DataRow selected={on}>
+                        <div className="cai-row">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${file.name}`}
+                            checked={props.checked.includes(file.id)}
+                            onChange={() => props.onToggle(file.id)}
+                          />
+                          <button type="button" className="cai-row" aria-pressed={on} onClick={() => props.onSelect(file.id)}>
+                            <Id>{file.name}</Id>
+                            <Pill tone="neutral">{rowPlace.type}</Pill>
+                            <span style={{ color: domainTint(tintIndex(props.domains, rowPlace.domain)) }}>{rowPlace.domainTitle}</span>
+                            <span className="cai-muted">{rowPlace.folder}</span>
+                            {goesToReview(file) ? <Pill tone="warn">goes to Review</Pill> : null}
+                            <span className="cai-muted">{file.sourceLabel}</span>
+                            {file.touched ? <span>touched this session</span> : null}
+                            {props.held.includes(file.id) ? <span>left in inbox</span> : null}
+                          </button>
+                        </div>
+                        <div>
+                          <Id>{file.confidence.toFixed(2)}</Id>
+                          <Meter value={file.confidence} tone={confidenceTone(file.confidence)} label={`Confidence ${file.name}`} />
+                        </div>
+                      </DataRow>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          }
+          side={
+            props.selected && place ? (
+              <FileDetail
+                file={props.selected}
+                place={place}
+                domains={props.domains}
+                editing={props.editing}
+                onApply={props.onApplyOne}
+                onEditToggle={props.onEditToggle}
+                onDomain={(domainId) => props.onDomain(props.selected as InboxFile, domainId)}
+                onType={(type) => props.onType(props.selected as InboxFile, type)}
+                onFolder={(folder) => props.onFolder(props.selected as InboxFile, folder)}
+                onLink={(link) => props.onLink(props.selected as InboxFile, link)}
+                onReset={() => props.onReset(props.selected as InboxFile)}
+                onLeave={() => props.onLeave(props.selected as InboxFile)}
+                onIgnore={() => props.onIgnore(props.selected as InboxFile)}
+              />
+            ) : null
+          }
+        />
       )}
-    </div>
+    </>
   );
 }
 
@@ -699,21 +746,31 @@ function FileDetail(props: {
   onIgnore: () => void;
 }) {
   const types = typeOptions(props.domains, props.place.domain, props.place.type);
+  const tint = tintIndex(props.domains, props.place.domain);
   return (
-    <div style={{ flex: "1 1 320px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <h2 style={{ margin: 0 }}>{props.file.name}</h2>
+    <Card>
+      <SectionLabel>{props.file.sourceLabel}</SectionLabel>
+      <h2>
+        <Id>{props.file.name}</Id>
+      </h2>
       <div role="region" aria-label="Proposal">
-        <p>Domain {props.place.domainTitle}</p>
-        <p>Type {props.place.type}</p>
-        <p>Folder {props.place.folder}</p>
-        <p>Link {props.place.link}</p>
-        <p>Confidence {props.file.confidence.toFixed(2)}</p>
+        <SectionLabel>Proposal</SectionLabel>
+        <Field label="Proposed domain">
+          <span style={{ color: domainTint(tint) }}>{props.place.domainTitle}</span>
+        </Field>
+        <Field label="Proposed type">{props.place.type}</Field>
+        <p>{`Confidence ${props.file.confidence.toFixed(2)}`}</p>
+        <p>{`Folder ${props.place.folder}`}</p>
+        <p>
+          Links to <Pill tone="accent">{props.place.link}</Pill>
+        </p>
         {props.file.method !== "" ? <p className="cai-muted">{`Method: ${props.file.method}`}</p> : null}
+        {goesToReview(props.file) ? <Pill tone="warn">goes to Review</Pill> : null}
       </div>
       {props.editing ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <label>
-            Domain
+        <>
+          <SectionLabel>Edit placement</SectionLabel>
+          <Field label="Domain">
             <select className="cai-input" value={props.place.domain} onChange={(event) => props.onDomain(event.target.value)}>
               {props.domains.map((domain) => (
                 <option key={domain.id} value={domain.id}>
@@ -721,9 +778,8 @@ function FileDetail(props: {
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Type
+          </Field>
+          <Field label="Type">
             <select className="cai-input" value={props.place.type} onChange={(event) => props.onType(event.target.value)}>
               {types.map((type) => (
                 <option key={type} value={type}>
@@ -731,41 +787,41 @@ function FileDetail(props: {
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Folder
+          </Field>
+          <Field label="Folder">
             <input className="cai-input" value={props.place.folder} onChange={(event) => props.onFolder(event.target.value)} />
-          </label>
-          <label>
-            Link
+          </Field>
+          <Field label="Link">
             <input className="cai-input" value={props.place.link} onChange={(event) => props.onLink(event.target.value)} />
-          </label>
+          </Field>
           <button type="button" className="cai-button" onClick={props.onReset}>
             Reset to proposal
           </button>
-        </div>
+        </>
       ) : null}
       <section role="region" aria-label="Front matter">
-        <h3 style={{ margin: "0 0 6px" }}>Front matter</h3>
-        {props.file.frontMatter.map((line) => (
-          <div key={line}>{`+ ${line}`}</div>
-        ))}
+        <SectionLabel as="h3">Front matter that would be written</SectionLabel>
+        <DiffBlock lines={props.file.frontMatter.map((line) => `+ ${line}`)} />
       </section>
       <section role="region" aria-label="Extracted items">
-        <h3 style={{ margin: "0 0 6px" }}>Extracted items</h3>
+        <SectionLabel as="h3">Extracted items</SectionLabel>
         {props.file.extracted.map((item) => (
           <p key={`${item.kind}-${item.text}`}>
-            {`${item.kind}: ${item.text} ${item.confidence.toFixed(2)} ${item.destination}`}
+            <Pill tone="neutral">{item.kind}</Pill>
+            {` ${item.text} ${item.confidence.toFixed(2)} ${item.destination}`}
           </p>
         ))}
       </section>
       <section role="region" aria-label="Evidence">
-        <h3 style={{ margin: "0 0 6px" }}>Evidence</h3>
+        <SectionLabel as="h3">Evidence</SectionLabel>
         {props.file.evidence.map((item) => (
-          <p key={`${item.ref}-${item.text}`}>{`${item.ref}: ${item.text}`}</p>
+          <p key={`${item.ref}-${item.text}`}>
+            <Id>{item.ref}</Id>
+            {`: ${item.text}`}
+          </p>
         ))}
       </section>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Toolbar>
         <button type="button" className="cai-button-primary" onClick={props.onApply}>
           Apply
         </button>
@@ -778,14 +834,15 @@ function FileDetail(props: {
         <button type="button" className="cai-button" onClick={props.onIgnore}>
           Ignore
         </button>
-      </div>
+      </Toolbar>
       <p className="cai-muted">The edit stays on screen. The apply body has no placement fields.</p>
-    </div>
+    </Card>
   );
 }
 
 function BulkPane(props: {
   folders: FolderRow[];
+  domains: DomainOption[];
   group: Group;
   onGroup: (group: Group) => void;
   onScan: () => void;
@@ -796,31 +853,36 @@ function BulkPane(props: {
 }) {
   const entries = tableEntries(props.folders, props.group);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <ol aria-label="Bulk adoption steps" style={{ display: "flex", gap: 8, flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0 }}>
+    <>
+      <ol className="cai-list cai-toolbar" aria-label="Bulk adoption steps">
         {STEPS.map((step, index) => (
-          <li key={step.label} style={{ border: `1px solid ${ACCENT}`, padding: "8px 12px" }}>
-            <span>{index + 1}</span> <span>{step.label}</span>
-            <span className="cai-muted">{` ${step.note}`}</span>
+          <li key={step.label}>
+            <Card>
+              <span>{index + 1}</span>
+              <span>{step.label}</span>
+              <span className="cai-muted">{step.note}</span>
+            </Card>
           </li>
         ))}
       </ol>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <div role="group" aria-label="Folder table grouping" style={{ display: "flex", gap: 4 }}>
-          <button type="button" className={props.group === "folder" ? "cai-button-primary" : "cai-button"} aria-pressed={props.group === "folder"} onClick={() => props.onGroup("folder")}>
-            By folder
-          </button>
-          <button type="button" className={props.group === "domain" ? "cai-button-primary" : "cai-button"} aria-pressed={props.group === "domain"} onClick={() => props.onGroup("domain")}>
-            Group by domain
-          </button>
-        </div>
+      <Toolbar>
+        <Segmented
+          label="Folder table grouping"
+          value={props.group}
+          options={[
+            { id: "folder", label: "By folder" },
+            { id: "domain", label: "Group by domain" },
+          ]}
+          onChange={(id) => props.onGroup(id === "domain" ? "domain" : "folder")}
+        />
         <button type="button" className="cai-button" onClick={props.onScan}>
           Run scan
         </button>
         <button type="button" className="cai-button" onClick={props.onPlan}>
           Build plan
         </button>
-      </div>
+      </Toolbar>
+      <Card>
       <table aria-label="Folder table">
         <thead>
           <tr>
@@ -839,41 +901,57 @@ function BulkPane(props: {
           {entries.map((entry) =>
             entry.kind === "head" ? (
               <tr key={`head-${entry.title}`}>
-                <th scope="row" colSpan={9}>{`${entry.title} · ${entry.notes} notes`}</th>
+                <th scope="row" colSpan={9}>
+                  <span style={{ color: tintForTitle(props.domains, entry.title) }}>
+                    {`${entry.title} · ${entry.notes} notes`}
+                  </span>
+                </th>
               </tr>
             ) : (
               <tr key={entry.row.name}>
-                <td>{entry.row.name}</td>
-                <td>{entry.row.domainTitle}</td>
+                <td><Id>{entry.row.name}</Id></td>
+                <td>
+                  <span style={{ color: domainTint(tintIndex(props.domains, entry.row.domainId)) }}>{entry.row.domainTitle}</span>
+                </td>
                 <td>{entry.row.notes}</td>
                 <td>{entry.row.linked}</td>
                 <td>{entry.row.planned}</td>
                 <td>{entry.row.review}</td>
-                <td>{`${Math.round(coverageRatio(entry.row) * 100)}%`}</td>
-                <td>{entry.row.status}</td>
                 <td>
-                  {canApplyFolder(entry.row) ? (
-                    <>
-                      <button type="button" className="cai-button" onClick={() => props.onPreview(entry.row)}>
-                        Preview diff
+                  <Meter
+                    value={coverageRatio(entry.row)}
+                    tone={coverageRatio(entry.row) >= COVERAGE_TARGET ? "ok" : "warn"}
+                    label={`Coverage ${entry.row.name}`}
+                  />
+                  {`${Math.round(coverageRatio(entry.row) * 100)}%`}
+                </td>
+                <td><Pill tone={entry.row.status === "Enforced" ? "ok" : entry.row.status === "Adoption" ? "warn" : "neutral"}>{entry.row.status}</Pill></td>
+                <td>
+                  <div className="cai-toolbar">
+                    {canApplyFolder(entry.row) ? (
+                      <>
+                        <button type="button" className="cai-button" onClick={() => props.onPreview(entry.row)}>
+                          Preview diff
+                        </button>
+                        <button type="button" className="cai-button" onClick={() => props.onApplyPlan(entry.row)}>
+                          Apply plan
+                        </button>
+                      </>
+                    ) : null}
+                    {canGraduateFolder(entry.row) ? (
+                      <button type="button" className="cai-button" onClick={() => props.onGraduate(entry.row)}>
+                        Graduate
                       </button>
-                      <button type="button" className="cai-button" onClick={() => props.onApplyPlan(entry.row)}>
-                        Apply plan
-                      </button>
-                    </>
-                  ) : null}
-                  {canGraduateFolder(entry.row) ? (
-                    <button type="button" className="cai-button" onClick={() => props.onGraduate(entry.row)}>
-                      Graduate
-                    </button>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             ),
           )}
         </tbody>
       </table>
+      </Card>
       <p className="cai-muted">A folder can graduate at the coverage target. No HTTP path graduates a folder.</p>
-    </div>
+    </>
   );
 }

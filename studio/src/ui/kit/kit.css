@@ -1,0 +1,201 @@
+.cai-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  font-size: inherit;
+}
+
+.cai-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.cai-page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.cai-page-lede {
+  margin: 4px 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 13px;
+}
+
+.cai-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cai-section-label {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cai-card {
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 8px;
+}
+
+.cai-card-pad {
+  padding: 12px;
+}
+
+.cai-toolbar,
+.cai-segmented,
+.cai-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.cai-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cai-pill {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cai-pill-accent {
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+  border-color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.cai-pill-target {
+  border-style: dashed;
+  border-color: var(--vscode-descriptionForeground);
+}
+
+.cai-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background, transparent);
+  font-size: 13px;
+}
+
+.cai-notice-info {
+  color: var(--vscode-foreground);
+}
+
+.cai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cai-field-label {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+.cai-id {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.cai-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.cai-split-main {
+  flex: 2 1 480px;
+  min-width: 0;
+}
+
+.cai-split-side {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.cai-data-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+
+.cai-data-row[data-selected="true"] {
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+}
+
+.cai-meter-track {
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 5px;
+  background: var(--vscode-input-background, transparent);
+}
+
+.cai-meter-fill {
+  height: 100%;
+}
+
+.cai-meter-ok {
+  background: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+.cai-meter-warn {
+  background: var(--vscode-editorWarning-foreground);
+}
+
+.cai-meter-fail {
+  background: var(--vscode-editorError-foreground);
+}
+
+.cai-diff {
+  margin: 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.cai-diff-add {
+  color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-testing-iconPassed));
+}
+
+.cai-drop {
+  padding: 16px;
+  border: 1px dashed var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 8px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-branch {
+  margin: 4px 0 4px 12px;
+}
+
+.cai-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}

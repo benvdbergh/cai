@@ -23,8 +23,12 @@ const viewId = mount?.getAttribute("data-view-id") ?? "";
 if (mount instanceof HTMLElement && isViewId(viewId)) {
   const name = mount.getAttribute("data-workspace-name") ?? "";
   const path = mount.getAttribute("data-workspace-path") ?? "";
+  const domainId = mount.getAttribute("data-domain-id") ?? "";
   const live: LiveWorkspace | undefined =
     viewId === "workspace" && name !== "" && path !== "" ? { name, path } : undefined;
-  const view = studioView(viewId) as ComponentType<{ live?: LiveWorkspace }>;
-  createRoot(mount).render(createElement(view, live ? { live } : {}));
+  const props: { live?: LiveWorkspace; initialDomainId?: string } = {};
+  if (live) props.live = live;
+  if (viewId === "domains" && domainId !== "") props.initialDomainId = domainId;
+  const view = studioView(viewId) as ComponentType<{ live?: LiveWorkspace; initialDomainId?: string }>;
+  createRoot(mount).render(createElement(view, props));
 }

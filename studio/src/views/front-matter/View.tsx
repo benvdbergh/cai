@@ -1,5 +1,6 @@
 // Front matter view (FEAT-043). A quick fix shows a diff. This view does not write a vault file.
 import { Fragment, useEffect, useState } from "react";
+import { Card, DiffBlock, Id, Notice, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   bandOf,
@@ -42,8 +43,8 @@ function NoteFields({ note }: { note: FixtureNote }) {
       <dl className="fm-note">
         {FIELDS.map((field) => (
           <Fragment key={field}>
-            <dt className="fm-id">{field}</dt>
-            <dd className="fm-id">{fieldValue(note, field)}</dd>
+            <dt><Id>{field}</Id></dt>
+            <dd><Id>{fieldValue(note, field)}</Id></dd>
           </Fragment>
         ))}
       </dl>
@@ -69,16 +70,16 @@ function ProblemRow({
   return (
     <li className="cai-row">
       <div className="fm-problem">
-        <span className={problem.level === "error" ? "cai-band-fail" : "cai-band-warn"}>{problem.level}</span>
+        <Pill tone={problem.level === "error" ? "fail" : "warn"}>{problem.level}</Pill>
         <span className="fm-problem-copy">
-          <span className="fm-id">{problem.path}</span>
+          <Id>{problem.path}</Id>
           <span>
-            <span className="fm-id">{problem.field}</span>
+            <Id>{problem.field}</Id>
             {": "}
             {problem.rule}
           </span>
         </span>
-        <span className="fm-actions">
+        <Toolbar>
           {problem.fixLabel ? (
             <button type="button" className="cai-button" aria-expanded={openFix} onClick={onToggleFix}>
               {problem.fixLabel}
@@ -87,17 +88,11 @@ function ProblemRow({
           <button type="button" className="cai-button" aria-expanded={openNote} onClick={onToggleNote}>
             Open the note
           </button>
-        </span>
+        </Toolbar>
       </div>
       {openFix && problem.diff ? (
         <div className="fm-panel">
-          <pre className="fm-diff fm-id" aria-label="Front matter diff">
-            {problem.diff.map((line) => (
-              <div key={`${line.sign}${line.text}`} className={line.sign === "+" ? "fm-add" : "fm-del"}>
-                {line.sign} {line.text}
-              </div>
-            ))}
-          </pre>
+          <DiffBlock lines={problem.diff.map((line) => `${line.sign} ${line.text}`)} />
           <button type="button" className="cai-button-primary" onClick={onApply}>
             Apply fix
           </button>
@@ -166,43 +161,48 @@ export function View({ load = loadFixture }: ViewProps) {
   const overall = bandOf(tier1Valid, tier1Notes);
 
   return (
-    <main className="fm-view">
-      <h1>Front matter</h1>
-      <p className="fm-lead cai-muted">
-        Validity by tier and node type. Errors name the field and the rule. Quick fixes show the diff before a write.
-      </p>
+    <Page
+      title="Front matter"
+      lede="Validity by tier and node type. Errors name the field and the rule. Quick fixes show the diff before a write."
+    >
       <div className="fm-cards">
-        <section className="fm-card" aria-label="Tier 1, entity notes">
-          <p className="cai-muted">Tier 1, entity notes</p>
-          <p className="fm-figure">
-            {tier1Valid} of {tier1Notes} valid
-          </p>
-          <p className="cai-muted">
-            <span className={`cai-band-${overall}`}>{overall}</span>
-            {": "}
-            {percentLabel(tier1Valid, tier1Notes)} (warn below 95%, fail below 85%)
-          </p>
-          <p>A hub note needs no entity link.</p>
+        <section aria-label="Tier 1, entity notes">
+          <Card>
+            <p className="cai-muted">Tier 1, entity notes</p>
+            <p className="fm-figure">
+              {tier1Valid} of {tier1Notes} valid
+            </p>
+            <p className="cai-muted">
+              <Pill tone={overall}>{overall}</Pill>
+              {": "}
+              {percentLabel(tier1Valid, tier1Notes)} (warn below 95%, fail below 85%)
+            </p>
+            <p>A hub note needs no entity link.</p>
+          </Card>
         </section>
-        <section className="fm-card" aria-label="Tier 0, no usable front matter">
-          <p className="cai-muted">Tier 0, no usable front matter</p>
-          <p className="fm-figure">{report.tier0Count} notes</p>
-          <p className="cai-muted">Indexed as plain text and queued as unclassified. Never an error.</p>
+        <section aria-label="Tier 0, no usable front matter">
+          <Card>
+            <p className="cai-muted">Tier 0, no usable front matter</p>
+            <p className="fm-figure">{report.tier0Count} notes</p>
+            <p className="cai-muted">Indexed as plain text and queued as unclassified. Never an error.</p>
+          </Card>
         </section>
-        <section className="fm-card" aria-label="Enforced folders">
-          <p className="cai-muted">Enforced folders</p>
-          {report.enforcedFolders.length > 0 ? (
-            <>
-              {report.enforcedFolders.map((folder) => (
-                <p key={folder} className="fm-id">
-                  {folder}
-                </p>
-              ))}
-              <p className="cai-muted">Tier 1 errors block only here. Elsewhere they warn.</p>
-            </>
-          ) : (
-            <p className="cai-muted">No folder is enforced. Errors only warn.</p>
-          )}
+        <section aria-label="Enforced folders">
+          <Card>
+            <p className="cai-muted">Enforced folders</p>
+            {report.enforcedFolders.length > 0 ? (
+              <>
+                {report.enforcedFolders.map((folder) => (
+                  <p key={folder}>
+                    <Id>{folder}</Id>
+                  </p>
+                ))}
+                <p className="cai-muted">Tier 1 errors block only here. Elsewhere they warn.</p>
+              </>
+            ) : (
+              <p className="cai-muted">No folder is enforced. Errors only warn.</p>
+            )}
+          </Card>
         </section>
       </div>
       <h2>By node type</h2>
@@ -222,13 +222,11 @@ export function View({ load = loadFixture }: ViewProps) {
             return (
               <tr className="cai-row" key={type.type}>
                 <th scope="row">{type.type}</th>
-                <td className="fm-id">{type.prefix}</td>
-                <td className="fm-id">{type.notes}</td>
-                <td className="fm-id">
-                  {type.valid} ({percentLabel(type.valid, type.notes)})
-                </td>
+                <td><Id>{type.prefix}</Id></td>
+                <td><Id>{type.notes}</Id></td>
+                <td><Id>{type.valid} ({percentLabel(type.valid, type.notes)})</Id></td>
                 <td>
-                  <span className={`cai-band-${band}`}>{band}</span>
+                  <Pill tone={band}>{band}</Pill>
                 </td>
               </tr>
             );
@@ -255,8 +253,8 @@ export function View({ load = loadFixture }: ViewProps) {
           ))}
         </ul>
       )}
-      {notice ? <p role="status">{notice}</p> : null}
-    </main>
+      {notice ? <Notice tone="info">{notice}</Notice> : null}
+    </Page>
   );
 }
 

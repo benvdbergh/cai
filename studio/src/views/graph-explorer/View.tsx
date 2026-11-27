@@ -1,5 +1,6 @@
 // The Graph explorer shows one node neighborhood and is not a saved viewpoint.
 import { useState, type ReactElement } from "react";
+import { Card, Id, Notice, Page, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   choiceLabels,
@@ -17,7 +18,6 @@ import {
   type Filters,
   type GraphEdge,
   type GraphSnapshot,
-  type NeighborhoodRow,
 } from "./fixture.ts";
 import "./view.css";
 
@@ -35,12 +35,6 @@ export interface ViewProps {
   detail?: string;
   onRetry?: () => void;
   snapshot?: GraphSnapshot;
-}
-
-function statusClass(status: NeighborhoodRow["status"]): string {
-  if (status === "confirmed") return "cai-band-ok";
-  if (status === "proposed") return "cai-band-warn";
-  return "cai-muted";
 }
 
 function copyNodeId(id: string): void {
@@ -81,8 +75,9 @@ export function View({
   if (!selected) {
     return (
       <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-        <h1>{GRAPH_TITLE}</h1>
-        <EmptyState title="No node to explore" detail="The graph has no node to open." />
+        <Page title={GRAPH_TITLE}>
+          <EmptyState title="No node to explore" detail="The graph has no node to open." />
+        </Page>
       </section>
     );
   }
@@ -126,192 +121,167 @@ export function View({
 
   return (
     <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-      <div>
-        <h1>{GRAPH_TITLE}</h1>
-        <p className="cai-muted graph-lead">Neighborhood of one node.</p>
-        <p className="cai-muted graph-lead">
-          Filter by type, domain, layer, relation, minimum confidence, and as-of date.
-        </p>
-        <p className="cai-muted graph-lead">{NOT_VIEWPOINT}</p>
-      </div>
-      <div className="graph-chips" aria-label="Nodes">
-        {pickers.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="cai-button"
-            aria-pressed={item.id === selected.id}
-            onClick={() => selectNode(item.id)}
-          >
-            {nodeLabel(item)}
-          </button>
-        ))}
-      </div>
-      <div className="graph-panel graph-filters">
-        <fieldset>
-          <legend className="cai-muted">Type</legend>
-          <FilterButton pressed={filters.type === "all"} onClick={() => patch({ type: "all" })}>
-            All types
-          </FilterButton>
-          {types.map((label) => (
-            <FilterButton key={label} pressed={filters.type === label} onClick={() => patch({ type: label })}>
-              {label}
-            </FilterButton>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend className="cai-muted">Domain</legend>
-          <FilterButton pressed={filters.domain === "all"} onClick={() => patch({ domain: "all" })}>
-            All domains
-          </FilterButton>
-          {domains.map((item) => (
-            <FilterButton key={item.id} pressed={filters.domain === item.id} onClick={() => patch({ domain: item.id })}>
-              {item.label}
-            </FilterButton>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend className="cai-muted">Relation</legend>
-          <FilterButton pressed={filters.relation === "all"} onClick={() => patch({ relation: "all" })}>
-            All relations
-          </FilterButton>
-          {relations.map((label) => (
-            <FilterButton key={label} pressed={filters.relation === label} onClick={() => patch({ relation: label })}>
-              {label}
-            </FilterButton>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend className="cai-muted">Minimum confidence</legend>
-          <FilterButton pressed={filters.minConfidence === 0.4} onClick={() => patch({ minConfidence: 0.4 })}>
-            from 0.4
-          </FilterButton>
-          <FilterButton pressed={filters.minConfidence === 0.7} onClick={() => patch({ minConfidence: 0.7 })}>
-            from 0.7
-          </FilterButton>
-        </fieldset>
-        <fieldset>
-          <legend className="cai-muted">Layer</legend>
-          <FilterButton pressed={!filters.includeWorking} onClick={() => patch({ includeWorking: false })}>
-            core
-          </FilterButton>
-          <FilterButton pressed={filters.includeWorking} onClick={() => patch({ includeWorking: true })}>
-            core + working
-          </FilterButton>
-        </fieldset>
-        <fieldset>
-          <legend className="cai-muted">As of</legend>
-          <FilterButton pressed={filters.asOf === "today"} onClick={() => patch({ asOf: "today" })}>
-            today
-          </FilterButton>
-          <FilterButton pressed={filters.asOf === "2026-06-30"} onClick={() => patch({ asOf: "2026-06-30" })}>
-            as of 2026-06-30
-          </FilterButton>
-        </fieldset>
-      </div>
-      {message ? (
-        <p role="status" className="cai-muted">
-          {message}
-        </p>
-      ) : null}
-      <div className="graph-layout">
-        <div className="graph-main">
-          <h2 className="graph-id" aria-label="Selected node">
-            {selected.id} {selected.title}
-          </h2>
-          <p className="cai-muted">
-            {selected.typeLabel} · {selected.domainLabel}
-          </p>
-          <section aria-label="Neighborhood">
-            <div className="graph-columns cai-muted" aria-hidden="true">
-              <span>Dir</span>
-              <span>Relation</span>
-              <span>Node</span>
-              <span>Confidence</span>
-              <span>Status</span>
-            </div>
-            {rows.length === 0 ? (
-              <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />
-            ) : (
-              <ul className="cai-list">
-                {rows.map((row) => (
-                  <li key={row.edgeId} className="cai-row edge-row">
-                    <span>{row.direction}</span>
-                    <span className="graph-id">{row.relation}</span>
-                    <span>
-                      <button type="button" className="cai-button" onClick={() => selectNode(row.otherId)}>
-                        <span className="graph-id">{row.otherId}</span> {row.otherTitle}
-                      </button>
-                      <span className="cai-muted graph-meta">
-                        {row.typeLabel} · {row.domainLabel}
-                      </span>
-                    </span>
-                    <span className="graph-id">{row.confidenceText}</span>
-                    <span className={statusClass(row.status)}>{row.status}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-        <div className="graph-side">
-          <div className="graph-actions">
-            <button type="button" className="cai-button" onClick={openNote}>
-              Open note
-            </button>
-            <button
-              type="button"
-              className="cai-button"
-              onClick={() => {
-                copyNodeId(selected.id);
-                setMessage(`Copied ${selected.id} to the clipboard.`);
-              }}
-            >
-              Copy node ID
-            </button>
+      <Page
+        title={GRAPH_TITLE}
+        lede="Neighborhood of one node. Filter by type, domain, layer, relation, minimum confidence, and as-of date."
+      >
+        <p className="cai-muted">{NOT_VIEWPOINT}</p>
+        <Segmented
+          label="Nodes"
+          value={selected.id}
+          options={pickers.map((item) => ({ id: item.id, label: nodeLabel(item) }))}
+          onChange={selectNode}
+        />
+        <Card>
+          <div className="graph-filters">
+            <Segmented
+              label="Type"
+              value={filters.type}
+              options={[{ id: "all", label: "All types" }, ...types.map((label) => ({ id: label, label }))]}
+              onChange={(id) => patch({ type: id })}
+            />
+            <Segmented
+              label="Domain"
+              value={filters.domain}
+              options={[{ id: "all", label: "All domains" }, ...domains.map((item) => ({ id: item.id, label: item.label }))]}
+              onChange={(id) => patch({ domain: id })}
+            />
+            <Segmented
+              label="Relation"
+              value={filters.relation}
+              options={[{ id: "all", label: "All relations" }, ...relations.map((label) => ({ id: label, label }))]}
+              onChange={(id) => patch({ relation: id })}
+            />
+            <Segmented
+              label="Minimum confidence"
+              value={String(filters.minConfidence)}
+              options={[
+                { id: "0.4", label: "from 0.4" },
+                { id: "0.7", label: "from 0.7" },
+              ]}
+              onChange={(id) => patch({ minConfidence: Number(id) })}
+            />
+            <Segmented
+              label="Layer"
+              value={filters.includeWorking ? "working" : "core"}
+              options={[
+                { id: "core", label: "core" },
+                { id: "working", label: "core + working" },
+              ]}
+              onChange={(id) => patch({ includeWorking: id === "working" })}
+            />
+            <Segmented
+              label="As of"
+              value={filters.asOf}
+              options={[
+                { id: "today", label: "today" },
+                { id: "2026-06-30", label: "as of 2026-06-30" },
+              ]}
+              onChange={(id) => patch({ asOf: id })}
+            />
           </div>
-          <section className="graph-panel" aria-label="Notes">
-            <h2>Notes</h2>
-            {notes.length === 0 ? <p className="cai-muted">{NO_NOTE}</p> : null}
-            {notes.map((note) => (
-              <p key={note.id}>
-                <span className="graph-id">{note.path}</span> <span className="cai-muted">{note.role}</span>
-              </p>
-            ))}
-          </section>
-          <section className="graph-panel" aria-label="Sources">
-            <h2>Sources (HAS_SOURCE)</h2>
-            {sources.length === 0 ? <p className="cai-muted">{NO_SOURCE}</p> : null}
-            {sources.map((source) => (
-              <p key={source.id}>
-                <span className="graph-id">{source.locator}</span> <span className="cai-muted">{source.direction}</span>
-              </p>
-            ))}
-          </section>
-          <section className="graph-panel" aria-label="Path">
-            <h2>Show path to</h2>
-            <div className="graph-chips">
-              {targets.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="cai-button"
-                  aria-pressed={pathTo === item.id}
-                  onClick={() => setPathTo(item.id)}
-                >
-                  {nodeLabel(item)}
-                </button>
-              ))}
-            </div>
-            {hops.map((hop) => (
-              <p key={hop.id} className="graph-id">
-                {hopText(hop)}
-              </p>
-            ))}
-            {pathTo && hops.length === 0 ? <p>{NO_PATH}</p> : null}
-          </section>
+        </Card>
+        {message ? <Notice tone="info">{message}</Notice> : null}
+        <div className="graph-layout">
+          <div className="graph-main">
+            <h2 aria-label="Selected node">
+              <Id>{selected.id}</Id> {selected.title}
+            </h2>
+            <p className="cai-muted">
+              {selected.typeLabel} · {selected.domainLabel}
+            </p>
+            <section aria-label="Neighborhood">
+              <div className="graph-columns cai-muted" aria-hidden="true">
+                <span>Dir</span>
+                <span>Relation</span>
+                <span>Node</span>
+                <span>Confidence</span>
+                <span>Status</span>
+              </div>
+              {rows.length === 0 ? (
+                <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />
+              ) : (
+                <ul className="cai-list">
+                  {rows.map((row) => (
+                    <li key={row.edgeId} className="cai-row edge-row">
+                      <span>{row.direction}</span>
+                      <Id>{row.relation}</Id>
+                      <span>
+                        <button type="button" className="cai-button" onClick={() => selectNode(row.otherId)}>
+                          <Id>{row.otherId}</Id> {row.otherTitle}
+                        </button>
+                        <span className="cai-muted graph-meta">
+                          {row.typeLabel} · {row.domainLabel}
+                        </span>
+                      </span>
+                      <Id>{row.confidenceText}</Id>
+                      <Pill tone={row.status === "confirmed" ? "ok" : row.status === "proposed" ? "warn" : "neutral"}>
+                        {row.status}
+                      </Pill>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+          <div className="graph-side">
+            <Toolbar>
+              <button type="button" className="cai-button" onClick={openNote}>
+                Open note
+              </button>
+              <button
+                type="button"
+                className="cai-button"
+                onClick={() => {
+                  copyNodeId(selected.id);
+                  setMessage(`Copied ${selected.id} to the clipboard.`);
+                }}
+              >
+                Copy node ID
+              </button>
+            </Toolbar>
+            <section aria-label="Notes">
+              <Card>
+                <h2>Notes</h2>
+                {notes.length === 0 ? <p className="cai-muted">{NO_NOTE}</p> : null}
+                {notes.map((note) => (
+                  <p key={note.id}>
+                    <Id>{note.path}</Id> <span className="cai-muted">{note.role}</span>
+                  </p>
+                ))}
+              </Card>
+            </section>
+            <section aria-label="Sources">
+              <Card>
+                <h2>Sources (HAS_SOURCE)</h2>
+                {sources.length === 0 ? <p className="cai-muted">{NO_SOURCE}</p> : null}
+                {sources.map((source) => (
+                  <p key={source.id}>
+                    <Id>{source.locator}</Id> <span className="cai-muted">{source.direction}</span>
+                  </p>
+                ))}
+              </Card>
+            </section>
+            <section aria-label="Path">
+              <Card>
+                <h2>Show path to</h2>
+                <Segmented
+                  label="Path target"
+                  value={pathTo}
+                  options={targets.map((item) => ({ id: item.id, label: nodeLabel(item) }))}
+                  onChange={setPathTo}
+                />
+                {hops.map((hop) => (
+                  <p key={hop.id}>
+                    <Id>{hopText(hop)}</Id>
+                  </p>
+                ))}
+                {pathTo && hops.length === 0 ? <p>{NO_PATH}</p> : null}
+              </Card>
+            </section>
+          </div>
         </div>
-      </div>
+      </Page>
     </section>
   );
 }
@@ -320,10 +290,3 @@ function hopText(hop: GraphEdge): string {
   return `${hop.from} ${hop.relation} ${hop.to}`;
 }
 
-function FilterButton(props: { pressed: boolean; onClick: () => void; children: string }): ReactElement {
-  return (
-    <button type="button" className="cai-button" aria-pressed={props.pressed} onClick={props.onClick}>
-      {props.children}
-    </button>
-  );
-}

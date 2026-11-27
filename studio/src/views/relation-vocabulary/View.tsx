@@ -1,5 +1,6 @@
 // Relation vocabulary (FEAT-036). The impact call is POST /graph/query.
 import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
+import { Card, Field, Id, Notice, Page as StudioPage, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { browserCall, errorText, isCaidDown, type CaidCall } from "./caid.ts";
 import { DEFAULT_NODE, DEFAULT_TITLE, FIXTURE_NODES, fixtureImpact, fixtureModel } from "./fixture.ts";
@@ -125,10 +126,11 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
   const nodeTitle = nodeId === DEFAULT_NODE ? DEFAULT_TITLE : nodeId;
 
   return (
-    <div className="cai-shell rv-page">
-      <h1>Relation vocabulary</h1>
-      <p className="cai-muted">The catalog is read-only. Company relation names stay in the catalog. The vocabulary term is what the engine reasons with.</p>
-      {page.source === "fixture" ? <p className="cai-muted">{FIXTURE_BANNER}</p> : null}
+    <StudioPage
+      title="Relation vocabulary"
+      lede="The catalog is read-only. Company relation names stay in the catalog. The vocabulary term is what the engine reasons with."
+    >
+      {page.source === "fixture" ? <Notice tone="warn">{FIXTURE_BANNER}</Notice> : null}
       <table>
         <thead>
           <tr>
@@ -140,9 +142,9 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
         <tbody>
           {page.catalog.terms.map((term) => (
             <tr key={term.term}>
-              <td>{term.term}</td>
+              <td><Pill tone="neutral">{term.term}</Pill></td>
               <td>{term.readsAs}</td>
-              <td className="rv-id">{term.example}</td>
+              <td><Id>{term.example}</Id></td>
             </tr>
           ))}
         </tbody>
@@ -150,13 +152,15 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       <h2>Company relations by domain pair</h2>
       <div className="rv-grid">
         {page.catalog.pairs.map((group) => (
-          <section key={group.pair} className="rv-card" aria-label={group.pair}>
-            <h3>{group.pair}</h3>
-            {group.rows.map((row) => (
-              <p key={row.type}>
-                <span className="rv-id">{row.type}</span> <span>{row.term}</span>
-              </p>
-            ))}
+          <section key={group.pair} aria-label={group.pair}>
+            <Card>
+              <h3>{group.pair}</h3>
+              {group.rows.map((row) => (
+                <p key={row.type}>
+                  <Id>{row.type}</Id> <Pill tone="accent">{row.term}</Pill>
+                </p>
+              ))}
+            </Card>
           </section>
         ))}
       </div>
@@ -165,7 +169,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       {page.catalog.unmapped.map((row) => (
         <div key={row.type}>
           <p>
-            <span className="rv-id">{row.type}</span> <span>unmapped</span> <span>{row.between}</span>
+            <Id>{row.type}</Id> <Pill tone="warn">unmapped</Pill> <span>{row.between}</span>
           </p>
           <p className="cai-muted">{row.domains}</p>
         </div>
@@ -173,35 +177,36 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       <h2>Impact query</h2>
       <p className="cai-muted">The query follows the dependency-bearing terms from the chosen node.</p>
       {page.source === "fixture" ? (
-        <div className="rv-chips">
-          {FIXTURE_NODES.map((node) => (
-            <button key={node.id} type="button" className="cai-button" aria-pressed={nodeId === node.id} onClick={() => setNodeId(node.id)}>
-              {node.title}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Impact examples"
+          value={nodeId}
+          options={FIXTURE_NODES.map((node) => ({ id: node.id, label: node.title }))}
+          onChange={setNodeId}
+        />
       ) : null}
-      <label>
-        Impact node
+      <Field label="Impact node">
         <input className="cai-input" aria-label="Impact node" value={nodeId} onChange={(event) => setNodeId(event.target.value)} />
-      </label>
-      <div className="rv-chips">
-        <button type="button" className="cai-button" aria-pressed={direction === "dependents"} onClick={() => setDirection("dependents")}>
-          Dependents
+      </Field>
+      <Segmented
+        label="Impact direction"
+        value={direction}
+        options={[
+          { id: "dependents", label: "Dependents" },
+          { id: "dependencies", label: "Dependencies" },
+        ]}
+        onChange={(id) => setDirection(id === "dependencies" ? "dependencies" : "dependents")}
+      />
+      <Toolbar>
+        <button type="button" className="cai-button-primary" onClick={() => void onRun()}>
+          Run impact
         </button>
-        <button type="button" className="cai-button" aria-pressed={direction === "dependencies"} onClick={() => setDirection("dependencies")}>
-          Dependencies
-        </button>
-      </div>
-      <button type="button" className="cai-button-primary" onClick={() => void onRun()}>
-        Run impact
-      </button>
-      {notice !== "" ? <p role="status">{notice}</p> : null}
+      </Toolbar>
+      {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
       {rows.length === 0 ? <p className="cai-muted">{nodeId.trim() === "" ? IMPACT_HINT : IMPACT_EMPTY}</p> : null}
       {rows.length > 0 ? (
         <section aria-label="Impact result">
           <p>
-            If <span className="rv-id">{nodeTitle}</span> changes or is retired, {rows.length} entities are affected.
+            If <Id>{nodeTitle}</Id> changes or is retired, {rows.length} entities are affected.
           </p>
           {groups.map((group) => (
             <div key={group.domain}>
@@ -216,9 +221,9 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
                     data-state={row.state}
                     style={targetStyle(row.state)}
                   >
-                    <span className="rv-id">{row.id}</span>
+                    <Id>{row.id}</Id>
                     <span>{row.title}</span>
-                    <span>{row.term}</span>
+                    <Pill tone="accent">{row.term}</Pill>
                     <span className="cai-muted">via {row.via}</span>
                   </li>
                 ))}
@@ -227,7 +232,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
           ))}
         </section>
       ) : null}
-    </div>
+    </StudioPage>
   );
 }
 

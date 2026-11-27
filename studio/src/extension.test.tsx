@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMANDS, TREE_VIEW_ID, VIEW_IDS, type ViewId } from "./catalog.ts";
+import { COMMANDS, TREE_VIEW_ID, VIEW_IDS } from "./catalog.ts";
 import { registerDiagnostics } from "./host/diagnostics.ts";
 import { clearOpenViews } from "./host/panels.ts";
 import { registerStatusBar } from "./host/status-bar.ts";
@@ -248,7 +248,7 @@ describe("extension host", () => {
     expect(() => activate(context)).not.toThrow();
     expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
     handlers.get(COMMANDS.openView)?.("health");
-    expect(panels[0]?.webview.html).toContain("Workspace score");
+    expect(panels[0]?.webview.html).toContain('data-view-id="health"');
     expect(panels[0]?.webview.html).not.toContain("opens in this tab");
     expect(panels[0]?.webview.html).not.toContain("5190");
   });
@@ -351,16 +351,17 @@ describe("extension host", () => {
     handlers.get(COMMANDS.switchWorkspace)?.();
     handlers.get(COMMANDS.openDomain)?.();
     expect(panels.map((panel) => panel.webview.html)).toEqual([
-      expect.stringContaining("Workspace score"),
-      expect.stringContaining("Active workspace, switch, create, archive, and wipe."),
-      expect.stringContaining("Loading domains"),
+      expect.stringContaining('data-view-id="health"'),
+      expect.stringContaining('data-view-id="workspace"'),
+      expect.stringContaining('data-view-id="domains"'),
     ]);
+    expect(panels[2]?.webview.html).not.toContain("data-domain-id");
     for (const html of panels.map((panel) => panel.webview.html)) {
       expect(html).not.toContain("opens in this tab");
     }
   });
 
-  it("renders the real view markup in each tab", () => {
+  it("opens a shell document for each view", () => {
     activate(context);
     for (const viewId of VIEW_IDS) {
       handlers.get(COMMANDS.openView)?.(viewId);
@@ -371,25 +372,30 @@ describe("extension host", () => {
       expect(html).not.toContain("opens in this tab");
       expect(html).not.toContain("5190");
       expect(html).toContain(`data-view-id="${viewId}"`);
+      expect(html).toContain('id="cai-view"');
       expect(html).toContain("out/webview/webview.js");
       expect(html).toContain("out/webview/webview.css");
-      expect(html).toContain(VIEW_MARKUP[viewId]);
     }
   });
-});
 
-const VIEW_MARKUP: Record<ViewId, string> = {
-  ingest: "Turn unsorted notes",
-  domains: "Loading domains",
-  "relation-vocabulary": "Loading relation vocabulary",
-  viewpoints: "Loading viewpoints",
-  review: "Loading the review queue.",
-  notifications: "This list is separate from the review queue.",
-  "working-memory": "Loading working memory",
-  settings: "studio.highlight_color",
-  health: "Workspace score",
-  "front-matter": "Loading front matter validity",
-  completeness: "Completeness measures the model against its expectations.",
-  "graph-explorer": "This is not a saved viewpoint.",
-  workspace: "Active workspace, switch, create, archive, and wipe.",
-};
+  it("opens one tab per domain id", () => {
+    activate(context);
+    const group = tree?.getChildren().find((node) => node.id === "domains");
+    const entries = group ? (tree?.getChildren(group) ?? []) : [];
+    const organization = entries.find((node) => node.id === "organization");
+    const vocabulary = entries.find((node) => node.id === "relation-vocabulary");
+    expect(organization ? tree?.getTreeItem(organization).command?.arguments : []).toEqual([
+      "domains",
+      "organization",
+    ]);
+    expect(vocabulary ? tree?.getTreeItem(vocabulary).command?.arguments : []).toEqual(["relation-vocabulary"]);
+    handlers.get(COMMANDS.openView)?.("domains", "organization");
+    handlers.get(COMMANDS.openView)?.("domains", "strategy");
+    handlers.get(COMMANDS.openView)?.("domains", "organization");
+    expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(2);
+    expect(panels[0]?.reveal).toHaveBeenCalledTimes(1);
+    expect(panels[0]?.webview.html).toContain('data-view-id="domains"');
+    expect(panels[0]?.webview.html).toContain('data-domain-id="organization"');
+    expect(panels[1]?.webview.html).toContain('data-domain-id="strategy"');
+  });
+});
