@@ -19,4 +19,4 @@ export {
   VERSION_HEADER,
 } from "./operations.ts";
 export { type JsonSchema, type JsonType, type SchemaIssue, validate } from "./schema.ts";
-export { CaidClient, ClientError, type ClientOptions, CLI_MAIN, findWorkspace, readSession, type Reply, replyError, type Session } from "./client.ts";
+export { CaidClient, ClientError, type ClientOptions, CLI_MAIN, findWorkspace, readSession, type Reply, replyError, type ServeLaunch, type Session, startDetachedCaid } from "./client.ts";

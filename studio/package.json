@@ -72,12 +72,20 @@
       {
         "command": "cai.openView",
         "title": "CAI: Open view"
+      },
+      {
+        "command": "cai.serviceActions",
+        "title": "CAI: Service actions"
       }
     ],
     "menus": {
       "commandPalette": [
         {
           "command": "cai.openView",
+          "when": "false"
+        },
+        {
+          "command": "cai.serviceActions",
           "when": "false"
         }
       ]
@@ -89,6 +97,11 @@
           "type": "string",
           "default": "theme",
           "description": "Accent color for selection, focus and primary buttons. Use theme or a hex value."
+        },
+        "cai.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start caid when the Studio activates in a trusted window. Set false to start caid from the status item."
         }
       }
     }

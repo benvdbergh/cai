@@ -1,7 +1,7 @@
-// Status item for caid reachability and the hosted-provider indicator (FEAT-046).
-// Do not start caid. The shell calls registerStatusBar.
+// Status item for caid reachability and the hosted-provider indicator (FEAT-046, FEAT-048).
 import * as vscode from "vscode";
 import { bindHost, registerDiagnostics, type HostReport } from "./diagnostics.ts";
+import { SERVICE_COMMAND } from "./lifecycle-core.ts";
 
 const bars = new WeakSet<import("vscode").ExtensionContext>();
 
@@ -11,7 +11,7 @@ export function registerStatusBar(context: import("vscode").ExtensionContext): v
   bars.add(context);
   const item = vscode.window.createStatusBarItem("cai.status", vscode.StatusBarAlignment.Left, 100);
   item.name = "CAI";
-  item.command = "workbench.action.problems.focus";
+  item.command = SERVICE_COMMAND;
   context.subscriptions.push(item);
   item.show();
   registerDiagnostics(context);

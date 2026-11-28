@@ -4,6 +4,7 @@ import { accentColor, isViewId, viewTitle, type ViewId } from "../catalog.ts";
 import type { LiveWorkspace } from "../views/workspace/fixture.ts";
 import { forwardCaidCall } from "./caid-call.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
+import { activeEditorPath } from "./active-file.ts";
 import { connectedCaid, connectedWorkspace, locateOpenWorkspace, type ConnectedCaid } from "./live-workspace.ts";
 import { studioPanelKey } from "./route.ts";
 
@@ -73,12 +74,12 @@ function openWorkspace(panel: vscode.WebviewPanel, context: vscode.ExtensionCont
   const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
   let known: string | undefined;
   try {
-    known = locateOpenWorkspace(starts);
+    known = locateOpenWorkspace(starts, activeEditorPath());
   } catch {
     known = undefined;
   }
   if (!known) paint(panel, context, "workspace", title);
-  void connectedWorkspace(starts).then(
+  void connectedWorkspace(starts, activeEditorPath()).then(
     (live) => {
       if (!openPanels.has("workspace")) return;
       if (!live && !known) return;
@@ -97,7 +98,7 @@ function openSession(starts: readonly string[]): () => Promise<ConnectedCaid | u
   return () => {
     if (pending) return pending;
     let run: Promise<ConnectedCaid | undefined>;
-    run = connectedCaid(starts)
+    run = connectedCaid(starts, activeEditorPath())
       .catch(() => undefined)
       .then((live) => {
         if (pending === run && !live) pending = undefined;

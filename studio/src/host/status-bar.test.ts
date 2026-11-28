@@ -197,7 +197,8 @@ describe("FEAT-046 status bar", () => {
     const dir = workspace("name: Example\n");
     const item = await show(dir);
     expect(item.text).toBe("CAI: Example · caid unreachable");
-    expect(item.tooltip).toContain("does not start caid");
+    expect(item.tooltip).toContain("caid is unreachable.");
+    expect(item.tooltip).not.toContain("does not start caid");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(item.show).toHaveBeenCalledOnce();
   });
@@ -386,11 +387,25 @@ describe("FEAT-046 status bar", () => {
     expect(hosted.text).not.toMatch(BRITISH);
   });
 
-  it("selects the Problems panel from the status item", async () => {
-    // covers: AC-046.9
+  it("opens service actions from the status item", async () => {
+    // covers: AC-046.9 AC-048.10
     const item = await show(workspace("name: Example\n"));
-    expect(item.command).toBe("workbench.action.problems.focus");
+    expect(item.command).toBe("cai.serviceActions");
     expect(item.name).toBe("CAI");
     expect(item.accessibilityInformation?.label).toBe(item.text);
+  });
+
+  it("names the other workspace and does not stop it", async () => {
+    // covers: AC-048.12
+    const ours = workspace("name: Example\n");
+    const other = workspace("name: OtherCo\n");
+    session(other, process.pid, 7421);
+    const before = readFileSync(join(other, ".state", "caid.json"), "utf8");
+    state.commands = [`node cli/main.ts serve --workspace ${other}`];
+    const item = await show(ours);
+    expect(item.text).toBe("CAI: Example · caid serves OtherCo");
+    expect(item.tooltip).toContain("OtherCo");
+    expect(item.tooltip).toContain("Use this folder");
+    expect(readFileSync(join(other, ".state", "caid.json"), "utf8")).toBe(before);
   });
 });

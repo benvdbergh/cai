@@ -3,7 +3,7 @@ id: "06"
 title: Deployment & Operations
 status: approved
 owner: Engineering / Operations
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 ---
 
 # 06 — Deployment & Operations
@@ -35,6 +35,10 @@ Owns: the deployment model, processes and start-up, storage locations and backup
 | Local embedding model | On demand | 127.0.0.1:11434 | Stops after 10 minutes idle |
 
 The single-writer rule (a second caid on the same workspace refuses to start) is in 04 · Single writer.
+
+**Studio start.** A trusted window starts caid when `cai.autoStart` is true and the workspace has no live session (FEAT-048). `cai.autoStart` is an IDE setting. The default is true. Do not store it in `workspace.yaml`. Do not start caid when the window is untrusted. Do not start caid when another workspace holds this workspace's caid port. In a checkout, the Studio starts `cli/main.ts` with the current executable. The arguments are `serve` and `--workspace`. That command is temporary for a contributor checkout. In an installed extension, the Studio starts `cai serve` with `--workspace`.
+
+**Studio stop.** Stop runs `caid.stop()` and waits up to 5 seconds. On Windows the Studio sends `POST /control/stop` with the session token. Do not send `SIGTERM` for that graceful stop. On other systems the Studio sends `SIGTERM`. When the pid is still alive, the Studio kills the process. After the pid is gone, the Studio removes a leftover `.state/caid.json`. Do not remove the file while the pid is alive. The next start reclaims a dead lock. Use this folder stops the other caid and starts this workspace.
 
 **Idle behavior.** Nothing runs when caid is stopped. Scheduled work (connector syncs, daily and weekly automations) runs through the OS scheduler calling the CLI one-shot, so it also works with the IDE closed. On start, caid compares the last indexed commit with `HEAD` and re-ingests only the difference. With the Studio open, a timer polls the vault for changes (→ 04 · Change detection).
 
@@ -85,6 +89,7 @@ The graph database's vector and full-text extensions are not bundled with the `@
 | `embedding.idle_minutes`, `embedding.dimensions`, `embedding.model`, `schedules.*`, `ports.caid`, `ports.embedding` | 06 · Settings (below) |
 | `health.thresholds.*`, `health.weights.*` | 01 · Settings |
 | `studio.highlight_color` | 02 · Settings |
+| `cai.autoStart` | 02 · Settings |
 
 **Fixed defaults (not settings):** the 5-second vault poll and the embedding batch of 16 chunks (→ 04 · Change detection, Embedding).
 
@@ -110,9 +115,9 @@ The CLI exists. FEAT-018 leaves `cai test` to the fixture tests, so that command
 
 - **Health snapshots.** Each health check run is a dated JSON snapshot in `.state/health/`, which the Studio's trend charts read. Check definitions, thresholds and bands are in 01 · Health checks; the Studio views are in 02 · Health overview.
 - **Action log.** Every agent action is logged with the autonomy level that allowed it (→ 01 · Autonomy levels), one JSON line per decision in `.state/logs/actions.jsonl` (FEAT-006).
-- **Logs.** Logs sit in `.state/logs/`; tokens are redacted. A caid that cai-mcp starts on demand writes its output to `.state/logs/caid.log` (FEAT-017).
+- **Logs.** Logs sit in `.state/logs/`; tokens are redacted. A caid that cai-mcp starts on demand writes its output to `.state/logs/caid.log` (FEAT-017). A caid that the Studio starts writes to the same file (FEAT-048).
 - **Session logs.** The session recorder appends to `.state/sessions/`; no file contents are stored.
-- **Live status.** Server-sent events carry ingest, health, review and run status (→ 05 · Events); the Studio status bar shows the active workspace and health score.
+- **Live status.** Server-sent events carry ingest, health, review and run status (→ 05 · Events). The Studio status bar shows the active workspace and whether caid is reachable (→ 02 · Editor integration).
 - **Reports.** The weekly vault review, source link report and completeness report automations write review notes (→ 01 · Automations).
 
 ## 10. Backup and recovery

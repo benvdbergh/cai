@@ -159,7 +159,12 @@ const COMMANDS: Record<string, Command> = {
         return EXIT.usage;
       }
       try {
-        const caid = await startCaid(dir, port === undefined ? {} : { port });
+        const caid = await startCaid(dir, {
+          ...(port === undefined ? {} : { port }),
+          onAfterStop() {
+            setTimeout(() => process.exit(process.exitCode ?? 0), 50).unref();
+          },
+        });
         io.out(`caid serves ${dir} on http://127.0.0.1:${caid.port}; the session token is in ${caid.sessionFile}.`);
         await new Promise<void>((done) => {
           // Exit even if a library leaves a handle open, as the old start script did.

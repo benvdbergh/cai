@@ -1,7 +1,8 @@
 // The workspace the Studio shows when caid answers. This module does not start caid.
 import { basename } from "node:path";
 import type { LiveWorkspace } from "../views/workspace/fixture.ts";
-import { locateWorkspace, readSession } from "./diagnostics.ts";
+import { readSession } from "./diagnostics.ts";
+import { locateWorkspace, selectWorkspaceRoot } from "./lifecycle-core.ts";
 import { listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
 
 const PROBE_MS = 1500;
@@ -16,25 +17,21 @@ export interface ConnectedCaid {
   token: string;
 }
 
-/** The first open folder that contains a workspace. */
-export function locateOpenWorkspace(starts: readonly string[]): string | undefined {
-  for (const start of starts) {
-    const root = locateWorkspace(start);
-    if (root) return root;
-  }
-  return undefined;
+/** The workspace that contains the active file, or the first matching root. */
+export function locateOpenWorkspace(starts: readonly string[], activeFile?: string): string | undefined {
+  return selectWorkspaceRoot(starts, activeFile);
 }
 
 /** The open folder, or a running cai serve workspace, when GET /workspace returns 200. */
-export async function connectedWorkspace(starts: readonly string[]): Promise<LiveWorkspace | undefined> {
-  const live = await connectedCaid(starts);
+export async function connectedWorkspace(starts: readonly string[], activeFile?: string): Promise<LiveWorkspace | undefined> {
+  const live = await connectedCaid(starts, activeFile);
   if (!live) return undefined;
   return { name: live.name, path: live.path };
 }
 
 /** Use the open folder when its session answers. Use a running cai serve when that session does not answer. */
-export async function connectedCaid(starts: readonly string[]): Promise<ConnectedCaid | undefined> {
-  const open = locateOpenWorkspace(starts);
+export async function connectedCaid(starts: readonly string[], activeFile?: string): Promise<ConnectedCaid | undefined> {
+  const open = locateOpenWorkspace(starts, activeFile);
   const seen = new Set<string>();
   if (open) {
     seen.add(open);

@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { SHELL_GROUPS, TREE_VIEW_ID, type ViewId } from "../catalog.ts";
 import { parseBundle } from "../views/domains/model.ts";
 import { forwardCaidCall } from "./caid-call.ts";
+import { activeEditorPath } from "./active-file.ts";
 import { connectedCaid } from "./live-workspace.ts";
 import { openViewArguments } from "./route.ts";
 
@@ -103,10 +104,10 @@ export class StudioTreeProvider implements vscode.TreeDataProvider<ShellNode> {
   private async load(generation: number): Promise<void> {
     let next: EntryNode[] | undefined;
     try {
-      const session = await connectedCaid(this.starts);
+      const session = await connectedCaid(this.starts, activeEditorPath());
       if (generation !== this.generation) return;
       if (!session) return;
-      const result = await forwardCaidCall(session, "GET", "/model");
+      const result = await forwardCaidCall(session, "GET", "/model", undefined);
       if (generation !== this.generation) return;
       if (result.down || result.status !== 200) return;
       next = liveDomainEntries(parseBundle(result.body).domains);

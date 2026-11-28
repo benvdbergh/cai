@@ -3,7 +3,7 @@ id: "02"
 title: UX & Design
 status: approved
 owner: UX / Product
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-28
 ---
 
 # 02 — UX & Design
@@ -188,7 +188,11 @@ Image export of a diagram is not in v1 (open, → 07).
 ## 7. Editor integration
 
 - Front matter and model diagnostics appear in the Problems panel and inline.
-- A status bar item shows the active workspace and health score.
+- A status bar item shows the active workspace and whether caid is reachable (FEAT-048).
+- The item says `CAI: <name> · caid running` or `CAI: <name> · caid unreachable`. It appends ` · hosted provider` when a provider is hosted.
+- When another workspace holds the caid port, the item names that workspace.
+- A click opens Start, Stop, Restart, and Problems. Problems focuses the Problems panel.
+- Use this folder stops the other caid and starts this workspace.
 - Command palette: `CAI: Run check`, `CAI: Switch workspace`, `CAI: Open domain`.
 - The extension registers the MCP server in the IDE it runs in (→ 05 · Agent adapters).
 
@@ -201,7 +205,7 @@ Specified:
 - **Empty:** a Completeness cell is empty when no nodes exist; Completeness without expectations falls back to model-agnostic facts; a workspace with no domains and no types is valid and starts that way (→ 03 · Model files).
 - **Progress and refresh:** views subscribe to server-sent events for ingest, health, review and run status.
 
-Not yet specified in v4.1 (to design): empty and error states for the other views, behavior when caid is unreachable or refuses to start on an invalid model, loading and long-running-task feedback, and copy for common errors. These are tracked as gap G4 (→ 07 · Open questions and gaps).
+The status item shows caid reachability and can start caid (FEAT-048). caid still refuses to start on an invalid model (FEAT-005). Some view states are not specified in v4.1. The open items are empty states, error states, loading feedback, and long-running-task feedback. Copy for common errors is also open. These remain gap G4 (→ 07 · Open questions and gaps).
 
 ## 9. Responsive behavior and accessibility
 
@@ -212,6 +216,7 @@ The Studio inherits the VS Code theme variables, including high-contrast themes,
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `studio.highlight_color` | `theme` | Accent color for selection, focus and primary buttons: `theme` (follow the VS Code theme) or a hex value |
+| `cai.autoStart` | true | Start caid when a trusted window activates. Set false to start caid from the status item. This key is not in `workspace.yaml`. |
 
 ## 11. Decisions owned by this document
 

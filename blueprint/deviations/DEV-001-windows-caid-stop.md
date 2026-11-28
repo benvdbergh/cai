@@ -30,4 +30,14 @@ A handler inside caid cannot run after TerminateProcess. The Windows branch of `
 
 ## Resolution plan
 
-Review in Phase 2. Either accept console Ctrl+C and Ctrl+Break as the clean Windows stops, or add a supervisor outside the caid process that removes `.state/caid.json` and the lock after a kill.
+The Studio stop path is built (FEAT-048). A kill from another process still skips `caid.stop()`. That kill leaves `.state/caid.json` and the lock. `acquireLock` removes a dead lock. The Studio removes a leftover session file after that pid is gone. Console Ctrl+C and Ctrl+Break still run `caid.stop()`.
+
+## Follow-up
+
+FEAT-048 adds a loopback control.
+The Studio sends `POST /control/stop` with the session token.
+That call runs `caid.stop()`.
+On Windows the Studio does not use SIGTERM for a graceful stop.
+After the pid is gone, the Studio removes a leftover `.state/caid.json`.
+It does not remove the file while the pid is alive.
+`acquireLock` still removes a dead lock.

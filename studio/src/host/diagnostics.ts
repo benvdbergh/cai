@@ -1,13 +1,16 @@
 // Model and workspace diagnostics for the Problems panel (FEAT-046).
-// Do not start caid. Do not read notes in the vault.
-import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+// Do not start caid from a status refresh. Do not read notes in the vault.
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
-import { LineCounter, parseDocument } from "yaml";
+import { LineCounter, parse, parseDocument } from "yaml";
 import { loadModel, type Finding } from "../../../engine/model/load.ts";
+import { activeEditorPath } from "./active-file.ts";
+import { locateWorkspace, matchForeign, readCaidPort, selectWorkspaceRoot, type LiveServe } from "./lifecycle-core.ts";
 import { listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
 
-const PARENT_LIMIT = 8;
+export { locateWorkspace };
+
 const PROBE_MS = 1500;
 const POLL_MS = 5000;
 
@@ -24,6 +27,8 @@ export interface HostReport {
   text: string;
   tooltip: string;
   diagnostics: HostDiagnostic[];
+  workspace?: string;
+  foreignWorkspace?: string;
 }
 
 interface SessionFile {
@@ -44,46 +49,68 @@ interface HostSlot {
   listeners: Set<ReportListener>;
   started: boolean;
   diagnostics: boolean;
+  refresh?: () => void;
+  latest?: HostReport;
 }
 
 const slots = new WeakMap<vscode.ExtensionContext, HostSlot>();
-
-/** The workspace folder for an open folder, or undefined when none is found. */
-export function locateWorkspace(start: string | undefined): string | undefined {
-  if (!start) return undefined;
-  let dir = resolve(start);
-  for (let i = 0; i <= PARENT_LIMIT; i++) {
-    if (existsSync(join(dir, "workspace.yaml"))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-  return undefined;
-}
 
 /** Read reachability and local problems for one open folder. */
 export async function inspectWorkspace(start: string | undefined): Promise<HostReport> {
   const root = locateWorkspace(start);
   if (!root) return emptyReport();
+  return inspectKnown(root);
+}
+
+/** Prefer the workspace that contains the active file. A running caid counts when no open folder has workspace.yaml. */
+export async function inspectOpenFolders(starts: readonly string[], activeFile?: string): Promise<HostReport> {
+  const root = selectWorkspaceRoot(starts, activeFile);
+  if (root) return inspectKnown(root);
+  const served = await findServedWorkspace();
+  if (served) return inspectKnown(served);
+  return emptyReport();
+}
+
+async function inspectKnown(root: string): Promise<HostReport> {
   try {
     return await inspectRoot(root);
   } catch {
     return {
       text: `CAI: ${statusName(basename(root))} · caid unreachable`,
-      tooltip: "The status check failed. The extension does not start caid.",
+      tooltip: "The status check failed.",
       diagnostics: [],
+      workspace: root,
     };
   }
 }
 
-/** Use the first open folder that contains a workspace. A running caid counts when no open folder has workspace.yaml. */
-export async function inspectOpenFolders(starts: readonly string[]): Promise<HostReport> {
-  for (const start of starts) {
-    if (locateWorkspace(start)) return inspectWorkspace(start);
+/** The other workspace that holds this port, or undefined. */
+export async function foreignWorkspace(ourRoot: string, port: number): Promise<{ path: string; name: string } | undefined> {
+  const commands = await listProcessCommands();
+  const serves: LiveServe[] = [];
+  const seen = new Set<string>();
+  for (const command of commands) {
+    const start = workspaceFromServeCommand(command);
+    if (!start) continue;
+    const root = locateWorkspace(start);
+    if (!root || seen.has(root.toLowerCase())) continue;
+    seen.add(root.toLowerCase());
+    const session = readSession(root);
+    if (!session) continue;
+    serves.push({ workspace: root, port: session.port, name: workspaceLabel(root) });
   }
-  const served = await findServedWorkspace();
-  if (served) return inspectWorkspace(served);
-  return emptyReport();
+  const match = matchForeign(ourRoot, port, serves);
+  return match ? { path: match.workspace, name: match.name } : undefined;
+}
+
+/** Run one status refresh when the host is already listening. */
+export function refreshHost(context: vscode.ExtensionContext): void {
+  slot(context).refresh?.();
+}
+
+/** The last status report, or undefined before the first refresh. */
+export function latestHostReport(context: vscode.ExtensionContext): HostReport | undefined {
+  return slot(context).latest;
 }
 
 /** The workspace of a live caid, or undefined when no serve command has a live session. */
@@ -121,9 +148,10 @@ export function bindHost(context: vscode.ExtensionContext, listener: ReportListe
   const refresh = (): void => {
     const mine = ++ticket;
     const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    void inspectOpenFolders(starts).then(
+    void inspectOpenFolders(starts, activeEditorPath()).then(
       (report) => {
         if (mine !== ticket) return;
+        current.latest = report;
         for (const listen of [...current.listeners]) {
           try {
             listen(report);
@@ -147,6 +175,7 @@ export function bindHost(context: vscode.ExtensionContext, listener: ReportListe
   const timer = setInterval(refresh, POLL_MS);
   if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
+  current.refresh = refresh;
   refresh();
 }
 
@@ -197,21 +226,45 @@ async function inspectRoot(root: string): Promise<HostReport> {
   const workspace = readWorkspaceFile(root, join(root, "workspace.yaml"));
   const findings = loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
   const reachable = await caidReachable(root);
-  const state = reachable ? "caid running" : "caid unreachable";
+  const port = readCaidPort(root);
+  const foreign = !reachable && port !== undefined ? await foreignWorkspace(root, port) : undefined;
+  const state = reachable ? "caid running" : foreign ? `caid serves ${foreign.name}` : "caid unreachable";
   const hostedText = workspace.hosted ? " · hosted provider" : "";
   const name = statusName(workspace.name ?? basename(root));
   return {
     text: `CAI: ${name} · ${state}${hostedText}`,
-    tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error")),
+    tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error"), foreign, port),
     diagnostics: [...workspace.problems, ...findings],
+    workspace: root,
+    foreignWorkspace: foreign?.path,
   };
 }
 
-function tooltip(reachable: boolean, hosted: boolean, modelErrors: boolean): string {
-  const head = reachable ? "caid is running." : "caid is unreachable. The extension does not start caid.";
+function tooltip(
+  reachable: boolean,
+  hosted: boolean,
+  modelErrors: boolean,
+  foreign: { name: string } | undefined,
+  port: number | undefined,
+): string {
+  const head = foreign
+    ? `caid on port ${port} serves ${foreign.name}. Select Use this folder to stop that caid and start this workspace.`
+    : reachable
+      ? "caid is running."
+      : "caid is unreachable.";
   const provider = hosted ? " This workspace uses a hosted provider." : "";
   const model = modelErrors ? " The model has errors." : "";
   return head + provider + model;
+}
+
+function workspaceLabel(root: string): string {
+  try {
+    const doc = parse(readFileSync(join(root, "workspace.yaml"), "utf8")) as { name?: unknown };
+    if (typeof doc?.name === "string" && doc.name.trim() !== "") return statusName(doc.name);
+  } catch {
+    // Use the folder name when workspace.yaml has no name.
+  }
+  return statusName(basename(root));
 }
 
 function toDiagnostic(root: string, finding: Finding): HostDiagnostic {

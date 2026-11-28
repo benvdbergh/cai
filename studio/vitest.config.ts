@@ -12,6 +12,20 @@ function engineFileUrls(): Plugin {
     enforce: "pre",
     transform(code, id) {
       const file = id.split("?")[0]?.replaceAll("\\", "/");
+      if (file?.endsWith("/engine/api/client.ts") && code.includes('new URL("../../cli/main.ts", import.meta.url)')) {
+        return {
+          code: `import { fileURLToPath as __caiFileURLToPath } from "node:url";
+import { dirname as __caiDirname, join as __caiJoin } from "node:path";
+function __caiCliMain() {
+  return __caiJoin(__caiDirname(__caiFileURLToPath(import.meta.url)), "../../cli/main.ts");
+}
+${code.replace(
+  'fileURLToPath(new URL("../../cli/main.ts", import.meta.url))',
+  "__caiCliMain()",
+)}`,
+          map: null,
+        };
+      }
       if (!file?.endsWith("/engine/model/load.ts") || code.includes("__caiFileUrl")) return;
       const next = code
         .replaceAll('new URL("../../schema/model/", import.meta.url)', '__caiFileUrl("../../schema/model/")')

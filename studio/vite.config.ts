@@ -29,6 +29,12 @@ function extensionHost(): Plugin {
     name: "extension-host",
     transform(code, id) {
       const normalized = id.replaceAll("\\", "/");
+      if (normalized.endsWith("/engine/api/client.ts")) {
+        return code.replaceAll(
+          'fileURLToPath(new URL("../../cli/main.ts", import.meta.url))',
+          'require("node:path").join(__dirname, "../../cli/main.ts")',
+        );
+      }
       if (!normalized.endsWith("/engine/model/load.ts")) {
         return null;
       }

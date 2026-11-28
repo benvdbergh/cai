@@ -84,6 +84,46 @@ export interface ClientOptions {
   startTimeoutMs?: number;
 }
 
+/** The process that runs `serve`. The Studio and cai-mcp share this shape. */
+export interface ServeLaunch {
+  command: string;
+  args: string[];
+}
+
+/** Start caid as a detached process and wait for its session file. Output goes to .state/logs/caid.log. */
+export async function startDetachedCaid(workspace: string, launch: ServeLaunch, timeoutMs = START_TIMEOUT_MS): Promise<Session> {
+  const root = resolve(workspace);
+  const logDir = join(root, ".state", "logs");
+  mkdirSync(logDir, { recursive: true });
+  const logFile = join(logDir, "caid.log");
+  const fd = openSync(logFile, "a");
+  let exited: number | null | undefined;
+  try {
+    const child = spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    child.once("exit", (code) => (exited = code));
+    child.unref();
+  } finally {
+    closeSync(fd);
+  }
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const s = readSession(root);
+    if (s) return s;
+    // Another process holds the database: most likely a caid that another agent session started at the
+    // same time, so its session file is still coming. Keep waiting for it rather than failing (04 · Single writer).
+    const holder = lockHolder(root);
+    if (exited !== undefined && holder === undefined) {
+      const last = readFileSync(logFile, "utf8").trim().split(/\r?\n/).pop() ?? "";
+      throw new ClientError("caid-start-failed", `caid did not start on ${root}: ${last || `exit code ${exited}`} (log: ${logFile}).`);
+    }
+    if (Date.now() > deadline) {
+      const held = exited !== undefined && holder !== undefined ? `; process ${holder} holds the database but wrote no session file` : "";
+      throw new ClientError("caid-start-failed", `caid did not start on ${root} within ${timeoutMs / 1000} s${held} (log: ${logFile}).`);
+    }
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
+}
+
 export class CaidClient {
   readonly workspace: string;
   private readonly options: ClientOptions;
@@ -103,38 +143,13 @@ export class CaidClient {
     return this.starting;
   }
 
-  /** Start caid as a detached `cai serve` and wait for its session file. Its output goes to .state/logs/caid.log. */
+  /** Start caid as a detached process and wait for its session file. */
   private async start(): Promise<Session> {
-    const logDir = join(this.workspace, ".state", "logs");
-    mkdirSync(logDir, { recursive: true });
-    const logFile = join(logDir, "caid.log");
-    const fd = openSync(logFile, "a");
-    let exited: number | null | undefined;
-    try {
-      const child = spawn(process.execPath, [CLI_MAIN, "serve", "--workspace", this.workspace], { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
-      child.once("exit", (code) => (exited = code));
-      child.unref();
-    } finally {
-      closeSync(fd);
-    }
-    const timeout = this.options.startTimeoutMs ?? START_TIMEOUT_MS;
-    const deadline = Date.now() + timeout;
-    for (;;) {
-      const s = readSession(this.workspace);
-      if (s) return s;
-      // Another process holds the database: most likely a caid that another agent session started at the
-      // same time, so its session file is still coming. Keep waiting for it rather than failing (04 · Single writer).
-      const holder = lockHolder(this.workspace);
-      if (exited !== undefined && holder === undefined) {
-        const last = readFileSync(logFile, "utf8").trim().split(/\r?\n/).pop() ?? "";
-        throw new ClientError("caid-start-failed", `caid did not start on ${this.workspace}: ${last || `exit code ${exited}`} (log: ${logFile}).`);
-      }
-      if (Date.now() > deadline) {
-        const held = exited !== undefined && holder !== undefined ? `; process ${holder} holds the database but wrote no session file` : "";
-        throw new ClientError("caid-start-failed", `caid did not start on ${this.workspace} within ${timeout / 1000} s${held} (log: ${logFile}).`);
-      }
-      await new Promise((ok) => setTimeout(ok, 200));
-    }
+    return startDetachedCaid(
+      this.workspace,
+      { command: process.execPath, args: [CLI_MAIN, "serve", "--workspace", this.workspace] },
+      this.options.startTimeoutMs ?? START_TIMEOUT_MS,
+    );
   }
 
   /** Call one operation. `args` holds its path parameters, query parameters and body properties together, as a tool call does. */

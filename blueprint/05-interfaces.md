@@ -3,7 +3,7 @@ id: "05"
 title: Interfaces & Integrations
 status: approved
 owner: API / Engineering
-last_reviewed: 2026-11-22
+last_reviewed: 2026-11-28
 ---
 
 # 05 — Interfaces & Integrations
@@ -37,6 +37,7 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 | Area | HTTP endpoint (Studio, cai-mcp) | MCP tool |
 | --- | --- | --- |
 | Workspace | `GET /workspace`, `POST /workspace/activate` | none (Studio and CLI) |
+| Control | `POST /control/stop` (FEAT-048). Loopback only. The caller sends the session token. The call returns 200 and then runs `caid.stop()`. A request without the token gets 401. The route is not in the operation registry. | none (Studio) |
 | Search | `POST /search`: text; filters on kind, layer, type, domain, folder, minimum confidence; `include_working`, `include_target`; `as_of` is not accepted yet (refused as `bad-param`; it comes with the edge traversal, G5); returns nodes and chunks with rank | `search_context` |
 | Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority (FEAT-016) | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
@@ -163,7 +164,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 - Git hooks: post-commit, post-merge and post-checkout call `cai ingest run`; pre-commit calls `cai check --staged`.
 - Session recorder: the agent's hook events call `cai session record`, which appends touched paths and graph calls to `.state/sessions/`; no file contents are stored.
 - The OS scheduler calls `cai run` and `cai ingest run` one-shot.
-- The Studio registers the MCP server in the IDE it runs in.
+- The Studio registers the MCP server in the IDE it runs in. The registration uses the resolved workspace and passes `--workspace`. A checkout registers the current executable and `mcp/main.ts`. An installed extension registers `cai-mcp`.
 
 ## 15. Error handling and constraints
 
@@ -178,7 +179,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 
 ## 16. Not yet specified
 
-v4.1 defines the endpoint and tool inventory above but not: retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are the rest of gap G3, for Phase 4 (→ 07 · Open questions and gaps). Payload schemas, error codes and status conventions, pagination and API versioning for the HTTP API and MCP tools are specified in FEAT-016; each later endpoint adds its schemas to the operation registry.
+v4.1 defines the endpoint and tool inventory above but not: retry and rate-limit behavior for connectors, or the exact connector mapping syntax in `workspace.yaml`. These are the rest of gap G3, for Phase 4 (→ 07 · Open questions and gaps). Payload schemas, error codes and status conventions, pagination and API versioning for the HTTP API and MCP tools are specified in FEAT-016; each later endpoint adds its schemas to the operation registry. `POST /control/stop` is the exception. It is not in the operation registry and it has no MCP tool (FEAT-048).
 
 ## 17. Settings owned by this document
 

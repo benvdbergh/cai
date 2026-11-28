@@ -58,6 +58,8 @@ export interface CaidOptions {
    * false turns embedding off for this run, as `embedding.provider: none` does.
    */
   embedder?: Embedder | false;
+  /** Runs after POST /control/stop finishes stop(). The CLI uses it to exit. */
+  onAfterStop?: () => void;
 }
 
 /** Contents of `.state/caid.json`, the session file clients read to find caid and its token. */
@@ -521,6 +523,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       return { rows: await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>) };
     },
   };
+  let requestStop: (() => Promise<void>) | undefined;
   const routes = OPERATIONS.map((op) => {
     const fn = handlers[op.id];
     if (!fn) throw new Error(`caid has no handler for operation ${op.id}.`);
@@ -536,6 +539,14 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         throw new ApiError("unsupported-version", `caid serves API version ${API_VERSION}, not ${JSON.stringify(asked)}.`);
       }
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      // Studio stop (FEAT-048). Not an MCP tool. Loopback and the session token are already checked.
+      if (req.method === "POST" && url.pathname === "/control/stop") {
+        send(res, 200, { stopping: true });
+        setTimeout(() => {
+          void requestStop?.().then(() => options.onAfterStop?.()).catch(() => undefined);
+        }, 30);
+        return;
+      }
       const matches = routes.flatMap((r) => {
         const params = matchPath(r.op.path, url.pathname);
         return params ? [{ ...r, params }] : [];
@@ -609,24 +620,26 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);
 
   let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> => {
+    stopping ??= (async () => {
+      await new Promise<void>((ok) => {
+        server.close(() => ok());
+        server.closeAllConnections();
+      });
+      await ingestQueue;
+      await daily?.stop();
+      await dailyPriority?.stop();
+      await store.close();
+      rmSync(sessionFile, { force: true });
+    })();
+    return stopping;
+  };
+  requestStop = stop;
   return {
     port,
     sessionFile,
     autonomy,
     ingesting: () => ingestQueue,
-    stop() {
-      stopping ??= (async () => {
-        await new Promise<void>((ok) => {
-          server.close(() => ok());
-          server.closeAllConnections();
-        });
-        await ingestQueue;
-        await daily?.stop();
-        await dailyPriority?.stop();
-        await store.close();
-        rmSync(sessionFile, { force: true });
-      })();
-      return stopping;
-    },
+    stop,
   };
 }

@@ -368,9 +368,9 @@ const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 function isViewId(value) {
   return VIEW_IDS.includes(value);
 }
-const DOMAIN_PANEL_ENTRIES = fixtureBundle().domains.map((domain) => ({
-  id: domain.id,
-  label: domain.title,
+const DOMAIN_PANEL_ENTRIES = fixtureBundle().domains.map((domain2) => ({
+  id: domain2.id,
+  label: domain2.title,
   viewId: "domains",
   enabled: true
 }));
@@ -510,7 +510,7 @@ function escapeHtml(value) {
 function webviewDocument(input) {
   const style = input.accent ? `--cai-highlight:${escapeHtml(input.accent)}` : "";
   const csp = escapeHtml(input.cspSource);
-  const domain = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
+  const domain2 = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
   const live = input.live ? ` data-workspace-name="${escapeHtml(input.live.name)}" data-workspace-path="${escapeHtml(input.live.path)}"` : "";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -521,7 +521,7 @@ function webviewDocument(input) {
 <title>${escapeHtml(input.title)}</title>
 </head>
 <body class="cai-shell" style="${style}">
-<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain}${live}>${input.body ?? ""}</div>
+<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain2}${live}>${input.body ?? ""}</div>
 <script src="${escapeHtml(input.scriptHref)}"><\/script>
 </body>
 </html>`;
@@ -542,6 +542,11 @@ function viewErrorDocument(input) {
 </section>
 </body>
 </html>`;
+}
+function activeEditorPath() {
+  const editor = vscode__namespace.window.activeTextEditor;
+  if (!editor || editor.document.uri.scheme !== "file") return void 0;
+  return editor.document.uri.fsPath;
 }
 var dist = {};
 var composer = {};
@@ -2862,10 +2867,10 @@ function require_null() {
   _null.nullTag = nullTag;
   return _null;
 }
-var bool$1 = {};
+var bool$4 = {};
 var hasRequiredBool$1;
 function requireBool$1() {
-  if (hasRequiredBool$1) return bool$1;
+  if (hasRequiredBool$1) return bool$4;
   hasRequiredBool$1 = 1;
   var Scalar2 = requireScalar();
   const boolTag = {
@@ -2883,8 +2888,8 @@ function requireBool$1() {
       return value ? ctx.options.trueStr : ctx.options.falseStr;
     }
   };
-  bool$1.boolTag = boolTag;
-  return bool$1;
+  bool$4.boolTag = boolTag;
+  return bool$4;
 }
 var float$1 = {};
 var stringifyNumber = {};
@@ -2959,10 +2964,10 @@ function requireFloat$1() {
   float$1.floatNaN = floatNaN;
   return float$1;
 }
-var int$1 = {};
+var int$2 = {};
 var hasRequiredInt$1;
 function requireInt$1() {
-  if (hasRequiredInt$1) return int$1;
+  if (hasRequiredInt$1) return int$2;
   hasRequiredInt$1 = 1;
   var stringifyNumber2 = requireStringifyNumber();
   const intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2999,10 +3004,10 @@ function requireInt$1() {
     resolve: (str2, _onError, opt) => intResolve(str2, 2, 16, opt),
     stringify: (node2) => intStringify(node2, 16, "0x")
   };
-  int$1.int = int2;
-  int$1.intHex = intHex;
-  int$1.intOct = intOct;
-  return int$1;
+  int$2.int = int2;
+  int$2.intHex = intHex;
+  int$2.intOct = intOct;
+  return int$2;
 }
 var schema$2 = {};
 var hasRequiredSchema$3;
@@ -3322,10 +3327,10 @@ function requireOmap() {
   return omap;
 }
 var schema = {};
-var bool = {};
+var bool$3 = {};
 var hasRequiredBool;
 function requireBool() {
-  if (hasRequiredBool) return bool;
+  if (hasRequiredBool) return bool$3;
   hasRequiredBool = 1;
   var Scalar2 = requireScalar();
   function boolStringify({ value, source }, ctx) {
@@ -3350,9 +3355,9 @@ function requireBool() {
     resolve: () => new Scalar2.Scalar(false),
     stringify: boolStringify
   };
-  bool.falseTag = falseTag;
-  bool.trueTag = trueTag;
-  return bool;
+  bool$3.falseTag = falseTag;
+  bool$3.trueTag = trueTag;
+  return bool$3;
 }
 var float = {};
 var hasRequiredFloat;
@@ -3403,10 +3408,10 @@ function requireFloat() {
   float.floatNaN = floatNaN;
   return float;
 }
-var int = {};
+var int$1 = {};
 var hasRequiredInt;
 function requireInt() {
-  if (hasRequiredInt) return int;
+  if (hasRequiredInt) return int$1;
   hasRequiredInt = 1;
   var stringifyNumber2 = requireStringifyNumber();
   const intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -3459,7 +3464,7 @@ function requireInt() {
     resolve: (str2, _onError, opt) => intResolve(str2, 1, 8, opt),
     stringify: (node2) => intStringify(node2, 8, "0")
   };
-  const int$12 = {
+  const int2 = {
     identify: intIdentify,
     default: true,
     tag: "tag:yaml.org,2002:int",
@@ -3476,11 +3481,11 @@ function requireInt() {
     resolve: (str2, _onError, opt) => intResolve(str2, 2, 16, opt),
     stringify: (node2) => intStringify(node2, 16, "0x")
   };
-  int.int = int$12;
-  int.intBin = intBin;
-  int.intHex = intHex;
-  int.intOct = intOct;
-  return int;
+  int$1.int = int2;
+  int$1.intBin = intBin;
+  int$1.intHex = intHex;
+  int$1.intOct = intOct;
+  return int$1;
 }
 var set = {};
 var hasRequiredSet;
@@ -6335,11 +6340,11 @@ function requireLexer() {
     hasChars(n) {
       return this.pos + n <= this.buffer.length;
     }
-    setNext(state) {
+    setNext(state2) {
       this.buffer = this.buffer.substring(this.pos);
       this.pos = 0;
       this.lineEndPos = null;
-      this.next = state;
+      this.next = state2;
       return null;
     }
     peek(n) {
@@ -6859,15 +6864,15 @@ function requireParser() {
   var node_process = require$$0;
   var cst2 = requireCst();
   var lexer2 = requireLexer();
-  function includesToken(list, type) {
-    for (let i = 0; i < list.length; ++i)
-      if (list[i].type === type)
+  function includesToken(list2, type) {
+    for (let i = 0; i < list2.length; ++i)
+      if (list2[i].type === type)
         return true;
     return false;
   }
-  function findNonEmptyIndex(list) {
-    for (let i = 0; i < list.length; ++i) {
-      switch (list[i].type) {
+  function findNonEmptyIndex(list2) {
+    for (let i = 0; i < list2.length; ++i) {
+      switch (list2[i].type) {
         case "space":
         case "comment":
         case "newline":
@@ -7938,7 +7943,7 @@ function readModelFile(modelDir, file, out) {
   });
   return { entries, ok: true };
 }
-const str = (v) => typeof v === "string" && v.trim() !== "" ? v.trim() : void 0;
+const str$6 = (v) => typeof v === "string" && v.trim() !== "" ? v.trim() : void 0;
 const strList = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string") ? v : typeof v === "string" ? [v] : void 0;
 function checkUnknownKeys(file, item, entry, out) {
   for (const key of Object.keys(entry.value)) {
@@ -7953,7 +7958,7 @@ function loadDomains(read, out) {
   const seen = /* @__PURE__ */ new Set();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const id = str(v.id);
+    const id = str$6(v.id);
     const item = id ?? `#${i + 1}`;
     checkUnknownKeys("domains.yaml", item, entry, out);
     if (!id) {
@@ -7965,17 +7970,17 @@ function loadDomains(read, out) {
       return;
     }
     seen.add(id);
-    const root = str(v.root);
+    const root = str$6(v.root);
     if (!root) {
       out.error("domains.yaml", id, "domain.root-missing", `Domain "${id}" needs a folder root.`, entry.line);
       return;
     }
-    const domain = { id, root: normalizeRoot(root) };
+    const domain2 = { id, root: normalizeRoot(root) };
     for (const key of ["title", "description", "hierarchy_relation", "method", "overlay"]) {
-      const s = str(v[key]);
-      if (s) domain[key] = s;
+      const s = str$6(v[key]);
+      if (s) domain2[key] = s;
     }
-    domains.push(domain);
+    domains.push(domain2);
   });
   for (let a = 0; a < domains.length; a++) {
     for (let b = a + 1; b < domains.length; b++) {
@@ -8003,7 +8008,7 @@ function loadTypes(read, domainIds, domainsOk, out) {
   const prefixes = /* @__PURE__ */ new Map();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const name = str(v.name);
+    const name = str$6(v.name);
     const item = name ?? `#${i + 1}`;
     checkUnknownKeys("types.yaml", item, entry, out);
     if (!name) {
@@ -8015,13 +8020,13 @@ function loadTypes(read, domainIds, domainsOk, out) {
       return;
     }
     names.add(name);
-    const domain = str(v.domain);
-    if (!domain) {
+    const domain2 = str$6(v.domain);
+    if (!domain2) {
       out.error("types.yaml", name, "type.domain-missing", `Type "${name}" declares no domain; every type declares exactly one.`, entry.line);
-    } else if (domainsOk && !domainIds.has(domain)) {
-      out.error("types.yaml", name, "type.domain-unknown", `Type "${name}" declares domain "${domain}", which domains.yaml does not list.`, entry.line);
+    } else if (domainsOk && !domainIds.has(domain2)) {
+      out.error("types.yaml", name, "type.domain-unknown", `Type "${name}" declares domain "${domain2}", which domains.yaml does not list.`, entry.line);
     }
-    const prefix = str(v.prefix);
+    const prefix = str$6(v.prefix);
     if (!prefix) {
       out.error("types.yaml", name, "type.prefix-missing", `Type "${name}" needs an ID prefix.`, entry.line);
     } else if (RESERVED_PREFIXES.includes(prefix.toUpperCase())) {
@@ -8031,14 +8036,14 @@ function loadTypes(read, domainIds, domainsOk, out) {
     } else {
       prefixes.set(prefix, name);
     }
-    let label = str(v.label);
+    let label = str$6(v.label);
     if (!label) {
       out.warning("types.yaml", name, "type.label-missing", `Type "${name}" declares no label; its name is used instead.`, entry.line);
       label = name;
     }
-    const type = { name, prefix: prefix ?? "", domain: domain ?? "", label };
+    const type = { name, prefix: prefix ?? "", domain: domain2 ?? "", label };
     for (const key of ["description", "template", "placement"]) {
-      const s = str(v[key]);
+      const s = str$6(v[key]);
       if (s) type[key] = s;
     }
     for (const key of ["label_by", "properties"]) {
@@ -8055,7 +8060,7 @@ function loadRelations(read, typeNames, typesOk, out) {
   const seen = /* @__PURE__ */ new Set();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const type = str(v.type);
+    const type = str$6(v.type);
     const item = type ?? `#${i + 1}`;
     checkUnknownKeys("relations.yaml", item, entry, out);
     if (!type) {
@@ -8069,14 +8074,14 @@ function loadRelations(read, typeNames, typesOk, out) {
     seen.add(type);
     const ends = { from: [], to: [] };
     for (const end of ["from", "to"]) {
-      const list = strList(v[end]);
-      if (!list) {
+      const list2 = strList(v[end]);
+      if (!list2) {
         out.error("relations.yaml", type, `relation.${end}-missing`, `Relation "${type}" needs a "${end}" list of types.`, entry.line);
         continue;
       }
-      ends[end] = list;
+      ends[end] = list2;
       if (!typesOk) continue;
-      for (const t of list) {
+      for (const t of list2) {
         if (!typeNames.has(t)) {
           out.error("relations.yaml", type, "relation.type-unknown", `Relation "${type}" names type "${t}" in "${end}", which types.yaml does not list.`, entry.line);
         }
@@ -8086,18 +8091,18 @@ function loadRelations(read, typeNames, typesOk, out) {
     if (cardinality !== "one" && cardinality !== "many") {
       out.error("relations.yaml", type, "relation.cardinality", `Relation "${type}" has cardinality ${JSON.stringify(cardinality ?? null)}; it must be "one" or "many".`, entry.line);
     }
-    const relation = { type, from: ends.from, to: ends.to, cardinality: cardinality === "one" ? "one" : "many" };
-    const vocabulary = v.vocabulary;
-    if (vocabulary === void 0 || vocabulary === null) {
+    const relation2 = { type, from: ends.from, to: ends.to, cardinality: cardinality === "one" ? "one" : "many" };
+    const vocabulary2 = v.vocabulary;
+    if (vocabulary2 === void 0 || vocabulary2 === null) {
       unmapped.push(type);
       out.warning("relations.yaml", type, "relation.unmapped", `Relation "${type}" has no vocabulary term and is listed as unmapped.`, entry.line);
-    } else if (typeof vocabulary !== "string" || !VOCABULARY.includes(vocabulary)) {
-      out.error("relations.yaml", type, "relation.vocabulary-unknown", `Relation "${type}" uses vocabulary term ${JSON.stringify(vocabulary)}, which is not a standard term.`, entry.line);
+    } else if (typeof vocabulary2 !== "string" || !VOCABULARY.includes(vocabulary2)) {
+      out.error("relations.yaml", type, "relation.vocabulary-unknown", `Relation "${type}" uses vocabulary term ${JSON.stringify(vocabulary2)}, which is not a standard term.`, entry.line);
     } else {
-      relation.vocabulary = vocabulary;
+      relation2.vocabulary = vocabulary2;
     }
-    if (typeof v.inverse === "boolean") relation.inverse = v.inverse;
-    relations.push(relation);
+    if (typeof v.inverse === "boolean") relation2.inverse = v.inverse;
+    relations.push(relation2);
   });
   return { relations, unmapped };
 }
@@ -8146,6 +8151,234 @@ function loadModel(workspaceDir) {
   checkDomainReferences(workspaceDir, domains, types, relations, relationsFile.ok && typesFile.ok, out);
   const findings = out.findings.sort(compareFindings);
   return { valid: !findings.some((f) => f.severity === "error"), domains, types, relations, unmapped, findings };
+}
+const PARENT_LIMIT = 8;
+const DEFAULT_CAID_PORT = 7421;
+const SERVICE_COMMAND = "cai.serviceActions";
+const PROBLEMS_COMMAND = "workbench.action.problems.focus";
+const CONTROL_STOP_PATH = "/control/stop";
+const STOP_GRACE_MS = 5e3;
+const STOP_KILL_WAIT_MS = 2e3;
+function locateWorkspace(start) {
+  if (!start) return void 0;
+  let dir = node_path.resolve(start);
+  for (let i = 0; i <= PARENT_LIMIT; i++) {
+    if (node_fs.existsSync(node_path.join(dir, "workspace.yaml"))) return dir;
+    const parent = node_path.resolve(dir, "..");
+    if (parent === dir) return void 0;
+    dir = parent;
+  }
+  return void 0;
+}
+function samePath(left, right) {
+  const a = node_path.resolve(left);
+  const b = node_path.resolve(right);
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+function isInside(root, file) {
+  const base = node_path.resolve(root);
+  const target = node_path.resolve(file);
+  const rel = node_path.relative(base, target);
+  if (rel === "") return true;
+  if (rel.startsWith("..")) return false;
+  return !node_path.isAbsolute(rel);
+}
+function selectWorkspaceRoot(folders, activeFile) {
+  const roots = [];
+  for (const folder2 of folders) {
+    const root = locateWorkspace(folder2);
+    if (!root) continue;
+    if (roots.some((item) => samePath(item, root))) continue;
+    roots.push(root);
+  }
+  if (roots.length === 0) return void 0;
+  if (activeFile) {
+    const match = roots.find((root) => isInside(root, activeFile));
+    if (match) return match;
+  }
+  return roots[0];
+}
+function readCaidPort(workspace) {
+  try {
+    const doc = distExports.parse(node_fs.readFileSync(node_path.join(workspace, "workspace.yaml"), "utf8"));
+    const ports = doc?.ports;
+    if (typeof ports !== "object" || ports === null || Array.isArray(ports)) return DEFAULT_CAID_PORT;
+    if (!Object.prototype.hasOwnProperty.call(ports, "caid")) return DEFAULT_CAID_PORT;
+    const port = ports.caid;
+    if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return port;
+    return void 0;
+  } catch {
+    return void 0;
+  }
+}
+function matchForeign(ourRoot, port, serves) {
+  return serves.find((item) => item.port === port && !samePath(item.workspace, ourRoot));
+}
+function autoStartDecision(input) {
+  if (!input.autoStart || !input.workspace || input.livePid || input.foreign) return "skip";
+  return "spawn";
+}
+function autoStartEnabled(value) {
+  return value !== false;
+}
+function serviceActionItems(foreign) {
+  const items = ["start", "stop", "restart", "problems"];
+  if (foreign) items.push("use");
+  return items;
+}
+function serviceActionLabel(action) {
+  switch (action) {
+    case "start":
+      return "Start";
+    case "stop":
+      return "Stop";
+    case "restart":
+      return "Restart";
+    case "problems":
+      return "Problems";
+    case "use":
+      return "Use this folder";
+  }
+}
+async function handleServiceAction(action, hooks) {
+  if (action === "problems") {
+    await hooks.problems();
+    return;
+  }
+  if ((action === "start" || action === "restart" || action === "use") && !hooks.trusted) {
+    hooks.warn("Trust this window before caid starts.");
+    return;
+  }
+  if (action === "start") {
+    if (!hooks.workspace || hooks.livePid || hooks.foreignWorkspace) return;
+    await hooks.start(hooks.workspace);
+    return;
+  }
+  if (action === "stop") {
+    if (!hooks.workspace || !hooks.livePid) return;
+    await hooks.stop(hooks.workspace);
+    return;
+  }
+  if (action === "restart") {
+    if (!hooks.workspace || hooks.foreignWorkspace && !hooks.livePid) return;
+    if (hooks.livePid) {
+      const gone2 = await hooks.stop(hooks.workspace);
+      if (!gone2) return;
+    }
+    await hooks.start(hooks.workspace);
+    return;
+  }
+  if (!hooks.workspace || !hooks.foreignWorkspace) return;
+  const gone = await hooks.stop(hooks.foreignWorkspace);
+  if (!gone) return;
+  await hooks.start(hooks.workspace);
+}
+function checkoutScript(extensionPath, kind2) {
+  const script = node_path.resolve(extensionPath, "..", kind2, "main.ts");
+  return node_fs.existsSync(script) ? script : void 0;
+}
+function serveLaunch(extensionPath, workspace) {
+  const script = checkoutScript(extensionPath, "cli");
+  if (script) return { command: process.execPath, args: [script, "serve", "--workspace", workspace] };
+  return { command: "cai", args: ["serve", "--workspace", workspace] };
+}
+function mcpLaunch(extensionPath, workspace) {
+  const args = workspace ? ["--workspace", workspace] : [];
+  const script = checkoutScript(extensionPath, "mcp");
+  if (script) return { command: process.execPath, args: [script, ...args] };
+  return { command: "cai-mcp", args };
+}
+function readSessionRecord(workspace) {
+  const file = node_path.join(workspace, ".state", "caid.json");
+  try {
+    const raw = JSON.parse(node_fs.readFileSync(file, "utf8"));
+    if (typeof raw.pid !== "number" || typeof raw.port !== "number" || typeof raw.token !== "string") return void 0;
+    if (!Number.isInteger(raw.pid) || raw.pid <= 0) return void 0;
+    if (raw.token.trim() === "" || /\s/.test(raw.token)) return void 0;
+    if (!Number.isInteger(raw.port) || raw.port < 1 || raw.port > 65535) return void 0;
+    return { pid: raw.pid, port: raw.port, token: raw.token, file };
+  } catch {
+    return void 0;
+  }
+}
+async function stopManagedCaid(workspace, hooks = {}) {
+  const record = (hooks.readRecord ?? readSessionRecord)(workspace);
+  if (!record) return "absent";
+  const alive2 = hooks.alive ?? processAlive;
+  const kill = hooks.kill ?? defaultKill;
+  const exists = hooks.sessionExists ?? node_fs.existsSync;
+  const remove = hooks.removeSession ?? ((file) => node_fs.rmSync(file, { force: true }));
+  const graceMs = hooks.graceMs ?? STOP_GRACE_MS;
+  const killWaitMs = hooks.killWaitMs ?? STOP_KILL_WAIT_MS;
+  const dropIfDead = () => {
+    if (alive2(record.pid)) return false;
+    if (exists(record.file)) remove(record.file);
+    return true;
+  };
+  if (dropIfDead()) return "stopped";
+  const clock = hooks.now ?? Date.now;
+  const started = clock();
+  await gracefulStop(record, hooks.platform ?? process.platform, kill, hooks.requestStop ?? defaultRequestStop);
+  const remain = Math.max(0, graceMs - (clock() - started));
+  if (await waitUntilDead(record.pid, remain, alive2, hooks)) {
+    dropIfDead();
+    return "stopped";
+  }
+  try {
+    kill(record.pid, "SIGKILL");
+  } catch {
+  }
+  if (await waitUntilDead(record.pid, killWaitMs, alive2, hooks)) {
+    dropIfDead();
+    return "killed";
+  }
+  return "alive";
+}
+async function gracefulStop(record, platform, kill, requestStop) {
+  if (platform === "win32") {
+    try {
+      await requestStop(record);
+    } catch {
+    }
+    return;
+  }
+  try {
+    kill(record.pid, "SIGTERM");
+  } catch {
+  }
+}
+async function waitUntilDead(pid, budgetMs, alive2, hooks) {
+  if (!alive2(pid)) return true;
+  if (budgetMs <= 0) return false;
+  const now = hooks.now ?? Date.now;
+  const sleep = hooks.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+  const start = now();
+  while (alive2(pid)) {
+    if (now() - start >= budgetMs) return false;
+    await sleep(20);
+  }
+  return true;
+}
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+function defaultKill(pid, signal) {
+  process.kill(pid, signal);
+}
+async function defaultRequestStop(record) {
+  await fetch(`http://127.0.0.1:${record.port}${CONTROL_STOP_PATH}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${record.token}`,
+      "cai-api-version": "1"
+    },
+    signal: AbortSignal.timeout(STOP_GRACE_MS)
+  });
 }
 const LIST_MS = 4e3;
 let listing;
@@ -8206,41 +8439,50 @@ function execText(file, args) {
     );
   });
 }
-const PARENT_LIMIT = 8;
 const PROBE_MS$1 = 1500;
 const POLL_MS = 5e3;
 const slots = /* @__PURE__ */ new WeakMap();
-function locateWorkspace(start) {
-  if (!start) return void 0;
-  let dir = node_path.resolve(start);
-  for (let i = 0; i <= PARENT_LIMIT; i++) {
-    if (node_fs.existsSync(node_path.join(dir, "workspace.yaml"))) return dir;
-    const parent = node_path.dirname(dir);
-    if (parent === dir) return void 0;
-    dir = parent;
-  }
-  return void 0;
+async function inspectOpenFolders(starts, activeFile) {
+  const root = selectWorkspaceRoot(starts, activeFile);
+  if (root) return inspectKnown(root);
+  const served = await findServedWorkspace();
+  if (served) return inspectKnown(served);
+  return emptyReport();
 }
-async function inspectWorkspace(start) {
-  const root = locateWorkspace(start);
-  if (!root) return emptyReport();
+async function inspectKnown(root) {
   try {
     return await inspectRoot(root);
   } catch {
     return {
       text: `CAI: ${statusName(node_path.basename(root))} · caid unreachable`,
-      tooltip: "The status check failed. The extension does not start caid.",
-      diagnostics: []
+      tooltip: "The status check failed.",
+      diagnostics: [],
+      workspace: root
     };
   }
 }
-async function inspectOpenFolders(starts) {
-  for (const start of starts) {
-    if (locateWorkspace(start)) return inspectWorkspace(start);
+async function foreignWorkspace(ourRoot, port) {
+  const commands = await listProcessCommands();
+  const serves = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const command of commands) {
+    const start = workspaceFromServeCommand(command);
+    if (!start) continue;
+    const root = locateWorkspace(start);
+    if (!root || seen.has(root.toLowerCase())) continue;
+    seen.add(root.toLowerCase());
+    const session = readSession$1(root);
+    if (!session) continue;
+    serves.push({ workspace: root, port: session.port, name: workspaceLabel(root) });
   }
-  const served = await findServedWorkspace();
-  if (served) return inspectWorkspace(served);
-  return emptyReport();
+  const match = matchForeign(ourRoot, port, serves);
+  return match ? { path: match.workspace, name: match.name } : void 0;
+}
+function refreshHost(context) {
+  slot(context).refresh?.();
+}
+function latestHostReport(context) {
+  return slot(context).latest;
 }
 async function findServedWorkspace() {
   const commands = await listProcessCommands();
@@ -8251,7 +8493,7 @@ async function findServedWorkspace() {
     const root = locateWorkspace(start);
     if (!root || seen.has(root)) continue;
     seen.add(root);
-    if (readSession(root)) return root;
+    if (readSession$1(root)) return root;
   }
   return void 0;
 }
@@ -8271,10 +8513,11 @@ function bindHost(context, listener) {
   let ticket = 0;
   const refresh = () => {
     const mine = ++ticket;
-    const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    void inspectOpenFolders(starts).then(
+    const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+    void inspectOpenFolders(starts, activeEditorPath()).then(
       (report) => {
         if (mine !== ticket) return;
+        current.latest = report;
         for (const listen of [...current.listeners]) {
           try {
             listen(report);
@@ -8296,6 +8539,7 @@ function bindHost(context, listener) {
   const timer = setInterval(refresh, POLL_MS);
   if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
+  current.refresh = refresh;
   refresh();
 }
 function slot(context) {
@@ -8314,11 +8558,11 @@ function applyDiagnostics(collection, report) {
   collection.clear();
   const groups = /* @__PURE__ */ new Map();
   for (const entry of report.diagnostics) {
-    const list = groups.get(entry.file) ?? [];
-    list.push(toVscode(entry));
-    groups.set(entry.file, list);
+    const list2 = groups.get(entry.file) ?? [];
+    list2.push(toVscode(entry));
+    groups.set(entry.file, list2);
   }
-  for (const [file, list] of groups) collection.set(vscode__namespace.Uri.file(file), list);
+  for (const [file, list2] of groups) collection.set(vscode__namespace.Uri.file(file), list2);
 }
 function toVscode(entry) {
   const line = Math.max(0, entry.line - 1);
@@ -8340,20 +8584,32 @@ async function inspectRoot(root) {
   const workspace = readWorkspaceFile(root, node_path.join(root, "workspace.yaml"));
   const findings = loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
   const reachable = await caidReachable(root);
-  const state = reachable ? "caid running" : "caid unreachable";
+  const port = readCaidPort(root);
+  const foreign = !reachable && port !== void 0 ? await foreignWorkspace(root, port) : void 0;
+  const state2 = reachable ? "caid running" : foreign ? `caid serves ${foreign.name}` : "caid unreachable";
   const hostedText = workspace.hosted ? " · hosted provider" : "";
   const name = statusName(workspace.name ?? node_path.basename(root));
   return {
-    text: `CAI: ${name} · ${state}${hostedText}`,
-    tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error")),
-    diagnostics: [...workspace.problems, ...findings]
+    text: `CAI: ${name} · ${state2}${hostedText}`,
+    tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error"), foreign, port),
+    diagnostics: [...workspace.problems, ...findings],
+    workspace: root,
+    foreignWorkspace: foreign?.path
   };
 }
-function tooltip(reachable, hosted, modelErrors) {
-  const head = reachable ? "caid is running." : "caid is unreachable. The extension does not start caid.";
+function tooltip(reachable, hosted, modelErrors, foreign, port) {
+  const head = foreign ? `caid on port ${port} serves ${foreign.name}. Select Use this folder to stop that caid and start this workspace.` : reachable ? "caid is running." : "caid is unreachable.";
   const provider = hosted ? " This workspace uses a hosted provider." : "";
   const model = modelErrors ? " The model has errors." : "";
   return head + provider + model;
+}
+function workspaceLabel(root) {
+  try {
+    const doc = distExports.parse(node_fs.readFileSync(node_path.join(root, "workspace.yaml"), "utf8"));
+    if (typeof doc?.name === "string" && doc.name.trim() !== "") return statusName(doc.name);
+  } catch {
+  }
+  return statusName(node_path.basename(root));
 }
 function toDiagnostic(root, finding) {
   return {
@@ -8448,7 +8704,7 @@ function linePos(counter, index) {
     return 1;
   }
 }
-function alive(pid) {
+function alive$1(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -8456,19 +8712,19 @@ function alive(pid) {
     return error.code === "EPERM";
   }
 }
-function readSession(workspace) {
+function readSession$1(workspace) {
   try {
     const raw = JSON.parse(node_fs.readFileSync(node_path.join(workspace, ".state", "caid.json"), "utf8"));
     if (typeof raw.pid !== "number" || typeof raw.port !== "number" || typeof raw.token !== "string") return void 0;
     if (raw.token.trim() === "" || /\s/.test(raw.token)) return void 0;
     if (!Number.isInteger(raw.port) || raw.port < 1 || raw.port > 65535) return void 0;
-    return alive(raw.pid) ? { pid: raw.pid, port: raw.port, token: raw.token } : void 0;
+    return alive$1(raw.pid) ? { pid: raw.pid, port: raw.port, token: raw.token } : void 0;
   } catch {
     return void 0;
   }
 }
 async function caidReachable(workspace) {
-  const session = readSession(workspace);
+  const session = readSession$1(workspace);
   if (!session) return false;
   try {
     const response = await fetch(`http://127.0.0.1:${session.port}/workspace`, {
@@ -8486,20 +8742,16 @@ async function caidReachable(workspace) {
   }
 }
 const PROBE_MS = 1500;
-function locateOpenWorkspace(starts) {
-  for (const start of starts) {
-    const root = locateWorkspace(start);
-    if (root) return root;
-  }
-  return void 0;
+function locateOpenWorkspace(starts, activeFile) {
+  return selectWorkspaceRoot(starts, activeFile);
 }
-async function connectedWorkspace(starts) {
-  const live = await connectedCaid(starts);
+async function connectedWorkspace(starts, activeFile) {
+  const live = await connectedCaid(starts, activeFile);
   if (!live) return void 0;
   return { name: live.name, path: live.path };
 }
-async function connectedCaid(starts) {
-  const open = locateOpenWorkspace(starts);
+async function connectedCaid(starts, activeFile) {
+  const open = locateOpenWorkspace(starts, activeFile);
   const seen = /* @__PURE__ */ new Set();
   if (open) {
     seen.add(open);
@@ -8519,7 +8771,7 @@ async function connectedCaid(starts) {
   return void 0;
 }
 async function sessionThatAnswers(root) {
-  const session = readSession(root);
+  const session = readSession$1(root);
   if (!session) return void 0;
   const baseUrl = `http://127.0.0.1:${session.port}`;
   if (!await caidAnswers(baseUrl, session.token)) return void 0;
@@ -8574,7 +8826,7 @@ function openStudioView(context, viewId, domainId, domainTitle) {
     });
     openPanels.set(key, panel);
     context.subscriptions.push(panel);
-    const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+    const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
     const session = CAID_VIEWS.has(viewId) ? openSession(starts) : void 0;
     if (session) void session();
     const listener = panel.webview.onDidReceiveMessage((message) => answerCaid(panel, session, message));
@@ -8600,15 +8852,15 @@ function studioTabTitle(viewId, domainId, domainTitle) {
   return viewTitle(viewId);
 }
 function openWorkspace(panel, context, title) {
-  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
   let known;
   try {
-    known = locateOpenWorkspace(starts);
+    known = locateOpenWorkspace(starts, activeEditorPath());
   } catch {
     known = void 0;
   }
   if (!known) paint(panel, context, "workspace", title);
-  void connectedWorkspace(starts).then(
+  void connectedWorkspace(starts, activeEditorPath()).then(
     (live) => {
       if (!openPanels.has("workspace")) return;
       if (!live && !known) return;
@@ -8625,7 +8877,7 @@ function openSession(starts) {
   return () => {
     if (pending) return pending;
     let run;
-    run = connectedCaid(starts).catch(() => void 0).then((live) => {
+    run = connectedCaid(starts, activeEditorPath()).catch(() => void 0).then((live) => {
       if (pending === run && !live) pending = void 0;
       return live;
     });
@@ -8700,11 +8952,957 @@ function registerCommands(context, tree) {
     })
   );
 }
-function mcpLaunchArgs(workspacePath) {
-  if (!workspacePath) {
-    return [];
+const str$5 = { type: "string" };
+const list$4 = (items) => ({ type: "array", items });
+const object$5 = (properties, required = []) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false
+});
+const vocabulary = { type: "string", enum: VOCABULARY };
+const domain = object$5(
+  {
+    action: { type: "string", enum: ["add", "keep"] },
+    id: str$5,
+    title: str$5,
+    root: str$5,
+    description: str$5,
+    hierarchy_relation: str$5,
+    method: str$5,
+    overlay: str$5
+  },
+  ["action", "id", "title", "root"]
+);
+const entityType = object$5(
+  {
+    action: { type: "string", enum: ["add", "keep"] },
+    name: str$5,
+    prefix: str$5,
+    domain: str$5,
+    label: str$5,
+    label_by: { type: "object" },
+    description: str$5,
+    properties: { type: "object" },
+    template: str$5,
+    placement: str$5
+  },
+  ["action", "name", "prefix", "domain", "label"]
+);
+const relation = object$5(
+  {
+    action: { type: "string", enum: ["add", "keep"] },
+    type: str$5,
+    from: list$4(str$5),
+    to: list$4(str$5),
+    cardinality: { type: "string", enum: ["one", "many"] },
+    vocabulary,
+    inverse: { type: "boolean" },
+    hierarchy: { type: "boolean" },
+    hierarchy_domain: str$5,
+    cross_domain: { type: "boolean" }
+  },
+  ["action", "type", "from", "to", "cardinality", "hierarchy", "cross_domain"]
+);
+const expectation = object$5({ id: str$5, for: str$5, path: list$4(str$5), to: str$5, min: { type: "integer" } }, ["id", "for", "path", "to", "min"]);
+const affected = object$5(
+  { change: { type: "string", enum: ["remove", "retype"] }, type: str$5, nodes: list$4(str$5) },
+  ["change", "type", "nodes"]
+);
+const held = object$5({ change: { type: "string", enum: ["remove", "retype"] }, type: str$5, name: str$5, domain: str$5 }, ["change", "type"]);
+const proposalResponse = object$5(
+  {
+    id: str$5,
+    status: { type: "string", enum: ["proposed", "applied", "held", "queued"] },
+    version: { type: "integer" },
+    order: { type: "array", items: { type: "string", enum: ["domains", "types", "relations", "expectations"] } },
+    affected_nodes: list$4(affected),
+    held_changes: list$4(held),
+    domains: list$4(domain),
+    types: list$4(entityType),
+    relations: list$4(relation),
+    expectations: list$4(expectation),
+    decision: object$5({ class: str$5, level: str$5, reason: str$5 }, ["class", "level", "reason"]),
+    schema: object$5({ fingerprint: str$5, statements: list$4(str$5) }, ["fingerprint", "statements"])
+  },
+  ["status"]
+);
+const proposeBody = object$5({
+  remove_types: list$4({ type: "string", minLength: 1 }),
+  retype: list$4(object$5({ type: { type: "string", minLength: 1 }, name: str$5, domain: str$5 }, ["type"])),
+  relation: object$5(
+    {
+      type: { type: "string", minLength: 1 },
+      from: list$4({ type: "string", minLength: 1 }),
+      to: list$4({ type: "string", minLength: 1 }),
+      cardinality: { type: "string", enum: ["one", "many"] },
+      vocabulary,
+      inverse: { type: "boolean" }
+    },
+    ["type", "from", "to", "cardinality", "vocabulary"]
+  )
+});
+const feat022Operations = [
+  {
+    id: "model.propose",
+    method: "POST",
+    path: "/model/propose",
+    summary: "Propose a model from existing notes. The call does not write the model files.",
+    body: proposeBody,
+    response: proposalResponse,
+    tool: {
+      name: "propose_model_change",
+      description: "Propose a model from the notes already in the workspace. The answer lists domains, then types, then relations, then expectations. The call does not write the model files and does not apply the proposal.",
+      readOnly: false
+    },
+    actionClass: "proposals.queue"
+  },
+  {
+    id: "model.apply",
+    method: "POST",
+    path: "/model/apply",
+    summary: "Apply a stored model proposal. A person decides. The call then writes the model and returns the typed schema plan.",
+    body: object$5({ id: { type: "string", minLength: 1, description: "The proposal id returned by POST /model/propose." } }, ["id"]),
+    response: proposalResponse,
+    actionClass: "model.change"
   }
-  return ["--workspace", workspacePath];
+];
+const str$4 = { type: "string" };
+const nullableStr$2 = { type: ["string", "null"] };
+const bool$2 = { type: "boolean" };
+const int = { type: "integer" };
+const anyValue = {};
+const object$4 = (properties, required = Object.keys(properties), extra = {}) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+  ...extra
+});
+const list$3 = (items) => ({ type: "array", items });
+const confidence$2 = { type: "number", minimum: 0, maximum: 1 };
+const scored = (value) => object$4({ value, confidence: confidence$2, evidence: list$3(str$4), method: str$4 });
+const counts = object$4({ linked: int, planned: int, review: int });
+const countMap = { type: "object", additionalProperties: counts };
+const scanNote = object$4(
+  {
+    path: str$4,
+    folder: str$4,
+    parseable: bool$2,
+    has_front_matter: bool$2,
+    missing_keys: list$3(str$4),
+    legacy_aliases: list$3(str$4),
+    entity_id: nullableStr$2,
+    template_tags: list$3(str$4),
+    title: str$4,
+    summary: str$4,
+    front_matter: { type: ["object", "null"] },
+    front_matter_error: str$4
+  },
+  ["path", "folder", "parseable", "has_front_matter", "missing_keys", "legacy_aliases", "entity_id", "template_tags", "title", "front_matter"]
+);
+const change = object$4({ op: { type: "string", enum: ["add", "remove"] }, key: str$4, from: anyValue, to: anyValue }, ["op", "key"]);
+const link = object$4({
+  role: { type: "string", enum: ["primary", "supporting"] },
+  to: str$4,
+  relation: { type: "string", enum: ["DESCRIBES"] },
+  cross_domain: bool$2,
+  confidence: confidence$2,
+  evidence: list$3(str$4),
+  method: str$4
+});
+const planNote = object$4({
+  path: str$4,
+  folder: str$4,
+  status: { type: "string", enum: ["linked", "planned", "review", "hub", "ignored"] },
+  ambiguous: bool$2,
+  review_reasons: list$3(str$4),
+  domain: scored(nullableStr$2),
+  type: scored(nullableStr$2),
+  placement: scored(str$4),
+  links: list$3(link),
+  diff: list$3(change),
+  front_matter: { type: "object" },
+  entity_id: nullableStr$2
+});
+const planReport = object$4({
+  dry_run: { type: "boolean", enum: [true] },
+  notes: list$3(planNote),
+  review: list$3(str$4),
+  counts: object$4({ by_folder: countMap, by_domain: countMap })
+});
+const batch = object$4({
+  id: str$4,
+  files: list$3(str$4),
+  commit: { type: ["string", "null"] },
+  createdAt: str$4
+});
+const folder = {
+  type: "string",
+  description: "A vault folder. The folder includes its subfolders. Omit it for the whole vault."
+};
+const scanBody = object$4({ folder }, []);
+const planBody = object$4({ folder }, []);
+const applyBody = object$4(
+  {
+    folder,
+    dry_run: {
+      type: "boolean",
+      default: true,
+      description: "When true, or when omitted, write nothing. False runs the ingest.apply gate."
+    }
+  },
+  []
+);
+const applyResponse = object$4(
+  {
+    dry_run: bool$2,
+    applied: bool$2,
+    held: str$4,
+    plan: planReport,
+    batch: { type: ["object", "null"], properties: batch.properties, required: batch.required, additionalProperties: false },
+    written: list$3(str$4),
+    notes_created: list$3(str$4),
+    entities_created: list$3(str$4),
+    links_created: int,
+    link_findings: list$3(object$4({ path: str$4, to: str$4, reason: str$4 })),
+    queued: list$3(str$4)
+  },
+  ["dry_run", "applied", "plan", "batch", "written", "notes_created", "entities_created", "links_created", "link_findings", "queued"]
+);
+const feat023Operations = [
+  {
+    id: "ingest.scan",
+    method: "POST",
+    path: "/ingest/scan",
+    summary: "Inventory every in-scope note. Excluded folders are skipped. The call writes nothing.",
+    body: scanBody,
+    response: object$4({ scan: object$4({ notes: list$3(scanNote), needs_text: list$3(str$4) }) })
+  },
+  {
+    id: "ingest.plan",
+    method: "POST",
+    path: "/ingest/plan",
+    summary: "Propose a domain, type, placement, front matter and links for each note. The plan is a dry run.",
+    body: planBody,
+    response: object$4({ plan: planReport }),
+    tool: {
+      name: "ingest_plan",
+      description: "Plan vault notes. Return a dry-run diff with a domain, type, placement and links. Write nothing.",
+      readOnly: true
+    }
+  },
+  {
+    id: "ingest.apply",
+    method: "POST",
+    path: "/ingest/apply",
+    summary: "Apply one folder of the plan. The default is a dry run. A write follows the ingest.apply gate.",
+    body: applyBody,
+    response: applyResponse,
+    tool: {
+      name: "ingest_apply",
+      description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items at or above confidence.auto are applied and the rest are queued.",
+      readOnly: false
+    },
+    actionClass: "ingest.apply"
+  }
+];
+const str$3 = { type: "string", minLength: 1 };
+const list$2 = (items) => ({ type: "array", items });
+const object$3 = (properties, required) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false
+});
+const INGEST_BATCH = object$3(
+  {
+    id: { ...str$3, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
+    files: list$2({ ...str$3, description: "A workspace path, with forward slashes." }),
+    commit: {
+      type: ["string", "null"],
+      description: "The Git commit of that batch. Null when apply stored the batch and did not commit."
+    },
+    createdAt: { ...str$3, description: "When the batch was recorded, as an ISO-8601 time." },
+    revertedAt: { ...str$3, description: "When the batch was reverted. Absent until then." }
+  },
+  ["id", "files", "commit", "createdAt"]
+);
+const INGEST_BATCHES_LIST = "ingest.batches";
+const INGEST_BATCHES_REVERT = "ingest.revert";
+const feat026Operations = [
+  {
+    id: INGEST_BATCHES_LIST,
+    method: "GET",
+    path: "/ingest/batches",
+    summary: "List applied ingest batches from .state/ingest-batches.json (FEAT-026).",
+    response: object$3({ batches: list$2(INGEST_BATCH) }, ["batches"])
+  },
+  {
+    id: INGEST_BATCHES_REVERT,
+    method: "POST",
+    path: "/ingest/batches/{id}/revert",
+    summary: "Revert one ingest batch commit when no later batch lists the same file (FEAT-026).",
+    pathParams: { id: { ...str$3, description: "The batch id to revert." } },
+    body: object$3({}, []),
+    response: object$3({ batch: INGEST_BATCH }, ["batch"]),
+    tool: {
+      name: "revert_ingest_batch",
+      description: "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged.",
+      readOnly: false
+    }
+  }
+];
+const str$2 = { type: "string" };
+const nullableStr$1 = { type: ["string", "null"] };
+const nullableNum$1 = { type: ["number", "null"] };
+const bool$1 = { type: "boolean" };
+const confidence$1 = { type: "number", minimum: 0, maximum: 1 };
+const kind$1 = {
+  type: "string",
+  enum: ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"]
+};
+const decision = { type: "string", enum: ["confirm", "reject", "merge", "reassign"] };
+const object$2 = (properties, required = Object.keys(properties)) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false
+});
+const REVIEW_ITEM = object$2({
+  id: str$2,
+  kind: kind$1,
+  target_id: str$2,
+  confidence: nullableNum$1,
+  evidence: { type: "array", items: str$2 },
+  cross_domain: bool$1,
+  title: nullableStr$1,
+  path: nullableStr$1,
+  proposal: { type: ["object", "null"] }
+});
+const feat027Operations = [
+  {
+    id: "review.list",
+    method: "GET",
+    path: "/review",
+    summary: "List the review queue. The list is a query over the graph (FEAT-027).",
+    query: {
+      kind: { ...kind$1, description: "Return only this kind of item." },
+      min_confidence: { ...confidence$1, description: "Return items whose confidence is a number at or above this value." }
+    },
+    response: object$2({ items: { type: "array", items: REVIEW_ITEM } }),
+    tool: {
+      name: "list_review_items",
+      description: "List items that wait for a person. The list is a query over the graph. It includes edges, unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
+      readOnly: true
+    }
+  },
+  {
+    id: "review.decide",
+    method: "POST",
+    path: "/review/{id}/decide",
+    summary: "Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027).",
+    pathParams: {
+      id: {
+        type: "string",
+        minLength: 1,
+        description: "A queue id or bulk."
+      }
+    },
+    body: object$2(
+      {
+        decision: { ...decision, description: "confirm, reject, merge, or reassign. ignore is not this endpoint." },
+        min_confidence: { ...confidence$1, description: "Required when id is bulk. Confirms items at or above this confidence." },
+        domain: { ...str$2, description: "Domain id. Required when decision is reassign." }
+      },
+      ["decision"]
+    ),
+    response: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        id: str$2,
+        // Success sends the review decision. A queued call sends {class, level, reason} instead.
+        decision: { description: "confirm, reject, or merge. When status is queued, this is the autonomy decision." },
+        applied: bool$1,
+        results: {
+          type: "array",
+          items: object$2({ id: str$2, kind: kind$1, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } })
+        },
+        status: { type: "string", enum: ["queued"] }
+      }
+    },
+    tool: {
+      name: "resolve_review_item",
+      description: "Decide one review item. confirm of an edge sets its confidence to 1. reject of an edge keeps it rejected. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
+      readOnly: false
+    },
+    actionClass: "review.decide"
+  }
+];
+const str$1 = { type: "string" };
+const list$1 = (items) => ({ type: "array", items });
+const object$1 = (properties, required = Object.keys(properties)) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false
+});
+const ITEM = object$1({
+  path: { ...str$1, description: "Vault path of the file, relative to the vault root." },
+  domain: { ...str$1, description: "Domain the classifier proposes." },
+  type: { ...str$1, description: "Type the classifier proposes." },
+  folder: { ...str$1, description: "Folder the classifier proposes. The file stays where it is." },
+  entity: { ...str$1, description: "Entity the classifier proposes." },
+  confidence: { type: "number", minimum: 0, maximum: 1 },
+  evidence: list$1({ type: "string", minLength: 1 })
+});
+const LIST = object$1({
+  items: { ...list$1(ITEM), description: "Inbox items, highest confidence first." }
+});
+const feat029Operations = [
+  {
+    id: "ingest.items.list",
+    method: "GET",
+    path: "/ingest/items",
+    summary: "List text files in the watched inbox folders, ranked by classifier confidence (FEAT-029).",
+    response: LIST,
+    tool: {
+      name: "list_ingest_items",
+      description: "List text files in the watched inbox folders. Each item shows domain, type, folder, entity, confidence and evidence from the classifier. The tool does not move files.",
+      readOnly: true
+    }
+  },
+  {
+    id: "ingest.items.paste",
+    method: "POST",
+    path: "/ingest/items",
+    summary: "Write pasted text as a new markdown file in the first watched folder, then list the inbox (FEAT-029).",
+    body: object$1(
+      {
+        text: { type: "string", minLength: 1, description: "Pasted note text. The file stores this text." }
+      },
+      ["text"]
+    ),
+    response: LIST
+  }
+];
+const str = { type: "string" };
+const nullableStr = { type: ["string", "null"] };
+const nullableNum = { type: ["number", "null"] };
+const bool = { type: "boolean" };
+const anyObject = { type: "object" };
+const kind = { type: "string", enum: ["entity", "note", "source"] };
+const layer = { type: "string", enum: ["core", "working"] };
+const state = { type: ["string", "null"], enum: ["baseline", "target", null] };
+const nodeId = { type: "string", minLength: 1, description: "A node ID, for example a prefixed entity ID or NOTE-…" };
+const includeWorking = { type: "boolean", default: false, description: "Also return working-layer items." };
+const includeTarget = { type: "boolean", default: false, description: "Also return target-state nodes and edges." };
+const object = (properties, required = Object.keys(properties), extra = {}) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+  ...extra
+});
+const list = (items) => ({ type: "array", items });
+const NODE = object(
+  {
+    id: str,
+    kind,
+    layer,
+    type: str,
+    type_label: nullableStr,
+    domain: nullableStr,
+    state,
+    title: str,
+    summary: nullableStr,
+    aliases: list(str),
+    confidence: nullableNum,
+    status: nullableStr,
+    evidence: list(str),
+    created_by: nullableStr,
+    created_at: nullableStr,
+    last_modified: nullableStr,
+    last_seen: nullableStr,
+    use_count: { type: "integer" },
+    priority: nullableNum,
+    props: anyObject
+  },
+  void 0
+);
+const NODE_REF = object({ id: str, kind, layer, type: str, title: str, domain: nullableStr });
+const SEARCH_HIT = object(
+  {
+    id: str,
+    kind,
+    layer,
+    type: str,
+    type_label: nullableStr,
+    domain: nullableStr,
+    state,
+    title: str,
+    summary: nullableStr,
+    confidence: nullableNum,
+    flagged: bool,
+    path: str,
+    matched_by: list({ type: "string", enum: ["text", "vector"] }),
+    fused_score: { type: "number" },
+    priority: { type: "number" },
+    rank: { type: "number" }
+  },
+  ["id", "kind", "layer", "type", "type_label", "domain", "state", "title", "summary", "confidence", "flagged", "matched_by", "fused_score", "priority", "rank"]
+);
+const FINDING = { type: "object", required: ["severity", "file", "item", "rule", "message"] };
+const CHUNK_HIT = object(
+  {
+    id: str,
+    node_id: str,
+    path: str,
+    title: str,
+    heading_path: list(str),
+    text_ref: str,
+    entity_ids: list(str),
+    matched_by: list({ type: "string", enum: ["text", "vector"] }),
+    fused_score: { type: "number" },
+    priority: { type: "number" },
+    rank: { type: "number" }
+  },
+  ["id", "node_id", "title", "heading_path", "text_ref", "entity_ids", "matched_by", "fused_score", "priority", "rank"]
+);
+const INGEST_REPORT = {
+  type: "object",
+  required: ["mode", "full", "added", "updated", "renamed", "archived", "needs_text", "relinked", "unlinked", "entities_created", "edges_added", "edges_closed", "chunks", "embedded", "findings"],
+  properties: {
+    mode: { type: "string", enum: ["git", "hash"] },
+    full: bool,
+    added: list(str),
+    updated: list(str),
+    renamed: list(object({ from: str, to: str })),
+    archived: list(str),
+    needs_text: list(str),
+    relinked: list(str),
+    unlinked: list(str),
+    entities_created: list(str),
+    edges_added: { type: "integer" },
+    edges_closed: { type: "integer" },
+    chunks: { type: "integer" },
+    embedded: bool,
+    findings: list(object({ path: str, severity: { type: "string", enum: ["error", "warning"] }, rule: str, message: str }))
+  }
+};
+const confidence = { type: "number", minimum: 0, maximum: 1 };
+const evidence = { ...list({ type: "string", minLength: 1 }), description: "References that justify it: vault file paths, source locators or session IDs." };
+const QUEUED_FIELDS = {
+  status: { type: "string", enum: ["queued"] },
+  decision: object({ class: str, level: str, reason: str })
+};
+const EDGE_RESULT = object(
+  {
+    outcome: { type: "string", enum: ["add", "update", "supersede", "ignore", "dropped", "refused"] },
+    edge_id: str,
+    queued: bool,
+    superseded: list(str),
+    pending_supersede: str,
+    finding: object({ severity: { type: "string", enum: ["warning", "error"] }, rule: str, message: str }),
+    reason: str,
+    ...QUEUED_FIELDS
+  },
+  []
+);
+[
+  {
+    id: "workspace.get",
+    method: "GET",
+    path: "/workspace",
+    summary: "The active workspace, caid's start time, the API version and the model's counts.",
+    response: object({
+      name: str,
+      path: str,
+      started_at: str,
+      api_version: { type: "integer" },
+      model: object({ domains: { type: "integer" }, types: { type: "integer" }, relations: { type: "integer" }, warnings: { type: "integer" } })
+    })
+  },
+  {
+    id: "model.get",
+    method: "GET",
+    path: "/model",
+    summary: "The loaded model: domains, entity types, relations, unmapped relations and findings.",
+    response: object({
+      domains: list({ type: "object", required: ["id", "root"] }),
+      types: list({ type: "object", required: ["name", "prefix", "domain", "label"] }),
+      relations: list({ type: "object", required: ["type", "from", "to", "cardinality"] }),
+      unmapped: list(str),
+      vocabulary: list({ type: "object", required: ["term", "reads_as", "impact", "relations"] }),
+      findings: list(FINDING)
+    }),
+    tool: {
+      name: "get_model",
+      description: "Get the workspace model: its domains (each with a folder root and optional hierarchy relation), entity types with their domain, ID prefix and label, relations with their vocabulary term, and model findings. Read it before creating or classifying anything.",
+      readOnly: true
+    }
+  },
+  {
+    id: "search",
+    method: "POST",
+    path: "/search",
+    summary: "Hybrid search over nodes and passages, ranked by fused score, layer weight and priority (FEAT-008, FEAT-013).",
+    body: object(
+      {
+        text: { type: "string", minLength: 1, description: "What to search for, in plain words." },
+        kind,
+        layer,
+        type: { type: "string", description: "Only nodes of this entity type." },
+        domain: { type: "string", description: "Only nodes of this domain." },
+        folder: { type: "string", description: "Only notes under this vault folder." },
+        min_confidence: { type: "number", minimum: 0, maximum: 1 },
+        include_working: includeWorking,
+        include_target: includeTarget,
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 10 }
+      },
+      ["text"]
+    ),
+    response: object({ nodes: list(SEARCH_HIT), chunks: list(CHUNK_HIT) }),
+    tool: {
+      name: "search_context",
+      description: "Search the company knowledge graph. Returns the best-matching nodes (entities, notes, sources) with their IDs, type, domain and rank, and the best-matching passages (heading sections of notes) with their note's ID, vault path and line range; cite the IDs in answers. By default only typed core knowledge in its current (baseline) state is searched; set include_working for free-form working memory and include_target for planned state. Filter by domain, type, kind, layer, vault folder or minimum confidence.",
+      readOnly: true
+    }
+  },
+  {
+    id: "node.get",
+    method: "GET",
+    path: "/node/{id}",
+    summary: "One node with the notes that describe it, its sources and its other edges.",
+    pathParams: { id: nodeId },
+    query: { include_working: includeWorking, include_target: includeTarget },
+    response: object({
+      node: NODE,
+      notes: list(object({ id: str, title: str, path: nullableStr, role: nullableStr })),
+      sources: list(object({ id: str, title: str, source_kind: nullableStr, locator: nullableStr, direction: nullableStr })),
+      edges: list(
+        object({
+          id: str,
+          type: str,
+          direction: { type: "string", enum: ["out", "in"] },
+          layer,
+          state,
+          confidence: nullableNum,
+          flagged: bool,
+          status: nullableStr,
+          node: NODE_REF
+        })
+      )
+    }),
+    tool: {
+      name: "get_node",
+      description: "Get one node by ID: its columns (type, domain, layer, state, confidence, priority, properties), the notes that describe it with their vault paths, its source links, and its edges to other nodes with the relation type and direction. Use it to follow a search hit or a cited ID.",
+      readOnly: true
+    }
+  },
+  {
+    id: "graph.query",
+    method: "POST",
+    path: "/graph/query",
+    summary: "Run a read-only named query from the catalog (FEAT-004).",
+    body: object({ name: { type: "string", minLength: 1 }, params: anyObject }, ["name"]),
+    response: object({ rows: list(anyObject) })
+  },
+  {
+    id: "edges.set",
+    method: "PUT",
+    path: "/nodes/{id}/edges",
+    summary: "Propose edges from a node; each is reconciled as add, update, supersede or ignore (FEAT-010).",
+    pathParams: { id: nodeId },
+    body: object({
+      edges: list(
+        object(
+          {
+            type: { type: "string", minLength: 1, description: "A catalog relation (or DESCRIBES, HAS_SOURCE) for a core edge; a free-text phrase for a working edge." },
+            to: nodeId,
+            confidence,
+            state: { type: "string", enum: ["baseline", "target"], description: "Core edges only; default baseline." },
+            layer: { ...layer, description: "Default core." },
+            evidence
+          },
+          ["type", "to", "confidence"]
+        )
+      )
+    }),
+    response: object({ results: list(EDGE_RESULT) }),
+    tool: {
+      name: "set_edges",
+      description: "Add typed relations from a node to other nodes. Use a catalog relation from get_model between types it allows, with a confidence from 0 to 1 and evidence. Below the trusted threshold an edge waits in the review queue; for a one-per-node relation a confident new edge supersedes the current one. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+      readOnly: false
+    },
+    actionClass: "core.write"
+  },
+  {
+    id: "working.remember",
+    method: "POST",
+    path: "/working",
+    summary: "Record free-form knowledge in the working layer, resolved against the core first (FEAT-012).",
+    body: object(
+      {
+        title: { type: "string", minLength: 1 },
+        label: { type: "string", description: "A free-form label; preference for agent and user preferences." },
+        summary: str,
+        evidence,
+        relations: list(object({ relation: { type: "string", minLength: 1 }, to: nodeId, confidence }, ["relation", "to"])),
+        domain_hint: str,
+        created_by: str
+      },
+      ["title"]
+    ),
+    response: object(
+      {
+        outcome: { type: "string", enum: ["core", "working", "created"] },
+        node_id: str,
+        merge_proposal: object({ into: str, similarity: { type: "number" } }),
+        edges: list(EDGE_RESULT),
+        ...QUEUED_FIELDS
+      },
+      []
+    ),
+    tool: {
+      name: "remember",
+      description: "Remember something that is not (yet) typed company knowledge: an observation, a loose fact, a preference (label preference), with evidence and optional free-text relations to other node IDs. An exact title or alias match reuses the existing node instead of creating a duplicate. Working memory stays out of default search.",
+      readOnly: false
+    },
+    actionClass: "working.write"
+  },
+  {
+    id: "working.promote",
+    method: "POST",
+    path: "/working/{id}/promote",
+    summary: "Promote a working item to a new core node of a type, or merge it into a core node (FEAT-012).",
+    pathParams: { id: nodeId },
+    body: object(
+      {
+        type: { type: "string", minLength: 1, description: "The entity type the item becomes." },
+        confidence,
+        props: { ...anyObject, description: "Typed properties of the new node." },
+        merge_into: { ...nodeId, description: "Merge into this core node instead of creating one." },
+        created_by: str
+      },
+      []
+    ),
+    response: object({ node_id: str, edges: list(EDGE_RESULT), ...QUEUED_FIELDS }, []),
+    tool: {
+      name: "promote",
+      description: "Propose that a working item is a real entity: give its type and your confidence, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
+      readOnly: false
+    },
+    actionClass: "working.promote"
+  },
+  {
+    id: "graph.backup",
+    method: "POST",
+    path: "/graph/backup",
+    summary: "Take a manual graph backup (FEAT-009).",
+    body: object({}, []),
+    response: object({
+      backup: object({ name: str, path: str, created_at: str, trigger: { type: "string", enum: ["daily", "manual"] }, nodes: { type: "integer" }, edges: { type: "integer" }, chunks: { type: "integer" } })
+    })
+  },
+  {
+    id: "ingest.run",
+    method: "POST",
+    path: "/ingest/run",
+    summary: "Run the vault change check and ingest what changed; full re-reads every file (FEAT-013).",
+    body: object({ full: { type: "boolean", default: false, description: "Re-read every file instead of only the changes." } }, []),
+    response: object({ ingest: INGEST_REPORT })
+  },
+  {
+    id: "ingest.last",
+    method: "GET",
+    path: "/ingest/run",
+    summary: "The last ingestion run: its report or its error, and when it finished (FEAT-013).",
+    response: object({ ingest: { type: ["object", "null"], required: ["finished_at"] } })
+  },
+  {
+    id: "ingest.decide",
+    method: "POST",
+    path: "/ingest/items/{id}/decide",
+    summary: "Ignore one ingest item. A user call sets props.ignored on the generic note. An agent call is queued (FEAT-021).",
+    pathParams: { id: nodeId },
+    body: object(
+      {
+        decision: {
+          type: "string",
+          enum: ["ignore"],
+          description: "Ignore this note. Confirm, reject, merge and reassign are not accepted yet."
+        }
+      },
+      ["decision"]
+    ),
+    response: object({ id: str, ignored: bool, ...QUEUED_FIELDS }, []),
+    tool: {
+      name: "decide_ingest_item",
+      description: "Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet.",
+      readOnly: false
+    },
+    actionClass: "review.decide"
+  },
+  ...feat022Operations,
+  ...feat023Operations,
+  ...feat026Operations,
+  ...feat027Operations,
+  ...feat029Operations
+];
+require("node:path").join(__dirname, "../../cli/main.ts");
+const START_TIMEOUT_MS = 6e4;
+class ClientError extends Error {
+  code;
+  constructor(code, message) {
+    super(message);
+    this.name = "ClientError";
+    this.code = code;
+  }
+}
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+function readSession(workspace) {
+  try {
+    const s = JSON.parse(node_fs.readFileSync(node_path.join(workspace, ".state", "caid.json"), "utf8"));
+    if (typeof s.pid !== "number" || typeof s.port !== "number" || typeof s.token !== "string") return void 0;
+    return alive(s.pid) ? s : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function lockHolder(workspace) {
+  try {
+    const { pid } = JSON.parse(node_fs.readFileSync(node_path.join(workspace, ".state", "db.lock"), "utf8"));
+    return typeof pid === "number" && alive(pid) ? pid : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function startDetachedCaid(workspace, launch, timeoutMs = START_TIMEOUT_MS) {
+  const root = node_path.resolve(workspace);
+  const logDir = node_path.join(root, ".state", "logs");
+  node_fs.mkdirSync(logDir, { recursive: true });
+  const logFile = node_path.join(logDir, "caid.log");
+  const fd = node_fs.openSync(logFile, "a");
+  let exited;
+  try {
+    const child = node_child_process.spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    child.once("exit", (code) => exited = code);
+    child.unref();
+  } finally {
+    node_fs.closeSync(fd);
+  }
+  const deadline = Date.now() + timeoutMs;
+  for (; ; ) {
+    const s = readSession(root);
+    if (s) return s;
+    const holder = lockHolder(root);
+    if (exited !== void 0 && holder === void 0) {
+      const last = node_fs.readFileSync(logFile, "utf8").trim().split(/\r?\n/).pop() ?? "";
+      throw new ClientError("caid-start-failed", `caid did not start on ${root}: ${last || `exit code ${exited}`} (log: ${logFile}).`);
+    }
+    if (Date.now() > deadline) {
+      const held2 = exited !== void 0 && holder !== void 0 ? `; process ${holder} holds the database but wrote no session file` : "";
+      throw new ClientError("caid-start-failed", `caid did not start on ${root} within ${timeoutMs / 1e3} s${held2} (log: ${logFile}).`);
+    }
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
+}
+function registerLifecycle(context) {
+  context.subscriptions.push(
+    vscode__namespace.commands.registerCommand(SERVICE_COMMAND, () => {
+      void openActions(context);
+    })
+  );
+  if (vscode__namespace.workspace.isTrusted) {
+    void runAutoStart(context);
+    return;
+  }
+  const grant = vscode__namespace.workspace.onDidGrantWorkspaceTrust;
+  if (grant) {
+    context.subscriptions.push(
+      grant(() => {
+        void runAutoStart(context);
+      })
+    );
+  }
+}
+async function runAutoStart(context) {
+  try {
+    if (!vscode__namespace.workspace.isTrusted) return;
+    const autoStart = autoStartEnabled(vscode__namespace.workspace.getConfiguration("cai").get("autoStart"));
+    const workspace = currentWorkspace(context);
+    if (!workspace) return;
+    const livePid = readSession$1(workspace) !== void 0;
+    const foreign = await foreignPath(workspace);
+    if (autoStartDecision({ trusted: true, autoStart, workspace, livePid, foreign: foreign !== void 0 }) === "skip") {
+      return;
+    }
+    await startWorkspace(context, workspace);
+    refreshHost(context);
+  } catch {
+  }
+}
+async function openActions(context) {
+  const workspace = currentWorkspace(context);
+  const foreign = latestHostReport(context)?.foreignWorkspace ?? (workspace ? await foreignPath(workspace) : void 0);
+  const items = serviceActionItems(Boolean(foreign)).map((action) => ({
+    label: serviceActionLabel(action),
+    action
+  }));
+  const picked = await vscode__namespace.window.showQuickPick(items, { placeHolder: "CAI service actions" });
+  if (!picked) return;
+  try {
+    await handleServiceAction(picked.action, {
+      trusted: vscode__namespace.workspace.isTrusted,
+      workspace,
+      foreignWorkspace: foreign,
+      livePid: workspace ? readSession$1(workspace) !== void 0 : false,
+      stop: stopWorkspace,
+      start: (folder2) => startWorkspace(context, folder2),
+      problems: async () => {
+        await vscode__namespace.commands.executeCommand(PROBLEMS_COMMAND);
+      },
+      warn: (message) => {
+        void vscode__namespace.window.showInformationMessage(message);
+      }
+    });
+  } finally {
+    refreshHost(context);
+  }
+}
+function currentWorkspace(context) {
+  const reported = latestHostReport(context)?.workspace;
+  if (reported) return reported;
+  return selectWorkspaceRoot(folderPaths(), activeEditorPath());
+}
+function folderPaths() {
+  return (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+}
+async function foreignPath(workspace) {
+  const port = readCaidPort(workspace);
+  if (port === void 0) return void 0;
+  return (await foreignWorkspace(workspace, port))?.path;
+}
+async function startWorkspace(context, workspace) {
+  try {
+    await startDetachedCaid(workspace, serveLaunch(context.extensionUri.fsPath, workspace));
+  } catch {
+    void vscode__namespace.window.showInformationMessage("caid did not start. Read .state/logs/caid.log in the workspace.");
+  }
+}
+async function stopWorkspace(workspace) {
+  const result = await stopManagedCaid(workspace);
+  return result !== "alive";
 }
 function mcpApi(host) {
   const vendor = host;
@@ -8722,8 +9920,10 @@ function registerMcp(context) {
   context.subscriptions.push(
     api.registerMcpServerDefinitionProvider("cai", {
       provideMcpServerDefinitions() {
-        const folder = vscode__namespace.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        return [new Stdio("CAI", "cai-mcp", mcpLaunchArgs(folder))];
+        const folders = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+        const workspace = selectWorkspaceRoot(folders, activeEditorPath());
+        const launch = mcpLaunch(context.extensionUri.fsPath, workspace);
+        return [new Stdio("CAI", launch.command, launch.args)];
       }
     })
   );
@@ -8734,7 +9934,7 @@ function registerStatusBar(context) {
   bars.add(context);
   const item = vscode__namespace.window.createStatusBarItem("cai.status", vscode__namespace.StatusBarAlignment.Left, 100);
   item.name = "CAI";
-  item.command = "workbench.action.problems.focus";
+  item.command = SERVICE_COMMAND;
   context.subscriptions.push(item);
   item.show();
   registerDiagnostics(context);
@@ -8834,15 +10034,15 @@ function sameEntries(left, right) {
   return left.every((item, index) => item.id === right[index]?.id && item.label === right[index]?.label);
 }
 function liveDomainEntries(domains) {
-  const vocabulary = entryNodes("domains").filter((entry) => entry.viewId !== "domains");
-  const items = domains.map((domain) => ({
+  const vocabulary2 = entryNodes("domains").filter((entry) => entry.viewId !== "domains");
+  const items = domains.map((domain2) => ({
     kind: "entry",
-    id: domain.id,
-    label: domain.title || domain.id,
+    id: domain2.id,
+    label: domain2.title || domain2.id,
     viewId: "domains",
     enabled: true
   }));
-  return [...items, ...vocabulary];
+  return [...items, ...vocabulary2];
 }
 class StudioTreeProvider {
   constructor(starts) {
@@ -8873,10 +10073,10 @@ class StudioTreeProvider {
   async load(generation) {
     let next;
     try {
-      const session = await connectedCaid(this.starts);
+      const session = await connectedCaid(this.starts, activeEditorPath());
       if (generation !== this.generation) return;
       if (!session) return;
-      const result = await forwardCaidCall(session, "GET", "/model");
+      const result = await forwardCaidCall(session, "GET", "/model", void 0);
       if (generation !== this.generation) return;
       if (result.down || result.status !== 200) return;
       next = liveDomainEntries(parseBundle(result.body).domains);
@@ -8939,7 +10139,7 @@ function treeItem(node2) {
   return item;
 }
 function registerTree(context) {
-  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
   const provider = new StudioTreeProvider(starts);
   context.subscriptions.push(vscode__namespace.window.registerTreeDataProvider(TREE_VIEW_ID, provider));
   return provider;
@@ -8950,6 +10150,7 @@ function activate(context) {
   safeRegister(() => registerStatusBar(context));
   safeRegister(() => registerDiagnostics(context));
   safeRegister(() => registerMcp(context));
+  safeRegister(() => registerLifecycle(context));
 }
 function safeRegister(register) {
   try {

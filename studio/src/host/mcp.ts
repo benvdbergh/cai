@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { mcpLaunchArgs } from "./mcp-launch.ts";
+import { activeEditorPath } from "./active-file.ts";
+import { mcpLaunch, selectWorkspaceRoot } from "./lifecycle-core.ts";
 
 interface StdioServer {
   label: string;
@@ -38,8 +39,10 @@ export function registerMcp(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     api.registerMcpServerDefinitionProvider("cai", {
       provideMcpServerDefinitions() {
-        const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        return [new Stdio("CAI", "cai-mcp", mcpLaunchArgs(folder))];
+        const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+        const workspace = selectWorkspaceRoot(folders, activeEditorPath());
+        const launch = mcpLaunch(context.extensionUri.fsPath, workspace);
+        return [new Stdio("CAI", launch.command, launch.args)];
       },
     }),
   );

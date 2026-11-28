@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMANDS, TREE_VIEW_ID, VIEW_IDS } from "./catalog.ts";
@@ -7,7 +10,11 @@ import { registerStatusBar } from "./host/status-bar.ts";
 import type { ShellNode } from "./host/tree.ts";
 import { activate } from "./extension.ts";
 
-const host = vi.hoisted(() => ({ failUri: false }));
+const host = vi.hoisted(() => ({
+  failUri: false,
+  folders: [{ uri: { fsPath: "C:/workspaces/acme" } }] as { uri: { fsPath: string } }[],
+  activeFile: undefined as string | undefined,
+}));
 
 const live = vi.hoisted(() => ({
   locateOpenWorkspace: vi.fn((): string | undefined => undefined),
@@ -97,6 +104,10 @@ vi.mock("vscode", () => {
       },
     },
     window: {
+      get activeTextEditor() {
+        if (!host.activeFile) return undefined;
+        return { document: { uri: { fsPath: host.activeFile, scheme: "file" } } };
+      },
       registerTreeDataProvider: vi.fn((_id: string, provider: NonNullable<typeof tree>) => {
         tree = provider;
         return { dispose() {} };
@@ -137,7 +148,10 @@ vi.mock("vscode", () => {
       createDiagnosticCollection: vi.fn((name: string) => ({ name, dispose() {} })),
     },
     workspace: {
-      workspaceFolders: [{ uri: { fsPath: "C:/workspaces/acme" } }],
+      get workspaceFolders() {
+        return host.folders;
+      },
+      isTrusted: false,
       getConfiguration: () => ({
         get: (key: string) => (key === "studio.highlight_color" ? "#336699" : undefined),
       }),
@@ -153,9 +167,10 @@ vi.mock("vscode", () => {
   };
 });
 
+const extensionUri = { fsPath: "studio" };
 const context = {
   subscriptions: [] as { dispose(): void }[],
-  extensionUri: { fsPath: "studio" },
+  extensionUri,
 } as unknown as vscode.ExtensionContext;
 
 describe("extension host", () => {
@@ -165,6 +180,8 @@ describe("extension host", () => {
     tree = undefined;
     mcp = undefined;
     host.failUri = false;
+    host.folders = [{ uri: { fsPath: "C:/workspaces/acme" } }];
+    host.activeFile = undefined;
     live.locateOpenWorkspace.mockReset();
     live.locateOpenWorkspace.mockImplementation(() => undefined);
     live.connectedWorkspace.mockReset();
@@ -189,9 +206,32 @@ describe("extension host", () => {
     expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
     expect(registerDiagnostics).toHaveBeenCalledWith(context);
     expect(mcp?.id).toBe("cai");
-    expect(mcp?.provider.provideMcpServerDefinitions()).toEqual([
-      { label: "CAI", command: "cai-mcp", args: ["--workspace", "C:/workspaces/acme"] },
-    ]);
+    const defined = mcp?.provider.provideMcpServerDefinitions() as { label?: string }[] | undefined;
+    expect(defined?.[0]?.label).toBe("CAI");
+  });
+
+  it("registers cai-mcp for the resolved workspace", () => {
+    // covers: AC-048.5 AC-048.18
+    const extension = mkdtempSync(join(tmpdir(), "cai-ext-"));
+    const plain = mkdtempSync(join(tmpdir(), "cai-plain-"));
+    const chosen = mkdtempSync(join(tmpdir(), "cai-ws-"));
+    mkdirSync(join(chosen, "notes"));
+    writeFileSync(join(chosen, "workspace.yaml"), "name: Chosen\n");
+    host.folders = [{ uri: { fsPath: plain } }, { uri: { fsPath: join(chosen, "notes") } }];
+    host.activeFile = join(chosen, "notes", "a.md");
+    const previous = extensionUri.fsPath;
+    extensionUri.fsPath = extension;
+    try {
+      activate(context);
+      expect(mcp?.provider.provideMcpServerDefinitions()).toEqual([
+        { label: "CAI", command: "cai-mcp", args: ["--workspace", resolve(chosen)] },
+      ]);
+    } finally {
+      extensionUri.fsPath = previous;
+      rmSync(extension, { recursive: true, force: true });
+      rmSync(plain, { recursive: true, force: true });
+      rmSync(chosen, { recursive: true, force: true });
+    }
   });
 
   it("disables Connectors in the tree", async () => {
@@ -304,7 +344,7 @@ describe("extension host", () => {
     handlers.get(COMMANDS.openView)?.("health");
     expect(live.connectedCaid).not.toHaveBeenCalled();
     handlers.get(COMMANDS.openView)?.("domains");
-    expect(live.connectedCaid).toHaveBeenCalledWith(["C:/workspaces/acme"]);
+    expect(live.connectedCaid).toHaveBeenCalledWith(["C:/workspaces/acme"], undefined);
     const panel = panels.at(-1);
     await panel?.onMessage?.({ type: "cai-call", id: 4, method: "GET", path: "/model" });
     expect(fetchMock).toHaveBeenCalledWith(

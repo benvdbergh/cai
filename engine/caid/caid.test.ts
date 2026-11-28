@@ -4,6 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { OPERATIONS } from "../api/operations.ts";
 import { type Caid, startCaid } from "./index.ts";
 
 const FIXTURE = join(process.cwd(), "tests/fixtures/kestrel-bay-ferries");
@@ -207,6 +208,24 @@ describe("caid service skeleton (FEAT-005)", () => {
     const big = await call(caid, "POST", "/graph/query", { body: JSON.stringify({ name: "x".repeat(1024 * 1024 + 10) }) });
     expect([big.status, big.body.error.code]).toEqual([413, "too-large"]);
   });
+  it("AC-048.20: POST /control/stop runs caid.stop for the session token", async () => {
+    // covers: AC-048.20
+    expect(OPERATIONS.some((op) => op.path === "/control/stop")).toBe(false);
+    const dir = fixtureWorkspace();
+    const caid = await start(dir);
+    const file = caid.sessionFile;
+    const denied = await call(caid, "POST", "/control/stop", { token: "not-the-token" });
+    expect(denied.status).toBe(401);
+    expect(existsSync(file)).toBe(true);
+    const reply = await call(caid, "POST", "/control/stop");
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ stopping: true });
+    for (let i = 0; i < 50 && existsSync(file); i++) {
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    expect(existsSync(file)).toBe(false);
+  });
+
   it("AC-006.8: caid refuses to start on invalid autonomy settings, at the workspace step", async () => {
     const dir = fixtureWorkspace();
     writeFileSync(join(dir, "workspace.yaml"), "name: x\nautonomy:\n  external.write: auto\n");
