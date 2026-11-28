@@ -284,6 +284,7 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 28, 2026.** Each domain opens as its own editor tab. The Domains view no longer switches domains inside the page. The Domains page no longer shows a title, a description, or the root folder line.
 - **Nov 28, 2026.** Ingest, Review, Notifications, Working memory, Relation vocabulary, Viewpoints, Health, Front matter, Completeness, Graph explorer, Settings, and Workspace use the shared UI kit. Each view keeps its 02 job. Colors stay on the VS Code theme.
 - **Nov 27, 2026.** The Studio adds a shared UI kit and one view route. Domains is the reference view. Colors stay on the VS Code theme. A short addition to 02 section 3 is proposed. It names the shared parts. It adds no second palette.
 - **Nov 25, 2026.** The host reads the running cai serve when the open folder session does not answer. A view shows fixture rows only when no session answers.

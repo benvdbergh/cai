@@ -57,17 +57,20 @@ function allowed(method: string, path: string): boolean {
 describe("Domains view", () => {
   it("shows the org chart for Organization", () => {
     // covers: AC-036.1
-    render(<View connection="offline" />);
+    render(<View connection="offline" initialDomainId="organization" />);
     expect(screen.getByRole("region", { name: "Org chart" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /OU-a1b2c3d4-e5f6/ })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Strategy pages" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Domain dashboard" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Domains" })).toBeNull();
+    expect(screen.queryByText("Departments, teams, and roles.")).toBeNull();
+    expect(screen.queryByText(/Root folder/)).toBeNull();
+    expect(screen.queryByText(/Hierarchy relation/)).toBeNull();
   });
 
   it("shows the wiki for Strategy", () => {
     // covers: AC-036.2
-    render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Strategy" }));
+    render(<View connection="offline" initialDomainId="strategy" />);
     expect(screen.getByRole("navigation", { name: "Strategy pages" })).toBeTruthy();
     expect(screen.getByLabelText("Search pages")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Theme" })).toBeTruthy();
@@ -75,8 +78,7 @@ describe("Domains view", () => {
 
   it("shows the generic dashboard for another domain", () => {
     // covers: AC-036.3
-    render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Processes" }));
+    render(<View connection="offline" initialDomainId="processes" />);
     expect(screen.getByRole("region", { name: "Domain dashboard" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Hierarchy (graph)" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Folder tree" })).toBeTruthy();
@@ -122,8 +124,7 @@ describe("Domains view", () => {
 
   it("filters strategy pages by the search text", () => {
     // covers: AC-036.8
-    render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Strategy" }));
+    render(<View connection="offline" initialDomainId="strategy" />);
     fireEvent.change(screen.getByLabelText("Search pages"), { target: { value: "psd2" } });
     const nav = screen.getByRole("navigation", { name: "Strategy pages" });
     expect(nav.textContent).toContain("PSD2");
@@ -132,8 +133,7 @@ describe("Domains view", () => {
 
   it("shows breadcrumbs, child pages, and a cross-domain link", () => {
     // covers: AC-036.9
-    render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Strategy" }));
+    render(<View connection="offline" initialDomainId="strategy" />);
     const nav = screen.getByRole("navigation", { name: "Strategy pages" });
     fireEvent.click(within(nav).getByRole("button", { name: "Self-service onboarding" }));
     const article = screen.getByRole("article", { name: "Page reader" });
@@ -242,8 +242,7 @@ describe("Domains view", () => {
 
   it("offers a folder move and keeps the folder until confirm", () => {
     // covers: AC-036.17
-    render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Processes" }));
+    render(<View connection="offline" initialDomainId="processes" />);
     fireEvent.click(screen.getAllByRole("button", { name: /PC-b3c4d5e6-f7a8/ })[0]!);
     expect(screen.queryByRole("button", { name: "Move the folder" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Move under another parent" }));

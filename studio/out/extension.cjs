@@ -485,11 +485,11 @@ async function forwardCaidCall(session, method, path, body) {
       body: body === void 0 ? void 0 : JSON.stringify(body),
       signal: AbortSignal.timeout(CALL_MS)
     });
-    const text = await response.text();
+    const text2 = await response.text();
     let parsed = {};
-    if (text !== "") {
+    if (text2 !== "") {
       try {
-        parsed = JSON.parse(text);
+        parsed = JSON.parse(text2);
       } catch {
         parsed = {};
       }
@@ -1518,14 +1518,14 @@ function requireFoldFlowLines() {
   const FOLD_FLOW = "flow";
   const FOLD_BLOCK = "block";
   const FOLD_QUOTED = "quoted";
-  function foldFlowLines$1(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+  function foldFlowLines$1(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
     if (!lineWidth || lineWidth < 0)
-      return text;
+      return text2;
     if (lineWidth < minContentWidth)
       minContentWidth = 0;
     const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-    if (text.length <= endStep)
-      return text;
+    if (text2.length <= endStep)
+      return text2;
     const folds = [];
     const escapedFolds = {};
     let end = lineWidth - indent.length;
@@ -1542,14 +1542,14 @@ function requireFoldFlowLines() {
     let escStart = -1;
     let escEnd = -1;
     if (mode === FOLD_BLOCK) {
-      i = consumeMoreIndentedLines(text, i, indent.length);
+      i = consumeMoreIndentedLines(text2, i, indent.length);
       if (i !== -1)
         end = i + endStep;
     }
-    for (let ch; ch = text[i += 1]; ) {
+    for (let ch; ch = text2[i += 1]; ) {
       if (mode === FOLD_QUOTED && ch === "\\") {
         escStart = i;
-        switch (text[i + 1]) {
+        switch (text2[i + 1]) {
           case "x":
             i += 3;
             break;
@@ -1566,12 +1566,12 @@ function requireFoldFlowLines() {
       }
       if (ch === "\n") {
         if (mode === FOLD_BLOCK)
-          i = consumeMoreIndentedLines(text, i, indent.length);
+          i = consumeMoreIndentedLines(text2, i, indent.length);
         end = i + indent.length + endStep;
         split = void 0;
       } else {
         if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-          const next = text[i + 1];
+          const next = text2[i + 1];
           if (next && next !== " " && next !== "\n" && next !== "	")
             split = i;
         }
@@ -1583,12 +1583,12 @@ function requireFoldFlowLines() {
           } else if (mode === FOLD_QUOTED) {
             while (prev === " " || prev === "	") {
               prev = ch;
-              ch = text[i += 1];
+              ch = text2[i += 1];
               overflow = true;
             }
             const j = i > escEnd + 1 ? i - 2 : escStart - 1;
             if (escapedFolds[j])
-              return text;
+              return text2;
             folds.push(j);
             escapedFolds[j] = true;
             end = j + endStep;
@@ -1603,39 +1603,39 @@ function requireFoldFlowLines() {
     if (overflow && onOverflow)
       onOverflow();
     if (folds.length === 0)
-      return text;
+      return text2;
     if (onFold)
       onFold();
-    let res = text.slice(0, folds[0]);
+    let res = text2.slice(0, folds[0]);
     for (let i2 = 0; i2 < folds.length; ++i2) {
       const fold = folds[i2];
-      const end2 = folds[i2 + 1] || text.length;
+      const end2 = folds[i2 + 1] || text2.length;
       if (fold === 0)
         res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
       else {
         if (mode === FOLD_QUOTED && escapedFolds[fold])
-          res += `${text[fold]}\\`;
+          res += `${text2[fold]}\\`;
         res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
       }
     }
     return res;
   }
-  function consumeMoreIndentedLines(text, i, indent) {
+  function consumeMoreIndentedLines(text2, i, indent) {
     let end = i;
     let start = i + 1;
-    let ch = text[start];
+    let ch = text2[start];
     while (ch === " " || ch === "	") {
       if (i < start + indent) {
-        ch = text[++i];
+        ch = text2[++i];
       } else {
         do {
-          ch = text[++i];
+          ch = text2[++i];
         } while (ch && ch !== "\n");
         end = i;
         start = i + 1;
-        ch = text[start];
+        ch = text2[start];
       }
     }
     return end;
@@ -8545,13 +8545,16 @@ function studioPanelKey(viewId, domainId) {
   if (viewId === "domains" && domainId !== void 0 && domainId !== "") return `domains:${domainId}`;
   return viewId;
 }
-function openViewArguments(viewId, entryId) {
-  if (viewId === "domains" && entryId !== void 0 && entryId !== "") return [viewId, entryId];
+function openViewArguments(viewId, entryId, label) {
+  if (viewId === "domains" && entryId !== void 0 && entryId !== "") {
+    if (label !== void 0 && label !== "") return [viewId, entryId, label];
+    return [viewId, entryId];
+  }
   return [viewId];
 }
 const CAID_VIEWS = /* @__PURE__ */ new Set(["ingest", "domains", "relation-vocabulary", "review", "working-memory"]);
 const openPanels = /* @__PURE__ */ new Map();
-function openStudioView(context, viewId, domainId) {
+function openStudioView(context, viewId, domainId, domainTitle) {
   if (!isViewId(viewId)) {
     return;
   }
@@ -8563,7 +8566,7 @@ function openStudioView(context, viewId, domainId) {
       existing.reveal(vscode__namespace.ViewColumn.Active);
       return;
     }
-    const title = viewTitle(viewId);
+    const title = studioTabTitle(viewId, routedDomain, domainTitle);
     const panel = vscode__namespace.window.createWebviewPanel("cai.view", title, vscode__namespace.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -8587,6 +8590,14 @@ function openStudioView(context, viewId, domainId) {
     paint(panel, context, viewId, title, { domainId: routedDomain });
   } catch {
   }
+}
+function studioTabTitle(viewId, domainId, domainTitle) {
+  if (viewId === "domains" && domainId) {
+    const label = domainTitle?.trim() ?? "";
+    if (label !== "") return label;
+    return domainId;
+  }
+  return viewTitle(viewId);
 }
 function openWorkspace(panel, context, title) {
   const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
@@ -8671,10 +8682,11 @@ function paint(panel, context, viewId, title, options) {
     });
   }
 }
-function registerCommands(context) {
+function registerCommands(context, tree) {
   context.subscriptions.push(
-    vscode__namespace.commands.registerCommand(COMMANDS.openView, (viewId, domainId) => {
-      openStudioView(context, viewId, domainId);
+    vscode__namespace.commands.registerCommand(COMMANDS.openView, (viewId, domainId, domainTitle) => {
+      openStudioView(context, viewId, domainId, domainTitle);
+      if (viewId === "domains") tree.refreshDomains();
     }),
     vscode__namespace.commands.registerCommand(COMMANDS.runCheck, () => {
       openStudioView(context, commandView(COMMANDS.runCheck) ?? "health");
@@ -8684,6 +8696,7 @@ function registerCommands(context) {
     }),
     vscode__namespace.commands.registerCommand(COMMANDS.openDomain, () => {
       openStudioView(context, commandView(COMMANDS.openDomain) ?? "domains");
+      tree.refreshDomains();
     })
   );
 }
@@ -8732,6 +8745,61 @@ function applyStatus(item, report) {
   item.tooltip = report.tooltip;
   item.accessibilityInformation = { label: report.text };
 }
+function asRecord(value) {
+  return typeof value === "object" && value !== null ? value : void 0;
+}
+function text(value) {
+  return typeof value === "string" ? value : "";
+}
+function textList(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => typeof item === "string");
+}
+function hubPath(root) {
+  const clean = root.replace(/\/$/, "");
+  const segment = clean.split("/").pop() ?? "domain";
+  return `${clean}/_${segment}.md`;
+}
+function parseBundle(value) {
+  const body = asRecord(value);
+  const domains = [];
+  for (const raw of Array.isArray(body?.domains) ? body.domains : []) {
+    const row = asRecord(raw);
+    const id = text(row?.id);
+    if (id === "") continue;
+    const root = text(row?.root);
+    const overlay = text(row?.overlay);
+    domains.push({
+      id,
+      title: text(row?.title) || id,
+      description: text(row?.description),
+      root,
+      hierarchy: text(row?.hierarchy_relation),
+      overlay: overlay || `model/domains/${id}.md`,
+      hub: root === "" ? "" : hubPath(root)
+    });
+  }
+  const types = [];
+  for (const raw of Array.isArray(body?.types) ? body.types : []) {
+    const row = asRecord(raw);
+    const name = text(row?.name);
+    if (name === "") continue;
+    types.push({
+      name,
+      prefix: text(row?.prefix),
+      domain: text(row?.domain),
+      label: text(row?.label) || name
+    });
+  }
+  const relations = [];
+  for (const raw of Array.isArray(body?.relations) ? body.relations : []) {
+    const row = asRecord(raw);
+    const type = text(row?.type);
+    if (type === "") continue;
+    relations.push({ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary) });
+  }
+  return { domains, types, relations, nodes: [], links: [] };
+}
 function groupNodes() {
   return SHELL_GROUPS.map((group) => ({
     kind: "group",
@@ -8761,13 +8829,74 @@ const PANEL_ERROR = {
   label: "The side panel could not load.",
   enabled: false
 };
+function sameEntries(left, right) {
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => item.id === right[index]?.id && item.label === right[index]?.label);
+}
+function liveDomainEntries(domains) {
+  const vocabulary = entryNodes("domains").filter((entry) => entry.viewId !== "domains");
+  const items = domains.map((domain) => ({
+    kind: "entry",
+    id: domain.id,
+    label: domain.title || domain.id,
+    viewId: "domains",
+    enabled: true
+  }));
+  return [...items, ...vocabulary];
+}
 class StudioTreeProvider {
-  getChildren(element) {
+  constructor(starts) {
+    this.starts = starts;
+    this.pending = this.load(++this.generation);
+  }
+  starts;
+  entries = entryNodes("domains");
+  generation = 0;
+  pending;
+  listeners = /* @__PURE__ */ new Set();
+  onDidChangeTreeData = (listener) => {
+    const run = () => listener();
+    this.listeners.add(run);
+    return {
+      dispose: () => {
+        this.listeners.delete(run);
+      }
+    };
+  };
+  /** Read GET /model once. A later domain tab reads it again. */
+  refreshDomains() {
+    this.pending = this.load(++this.generation);
+  }
+  fire() {
+    for (const listener of this.listeners) listener();
+  }
+  async load(generation) {
+    let next;
+    try {
+      const session = await connectedCaid(this.starts);
+      if (generation !== this.generation) return;
+      if (!session) return;
+      const result = await forwardCaidCall(session, "GET", "/model");
+      if (generation !== this.generation) return;
+      if (result.down || result.status !== 200) return;
+      next = liveDomainEntries(parseBundle(result.body).domains);
+    } catch {
+      return;
+    }
+    if (!next || generation !== this.generation || sameEntries(this.entries, next)) return;
+    this.entries = next;
+    queueMicrotask(() => this.fire());
+  }
+  async getChildren(element) {
     try {
       if (!element) {
         return groupNodes();
       }
       if (element.kind === "group") {
+        if (element.id === "domains") {
+          await this.pending;
+          return this.entries;
+        }
         return entryNodes(element.id);
       }
       return [];
@@ -8797,7 +8926,11 @@ function treeItem(node2) {
     item.command = {
       command: "cai.openView",
       title: node2.label,
-      arguments: openViewArguments(node2.viewId, node2.viewId === "domains" ? node2.id : void 0)
+      arguments: openViewArguments(
+        node2.viewId,
+        node2.viewId === "domains" ? node2.id : void 0,
+        node2.viewId === "domains" ? node2.label : void 0
+      )
     };
   } else {
     item.contextValue = "cai.disabled";
@@ -8806,13 +8939,14 @@ function treeItem(node2) {
   return item;
 }
 function registerTree(context) {
-  context.subscriptions.push(
-    vscode__namespace.window.registerTreeDataProvider(TREE_VIEW_ID, new StudioTreeProvider())
-  );
+  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const provider = new StudioTreeProvider(starts);
+  context.subscriptions.push(vscode__namespace.window.registerTreeDataProvider(TREE_VIEW_ID, provider));
+  return provider;
 }
 function activate(context) {
-  registerTree(context);
-  registerCommands(context);
+  const tree = registerTree(context);
+  registerCommands(context, tree);
   safeRegister(() => registerStatusBar(context));
   safeRegister(() => registerDiagnostics(context));
   safeRegister(() => registerMcp(context));

@@ -7,8 +7,8 @@ import { registerTree } from "./host/tree.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Register the side panel before the caid probe.
-  registerTree(context);
-  registerCommands(context);
+  const tree = registerTree(context);
+  registerCommands(context, tree);
   safeRegister(() => registerStatusBar(context));
   safeRegister(() => registerDiagnostics(context));
   safeRegister(() => registerMcp(context));

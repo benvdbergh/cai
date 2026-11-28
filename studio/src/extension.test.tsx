@@ -38,7 +38,7 @@ const panels: {
   webview: { html: string; postMessage: ReturnType<typeof vi.fn> };
 }[] = [];
 let tree: {
-  getChildren(element?: ShellNode): ShellNode[];
+  getChildren(element?: ShellNode): Promise<ShellNode[]>;
   getTreeItem(node: ShellNode): {
     id?: string;
     command?: { arguments?: string[] };
@@ -194,10 +194,10 @@ describe("extension host", () => {
     ]);
   });
 
-  it("disables Connectors in the tree", () => {
+  it("disables Connectors in the tree", async () => {
     activate(context);
-    const explore = tree?.getChildren().find((node) => node.id === "explore");
-    const connectors = explore ? tree?.getChildren(explore).find((node) => node.id === "connectors") : undefined;
+    const explore = (await tree?.getChildren())?.find((node) => node.id === "explore");
+    const connectors = explore ? (await tree?.getChildren(explore))?.find((node) => node.id === "connectors") : undefined;
     const item = connectors ? tree?.getTreeItem(connectors) : undefined;
     expect(item?.contextValue).toBe("cai.disabled");
     expect(item?.description).toBe("Phase 4");
@@ -216,27 +216,27 @@ describe("extension host", () => {
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
   });
 
-  function treeItemIds(): string[] {
+  async function treeItemIds(): Promise<string[]> {
     const ids: string[] = [];
-    const walk = (node?: ShellNode): void => {
-      const children = tree?.getChildren(node) ?? [];
+    const walk = async (node?: ShellNode): Promise<void> => {
+      const children = (await tree?.getChildren(node)) ?? [];
       for (const child of children) {
         const item = tree?.getTreeItem(child);
         if (item?.id) {
           ids.push(item.id);
         }
         if (child.kind === "group") {
-          walk(child);
+          await walk(child);
         }
       }
     };
-    walk();
+    await walk();
     return ids;
   }
 
-  it("keeps a unique tree id for the viewpoints group and entry", () => {
+  it("keeps a unique tree id for the viewpoints group and entry", async () => {
     activate(context);
-    const ids = treeItemIds();
+    const ids = await treeItemIds();
     expect(ids.filter((id) => id.endsWith("viewpoints"))).toEqual(["group:viewpoints", "entry:viewpoints"]);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -253,7 +253,7 @@ describe("extension host", () => {
     expect(panels[0]?.webview.html).not.toContain("5190");
   });
 
-  it("shows the view error state when the webview fails after caid answers", () => {
+  it("shows the view error state when the webview fails after caid answers", async () => {
     host.failUri = true;
     activate(context);
     expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
@@ -263,7 +263,8 @@ describe("extension host", () => {
     expect(panels[0]?.webview.html).toContain("caid answered 500.");
     expect(panels[0]?.webview.html).not.toContain("opens in this tab");
     expect(panels[0]?.webview.html).not.toContain("5190");
-    expect(new Set(treeItemIds()).size).toBe(treeItemIds().length);
+    const ids = await treeItemIds();
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("shows cai-vault and does not mark payments-platform active", async () => {
@@ -297,6 +298,9 @@ describe("extension host", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     activate(context);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    live.connectedCaid.mockClear();
+    fetchMock.mockClear();
     handlers.get(COMMANDS.openView)?.("health");
     expect(live.connectedCaid).not.toHaveBeenCalled();
     handlers.get(COMMANDS.openView)?.("domains");
@@ -319,6 +323,10 @@ describe("extension host", () => {
   });
 
   it("reads the session again when the first read misses", async () => {
+    activate(context);
+    await vi.waitFor(() => expect(live.connectedCaid).toHaveBeenCalled());
+    live.connectedCaid.mockReset();
+    live.connectedCaid.mockResolvedValueOnce(undefined);
     live.connectedCaid.mockResolvedValueOnce(undefined);
     live.connectedCaid.mockResolvedValueOnce({
       name: "cai-vault",
@@ -331,11 +339,10 @@ describe("extension host", () => {
       text: async () => JSON.stringify({ name: "cai-vault" }),
     }));
     vi.stubGlobal("fetch", fetchMock);
-    activate(context);
     handlers.get(COMMANDS.openView)?.("domains");
     const panel = panels.at(-1);
     await panel?.onMessage?.({ type: "cai-call", id: 5, method: "GET", path: "/model" });
-    expect(live.connectedCaid).toHaveBeenCalledTimes(2);
+    expect(live.connectedCaid).toHaveBeenCalledTimes(3);
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:7422/model",
       expect.objectContaining({ method: "GET" }),
@@ -378,24 +385,75 @@ describe("extension host", () => {
     }
   });
 
-  it("opens one tab per domain id", () => {
+  it("opens one tab per domain id", async () => {
     activate(context);
-    const group = tree?.getChildren().find((node) => node.id === "domains");
-    const entries = group ? (tree?.getChildren(group) ?? []) : [];
+    const group = (await tree?.getChildren())?.find((node) => node.id === "domains");
+    const entries = group ? ((await tree?.getChildren(group)) ?? []) : [];
     const organization = entries.find((node) => node.id === "organization");
+    const strategy = entries.find((node) => node.id === "strategy");
     const vocabulary = entries.find((node) => node.id === "relation-vocabulary");
-    expect(organization ? tree?.getTreeItem(organization).command?.arguments : []).toEqual([
-      "domains",
-      "organization",
-    ]);
+    const organizationArgs = organization ? tree?.getTreeItem(organization).command?.arguments : [];
+    expect(organizationArgs).toEqual(["domains", "organization", "Organization"]);
     expect(vocabulary ? tree?.getTreeItem(vocabulary).command?.arguments : []).toEqual(["relation-vocabulary"]);
-    handlers.get(COMMANDS.openView)?.("domains", "organization");
-    handlers.get(COMMANDS.openView)?.("domains", "strategy");
-    handlers.get(COMMANDS.openView)?.("domains", "organization");
+    handlers.get(COMMANDS.openView)?.(...(organizationArgs ?? []));
+    handlers.get(COMMANDS.openView)?.(...(strategy ? (tree?.getTreeItem(strategy).command?.arguments ?? []) : []));
+    handlers.get(COMMANDS.openView)?.(...(organizationArgs ?? []));
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls.map((call) => call[1])).toEqual([
+      "Organization",
+      "Strategy",
+    ]);
     expect(panels[0]?.reveal).toHaveBeenCalledTimes(1);
     expect(panels[0]?.webview.html).toContain('data-view-id="domains"');
     expect(panels[0]?.webview.html).toContain('data-domain-id="organization"');
+    expect(panels[0]?.webview.html).toContain("<title>Organization</title>");
     expect(panels[1]?.webview.html).toContain('data-domain-id="strategy"');
+    expect(panels[1]?.webview.html).toContain("<title>Strategy</title>");
+  });
+
+  it("lists workspace domains when caid answers", async () => {
+    live.connectedCaid.mockResolvedValue({
+      name: "cai-vault",
+      path: "C:\\Users\\vandenbb\\cai-vault",
+      baseUrl: "http://127.0.0.1:7422",
+      token: "abc123token",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).endsWith("/model")) {
+          return {
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                domains: [
+                  {
+                    id: "customers",
+                    title: "Customers and markets",
+                    root: "vault/customers",
+                    hierarchy_relation: "",
+                    description: "",
+                  },
+                ],
+                types: [],
+                relations: [],
+              }),
+          };
+        }
+        return { status: 404, text: async () => "" };
+      }),
+    );
+    activate(context);
+    const group = (await tree?.getChildren())?.find((node) => node.id === "domains");
+    const entries = group ? ((await tree?.getChildren(group)) ?? []) : [];
+    expect(entries.map((node) => node.id)).toEqual(["customers", "relation-vocabulary"]);
+    const customers = entries[0];
+    expect(customers ? tree?.getTreeItem(customers).command?.arguments : []).toEqual([
+      "domains",
+      "customers",
+      "Customers and markets",
+    ]);
+    const vocabulary = entries[1];
+    expect(vocabulary ? tree?.getTreeItem(vocabulary).command?.arguments : []).toEqual(["relation-vocabulary"]);
   });
 });

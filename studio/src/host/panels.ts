@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { isCaidCall } from "../caid/protocol.ts";
-import { accentColor, isViewId, viewTitle } from "../catalog.ts";
+import { accentColor, isViewId, viewTitle, type ViewId } from "../catalog.ts";
 import type { LiveWorkspace } from "../views/workspace/fixture.ts";
 import { forwardCaidCall } from "./caid-call.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
@@ -16,7 +16,12 @@ export function clearOpenViews(): void {
   openPanels.clear();
 }
 
-export function openStudioView(context: vscode.ExtensionContext, viewId: string, domainId?: string): void {
+export function openStudioView(
+  context: vscode.ExtensionContext,
+  viewId: string,
+  domainId?: string,
+  domainTitle?: string,
+): void {
   if (!isViewId(viewId)) {
     return;
   }
@@ -28,7 +33,7 @@ export function openStudioView(context: vscode.ExtensionContext, viewId: string,
       existing.reveal(vscode.ViewColumn.Active);
       return;
     }
-    const title = viewTitle(viewId);
+    const title = studioTabTitle(viewId, routedDomain, domainTitle);
     const panel = vscode.window.createWebviewPanel("cai.view", title, vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -53,6 +58,15 @@ export function openStudioView(context: vscode.ExtensionContext, viewId: string,
   } catch {
     // A view error must not throw into the side panel.
   }
+}
+
+function studioTabTitle(viewId: ViewId, domainId: string | undefined, domainTitle: string | undefined): string {
+  if (viewId === "domains" && domainId) {
+    const label = domainTitle?.trim() ?? "";
+    if (label !== "") return label;
+    return domainId;
+  }
+  return viewTitle(viewId);
 }
 
 function openWorkspace(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, title: string): void {

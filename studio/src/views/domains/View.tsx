@@ -21,7 +21,6 @@ import {
   nodesFromTree,
   nodesIn,
   parseBundle,
-  pickDomain,
   roots,
   rowsOf,
   targetDomainIds,
@@ -39,10 +38,8 @@ import {
   Field,
   Id,
   Notice,
-  Page,
   Pill,
   SectionLabel,
-  Segmented,
   Split,
   Toolbar,
 } from "../../ui/kit/index.tsx";
@@ -78,9 +75,14 @@ function firstId(bundle: DomainBundle, domainId: string): string {
   return roots(nodesIn(bundle, domainId))[0]?.id ?? "";
 }
 
+function shownDomain(domains: readonly DomainInfo[], requested?: string): string {
+  if (requested && domains.some((domain) => domain.id === requested)) return requested;
+  return domains[0]?.id ?? "";
+}
+
 function fixturePage(requested?: string): { bundle: DomainBundle; domainId: string; selected: string } {
   const bundle = fixtureBundle();
-  const domainId = pickDomain(bundle.domains, requested);
+  const domainId = shownDomain(bundle.domains, requested);
   return { bundle, domainId, selected: firstId(bundle, domainId) };
 }
 
@@ -165,7 +167,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     fixture,
     deps: [initialDomainId],
   });
-  const startId = pickDomain(fixture.domains, initialDomainId);
+  const startId = shownDomain(fixture.domains, initialDomainId);
   const [bundle, setBundle] = useState(fixture);
   const [domainId, setDomainId] = useState(startId);
   const [selected, setSelected] = useState(connection === "offline" ? firstId(fixture, startId) : "");
@@ -191,7 +193,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
 
   useEffect(() => {
     if (loaded.status !== "ready" || loaded.source !== "fixture") return;
-    const id = pickDomain(loaded.data.domains, initialDomainId);
+    const id = shownDomain(loaded.data.domains, initialDomainId);
     setSourceOverride(undefined);
     setBundle(loaded.data);
     setDomainId(id);
@@ -203,8 +205,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     if (loaded.status !== "ready" || loaded.source !== "live") return;
     if (sourceOverride === "fixture") return;
     if (loaded.data.domains.length === 0) return;
-    const picked = pickDomain(loaded.data.domains, initialDomainId);
-    const id = loaded.data.domains.some((item) => item.id === domainId) ? domainId : picked;
+    const id = shownDomain(loaded.data.domains, initialDomainId);
     if (id !== domainId) {
       setDomainId(id);
       return;
@@ -337,18 +338,6 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
 
   function showNotice(message: string): void {
     setNotice(message);
-  }
-
-  function onPickDomain(id: string): void {
-    setPanel("none");
-    setNotice("");
-    setDomainId(id);
-    if (source !== "live") {
-      setSelected(firstId(bundle, id));
-      return;
-    }
-    setSelected("");
-    setTreeReady(false);
   }
 
   function onCreate(): void {
@@ -502,23 +491,12 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
 
   return (
     <div className="cai-shell">
-      <Page title="Domains" lede={domain.description}>
+      <div className="cai-page">
         {source === "fixture" ? (
           <Notice tone="warn" status={false}>
             {FIXTURE_BANNER}
           </Notice>
         ) : null}
-        <p className="cai-muted">
-          Root folder <Id>{domain.root}</Id>
-          {" · "}
-          Hierarchy relation <Id>{domain.hierarchy || "none"}</Id>
-        </p>
-        <Segmented
-          label="Domains"
-          value={domain.id}
-          onChange={onPickDomain}
-          options={bundle.domains.map((item, index) => ({ id: item.id, label: item.title, tint: index }))}
-        />
         <Toolbar>
           <button type="button" className="cai-button" onClick={() => setPanel(panel === "add" ? "none" : "add")}>
             Add entity
@@ -722,7 +700,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
             onMoveFolder={onMoveFolder}
           />
         )}
-      </Page>
+      </div>
     </div>
   );
 }
