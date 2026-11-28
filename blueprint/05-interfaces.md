@@ -42,14 +42,14 @@ The MCP tools mirror the API for agent use. Payloads, error codes, versioning an
 | Node | `GET /node/{id}`: node with domain, notes, sources, edges, confidence, layer, priority (FEAT-016) | `get_node` |
 | Traversal | `POST /graph/traverse` | `traverse` |
 | Graph backup | `POST /graph/backup`: a manual backup of the graph (FEAT-009); restoring runs with caid stopped | none (Studio and CLI) |
-| Named queries | `POST /graph/query`: read-only parameterized queries from a catalog of Cypher templates (for example `completeness`, `domain-tree`, `impact`, `gap`) | `impact` (others through viewpoints and the Studio) |
+| Named queries | `POST /graph/query`: read-only parameterized queries from a catalog of Cypher templates (for example `completeness`, `domain-tree`, `impact`, `gap`). `POST /graph/query` returns at most 500 rows. When a query has more rows, the answer sets `truncated` to true. The store method `readQuery` has no row limit. | `impact` (others through viewpoints and the Studio) |
 | Node writes | `POST /nodes`, `PATCH /nodes/{id}`, `PUT /nodes/{id}/edges` | `create_node`, `update_node`, `set_edges` |
 | Hard delete | `DELETE /nodes/{id}` | `delete_node` |
 | Sources | `GET /sources/{node}`, `PUT /nodes/{id}/sources` | `link_source` |
 | Working memory | `POST /working`, `POST /working/{id}/promote` | `remember`, `promote` |
 | Review | `GET /review`, `POST /review/{id}/decide` (FEAT-027) | `list_review_items`, `resolve_review_item` (FEAT-027) |
 | Notifications | `GET /notifications` | none |
-| Model | `GET /model`; `POST /model/propose` and `POST /model/apply` (FEAT-022). Apply migrates the typed schema. A person approves the change. Apply has no MCP tool. | `get_model`, `propose_model_change` (FEAT-022) |
+| Model | `GET /model`; `POST /model/propose` and `POST /model/apply` (FEAT-022). Apply writes the model files and returns the typed schema plan. Apply does not change the live database yet (FEAT-022). A person approves the change. Apply has no MCP tool. | `get_model`, `propose_model_change` (FEAT-022) |
 | Domains | `GET /domains`, `GET /domains/{id}`, `POST /place` | `get_domain`, `where_does_this_belong` |
 | Viewpoints | `GET /viewpoints`, `GET/PUT/DELETE /viewpoints/{id}`, `POST /viewpoints/{id}/run` | `list_viewpoints`, `get_viewpoint`, `save_viewpoint`, `delete_viewpoint`, `run_viewpoint` |
 | Notes | `POST /notes/validate`, `POST /notes/{id}/rename`, `POST /notes/{id}/move` | `validate_notes`, `rename_note`, `move_note` |
@@ -120,7 +120,7 @@ One interface for every platform: **authenticate, list changes since a cursor, f
 | Jira | All work items in configured projects (JQL) | Nothing | Nodes of the mapped type with key and URL; relations as mapped | Incremental by updated timestamp, every 15 minutes while caid runs or on a scheduled one-shot |
 | Org chart | CSV or JSON export from the HR system | Nothing | Nodes of the mapped types | Manual import |
 
-**Vault connector.** Change detection mechanics are in 04 · Change detection. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. The vault lives inside the workspace repository by default and for every new workspace, so an ingest batch is one commit; a referenced vault is a fallback for a vault that cannot move (D36).
+**Vault connector.** Change detection mechanics are in 04 · Change detection. The vault connector does not follow a symbolic link or a junction. This rule applies to each folder along a path, including a watched folder. The inbox list and a paste use the same rule. A vault outside the workspace repository is supported; change detection then uses the vault's own repository if it has one, otherwise a content-hash scan. The vault lives inside the workspace repository by default and for every new workspace, so an ingest batch is one commit; a referenced vault is a fallback for a vault that cannot move (D36).
 
 **Jira scope.** All work items in the configured projects become nodes; scope is set by JQL. Which projects and statuses come first is open (→ 07).
 
@@ -162,6 +162,9 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 **Hooks and schedulers.**
 
 - Git hooks: post-commit, post-merge and post-checkout call `cai ingest run`; pre-commit calls `cai check --staged`.
+- caid runs its batch commit and its batch revert without the workspace Git hooks.
+- Apply writes valid front matter, so the commit gate does not check a batch commit.
+- The change check after the commit picks up the batch.
 - Session recorder: the agent's hook events call `cai session record`, which appends touched paths and graph calls to `.state/sessions/`; no file contents are stored.
 - The OS scheduler calls `cai run` and `cai ingest run` one-shot.
 - The Studio registers the MCP server in the IDE it runs in. The registration uses the resolved workspace and passes `--workspace`. A checkout outside the editor registers the current executable and `mcp/main.ts`. A checkout inside the editor registers the Node binary on PATH and `mcp/main.ts`. Do not use the editor executable. An installed extension registers `cai-mcp`.

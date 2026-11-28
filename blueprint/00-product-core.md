@@ -14,7 +14,7 @@ This is the foundation document of the CAI product knowledge base. It sets conte
 
 ## 1. About this specification
 
-The CAI specification is maintained as eight modular documents, each owning one concern. Together they are the complete product knowledge base and the source of truth. They replace the single-file `cai-platform-specification-v4.md` (rev 4.1); the content is the same design, restructured.
+The CAI specification is maintained as eight modular documents, each owning one concern.
 
 | Doc | Title | Owns |
 | --- | --- | --- |

@@ -25,7 +25,7 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 - Input and output schemas and the read-only hint on each tool, from the registry.
 - Calling caid through the shared client, marked as an agent action with the configured profile (FEAT-016 behaviour 7).
 - Starting caid on demand when no caid runs on the workspace (06 · Processes), and reporting why when it does not start.
-- The entry point `cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`, also `npm run cai-mcp --`; an option without its value exits 2.
+- The entry point `cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`, also `npm run cai-mcp --`; an option without its value exits 2. An unknown option exits 2.
 
 **Out:**
 
@@ -38,7 +38,7 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 
 1. cai-mcp reads one JSON-RPC 2.0 message per line on stdin and writes one per line on stdout; nothing else goes to stdout. Requests are answered as they finish, so a slow call does not hold back the others. A line that is not JSON gets a `-32700` parse error.
 2. `initialize` answers with the client's protocol version when cai-mcp speaks it (2025-06-18, 2025-03-26, 2024-11-05), otherwise the newest; the `tools` capability; the server name and version; and short instructions for agents (search first, follow IDs, cite IDs). Notifications get no answer; unknown methods get `-32601`.
-3. `tools/list` returns every registry operation with a tool, then the query tools. Each has its description, its input schema (path, query and body parameters in one object, unknown properties refused), its output schema (the operation's response schema) and annotations: `readOnlyHint` from the registry, `destructiveHint` its opposite, `openWorldHint` false.
+3. `tools/list` returns every registry operation with a tool, then the query tools. Each has its description, its input schema (path, query and body parameters in one object, unknown properties refused), its output schema (the operation's response schema) and annotations: `readOnlyHint` from the registry, `destructiveHint` from the registry's `destructive` flag, `openWorldHint` false. A tool that only adds data, such as `propose_model_change`, has `destructiveHint` false.
 4. `tools/call` with an unknown tool name is a `-32602` protocol error. Arguments that fail the input schema are a tool error (`isError: true`) whose text is `bad-param: <each issue>`, without calling caid.
 5. Otherwise cai-mcp calls the operation on caid with `CAI-Actor: agent` and the profile, and returns caid's 200 answer both as `structuredContent` and as JSON text. A caid error is a tool error with text `<code>: <message>`, so the agent sees the same codes as the HTTP API (FEAT-016 behaviour 4). A query tool calls `POST /graph/query` with `{name: <query>, params: <arguments>}`.
 6. **Finding caid.** The workspace is `--workspace`, else `CAI_WORKSPACE`, else the nearest folder up from the working folder with a `workspace.yaml`; without one cai-mcp exits with code 2 and says so on stderr. caid is found through `.state/caid.json`; a session file whose process has ended counts as no caid.
@@ -64,3 +64,7 @@ Proposed defaults, used by the implementation unless the product owner decides o
 - **No SDK.** The stdio protocol cai-mcp needs is four methods; writing them keeps the engine at two runtime dependencies and the registry as the only source of tool schemas. Moving to the official SDK later changes `mcp/server.ts` only.
 - **Start timeout.** 60 seconds covers the first start, which downloads the database extensions (07 · A9).
 - **Profile.** One general agent profile in v1 (D37); `--profile` is there for the per-profile overrides FEAT-006 already reads.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** The unknown-option rule and the `destructiveHint` source follow the cai-mcp item of `architecture/analysis/28112026_deep-C4-analysis.md`. The registry has no `destructive` flag yet. cai-mcp still ignores an unknown option and sets `destructiveHint` to `!readOnly`.

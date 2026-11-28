@@ -14,7 +14,7 @@ source: Phase 1 task "Hybrid search with ranking and domain filter" (07 · Phase
 
 The store holds nodes with full-text and vector indexes (FEAT-003), but nothing searches them. `search_context`, `POST /search`, the benchmark runner and the Phase 1 exit gate all need the search that 04 · Search and retrieval describes, with the visibility rules of 01 · Understand and the ranking of 03 · Priority.
 
-Outcome: the engine has one search function and caid serves it at `POST /search`. It finds nodes by full-text and vector match, fuses the two lists, applies the default visibility and the request's filters, and ranks the result by `fused_score × layer_weight × priority`.
+Outcome: the engine has one search function and caid serves it at `POST /search`. It finds nodes by full-text and vector match, applies the default visibility and the request's filters to each list, fuses the two lists, and ranks the result by `fused_score × layer_weight × priority`.
 
 ## Scope
 
@@ -37,12 +37,12 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 ## Behaviour
 
 1. A request has `text` and optional `kind`, `layer`, `type`, `domain`, `folder`, `min_confidence`, `include_working`, `include_target` and `limit` (default 10, at most 100). An unknown parameter, empty text or a value of the wrong kind is refused before any index is read.
-2. **Find.** The engine asks the full-text index, and the vector index when the query can be embedded, for their top 200 candidates. The vector index applies the kind, layer and domain filters itself (FEAT-003 filtered vector search); every other filter runs on the fused candidates.
+2. **Find.** The engine asks the full-text index, and the vector index when the query can be embedded, for their top 200 candidates. The vector index applies the kind, layer and domain filters itself (FEAT-003 filtered vector search). The engine applies every other filter to each candidate list before the fusion.
 3. **Fuse.** Each list adds `1 / (60 + rank)` to the nodes it holds, rank counted from 1. A node in both lists scores the sum. Each hit names the indexes that matched it.
 4. **Filter.** Default search returns core nodes in state baseline (and notes and sources, which have no state). `include_working` adds working items; an explicit `layer` returns that layer only. `include_target` adds target nodes. Archived nodes are left out. `domain`, `kind` and `type` match exactly; `folder` keeps notes whose vault path is under it; `min_confidence` drops nodes with a confidence below it.
 5. **More candidates.** When fewer than `limit` candidates survive the filters and an index returned all it was asked for, the engine asks both for four times as many, never more than 25,600 (the last step is capped, not skipped). Passages (FEAT-013) are found the same way; `type` on passages matches the entity types the note describes (or `Note`), and the other filters apply through the note.
 6. **Rank.** `rank = fused_score × layer_weight × priority`. `priority` is the stored value when the node has one; otherwise it is computed from `last_seen`, `last_modified` and `use_count` with 03 · Priority's formula. Hits are sorted by rank, highest first, then by ID.
-   A returned node, and the note of a returned passage, counts as a use: its `last_seen`, `use_count` and stored `priority` are updated (03 · Columns). This response ranks with the priority from before that count. `recomputePriorities` runs after ingest and once a day.
+   A returned node, and the note of a returned passage, counts as a use: its `last_seen`, `use_count` and stored `priority` are updated (03 · Columns). This response ranks with the priority from before that count. Increase `use_count` in one database statement. Two searches at the same time do not lose a count. `recomputePriorities` runs after ingest and once a day.
 7. **Flag.** A core node whose confidence is below `confidence.trusted` is returned with `flagged: true`.
 8. Search text reaches the full-text index as words only: punctuation and quotes are word breaks, so text cannot change the statement.
 9. `POST /search` takes the request as its JSON body and answers `{nodes, chunks}`; a refused request is `400` with error code `bad-param`. Each node carries its ID, kind, layer, type, type label, domain, state, title, summary, confidence, `flagged`, the note's `path`, `matched_by`, `fused_score`, `priority` and `rank`.
@@ -77,3 +77,7 @@ Built in `engine/search/` alongside this proposal, for review together (Nov 21, 
 - The store gains `VectorStore.textNodes` (BM25 matches on the `node_text` index) and `GraphStore.getNodes` (generic rows for several IDs).
 - `searchSettingsFrom(workspace)` reads the settings; `search(store, request, options)` runs a search; `parseSearchRequest` checks an untrusted body.
 - The database tests need the LadybugDB extensions; the fusion, filter and ranking tests use an in-memory stand-in for the store and run anywhere.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** The filter order in behaviour 2 and the single-statement count in behaviour 6 follow point 32 of `architecture/analysis/28112026_deep-C4-analysis.md`. The code does not do either yet. Rerun `npm run benchmark:caid` after the fix. 04 § 9 holds the same rule (proposal P6, accepted). The Outcome paragraph follows the same filter order.

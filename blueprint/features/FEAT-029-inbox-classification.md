@@ -32,6 +32,7 @@ This slice lists those files. The caller supplies the classify function. Each it
 6. `GET /ingest/items` returns `{ items }`.
 7. `POST /ingest/items` takes `{ text }`. Write that text in the first watched folder as a new markdown file. Then return the same list. Blank text writes no file.
 8. `list_ingest_items` mirrors `GET /ingest/items`. The tool is read-only. 05 names no tool for the POST.
+9. Refuse a watched folder when the folder, or a folder along its path, is a symbolic link or a junction.
 
 ## Acceptance criteria
 
@@ -53,3 +54,7 @@ This slice lists those files. The caller supplies the classify function. Each it
 - **Note nodes and the cache.** 01 · Items, batches and undo also derives items from unlinked note nodes and from `.state/cache/`. This slice derives items from files in the watched folders.
 - **Paste tool.** 05 names `list_ingest_items`. 05 names no MCP tool for `POST /ingest/items`.
 - **Workspace loader.** `readWorkspace` does not return `folders.inbox` or `ingest.watch_folders`. Pass the folder list, or pass a parsed workspace document.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** Behaviour 9 follows point 5 of `architecture/analysis/28112026_deep-C4-analysis.md`. The code does not refuse a linked watched folder yet. 05 § 9 holds the same rule (proposal P1, accepted).

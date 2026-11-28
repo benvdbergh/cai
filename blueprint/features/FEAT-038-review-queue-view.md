@@ -98,6 +98,10 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 - **Threshold.** GET /workspace does not return `confidence.trusted`. The Trusted band uses 0.7. The bulk control offers 0.80, 0.85, and 0.90. The screen starts at 0.85.
 - **Detail fields.** GET /review does not return a domain, a type, a layer, or an author. The screen shows those facts only when the proposal carries them.
 - **Edit.** No review call stores a new type, folder, or link. Edit stays inactive.
-- **Model files.** FEAT-027 confirm does not write model files. This screen calls POST /model/apply first when the proposal has an id.
+- **Model files.** FEAT-027 confirm applies the stored proposal. A second apply of an applied proposal keeps the version (FEAT-022 behaviour 16). This screen calls POST /model/apply first, so it can show a held proposal before confirm.
 - **Events.** GET /events is not in the operation registry. This screen does not subscribe.
 - **Bulk kinds.** The engine confirms an edge, a promotion, a merge, and a realization. A note and a model proposal stay for inspection.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** The *Model files* note follows point 4 of `architecture/analysis/28112026_deep-C4-analysis.md`. The engine does not keep the version on a second apply yet.

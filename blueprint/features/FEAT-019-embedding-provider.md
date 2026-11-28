@@ -38,7 +38,7 @@ Outcome: caid embeds through the local Ollama-compatible runtime on `127.0.0.1:p
 2. With `embedding.provider: local`, caid makes a client for `http://127.0.0.1:<ports.embedding>`. It does not call the runtime at start.
 3. A call sends `{"model", "input": [texts], "keep_alive": "<idle_minutes>m"}` to `/api/embed` and expects `{"embeddings": [[...], ...]}`, one vector per text, each with `embedding.dimensions` finite numbers. A refused connection, a timeout (120 seconds, for a first model load), a status other than 200, or a body of the wrong shape or size is an *unavailable* error naming the runtime's address and model.
    The texts are sent with a prefix: stored text (notes, entities, passages, `remember` titles) with `embedding.document_prefix`, search text with `embedding.query_prefix`. For `nomic-embed-text` these default to `search_document: ` and `search_query: `, which the model is trained with and retrieves poorly without; a model not known to the engine takes no prefix unless the workspace sets both keys. Search waits at most 15 seconds for its query vector (the 120 seconds are for a first model load while ingesting), then runs on full text.
-4. After an unavailable error, calls fail at once for 30 seconds before the client tries the runtime again, so a stopped runtime does not slow every search.
+4. After an unavailable error, calls fail at once for 30 seconds before the client tries the runtime again, so a stopped runtime does not slow every search. Query calls and document calls have separate failure windows. A query timeout does not stop a document call. A document call always gets the 120-second limit.
 5. **Ingestion.** Entities and notes embed from title and summary, chunks from their heading path and section, chunks in batches of at most 16 (04 · Embedding). On the first unavailable error the run carries on without vectors, sets `embedded: false` and adds one warning finding, rule `embedding.unavailable`, with the reason. A later `full` ingestion fills the vectors.
 6. **Search.** The query is embedded and its vector search fused with full text (FEAT-008). If embedding fails, the search runs on full text alone.
 7. **`remember`.** The similarity check that proposes a merge uses the query vector; if embedding fails, only exact title and alias matches resolve (FEAT-012).
@@ -74,3 +74,7 @@ Built in `engine/embed/` alongside this proposal, for review together (Nov 22, 2
 - `readWorkspace` returns `embedding`; `startCaid` takes `embedder` (an `Embedder`, or `false` to turn it off for a run). A store option that overrides the vector size (tests) also sets the size the client checks.
 - Ingestion catches the first embedding failure itself; search and `remember` fall back when their embed function throws.
 - The one-shot `cai backup` and `cai ingest run` (FEAT-020) open the store with `embedding.dimensions` too.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** The separate failure windows in behaviour 4 follow point 33 of `architecture/analysis/28112026_deep-C4-analysis.md`. The client still shares one failure window.

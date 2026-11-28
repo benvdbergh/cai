@@ -43,7 +43,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 ## Behaviour
 
 1. Load `GET /ingest/items`, `GET /ingest/batches`, `POST /ingest/plan`, `POST /ingest/scan`, and `GET /model`.
-2. Show the fixture screen when the item request fails.
+2. Show the fixture screen when caid is down. When caid answers with an error, show that error.
 3. Show LoadingState while that first load runs.
 4. Show EmptyState when a live inbox has no files.
 5. Show ErrorState when a later call fails.
@@ -66,6 +66,8 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 22. Send Revert to `POST /ingest/batches/{id}/revert`.
 23. State that no HTTP path graduates a folder. Do not invent a route.
 24. Use `var(--cai-highlight, var(--vscode-focusBorder))` for the accent.
+25. Close the diff after a successful apply.
+26. Show the files and the graph changes of each batch in batch history.
 
 ## Acceptance criteria
 
@@ -93,7 +95,6 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 
 - The apply body accepts a folder and `dry_run`. A single-file write needs a product decision.
 - The inbox payload has no front matter and no extracted items. The plan supplies front matter lines. Extracted items are fixture data.
-- The batch payload lists files. It has no graph-change list.
 - No operation returns the autonomy level. The view shows the default propose.
 - No operation graduates a folder. FEAT-030 keeps graduation in the engine.
 - No operation stores Leave. The mark stays on screen.
@@ -105,3 +106,8 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 ## Implementation notes
 
 The screen is `studio/src/views/ingest/View.tsx`. The fixture is `studio/src/views/ingest/fixture.ts`. Tests live in `View.test.tsx` and name `AC-035.n`.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** Behaviours 2 and 25 follow point 37 of `architecture/analysis/28112026_deep-C4-analysis.md`. The view still shows the fixture on any failed item request, and it keeps the diff open after a live apply. AC-035.1 still says "a failed item request". Align it with behaviour 2 when the code changes.
+- **Batch history (Nov 28, 2026).** Behaviour 26 follows the product owner's decision on proposal P8 (option B). The batch payload carries `graph` (FEAT-026 behaviour 14). The view and the engine do not show or send it yet.

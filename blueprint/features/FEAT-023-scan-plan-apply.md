@@ -27,7 +27,7 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 - Apply writes `entity_id` and the missing front matter.
 - Apply creates the note node, the entity node and the links.
 - Apply records one Git commit. The trailer is `CAI-Batch: <id>`.
-- One batch record in `.state/ingest-batches.json` stores that commit id.
+- One batch record in `.state/ingest-batches.json` stores that commit id and the graph changes.
 - `POST /ingest/scan`, `POST /ingest/plan` and `POST /ingest/apply`. Apply is a dry run by default.
 - MCP tools `ingest_plan` and `ingest_apply`.
 
@@ -57,7 +57,8 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 12. Apply writes when `dry_run` is false and the `ingest.apply` gate returns execute. Omitted `dry_run` means true. A user apply executes. An agent apply at the default level stays queued.
 13. A `folder` argument limits the notes. The folder includes its subfolders. An omitted folder means the whole vault.
 14. Apply moves the note into the planned folder. Apply writes the front matter in the diff. Apply then creates the note node, the entity node and the DESCRIBES links. An existing node is kept.
-15. When apply writes one or more files, it records one Git commit. The trailer is `CAI-Batch: <id>`. The record in `.state/ingest-batches.json` stores that commit id.
+15. When apply writes one or more files, it records one Git commit. The trailer is `CAI-Batch: <id>`. The record in `.state/ingest-batches.json` stores that commit id. The record also lists the nodes and edges that apply wrote (FEAT-026 behaviour 12).
+16. Apply refuses the plan when two notes share one placement. Apply refuses a placement where a different file exists. Apply moves no file in either case.
 
 The classify function and the batch record have this shape:
 
@@ -75,8 +76,16 @@ interface DomainClassification {
 interface IngestBatchRecord {
   id: string;
   files: string[];
-  commit: string;
+  commit: string | null;
+  graph: BatchGraphChange[];
   createdAt: string;
+  revertedAt?: string;
+}
+
+interface BatchGraphChange {
+  id: string;
+  kind: "node" | "edge";
+  change: "created" | "updated";
 }
 ```
 
@@ -112,3 +121,8 @@ Built beside this proposal for review. Tests name `AC-023.n`.
 - `scanVault`, `planVault` and `applyVault` live in `engine/ingest/plan/`. `defaultClassify` is the folder default.
 - `feat023Operations` lives in `engine/api/feat-023.ts`. `feat023Handlers` lives in `engine/caid/routes-023.ts`. `feat023Tools` lives in `mcp/tools-023.ts`.
 - The live registry and `engine/caid/service.ts` include these operations. cai-mcp lists `ingest_plan` and `ingest_apply` from the registry.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** Behaviour 16 follows point 7 of `architecture/analysis/28112026_deep-C4-analysis.md`. The code does not check placements yet. The batch record type shows `commit: string | null`, as in `engine/ingest/batch/batch.ts`. A pending record has `commit: null` (FEAT-026 behaviour 11).
+- **Batch history (Nov 28, 2026).** The `graph` list in behaviour 15 and in the record type follows the product owner's decision on proposal P8 (option B). `revertedAt` is set by FEAT-026 behaviour 5. The code does not record `graph` yet.

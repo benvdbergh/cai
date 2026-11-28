@@ -42,6 +42,8 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 18. Confirm of a promotion also uses `working.promote`. Confirm or merge of a merge proposal also uses `working.merge`. Confirm of a realization also uses `target.realize`. Confirm of a model proposal also uses `model.change`. A queued class does not write.
 19. Confirm of a model proposal applies the stored proposal. A proposal that names affected nodes stays held. The model files stay unchanged.
 20. The queue id is `edge:<id>`, `note:<id>`, `unclassified:<id>`, `ambiguous:<id>`, `promotion:<id>`, `merge:<id>`, `model:<id>`, or `realization:<id>`.
+21. A working node has one queue item. A merge item hides the promotion item of the same node.
+22. Reject of an ambiguous or unclassified note keeps the note in the queue as an unlinked note.
 
 ## Acceptance criteria
 
@@ -68,3 +70,7 @@ source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
 Code: `engine/review/`, `engine/api/feat-027.ts`, `engine/caid/routes-027.ts`, `mcp/tools-027.ts`. Tests: `engine/review/review.test.ts`.
 
 The integrator registers `feat027Operations` and `reviewHandlers`. 05 lists these operations. The spec stays proposed.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** Behaviours 21 and 22 follow point 30 of `architecture/analysis/28112026_deep-C4-analysis.md`. The code can still list both items for one node, and a rejected classification still leaves the queue.

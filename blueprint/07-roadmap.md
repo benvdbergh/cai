@@ -27,7 +27,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Phase 0 tasks still open** | Set up the first workspace; move the CAI skill's guidance into `methods/`; pick the first three stakeholder questions (D39); draft the first model. The first model is reviewed (D48). |
 | **Phase 1 exit gate** | Met: caid search scores 83 of 90 after a backup restore, against the keyword baseline's 80 (FEAT-014, `tests/fixtures/benchmark/v1/caid-search.json`). FEAT-016, FEAT-019 and FEAT-020 are implemented. Confirming the impact defaults against the benchmark is still open. The endpoints of 05 that no task owned yet are listed as G5 |
 | **Before Phase 2 can start** | The Phase 1 exit gate is met. The first model is reviewed (D48). Phase 2 work is in progress. |
-| **Open questions** | 8 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13), none blocking Phase 0 |
+| **Open questions** | 9 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13, Q14), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
 | **Last updated** | Nov 28, 2026 |
@@ -50,6 +50,7 @@ Only items still open are listed. Each open question's default applies until dec
 | Q11 | **Later connectors.** Which platforms come after the v1 set (for example SharePoint, Azure DevOps, Miro, Productboard), and when does Confluence sync start? | None until phase 5 | After Phase 5 | 05 |
 | Q12 | **Diagram export.** Should a diagram viewpoint export as an image? | Not in v1; an image export is a small later addition | After v1 | 02 |
 | Q13 | **Domain dashboards.** Which domains use a view kind other than the default? | The default dashboard | Phase 3 | 02 |
+| Q14 | **Fallback caid.** When the open folder's session does not answer, the Studio attaches to another running caid (change log, Nov 25). Should that fallback stay? | The fallback stays | Phase 3 | 02 |
 
 ### 3.2 Open gaps
 
@@ -285,6 +286,7 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 28, 2026.** Four validators checked the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`) against the code at `31bd3b4`. The report removes 3 points and rewrites 14 points. FEAT-008, FEAT-016, FEAT-017, FEAT-019, FEAT-023, FEAT-026, FEAT-027, FEAT-029, FEAT-035, FEAT-038 and FEAT-047 hold the validated rules. The code does not follow them yet. The product owner accepted the review proposals P1 to P9, with P8 as option B. 02, 03, 04 and 05 now hold P1 to P7 and P9. FEAT-023, FEAT-026 and FEAT-035 add the graph changes to the batch record and the batch history. A new open question asks whether the Studio keeps the fallback caid.
 - **Nov 28, 2026.** Review queue accents follow `studio.highlight_color`. Diff lines use added, removed, and changed text colors. An evidence reference uses the link color.
 - **Nov 28, 2026.** The Review queue list and detail sit side by side. Filter chips show a space before the count. Bulk accept offers 0.80, 0.85, and 0.90. The detail pane keeps the existing decide calls.
 - **Nov 28, 2026.** FEAT-048 is approved. A trusted window starts caid when `cai.autoStart` is true. 02, 05, and 06 match that build.

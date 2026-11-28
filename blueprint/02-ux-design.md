@@ -204,6 +204,7 @@ Specified:
 - **Viewpoint errors** are reported inline on save.
 - **Empty:** a Completeness cell is empty when no nodes exist; Completeness without expectations falls back to model-agnostic facts; a workspace with no domains and no types is valid and starts that way (→ 03 · Model files).
 - **Progress and refresh:** views subscribe to server-sent events for ingest, health, review and run status.
+- **Fixture data:** a view that shows fixture rows labels them as sample data.
 
 The status item shows caid reachability and can start caid (FEAT-048). caid still refuses to start on an invalid model (FEAT-005). Some view states are not specified in v4.1. The open items are empty states, error states, loading feedback, and long-running-task feedback. Copy for common errors is also open. These remain gap G4 (→ 07 · Open questions and gaps).
 

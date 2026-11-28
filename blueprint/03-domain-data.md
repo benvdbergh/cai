@@ -68,7 +68,7 @@ A domain is a named part of the company's model with its own natural shape. It i
 **Domain rules** (normative)
 
 1. Every entity type declares exactly one domain. Model load refuses a type without one, or with one that `domains.yaml` does not list.
-2. Every domain owns exactly one folder root. Roots never nest or overlap. A folder outside every root (an inbox, a journal, a review folder) belongs to no domain.
+2. Every domain owns exactly one folder root. A domain root is a folder inside the vault. Roots never nest or overlap. A folder outside every root (an inbox, a journal, a review folder) belongs to no domain.
 3. A domain has at most one hierarchy relation, declared only in `domains.yaml` through `hierarchy_relation` (D11). It is a catalog relation that connects child to parent among that domain's own types (for example a team to its parent unit). Its from and to types must all lie in that domain. Hierarchies need not be clean trees: cardinality may be `many`, and matrix structures are allowed. A domain without a hierarchy relation is flat and still has its folder tree.
 4. A node's domain is derived: an entity node takes the domain of its type; a note node takes the domain of the entity its primary DESCRIBES edge points to, or else the domain whose root contains the file, or else none. Working nodes have no domain until promoted, though a writer may add a domain hint in `props` that the classifier uses. A note with no usable front matter under a domain root takes that root's domain as a classification hint and as its derived domain.
 5. A domain can be added, renamed or removed as a model change. Removing a domain, or moving a type into another, shows the affected nodes and notes first.

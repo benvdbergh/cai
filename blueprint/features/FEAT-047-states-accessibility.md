@@ -33,7 +33,7 @@ A screen reader can read each button name and each status.
 **Out:**
 
 - Health bands stay in `theme.css`. Do not set a band color here.
-- Do not change a view. Each view task wires these states.
+- Do not change a view, except for the fixture rules in behaviour 32. Each view task wires these states.
 - Validation diagnostics stay as 02 · States specifies them.
 - Viewpoint errors stay inline on save, as 02 · States specifies.
 - A model with no domains and no types is valid. Do not show an error for that model.
@@ -74,6 +74,7 @@ A screen reader can read each button name and each status.
 29. Use a VS Code theme variable for the text, the surface, and the button.
 30. Use American spelling in every string.
 31. Show the state title as a heading.
+32. Show a sample label above fixture rows. Do not show fixture rows with a live label. When a live call fails, show the error and not the fixture.
 
 ## Acceptance criteria
 
@@ -98,3 +99,7 @@ Proposed defaults apply until the product owner decides.
 - **First view.** Which view shows the empty state first? Default: follow Q4. This feature does not choose a view.
 - **Other errors.** Which other error codes get Studio copy? Default: only an unreachable caid and an invalid model.
 - **Domain tints.** Where does tint contrast live? Default: the bands stay in `theme.css`. These states set no tint.
+
+## Review notes
+
+- **Deep C4 review (Nov 28, 2026).** Behaviour 32 follows points 34 and 36 of `architecture/analysis/28112026_deep-C4-analysis.md`. Graph explorer, front matter, notifications and health do not label their fixture rows yet. 02 § 8 holds the same rule (proposal P7, accepted).
