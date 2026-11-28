@@ -1,0 +1,501 @@
+/*
+ * Review queue layout.
+ * The list column stops at 720px.
+ * The detail column takes the remaining width.
+ * A narrow window stacks the columns.
+ */
+
+html:has(.review-queue),
+body:has(.review-queue),
+#cai-view:has(.review-queue) {
+  height: 100%;
+}
+
+body:has(.review-queue) {
+  overflow: hidden;
+}
+
+.cai-preview:has(.review-queue) {
+  height: 100%;
+  min-height: 0;
+}
+
+.cai-preview-main:has(.review-queue) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cai-preview-main:has(.review-queue) > .review-queue {
+  flex: 1;
+}
+
+.review-queue {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 680px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+.review-split {
+  display: grid;
+  grid-template-columns: minmax(320px, min(46%, 720px)) minmax(360px, 1fr);
+  flex: 1;
+  min-height: 0;
+  min-width: 680px;
+}
+
+.review-list,
+.review-detail {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.review-list {
+  border-right: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.review-detail {
+  padding: 16px;
+}
+
+.review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 16px 16px 8px;
+}
+
+.review-head h1 {
+  margin: 0;
+  color: var(--vscode-foreground);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.review-count {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.review-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+
+.review-chip,
+.review-threshold {
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.review-chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.review-chip[aria-pressed="true"] {
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.review-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 0 16px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.review-bulk-label {
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.review-thresholds {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-editor-background);
+}
+
+.review-threshold {
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+}
+
+.review-threshold[aria-pressed="true"] {
+  background: var(--vscode-input-background);
+  color: var(--vscode-foreground);
+}
+
+.review-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 16px 10px;
+}
+
+.review-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.review-row.is-selected {
+  border-left-color: var(--cai-highlight, var(--vscode-focusBorder));
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+}
+
+.review-chip:focus-visible,
+.review-threshold:focus-visible,
+.review-row:focus-visible,
+.review-actions button:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
+}
+
+.review-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.review-kicker {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.review-kind {
+  flex: none;
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.review-id {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.review-source {
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-cross {
+  flex: none;
+  color: var(--vscode-editorWarning-foreground);
+  font-size: 11px;
+}
+
+.review-score {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  width: 56px;
+}
+
+.review-conf {
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.review-bar {
+  display: block;
+  width: 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--vscode-input-background);
+}
+
+.review-bar > span {
+  display: block;
+  height: 4px;
+}
+
+.review-fill-ok {
+  background: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+.review-fill-warn {
+  background: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.review-fill-fail {
+  background: var(--vscode-editorError-foreground);
+}
+
+.review-empty-filter {
+  margin: 0;
+  padding: 32px 16px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.review-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-detail h2 {
+  margin: 4px 0 0;
+  color: var(--vscode-foreground);
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.review-meta-chip,
+.review-meta-term,
+.review-meta-state {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.review-meta-chip {
+  background: var(--vscode-button-secondaryBackground, var(--vscode-input-background));
+  color: var(--vscode-foreground);
+}
+
+.review-meta-term {
+  border: 1px solid var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+.review-meta-state {
+  border: 1px dashed var(--cai-highlight, var(--vscode-focusBorder));
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.review-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.review-cand {
+  display: grid;
+  grid-template-columns: minmax(72px, 96px) minmax(0, 1fr) 36px;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.review-cand .review-bar {
+  width: 100%;
+}
+
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.review-stat {
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.review-stat span,
+.review-label {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+.review-stat strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--vscode-foreground);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.review-stat p,
+.review-why,
+.review-foot {
+  margin: 2px 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.review-why {
+  margin: 0;
+  color: var(--vscode-foreground);
+  font-size: 13px;
+}
+
+.review-label {
+  margin: 0 0 6px;
+}
+
+.review-evidence {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--vscode-textLink-foreground, var(--vscode-panel-border, transparent));
+  border-radius: 0 4px 4px 0;
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.review-evidence-ref {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+
+.review-evidence-text {
+  color: var(--vscode-foreground);
+  font-size: 12px;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-actions .cai-button,
+.review-actions .cai-button-primary {
+  padding: 7px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.review-actions .cai-button-primary {
+  font-weight: 600;
+}
+
+.review-actions .cai-button:disabled,
+.review-bulk .cai-button:disabled {
+  opacity: 0.55;
+}
+
+.review-reject {
+  color: var(--vscode-errorForeground, var(--vscode-editorError-foreground));
+}
+
+.review-foot {
+  max-width: 68ch;
+}
+
+.review-state {
+  padding: 16px;
+}
+
+@media (max-width: 760px) {
+  body:has(.review-queue),
+  .cai-preview:has(.review-queue),
+  .cai-preview-main:has(.review-queue) {
+    height: auto;
+    overflow: auto;
+  }
+
+  .review-queue,
+  .review-split {
+    min-width: 0;
+    height: auto;
+  }
+
+  .review-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-list {
+    max-height: 50vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  }
+}

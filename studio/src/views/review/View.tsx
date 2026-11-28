@@ -1,25 +1,16 @@
-// Review queue view (FEAT-038). Layout comes from studio/src/ui/kit.
+// Review queue view (FEAT-038). The layout follows design/studio/CAI Studio.html.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browserCall, CaidError, type CaidMethod } from "../../caid/browser.ts";
-import {
-  Card,
-  DataRow,
-  DiffBlock,
-  Field,
-  Id,
-  Meter,
-  Notice,
-  Page,
-  Pill,
-  SectionLabel,
-  Segmented,
-  Split,
-  Toolbar,
-} from "../../ui/kit/index.tsx";
+import { DiffBlock, Field, Notice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import "./review.css";
 
 /** Default for `confidence.trusted` when the workspace payload omits it (03 · Confidence). */
 export const DEFAULT_TRUSTED = 0.7;
+
+/** Chosen bulk thresholds from the Studio design canvas. The screen starts at 0.85. */
+export const BULK_THRESHOLDS = [0.8, 0.85, 0.9] as const;
+export const DEFAULT_BULK_THRESHOLD = 0.85;
 
 const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
@@ -91,15 +82,26 @@ const KIND_LABEL: Record<ReviewKind, string> = {
   edge: "Edge",
   unlinked_note: "Unlinked note",
   unclassified: "Unclassified",
-  ambiguous: "Ambiguous",
+  ambiguous: "Classification",
   promotion: "Promotion",
   merge: "Merge",
   model_proposal: "Model proposal",
   realization: "Realization",
 };
 
-const KINDS = Object.keys(KIND_LABEL) as ReviewKind[];
 type KindFilter = "all" | ReviewKind;
+
+const CHIP_ORDER: { id: KindFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "edge", label: "Edge" },
+  { id: "merge", label: "Merge" },
+  { id: "promotion", label: "Promotion" },
+  { id: "realization", label: "Realization" },
+  { id: "ambiguous", label: "Classification" },
+  { id: "unclassified", label: "Unclassified" },
+  { id: "unlinked_note", label: "Unlinked note" },
+  { id: "model_proposal", label: "Model proposal" },
+];
 
 const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "processes", "systems"];
 
@@ -262,13 +264,6 @@ function band(confidence: number | null, trusted: number): { label: string; clas
   return { label: "Trusted", className: "cai-band-ok" };
 }
 
-function bandTone(className: string): "neutral" | "ok" | "warn" | "fail" {
-  if (className === "cai-band-ok") return "ok";
-  if (className === "cai-band-warn") return "warn";
-  if (className === "cai-band-fail") return "fail";
-  return "neutral";
-}
-
 function candidatesOf(item: ReviewItem): { domain: string; confidence: number }[] {
   const raw = item.proposal?.candidates;
   if (!Array.isArray(raw)) return [];
@@ -297,17 +292,47 @@ function primaryAction(item: ReviewItem): { label: string; decision: DecideBody[
   if (item.kind === "edge") {
     const successor = text(item.proposal?.supersedes);
     return {
-      label: successor ? "Accept and retire the old edge" : "Accept edge",
+      label: successor ? "Accept and retire old edge" : "Accept edge",
       decision: "confirm",
     };
   }
   if (item.kind === "promotion") return { label: "Promote to core", decision: "confirm" };
-  if (item.kind === "merge") return { label: "Merge", decision: "merge" };
+  if (item.kind === "merge") return { label: "Merge nodes", decision: "merge" };
   if (item.kind === "realization") return { label: "Confirm realization", decision: "confirm" };
   if (item.kind === "model_proposal") return { label: "Apply", decision: "confirm" };
   if (item.kind === "unlinked_note") return { label: "Reassign", decision: "reassign" };
-  if (item.kind === "unclassified" || item.kind === "ambiguous") return { label: "Assign domain", decision: "reassign" };
+  if (item.kind === "unclassified") return { label: "Classify", decision: "reassign" };
+  if (item.kind === "ambiguous") return { label: "Assign domain", decision: "reassign" };
   return null;
+}
+
+function displayKind(item: ReviewItem): string {
+  if (item.kind === "edge" && text(item.proposal?.supersedes)) return "Supersede";
+  return KIND_LABEL[item.kind];
+}
+
+function sourceLine(item: ReviewItem): string {
+  if (item.path) return item.path;
+  const first = item.evidence[0];
+  if (!first) return "";
+  if (first.length <= 96) return first;
+  return `${first.slice(0, 93)}...`;
+}
+
+function sourceCount(count: number): string {
+  return count === 1 ? "1 source" : `${count} sources`;
+}
+
+function evidenceParts(line: string): { ref: string; text: string } {
+  const index = line.indexOf(": ");
+  if (index <= 0) return { ref: line, text: "" };
+  return { ref: line.slice(0, index), text: line.slice(index + 2) };
+}
+
+function fillClass(confidence: number, trusted: number): string {
+  if (confidence >= trusted) return "review-fill-ok";
+  if (confidence < FLOOR) return "review-fill-fail";
+  return "review-fill-warn";
 }
 
 function diffLines(item: ReviewItem): string[] {
@@ -371,6 +396,7 @@ function whyText(item: ReviewItem): string {
   if (item.kind === "merge") return "Merge archives the working item into the stored core node.";
   if (item.kind === "realization") return "Confirm flips the target element to baseline. The engine stamps valid_from.";
   if (item.kind === "unlinked_note") return "Reassign writes the domain on the note. The file stays unchanged. This screen does not link the note.";
+  if (item.kind === "unclassified") return "Classify writes the domain on the note. Confirm does not link the note.";
   return "Assign domain writes the domain on the note. Confirm does not link the note.";
 }
 
@@ -448,6 +474,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [kind, setKind] = useState<KindFilter>("all");
+  const [threshold, setThreshold] = useState(DEFAULT_BULK_THRESHOLD);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [domainChoice, setDomainChoice] = useState<Record<string, string>>({});
   const [log, setLog] = useState<string[]>([]);
@@ -559,267 +586,292 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
   const ready = phase.status === "ready" ? phase : null;
   const visible = ready ? ready.items.filter((item) => kind === "all" || item.kind === kind).slice().sort(byConfidence) : [];
   const selected = visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
-  const bulkCount = ready ? ready.items.filter((item) => isBulkEligible(item, trusted)).length : 0;
+  const bulkCount = ready ? ready.items.filter((item) => isBulkEligible(item, threshold)).length : 0;
+  const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
   const action = selected ? primaryAction(selected) : null;
   const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected, ready?.domains ?? [])) : "";
   const score = selected ? band(selected.confidence, trusted) : null;
 
-  const kindOptions = ([{ id: "all" as KindFilter, label: "All" }]).concat(
-    KINDS.map((id) => ({ id, label: KIND_LABEL[id] })),
-  );
-
-  const scoreTone = score ? bandTone(score.className) : "neutral";
+  const domainName = selected ? text(selected.proposal?.domain) : undefined;
+  const typeName = selected && selected.kind !== "edge" ? text(selected.proposal?.type) : undefined;
+  const relationName = selected && selected.kind === "edge" ? text(selected.proposal?.type) : undefined;
+  const termName = selected ? text(selected.proposal?.vocabulary) : undefined;
+  const proposedBy = selected ? (text(selected.proposal?.by) ?? "Not recorded") : "";
 
   return (
-    <Page
-      title="Review queue"
-      lede="Inspect each proposal before you write it."
-      actions={ready ? <p className="cai-muted">{visible.length} open · sorted by confidence</p> : null}
-    >
-      {ready ? (
-        <Segmented
-          label="Queue kind"
-          value={kind}
-          options={kindOptions.map((chip) => ({
-            id: chip.id,
-            label: chip.label,
-            count: chip.id === "all" ? ready.items.length : ready.items.filter((item) => item.kind === chip.id).length,
-          }))}
-          onChange={(id) => setKind(id as KindFilter)}
-        />
+    <section className="review-queue" aria-label="Review queue">
+      {phase.status === "loading" ? (
+        <div className="review-state">
+          <header className="review-head">
+            <h1>Review queue</h1>
+          </header>
+          <LoadingState label="Loading the review queue." />
+        </div>
       ) : null}
-      {ready ? (
-        <Toolbar>
-          <button
-            type="button"
-            className="cai-button"
-            disabled={busy || bulkCount === 0}
-            onClick={() =>
-              void commit("bulk", { decision: "confirm", min_confidence: trusted }, (items) =>
-                items.filter((item) => !isBulkEligible(item, trusted)),
-              )
-            }
-          >
-            Apply all trusted
-          </button>
-          <span className="cai-muted">
-            At or above {trusted.toFixed(2)}. {bulkCount} items. A note stays. A model proposal stays.
-          </span>
-        </Toolbar>
-      ) : null}
-      {ready?.fixture ? <Notice tone="warn">caid is down. This list is fixture data.</Notice> : null}
-      {log.map((line, index) => (
-        <Notice key={`${index}-${line}`} tone="info">
-          {line}
-        </Notice>
-      ))}
-      {phase.status === "loading" ? <LoadingState label="Loading the review queue." /> : null}
       {phase.status === "empty" ? (
-        <EmptyState
-          title="The queue is clear."
-          detail="New proposals appear here when connectors and sessions add evidence."
-        />
+        <div className="review-state">
+          <header className="review-head">
+            <h1>Review queue</h1>
+          </header>
+          <EmptyState
+            title="The queue is clear."
+            detail="New proposals appear here when connectors and sessions add evidence."
+          />
+        </div>
       ) : null}
       {phase.status === "error" ? (
-        <ErrorState title="The review queue did not load." detail={phase.message} onRetry={() => void load()} />
+        <div className="review-state">
+          <header className="review-head">
+            <h1>Review queue</h1>
+          </header>
+          <ErrorState title="The review queue did not load." detail={phase.message} onRetry={() => void load()} />
+        </div>
       ) : null}
-      {ready && visible.length === 0 ? <p className="cai-muted">No items of this kind.</p> : null}
-      {visible.length > 0 ? (
-        <Split
-          main={
-            <section aria-label="Queue">
-              <Card>
-                <ul className="cai-list" aria-label="Review items">
-                  {visible.map((item) => {
-                    const on = selected?.id === item.id;
-                    const itemBand = band(item.confidence, trusted);
-                    const tone = bandTone(itemBand.className);
-                    return (
-                      <li key={item.id}>
-                        <DataRow selected={on}>
-                          <button
-                            type="button"
-                            className="cai-row"
-                            aria-current={on ? "true" : undefined}
-                            onClick={() => setSelectedId(item.id)}
-                          >
-                            <Pill tone="neutral">{KIND_LABEL[item.kind]}</Pill>
-                            <Id>{item.id}</Id>
-                            <span>{item.title ?? item.target_id}</span>
-                            {item.cross_domain ? <Pill tone="warn">Cross-domain</Pill> : null}
-                            <Pill tone={tone}>{itemBand.label}</Pill>
-                          </button>
-                          {item.confidence !== null && tone !== "neutral" ? (
-                            <div>
-                              <span className="cai-muted">{confidenceText(item.confidence)}</span>
-                              <Meter
-                                value={item.confidence}
-                                tone={tone === "ok" ? "ok" : tone === "fail" ? "fail" : "warn"}
-                                label={`Confidence ${confidenceText(item.confidence)}`}
-                              />
-                            </div>
-                          ) : null}
-                        </DataRow>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
-            </section>
-          }
-          side={
-            <section aria-label="Review item">
-              {selected && ready && action && score ? (
-                <Card>
-                  <div>
-                    <Pill tone="neutral">{KIND_LABEL[selected.kind]}</Pill>
-                    <h2>{selected.title ?? selected.target_id}</h2>
-                  </div>
-                  <Toolbar>
-                    {text(selected.proposal?.domain) ? <Pill tone="neutral">domain {text(selected.proposal?.domain)}</Pill> : null}
-                    {selected.kind !== "edge" && text(selected.proposal?.type) ? (
-                      <Pill tone="neutral">type {text(selected.proposal?.type)}</Pill>
-                    ) : null}
-                    {selected.kind === "edge" && text(selected.proposal?.type) ? (
-                      <Pill tone="neutral">relation {text(selected.proposal?.type)}</Pill>
-                    ) : null}
-                    {selected.cross_domain ? <span className="cai-muted">This edge crosses domains.</span> : null}
-                    {text(selected.proposal?.vocabulary) ? <Pill tone="accent">{text(selected.proposal?.vocabulary)}</Pill> : null}
-                    {selected.kind === "realization" ? <Pill tone="target">target to baseline</Pill> : null}
-                  </Toolbar>
-                  {NOTE_KINDS.has(selected.kind) ? (
-                    <>
-                      {candidatesOf(selected).length > 0 ? (
-                        <div>
-                          <SectionLabel>Candidate domains</SectionLabel>
-                          {candidatesOf(selected).map((row) => (
-                            <div key={row.domain} className="cai-row">
-                              <span>{row.domain}</span>
-                              <Meter
-                                value={row.confidence}
-                                tone={row.confidence >= trusted ? "ok" : row.confidence < FLOOR ? "fail" : "warn"}
-                                label={row.domain}
-                              />
-                              <span className="cai-muted">{row.confidence.toFixed(2)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : null}
-                      <Field label="Reassign">
-                        <select
-                          className="cai-input"
-                          aria-label="Domain"
-                          value={chosenDomain}
-                          onChange={(event) => setDomainChoice((current) => ({ ...current, [selected.id]: event.target.value }))}
-                        >
-                          {domainOptions(selected, ready.domains).map((domain) => (
-                            <option key={domain} value={domain}>
-                              {domain}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </>
-                  ) : null}
-                  <div>
-                    <SectionLabel>Confidence</SectionLabel>
-                    <p>{confidenceText(selected.confidence)}</p>
-                    <Pill tone={scoreTone}>{score.label}</Pill>
-                    {selected.confidence !== null && scoreTone !== "neutral" ? (
-                      <Meter
-                        value={selected.confidence}
-                        tone={scoreTone === "ok" ? "ok" : scoreTone === "fail" ? "fail" : "warn"}
-                        label={`Score ${confidenceText(selected.confidence)}`}
-                      />
-                    ) : null}
-                  </div>
-                  <div>
-                    <SectionLabel>Evidence</SectionLabel>
-                    <p>{selected.evidence.length} records</p>
-                  </div>
-                  <div>
-                    <SectionLabel>Layer</SectionLabel>
-                    <p>{layerText(selected.kind)}</p>
-                  </div>
-                  {text(selected.proposal?.by) ? (
-                    <div>
-                      <SectionLabel>Proposed by</SectionLabel>
-                      <p>{text(selected.proposal?.by)}</p>
-                    </div>
-                  ) : null}
-                  <div>
-                    <SectionLabel>Why this was proposed</SectionLabel>
-                    <p>{whyText(selected)}</p>
-                  </div>
-                  <div>
-                    <SectionLabel>Diff</SectionLabel>
-                    <DiffBlock lines={diffLines(selected)} />
-                  </div>
-                  <div>
-                    <SectionLabel>Evidence</SectionLabel>
-                    {selected.evidence.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                  <Toolbar>
+      {ready ? (
+        <div className="review-split">
+          <div className="review-list">
+            <header className="review-head">
+              <h1>Review queue</h1>
+              <p className="review-count">{ready.items.length} open · sorted by confidence</p>
+            </header>
+            <div className="review-chips" role="group" aria-label="Queue kind">
+              {CHIP_ORDER.map((chip) => {
+                const count = chip.id === "all" ? ready.items.length : ready.items.filter((item) => item.kind === chip.id).length;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className="review-chip"
+                    aria-pressed={kind === chip.id}
+                    onClick={() => setKind(chip.id)}
+                  >
+                    {chip.label} {count}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="review-bulk">
+              <span className="review-bulk-label">Bulk accept</span>
+              <div className="review-thresholds" role="group" aria-label="Confidence threshold">
+                {BULK_THRESHOLDS.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="review-threshold"
+                    aria-pressed={threshold === value}
+                    onClick={() => setThreshold(value)}
+                  >
+                    {value.toFixed(2)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="cai-button"
+                disabled={busy || bulkCount === 0}
+                onClick={() =>
+                  void commit("bulk", { decision: "confirm", min_confidence: threshold }, (items) =>
+                    items.filter((item) => !isBulkEligible(item, threshold)),
+                  )
+                }
+              >
+                {bulkLabel}
+              </button>
+            </div>
+            {ready.fixture || log.length > 0 ? (
+              <div className="review-notices">
+                {ready.fixture ? <Notice tone="warn">caid is down. This list is fixture data.</Notice> : null}
+                {log.map((line, index) => (
+                  <Notice key={`${index}-${line}`} tone="info">
+                    {line}
+                  </Notice>
+                ))}
+              </div>
+            ) : null}
+            {visible.length === 0 ? <p className="review-empty-filter">No items of this kind.</p> : null}
+            {visible.length > 0 ? (
+              <ul className="review-items" aria-label="Review items">
+              {visible.map((item) => {
+                const on = selected?.id === item.id;
+                const line = sourceLine(item);
+                const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
+                return (
+                  <li key={item.id}>
                     <button
                       type="button"
-                      className="cai-button-primary"
-                      disabled={busy || (action.decision === "reassign" && chosenDomain === "")}
-                      onClick={() => {
-                        if (selected.kind === "model_proposal") {
-                          void onApply(selected);
-                          return;
-                        }
-                        if (action.decision === "reassign") {
-                          void commit(selected.id, { decision: "reassign", domain: chosenDomain }, (items) =>
-                            selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id),
-                          );
-                          return;
-                        }
-                        void commit(selected.id, { decision: action.decision }, (items) => items.filter((row) => row.id !== selected.id));
-                      }}
+                      className={on ? "review-row is-selected" : "review-row"}
+                      aria-current={on ? "true" : undefined}
+                      onClick={() => setSelectedId(item.id)}
                     >
-                      {action.label}
+                      <span className="review-row-main">
+                        <span className="review-kicker">
+                          <span className="review-kind">{displayKind(item)}</span>
+                          <span className="review-id">{item.target_id}</span>
+                          {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
+                        </span>
+                        <span className="review-title">{item.title ?? item.target_id}</span>
+                        {line !== "" ? <span className="review-source">{line}</span> : null}
+                      </span>
+                      <span className="review-score">
+                        <span className="review-conf">{confidenceText(item.confidence)}</span>
+                        <span
+                          className="review-bar"
+                          role="meter"
+                          aria-valuemin={0}
+                          aria-valuemax={1}
+                          aria-valuenow={item.confidence ?? 0}
+                          aria-label={`Confidence ${confidenceText(item.confidence)}`}
+                        >
+                          {item.confidence !== null ? (
+                            <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} />
+                          ) : null}
+                        </span>
+                      </span>
                     </button>
-                    <button type="button" className="cai-button" disabled>
-                      Edit
-                    </button>
-                    {selected.path ? (
-                      <button
-                        type="button"
-                        className="cai-button"
-                        onClick={() => onOpenNote?.({ id: selected.target_id, path: selected.path })}
-                      >
-                        Open the note
-                      </button>
+                  </li>
+                );
+              })}
+            </ul>
+            ) : null}
+          </div>
+          <div className="review-detail" aria-label="Review item">
+            {selected && action && score ? (
+              <div className="review-detail-body">
+                <div>
+                  <div className="review-kind">{displayKind(selected)}</div>
+                  <h2>{selected.title ?? selected.target_id}</h2>
+                </div>
+                <div className="review-meta">
+                  {domainName ? <span className="review-meta-chip">domain {domainName}</span> : null}
+                  {typeName ? <span className="review-meta-chip">type {typeName}</span> : null}
+                  {relationName ? <span className="review-meta-chip">relation {relationName}</span> : null}
+                  {termName ? <span className="review-meta-term">{termName}</span> : null}
+                  {selected.kind === "realization" ? <span className="review-meta-state">target to baseline</span> : null}
+                </div>
+                {NOTE_KINDS.has(selected.kind) ? (
+                  <div className="review-candidates">
+                    {candidatesOf(selected).length > 0 ? (
+                      <>
+                        <p className="review-label">Candidate domains</p>
+                        {candidatesOf(selected).map((row) => (
+                          <div key={row.domain} className="review-cand">
+                            <span>{row.domain}</span>
+                            <span className="review-bar" aria-hidden="true">
+                              <span className={fillClass(row.confidence, trusted)} style={{ width: `${Math.round(row.confidence * 100)}%` }} />
+                            </span>
+                            <span>{row.confidence.toFixed(2)}</span>
+                          </div>
+                        ))}
+                      </>
                     ) : null}
-                    {selected.kind !== "unlinked_note" ? (
-                      <button
-                        type="button"
-                        className="cai-button"
-                        disabled={busy}
-                        onClick={() => void commit(selected.id, { decision: "reject" }, (items) => items.filter((row) => row.id !== selected.id))}
+                    <Field label="Reassign">
+                      <select
+                        className="cai-input"
+                        aria-label="Domain"
+                        value={chosenDomain}
+                        onChange={(event) => setDomainChoice((current) => ({ ...current, [selected.id]: event.target.value }))}
                       >
-                        Reject
-                      </button>
-                    ) : null}
-                  </Toolbar>
-                  <div className="cai-muted">
-                    <p>Accepting an edge writes the graph.</p>
-                    <p>The confidence becomes 1.</p>
-                    <p>Front matter stays unchanged.</p>
-                    <p>Apply all trusted keeps a lower item in the list.</p>
-                    <p>Apply increases the model version by one.</p>
-                    <p>A held proposal stays in the queue.</p>
-                    <p>Reject keeps the record.</p>
+                        {domainOptions(selected, ready.domains).map((domain) => (
+                          <option key={domain} value={domain}>
+                            {domain}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
                   </div>
-                </Card>
-              ) : null}
-            </section>
-          }
-        />
+                ) : null}
+                <div className="review-stats">
+                  <div className="review-stat">
+                    <span>Confidence</span>
+                    <strong>{confidenceText(selected.confidence)}</strong>
+                    <p>{score.label}</p>
+                  </div>
+                  <div className="review-stat">
+                    <span>Evidence</span>
+                    <strong>{sourceCount(selected.evidence.length)}</strong>
+                  </div>
+                  <div className="review-stat">
+                    <span>Layer</span>
+                    <strong>{layerText(selected.kind)}</strong>
+                  </div>
+                  <div className="review-stat">
+                    <span>Proposed by</span>
+                    <strong>{proposedBy}</strong>
+                  </div>
+                </div>
+                <div>
+                  <p className="review-label">Why this was proposed</p>
+                  <p className="review-why">{whyText(selected)}</p>
+                  <DiffBlock lines={diffLines(selected)} />
+                </div>
+                <div>
+                  <p className="review-label">Evidence</p>
+                  {selected.evidence.map((line) => {
+                    const parts = evidenceParts(line);
+                    return (
+                      <div key={line} className="review-evidence">
+                        <div className="review-evidence-ref cai-ref">{parts.ref}</div>
+                        {parts.text !== "" ? <div className="review-evidence-text">{parts.text}</div> : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="review-actions">
+                  <button
+                    type="button"
+                    className="cai-button-primary"
+                    disabled={busy || (action.decision === "reassign" && chosenDomain === "")}
+                    onClick={() => {
+                      if (selected.kind === "model_proposal") {
+                        void onApply(selected);
+                        return;
+                      }
+                      if (action.decision === "reassign") {
+                        void commit(selected.id, { decision: "reassign", domain: chosenDomain }, (items) =>
+                          selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id),
+                        );
+                        return;
+                      }
+                      void commit(selected.id, { decision: action.decision }, (items) => items.filter((row) => row.id !== selected.id));
+                    }}
+                  >
+                    {action.label}
+                  </button>
+                  <button type="button" className="cai-button" disabled>
+                    Edit
+                  </button>
+                  {selected.path ? (
+                    <button
+                      type="button"
+                      className="cai-button"
+                      onClick={() => onOpenNote?.({ id: selected.target_id, path: selected.path })}
+                    >
+                      Open the note
+                    </button>
+                  ) : null}
+                  {selected.kind !== "unlinked_note" ? (
+                    <button
+                      type="button"
+                      className="cai-button review-reject"
+                      disabled={busy}
+                      onClick={() => void commit(selected.id, { decision: "reject" }, (items) => items.filter((row) => row.id !== selected.id))}
+                    >
+                      Reject
+                    </button>
+                  ) : null}
+                </div>
+                <p className="review-foot">
+                  Accepting an edge writes the graph. The confidence becomes 1. Front matter stays unchanged. A lower item stays in the list.
+                  Confirm realization flips the element to baseline. The engine stamps valid_from. Apply increases the model version by one. A held
+                  proposal stays in the queue. Reject keeps the record.
+                </p>
+              </div>
+            ) : (
+              <p className="review-empty-filter">No items of this kind.</p>
+            )}
+          </div>
+        </div>
       ) : null}
-    </Page>
+    </section>
   );
 }

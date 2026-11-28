@@ -26,6 +26,16 @@
   --vscode-editorWarning-foreground: #cca700;
   --vscode-testing-iconPassed: #73c991;
   --vscode-charts-green: #89d185;
+  --vscode-textLink-foreground: #3794ff;
+  --vscode-panel-border: #2b2b2b;
+  --vscode-widget-border: #333333;
+  --vscode-list-activeSelectionBackground: #2a2d2e;
+  --vscode-editor-font-family: ui-monospace, "Cascadia Mono", monospace;
+  --vscode-editorWidget-background: #252526;
+  --vscode-textCodeBlock-background: #1e1e1e;
+  --vscode-gitDecoration-addedResourceForeground: #7fd18b;
+  --vscode-gitDecoration-modifiedResourceForeground: #e2c08d;
+  --vscode-gitDecoration-deletedResourceForeground: #f48771;
 }
 
 html,

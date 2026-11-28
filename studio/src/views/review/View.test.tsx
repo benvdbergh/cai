@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
@@ -43,9 +45,12 @@ describe("Review queue view", () => {
     // covers: AC-038.1
     render(<View caller={caller({ list: async () => { throw new CaidDown(); } })} />);
     expect(await screen.findByText(/XYZ-a1b2c3d4-e5f6/)).toBeTruthy();
-    for (const label of ["Edge", "Unlinked note", "Unclassified", "Ambiguous", "Promotion", "Merge", "Model proposal", "Realization"]) {
+    for (const label of ["Edge", "Unlinked note", "Unclassified", "Classification", "Promotion", "Merge", "Model proposal", "Realization", "Supersede"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
+    expect(screen.getByRole("button", { name: "All 9" }).textContent).toBe("All 9");
+    expect(screen.getByText("9 open · sorted by confidence")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept all above confidence 0.85 (2)" })).toBeTruthy();
     expect(screen.getByText("Cross-domain")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("caid is down. This list is fixture data.");
   });
@@ -145,7 +150,7 @@ describe("Review queue view", () => {
         })}
       />,
     );
-    expect(await screen.findByRole("button", { name: (value) => value === "Accept and retire the old edge" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: (value) => value === "Accept and retire old edge" })).toBeTruthy();
   });
 
   it("uses the accept label for a promotion, a merge, and a realization", async () => {
@@ -164,7 +169,7 @@ describe("Review queue view", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Nightly settlement/ }));
     expect(button("Promote to core")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Portal merge/ }));
-    expect(button("Merge")).toBeTruthy();
+    expect(button("Merge nodes")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Live scoring/ }));
     expect(button("Confirm realization")).toBeTruthy();
   });
@@ -260,9 +265,15 @@ describe("Review queue view", () => {
       return { applied: true };
     });
     render(<View caller={caller({ list: async () => open.items, decide })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Apply all trusted" }));
+    expect(await screen.findByRole("button", { name: "Accept all above confidence 0.85 (0)" })).toBeTruthy();
+    fireEvent.click(button("0.80"));
+    expect(button("Accept all above confidence 0.80 (1)")).toBeTruthy();
+    fireEvent.click(button("0.90"));
+    expect(button("Accept all above confidence 0.90 (0)")).toBeTruthy();
+    fireEvent.click(button("0.80"));
+    fireEvent.click(button("Accept all above confidence 0.80 (1)"));
     await waitFor(() => {
-      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", min_confidence: 0.7 });
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", min_confidence: 0.8 });
     });
     expect(await screen.findByText("Low gateway edge")).toBeTruthy();
     expect(screen.getAllByText("High note stays").length).toBeGreaterThan(0);
@@ -351,5 +362,82 @@ describe("Review queue view", () => {
       resolveList([]);
     });
     expect(await screen.findByText("The queue is clear.")).toBeTruthy();
+  });
+
+  it("filters the list and keeps a realization label distinct from an edge", async () => {
+    const longTitle = "Fraud scoring service that now runs in production after the epic merged and the manifest lists the cluster";
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "edge:EDG-a1b2c3d4-e5f6",
+              kind: "edge",
+              title: "Gateway edge",
+              confidence: 0.82,
+              proposal: { type: "DEPENDS_ON" },
+            }),
+            item({
+              id: "realization:APP-f2a3b4c5-d6e7",
+              kind: "realization",
+              title: longTitle,
+              confidence: 0.9,
+              proposal: { domain: "systems", type: "Application" },
+            }),
+          ],
+        })}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Confirm realization" })).toBeTruthy();
+    expect(screen.getByText("target to baseline")).toBeTruthy();
+    expect(screen.getAllByText(longTitle).some((node) => node.className.includes("review-title"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Gateway edge/ }));
+    expect(button("Accept edge")).toBeTruthy();
+    fireEvent.click(button("Edge 1"));
+    expect(screen.queryByText(longTitle)).toBeNull();
+    expect(screen.getAllByText("Gateway edge").length).toBeGreaterThan(0);
+    expect(document.querySelector(".review-split")).toBeTruthy();
+  });
+
+  it("keeps the list and the detail side by side in the layout rules", () => {
+    const css = readFileSync(resolve("src/views/review/review.css"), "utf8");
+    expect(css).toContain("grid-template-columns: minmax(320px, min(46%, 720px)) minmax(360px, 1fr)");
+    expect(css).toContain("min-width: 680px");
+    expect(css).toContain("max-width: 760px");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+  });
+
+  it("follows the highlight accent and keeps evidence text functional", async () => {
+    const css = readFileSync(resolve("src/views/review/review.css"), "utf8");
+    expect(css).not.toContain("charts-orange");
+    expect(css).toContain("color: var(--cai-highlight, var(--vscode-focusBorder))");
+    expect(css).toContain("border-left: 2px solid var(--vscode-textLink-foreground, var(--vscode-panel-border, transparent))");
+    const evidenceRef = css.slice(css.indexOf(".review-evidence-ref"), css.indexOf(".review-evidence-text"));
+    expect(evidenceRef).not.toContain("cai-highlight");
+    const why = css.slice(css.indexOf(".review-why {"), css.indexOf(".review-why {") + 160);
+    expect(why).toContain("color: var(--vscode-foreground)");
+    expect(why).not.toContain("cai-highlight");
+    render(
+      <View
+        caller={caller({
+          items: [
+            item({
+              id: "edge:EDG-a1b2c3d4-e5f6",
+              kind: "edge",
+              title: "Gateway edge",
+              confidence: 0.82,
+              evidence: ["jira/PAY-2210: Epic merged."],
+              proposal: { type: "DEPENDS_ON" },
+            }),
+          ],
+        })}
+      />,
+    );
+    const ref = await screen.findByText("jira/PAY-2210");
+    expect(ref.className).toContain("cai-ref");
+    expect(screen.getByText("Epic merged.").className).toContain("review-evidence-text");
+    expect(screen.getByText("Epic merged.").className).not.toContain("cai-ref");
+    const changed = screen.getAllByText(/Front matter stays unchanged/).find((node) => node.className.includes("cai-diff-change"));
+    expect(changed).toBeTruthy();
   });
 });

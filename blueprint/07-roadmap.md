@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-11-25
+last_reviewed: 2026-11-28
 ---
 
 # 07 — Roadmap & Delivery
@@ -285,6 +285,8 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
 
+- **Nov 28, 2026.** Review queue accents follow `studio.highlight_color`. Diff lines use added, removed, and changed text colors. An evidence reference uses the link color.
+- **Nov 28, 2026.** The Review queue list and detail sit side by side. Filter chips show a space before the count. Bulk accept offers 0.80, 0.85, and 0.90. The detail pane keeps the existing decide calls.
 - **Nov 28, 2026.** FEAT-048 is approved. A trusted window starts caid when `cai.autoStart` is true. 02, 05, and 06 match that build.
 - **Nov 28, 2026.** Each domain opens as its own editor tab. The Domains view no longer switches domains inside the page. The Domains page no longer shows a title, a description, or the root folder line.
 - **Nov 28, 2026.** Ingest, Review, Notifications, Working memory, Relation vocabulary, Viewpoints, Health, Front matter, Completeness, Graph explorer, Settings, and Workspace use the shared UI kit. Each view keeps its 02 job. Colors stay on the VS Code theme.

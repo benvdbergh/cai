@@ -207,11 +207,18 @@ export function Meter(props: { value: number; tone: "ok" | "warn" | "fail"; labe
   );
 }
 
+function diffLineClass(line: string): string | undefined {
+  if (line.startsWith("+")) return "cai-diff-add";
+  if (line.startsWith("-")) return "cai-diff-remove";
+  if (line.startsWith("~")) return "cai-diff-change";
+  return undefined;
+}
+
 export function DiffBlock(props: { lines: readonly string[] }): ReactElement {
   return (
     <pre className="cai-diff">
       {props.lines.map((line, index) => (
-        <div key={`${index}-${line}`} className={line.startsWith("+") ? "cai-diff-add" : undefined}>
+        <div key={`${index}-${line}`} className={diffLineClass(line)}>
           {line}
         </div>
       ))}

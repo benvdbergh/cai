@@ -182,6 +182,18 @@
   color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-testing-iconPassed));
 }
 
+.cai-diff-remove {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-editorError-foreground));
+}
+
+.cai-diff-change {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorWarning-foreground));
+}
+
+.cai-ref {
+  color: var(--vscode-textLink-foreground);
+}
+
 .cai-drop {
   padding: 16px;
   border: 1px dashed var(--vscode-panel-border, var(--vscode-widget-border, transparent));
