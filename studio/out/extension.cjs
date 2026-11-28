@@ -8277,15 +8277,32 @@ function checkoutScript(extensionPath, kind2) {
   const script = node_path.resolve(extensionPath, "..", kind2, "main.ts");
   return node_fs.existsSync(script) ? script : void 0;
 }
-function serveLaunch(extensionPath, workspace) {
+function hostRuntime(input) {
+  if (!input.electron) return input.execPath;
+  return input.nodeOnPath && input.nodeOnPath.length > 0 ? input.nodeOnPath : "node";
+}
+function nodeOnPath() {
+  try {
+    const finder = process.platform === "win32" ? "where.exe" : "which";
+    const out = node_child_process.execFileSync(finder, ["node"], { encoding: "utf8", windowsHide: true });
+    return out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+  } catch {
+    return void 0;
+  }
+}
+function defaultRuntime() {
+  const electron = process.versions.electron !== void 0;
+  return hostRuntime({ electron, execPath: process.execPath, nodeOnPath: electron ? nodeOnPath() : void 0 });
+}
+function serveLaunch(extensionPath, workspace, command = defaultRuntime()) {
   const script = checkoutScript(extensionPath, "cli");
-  if (script) return { command: process.execPath, args: [script, "serve", "--workspace", workspace] };
+  if (script) return { command, args: [script, "serve", "--workspace", workspace] };
   return { command: "cai", args: ["serve", "--workspace", workspace] };
 }
-function mcpLaunch(extensionPath, workspace) {
+function mcpLaunch(extensionPath, workspace, command = defaultRuntime()) {
   const args = workspace ? ["--workspace", workspace] : [];
   const script = checkoutScript(extensionPath, "mcp");
-  if (script) return { command: process.execPath, args: [script, ...args] };
+  if (script) return { command, args: [script, ...args] };
   return { command: "cai-mcp", args };
 }
 function readSessionRecord(workspace) {
@@ -9795,7 +9812,9 @@ async function startDetachedCaid(workspace, launch, timeoutMs = START_TIMEOUT_MS
   const fd = node_fs.openSync(logFile, "a");
   let exited;
   try {
-    const child = node_child_process.spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = node_child_process.spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true, env });
     child.once("exit", (code) => exited = code);
     child.unref();
   } finally {

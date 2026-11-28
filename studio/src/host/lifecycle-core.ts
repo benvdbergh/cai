@@ -1,4 +1,5 @@
 // Studio caid lifecycle decisions (FEAT-048). This module does not import VS Code.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parse } from "yaml";
@@ -204,18 +205,40 @@ export function checkoutScript(extensionPath: string, kind: "cli" | "mcp"): stri
   return existsSync(script) ? script : undefined;
 }
 
+/** Command that can load a native Node module. The editor executable cannot. */
+export function hostRuntime(input: { electron: boolean; execPath: string; nodeOnPath?: string }): string {
+  if (!input.electron) return input.execPath;
+  return input.nodeOnPath && input.nodeOnPath.length > 0 ? input.nodeOnPath : "node";
+}
+
+/** The first `node` binary on PATH, when the host can see one. */
+export function nodeOnPath(): string | undefined {
+  try {
+    const finder = process.platform === "win32" ? "where.exe" : "which";
+    const out = execFileSync(finder, ["node"], { encoding: "utf8", windowsHide: true });
+    return out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+  } catch {
+    return undefined;
+  }
+}
+
+function defaultRuntime(): string {
+  const electron = process.versions.electron !== undefined;
+  return hostRuntime({ electron, execPath: process.execPath, nodeOnPath: electron ? nodeOnPath() : undefined });
+}
+
 /** The serve command for this extension folder and workspace. */
-export function serveLaunch(extensionPath: string, workspace: string): { command: string; args: string[] } {
+export function serveLaunch(extensionPath: string, workspace: string, command = defaultRuntime()): { command: string; args: string[] } {
   const script = checkoutScript(extensionPath, "cli");
-  if (script) return { command: process.execPath, args: [script, "serve", "--workspace", workspace] };
+  if (script) return { command, args: [script, "serve", "--workspace", workspace] };
   return { command: "cai", args: ["serve", "--workspace", workspace] };
 }
 
 /** The MCP registration for this extension folder and workspace. */
-export function mcpLaunch(extensionPath: string, workspace: string | undefined): { command: string; args: string[] } {
+export function mcpLaunch(extensionPath: string, workspace: string | undefined, command = defaultRuntime()): { command: string; args: string[] } {
   const args = workspace ? ["--workspace", workspace] : [];
   const script = checkoutScript(extensionPath, "mcp");
-  if (script) return { command: process.execPath, args: [script, ...args] };
+  if (script) return { command, args: [script, ...args] };
   return { command: "cai-mcp", args };
 }
 

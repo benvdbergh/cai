@@ -64,7 +64,7 @@ class Component extends DCLogic {
         { region: 'Health checks', api: 'DiagnosticCollection', how: 'Front matter and model errors and warnings appear in the Problems panel and inline in notes and model files.', change: 'Keeps the Health overview tab as the summary view.' },
         { region: 'Diff before writing', api: 'vscode.diff command', how: 'Ingest plans, model changes, settings and diagram edits open in the built-in diff editor before they are written.', change: 'Uses the built-in diff editor instead of the mock diff panels.' },
         { region: 'Restore prompt', api: 'window.showWarningMessage (modal)', how: 'A restore runs with caid stopped and replaces the live database from a backup. The replaced database is kept as .state/db.replaced.', change: 'Uses a modal message instead of an in-page dialog.' },
-        { region: 'MCP registration', api: 'lm.registerMcpServerDefinitionProvider', how: 'The extension registers the CAI MCP server for the resolved workspace and passes --workspace. A checkout registers the current executable and mcp/main.ts. An installed extension registers cai-mcp.', change: 'No prototype counterpart. Agents in the IDE get the same tools as every other agent.' }
+        { region: 'MCP registration', api: 'lm.registerMcpServerDefinitionProvider', how: 'The extension registers the CAI MCP server for the resolved workspace and passes --workspace. A checkout inside the editor registers the Node binary on PATH and mcp/main.ts. Do not use the editor executable. An installed extension registers cai-mcp.', change: 'No prototype counterpart. Agents in the IDE get the same tools as every other agent.' }
       ]
     };
   }

@@ -164,7 +164,7 @@ The platform ships agent-neutral instruction files; thin adapters generate each 
 - Git hooks: post-commit, post-merge and post-checkout call `cai ingest run`; pre-commit calls `cai check --staged`.
 - Session recorder: the agent's hook events call `cai session record`, which appends touched paths and graph calls to `.state/sessions/`; no file contents are stored.
 - The OS scheduler calls `cai run` and `cai ingest run` one-shot.
-- The Studio registers the MCP server in the IDE it runs in. The registration uses the resolved workspace and passes `--workspace`. A checkout registers the current executable and `mcp/main.ts`. An installed extension registers `cai-mcp`.
+- The Studio registers the MCP server in the IDE it runs in. The registration uses the resolved workspace and passes `--workspace`. A checkout outside the editor registers the current executable and `mcp/main.ts`. A checkout inside the editor registers the Node binary on PATH and `mcp/main.ts`. Do not use the editor executable. An installed extension registers `cai-mcp`.
 
 ## 15. Error handling and constraints
 

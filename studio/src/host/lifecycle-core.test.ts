@@ -11,6 +11,7 @@ import {
   PROBLEMS_COMMAND,
   readSessionRecord,
   selectWorkspaceRoot,
+  hostRuntime,
   serveLaunch,
   serviceActionItems,
   serviceActionLabel,
@@ -130,6 +131,15 @@ describe("FEAT-048 spawn and MCP commands", () => {
     const launch = serveLaunch(extension, "C:/workspaces/acme");
     expect(launch.command).toBe(process.execPath);
     expect(launch.args).toEqual([resolve(root, "cli", "main.ts"), "serve", "--workspace", "C:/workspaces/acme"]);
+  });
+
+  it("uses the Node binary on PATH when the host is the editor", () => {
+    // covers: AC-048.21
+    expect(hostRuntime({ electron: true, execPath: "C:/Cursor/Cursor.exe", nodeOnPath: "C:/Program Files/nodejs/node.exe" })).toBe(
+      "C:/Program Files/nodejs/node.exe",
+    );
+    expect(hostRuntime({ electron: true, execPath: "C:/Cursor/Cursor.exe" })).toBe("node");
+    expect(hostRuntime({ electron: false, execPath: "C:/node/node.exe", nodeOnPath: "C:/other/node.exe" })).toBe("C:/node/node.exe");
   });
 
   it("starts an installed extension with cai serve", () => {

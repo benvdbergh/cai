@@ -99,7 +99,9 @@ export async function startDetachedCaid(workspace: string, launch: ServeLaunch, 
   const fd = openSync(logFile, "a");
   let exited: number | null | undefined;
   try {
-    const child = spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(launch.command, launch.args, { detached: true, stdio: ["ignore", fd, fd], windowsHide: true, env });
     child.once("exit", (code) => (exited = code));
     child.unref();
   } finally {

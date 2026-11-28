@@ -60,7 +60,7 @@ An untrusted window does not start caid.
 6. Do not start caid when the window is untrusted. Do not start caid when `cai.autoStart` is false. Do not start caid when `.state/caid.json` has a live pid for this workspace.
 7. Do not start caid when another workspace holds this workspace's caid port. The default port is 7421.
 8. Start caid with the existing detached starter. Wait until the session file is live. The wait is at most 60 seconds. Write the log to `.state/logs/caid.log`.
-9. In a checkout, start `cli/main.ts` with the current executable. The arguments are `serve` and `--workspace`. The parent of the extension folder is a checkout when it contains `cli/main.ts`.
+9. In a checkout, start `cli/main.ts` with Node. Outside the editor, use the current executable. Inside the editor, use the Node binary on PATH. Do not use the editor executable. The arguments are `serve` and `--workspace`. The parent of the extension folder is a checkout when it contains `cli/main.ts`.
 10. In an installed extension, start `cai serve --workspace <workspace>` when `cai` is on PATH.
 11. Starting `cli/main.ts` from a checkout is temporary. A later public package can replace that command. This feature does not add a package registry.
 12. Show `CAI: <name> · caid running` or `CAI: <name> · caid unreachable`. Say running only when the pid is alive and `GET /workspace` returns 200.
@@ -72,7 +72,7 @@ An untrusted window does not start caid.
 18. When the pid is still alive, kill the process. Wait up to 2 seconds. When the pid is gone, delete a leftover `.state/caid.json`. Do not delete the file while the pid is alive. Do not delete the database lock. The next start reclaims a dead lock.
 19. Use this folder stops the other caid and starts this workspace. Do not start this workspace when the other pid is still alive.
 20. Register MCP for the resolved workspace. Pass `--workspace` for that path. Do not pass the first open folder when it is not that workspace. Do not pass `--no-start`.
-21. In a checkout, register the current executable and `mcp/main.ts`. In an installed extension, register `cai-mcp`. cai-mcp still starts caid on the first tool call when no session exists.
+21. In a checkout outside the editor, register the current executable and `mcp/main.ts`. Inside the editor, register the Node binary on PATH and `mcp/main.ts`. Do not use the editor executable. In an installed extension, register `cai-mcp`. cai-mcp still starts caid on the first tool call when no session exists.
 
 ## Acceptance criteria
 
@@ -83,7 +83,7 @@ An untrusted window does not start caid.
 - AC-048.5: Given one workspace, one other workspace, and a folder that is not a workspace, when the active editor is inside one workspace, then the Studio selects that workspace and leaves the other folders open.
 - AC-048.6: Given the active editor outside every workspace, when the Studio resolves a workspace, then it selects the first matching root.
 - AC-048.7: Given an open parent of a workspace, when the Studio resolves a workspace, then it does not select that workspace. Given the workspace folder or a folder inside it, then it does.
-- AC-048.8: Given a checkout, when the Studio starts caid, then the command is the current executable and the arguments are `cli/main.ts`, `serve`, and `--workspace`.
+- AC-048.8: Given a checkout outside the editor, when the Studio starts caid, then the command is the current executable and the arguments are `cli/main.ts`, `serve`, and `--workspace`.
 - AC-048.9: Given an installed extension, when the Studio starts caid, then the command is `cai serve` with `--workspace`.
 - AC-048.10: Given the status item, when the user selects it, then the actions are Start, Stop, Restart, and Problems.
 - AC-048.11: Given Problems, when the user selects it, then the Problems panel receives focus.
@@ -96,6 +96,7 @@ An untrusted window does not start caid.
 - AC-048.18: Given an installed extension and a resolved workspace, when the Studio registers MCP, then the command is `cai-mcp` and the args are `--workspace` for that path. The args do not contain `--no-start`.
 - AC-048.19: Given the extension manifest, when a user has not changed the setting, then `cai.autoStart` defaults to true.
 - AC-048.20: Given Windows, when the Studio stops a caid it can reach, then it sends `POST /control/stop` with the session token and does not send `SIGTERM` as the graceful stop. A wrong token gets 401. The path is not an MCP tool.
+- AC-048.21: Given a checkout inside the editor, when the Studio starts caid or registers MCP, then the command is the Node binary on PATH and not the editor executable.
 
 ## Open questions
 
