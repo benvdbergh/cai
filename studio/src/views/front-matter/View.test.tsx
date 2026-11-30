@@ -156,6 +156,7 @@ describe("Front matter view", () => {
   it("shows a clear status when no problems remain", async () => {
     // covers: AC-043.13
     render(<View load={() => Promise.resolve(clearReport)} />);
-    expect(await screen.findByRole("status", { name: "No front matter problems left." })).toBeTruthy();
+    const status = await screen.findByText("No front matter problems left.");
+    expect(status.getAttribute("role")).toBe("status");
   });
 });

@@ -36,6 +36,22 @@ describe("preview", () => {
     expect(await screen.findByText("Domain strategy")).toBeTruthy();
   });
 
+  it("passes the filter like the webview does", async () => {
+    function Filtered(props: { domainId?: string; initialId?: string }) {
+      return (
+        <p>
+          domain {props.domainId ?? "none"} viewpoint {props.initialId ?? "none"}
+        </p>
+      );
+    }
+    const load = async () => ({ default: Filtered });
+    const first = render(<PreviewApp search="?view=completeness&filter=strategy" loadView={load} />);
+    expect(await screen.findByText("domain strategy viewpoint none")).toBeTruthy();
+    first.unmount();
+    render(<PreviewApp search="?view=viewpoints&filter=vp-1" loadView={load} />);
+    expect(await screen.findByText("domain none viewpoint vp-1")).toBeTruthy();
+  });
+
   it("loads the view named by the query", async () => {
     function Review() {
       return <p>Review body</p>;

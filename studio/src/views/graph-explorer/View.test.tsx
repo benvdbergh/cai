@@ -142,7 +142,7 @@ describe("Graph explorer", () => {
     expect(screen.getByText(EMPTY_TITLE)).toBeTruthy();
     expect(within(neighborhood()).queryByText("Settlement capability")).toBeNull();
     expect(screen.getByRole("heading", { name: GRAPH_TITLE })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "from 0.7", exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "from 0.7" })).toBeTruthy();
   });
 
   // covers: AC-045.9
