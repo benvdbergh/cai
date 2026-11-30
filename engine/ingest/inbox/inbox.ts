@@ -1,7 +1,7 @@
 // Inbox classification (FEAT-029; 01 · Everyday sorting, 01 · Items, batches and undo).
 // A text file in a watched folder is one item. Items are derived. This module does not move files.
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { normalizeFolder } from "../../../connectors/vault/config.ts";
 import { isTextFile } from "../parse.ts";
@@ -91,6 +91,23 @@ export function resolveWatchFolders(input: Pick<InboxRequest, "watchFolders" | "
   return [...DEFAULT_WATCH_FOLDERS];
 }
 
+/** Refuse a watched folder when it, or a folder along its path, is a symbolic link or a junction (FEAT-029 behaviour 9). */
+async function checkRealFolder(vaultRoot: string, folder: string): Promise<void> {
+  let abs = vaultRoot;
+  for (const part of folder.split("/")) {
+    abs = join(abs, part);
+    let info;
+    try {
+      info = await lstat(abs);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return;
+      throw e;
+    }
+    if (info.isSymbolicLink()) throw new InboxError(`The watched folder ${folder} is a link or a junction, or is inside one. Use a real folder in the vault.`);
+  }
+}
+
 async function textFiles(vaultRoot: string, folder: string): Promise<string[]> {
   const abs = join(vaultRoot, ...folder.split("/"));
   let entries;
@@ -127,6 +144,7 @@ function itemFrom(path: string, result: Classification): InboxItem {
 /** List inbox items. Read each watched text file. Do not move a file. */
 export async function listInbox(request: InboxRequest): Promise<InboxItem[]> {
   const folders = resolveWatchFolders(request);
+  for (const folder of folders) await checkRealFolder(request.vaultRoot, folder);
   const paths = [...new Set((await Promise.all(folders.map((folder) => textFiles(request.vaultRoot, folder)))).flat())].sort();
   const items: InboxItem[] = [];
   for (const path of paths) {
@@ -152,6 +170,7 @@ export async function pasteInbox(request: PasteRequest): Promise<InboxItem[]> {
   if (request.text.trim() === "") throw new InboxError("Pasted text is empty.");
   const folder = resolveWatchFolders(request)[0];
   if (folder === undefined) throw new InboxError("No watched folder is set.");
+  await checkRealFolder(request.vaultRoot, folder);
   const path = `${folder}/${pasteName(request.now?.() ?? new Date())}`;
   const abs = join(request.vaultRoot, ...path.split("/"));
   await mkdir(dirname(abs), { recursive: true });

@@ -54,6 +54,8 @@ export interface OpenOptions {
    * without it, the extensions are installed from the vendor's extension server (07 · A9).
    */
   extensionDir?: string;
+  /** Time limit for each extension download; default EXTENSION_INSTALL_TIMEOUT_MS. */
+  installTimeoutMs?: number;
   /** Buffer pool size in bytes; the database's default when omitted. */
   bufferPoolBytes?: number;
 }
@@ -179,15 +181,15 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   async run(cypher: string, params?: Params): Promise<Row[]> {
-    let result;
-    if (params && Object.keys(params).length > 0) {
-      const ps = await this.conn.prepare(cypher);
-      if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
-      result = await this.conn.execute(ps, params as never);
-    } else {
-      result = await this.conn.query(cypher);
-    }
-    return drain(result);
+    if (params && Object.keys(params).length > 0) return this.runOne(cypher, params);
+    return drain(await this.conn.query(cypher));
+  }
+
+  /** Exactly one statement: `prepare` refuses a text that holds several. */
+  private async runOne(cypher: string, params: Params): Promise<Row[]> {
+    const ps = await this.conn.prepare(cypher);
+    if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
+    return drain(await this.conn.execute(ps, params as never));
   }
 
   private async transaction(steps: () => Promise<void>): Promise<void> {
@@ -580,6 +582,21 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  countUse(id: string, lastSeen: string): Promise<number> {
+    return this.serial(async () => {
+      const g = (await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id }))[0];
+      if (!g) throw new StoreError("not-found", `Node "${id}" does not exist.`);
+      const typed = g.layer === "working" ? undefined : g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
+      const set = "SET n.use_count = coalesce(n.use_count, 0) + 1, n.last_seen = timestamp($at) RETURN n.use_count AS n";
+      let count = 0;
+      await this.transaction(async () => {
+        if (typed) await this.run(`MATCH (n:${ident(typed)} {id: $id}) ${set}`, { id, at: lastSeen });
+        count = toNumber((await this.run(`MATCH (n:Node {id: $id}) ${set}`, { id, at: lastSeen }))[0]?.n) ?? 0;
+      });
+      return count;
+    });
+  }
+
   updateEdge(id: string, patch: EdgePatch): Promise<void> {
     return this.serial(async () => {
       const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->() RETURN a.id AS from, e.type AS type, e.layer AS layer, e.props AS props", { id });
@@ -836,7 +853,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       await this.run("BEGIN TRANSACTION READ ONLY");
       let rows: Row[];
       try {
-        rows = await this.run(cypher, params);
+        rows = await this.runOne(cypher, params);
         await this.run("COMMIT");
       } catch (e) {
         await this.run("ROLLBACK").catch(() => undefined);
@@ -921,16 +938,36 @@ function genericIgnored(raw: unknown): boolean {
   return (JSON.parse(raw) as Record<string, unknown>).ignored === true;
 }
 
+/** How long the first open waits for the vendor's extension server (06 · Network). */
+export const EXTENSION_INSTALL_TIMEOUT_MS = 60_000;
+
+/** Reject with "no answer" after `ms`. The call itself cannot be cancelled. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error(`no answer within ${Math.round(ms / 1000)} seconds`)), ms);
+    timer.unref();
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Load the vector and full-text extensions on a connection, or throw StoreError("extension"). */
 export async function loadExtensions(conn: InstanceType<typeof lbug.Connection>, options: OpenOptions = {}): Promise<void> {
   const extDir = options.extensionDir ?? defaultExtensionDir();
   for (const name of ["vector", "fts"] as const) {
-    try {
-      if (extDir) await runRaw(conn, `LOAD EXTENSION ${quote(extensionPath(extDir, name))}`);
-      else {
-        await runRaw(conn, `INSTALL ${name}`);
-        await runRaw(conn, `LOAD EXTENSION ${name}`);
+    if (!extDir) {
+      try {
+        await within(runRaw(conn, `INSTALL ${name}`), options.installTimeoutMs ?? EXTENSION_INSTALL_TIMEOUT_MS);
+      } catch (e) {
+        throw new StoreError(
+          "extension",
+          `Could not download the ${name} extension from extension.ladybugdb.com: ${(e as Error).message}. ` +
+            "Allow that server, or set CAI_LBUG_EXTENSION_DIR to a folder with local builds of the extensions.",
+        );
       }
+    }
+    try {
+      await runRaw(conn, extDir ? `LOAD EXTENSION ${quote(extensionPath(extDir, name))}` : `LOAD EXTENSION ${name}`);
     } catch (e) {
       throw new StoreError("extension", `Could not load the ${name} extension: ${(e as Error).message}`);
     }
@@ -1004,9 +1041,15 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
     }
     return store;
   } catch (e) {
-    await conn?.close().catch(() => undefined);
-    await db?.close().catch(() => undefined);
-    release();
+    const closed = closeAll(conn, db).finally(release);
+    // A download that timed out may still hold the connection: the lock stays until it closes.
+    if (!(e instanceof StoreError && e.code === "extension")) await closed;
     throw e;
   }
+}
+
+/** Close a connection and its database, ignoring errors. */
+export async function closeAll(conn?: InstanceType<typeof lbug.Connection>, db?: InstanceType<typeof lbug.Database>): Promise<void> {
+  await conn?.close().catch(() => undefined);
+  await db?.close().catch(() => undefined);
 }

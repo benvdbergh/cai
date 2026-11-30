@@ -97,11 +97,15 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
   const title = req.title.trim();
   const live = ["archived"];
 
-  const core = (await store.graph.findNodes({ layer: "core", kind: "entity", name: title, excludeStatus: live }))[0];
-  const working = core ? undefined : (await store.graph.findNodes({ layer: "working", name: title, excludeStatus: live }))[0];
+  const match = async () => {
+    const core = (await store.graph.findNodes({ layer: "core", kind: "entity", name: title, excludeStatus: live }))[0];
+    const working = core ? undefined : (await store.graph.findNodes({ layer: "working", name: title, excludeStatus: live }))[0];
+    return { core, working };
+  };
+  const before = await match();
   let embedding: number[] | undefined;
   let merge: RememberResult["merge_proposal"];
-  if (!core && !working) {
+  if (!before.core && !before.working) {
     // FEAT-019: without a working embedding provider only exact matches resolve.
     if (options.embed) embedding = await options.embed([title, req.summary ?? ""].join("\n").trim()).catch(() => undefined);
     if (embedding) {
@@ -112,8 +116,10 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
     }
   }
 
-  // One transaction: the node (or its use) and its edges are written together.
+  // One transaction: the node (or its use) and its edges are written together. The title is matched
+  // again inside it, so two overlapping calls with one title create one node.
   return store.graph.atomic(async () => {
+    const { core, working } = await match();
     let outcome: RememberResult["outcome"];
     let nodeId: string;
     if (core) {
@@ -162,7 +168,7 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
         }),
       );
     }
-    return { outcome, node_id: nodeId, ...(merge ? { merge_proposal: merge } : {}), edges };
+    return { outcome, node_id: nodeId, ...(merge && outcome === "created" ? { merge_proposal: merge } : {}), edges };
   });
 }
 

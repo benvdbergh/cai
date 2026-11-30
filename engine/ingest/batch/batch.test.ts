@@ -8,6 +8,9 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { validate } from "../../api/schema.ts";
 import { feat026Operations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/feat-026.ts";
 import { ingestBatchHandlers } from "../../caid/routes-026.ts";
+import { gateOperation } from "../../caid/dispatch.ts";
+import { operation } from "../../api/index.ts";
+import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
 import { appendPendingBatch, IngestBatchError, listIngestBatches, recordIngestBatch, revertIngestBatch, type IngestBatchRecord } from "./batch.ts";
 
 const platform = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -53,7 +56,9 @@ const note = (title: string, summary: string) =>
   `---\ntitle: ${title}\nnote_kind: note\nstatus: active\nsummary: ${summary}\n---\n\n# ${title}\n\nFictional harbor text.\n`;
 
 function handlers(repo: string) {
-  return ingestBatchHandlers({ workspaceDir: repo });
+  const autonomy = new AutonomyGate(readAutonomySettings({}), join(repo, ".state", "logs", "actions.jsonl"));
+  const routes = ingestBatchHandlers({ workspaceDir: repo });
+  return Object.fromEntries(Object.entries(routes).map(([id, route]) => [id, gateOperation(operation(id), route, autonomy)]));
 }
 
 const caller = { query: {}, body: {}, actor: "user" as const };
@@ -208,9 +213,12 @@ describe("ingest batches (FEAT-026)", () => {
   it("refuses a revert when a vault file has uncommitted changes", async () => {
     // covers: AC-026.8
     const repo = fixture();
+    put(repo, "vault/ops/berth.md", note("Berth list", "Berth list"));
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "Add the berth note.");
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
     recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
-    writeFileSync(join(repo, "README.md"), "Northwind fixture changed\n");
+    writeFileSync(join(repo, "vault", "ops", "berth.md"), note("Berth list", "Berth list changed"));
     const head = git(repo, "rev-parse", "HEAD");
     const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
 
@@ -218,7 +226,123 @@ describe("ingest batches (FEAT-026)", () => {
 
     expect(git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")).toBe(file);
-    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("Northwind fixture changed\n");
+    expect(readFileSync(join(repo, "vault", "ops", "berth.md"), "utf8")).toContain("Berth list changed");
+  });
+
+  it("reverts when only a workspace file outside the vault has changes", async () => {
+    // covers: AC-026.8
+    const repo = fixture();
+    writeFileSync(join(repo, "workspace.yaml"), "name: northwind\n");
+    git(repo, "add", "workspace.yaml");
+    git(repo, "commit", "-q", "-m", "Add the workspace file.");
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    writeFileSync(join(repo, "workspace.yaml"), "name: northwind\nvalidation:\n  enforced_folders: [ops]\n");
+    writeFileSync(join(repo, "README.md"), "Northwind fixture changed\n");
+
+    const result = await revert(repo, "batch-dock");
+
+    expect(result.batch.revertedAt).toEqual(expect.any(String));
+    expect(existsSync(join(repo, "vault", "ops", "dock.md"))).toBe(false);
+    expect(readFileSync(join(repo, "workspace.yaml"), "utf8")).toContain("enforced_folders");
+  });
+
+  it("normalizes batch paths from the file, and a later directory entry blocks the revert", async () => {
+    const repo = fixture();
+    put(repo, "vault/ops/harbor.md", note("Harbor watch", "Harbor watch"));
+    const first = recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/ops/harbor.md"] });
+    const stored = JSON.parse(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")) as IngestBatchRecord[];
+    const edited = [
+      { ...stored[0]!, files: ["vault/./ops//harbor.md"] },
+      { id: "batch-dir", files: ["vault\\ops\\"], commit: first.commit, createdAt: "2026-11-28T00:00:00.000Z" },
+    ];
+    writeFileSync(join(repo, ".state", "ingest-batches.json"), `${JSON.stringify(edited)}\n`);
+
+    expect(listIngestBatches(repo).map((batch) => batch.files)).toEqual([["vault/ops/harbor.md"], ["vault/ops"]]);
+    await expect(revert(repo, "batch-harbor")).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("later batch batch-dir") });
+
+    writeFileSync(join(repo, ".state", "ingest-batches.json"), `${JSON.stringify([{ ...stored[0]!, files: ["../outside.md"] }])}\n`);
+    expect(() => listIngestBatches(repo)).toThrow(/Batch record 0/);
+  });
+
+  it("ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment", () => {
+    const repo = fixture();
+    const other = fixture();
+    const otherHead = git(other, "rev-parse", "HEAD");
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+    process.env.GIT_DIR = join(other, ".git");
+    process.env.GIT_WORK_TREE = repo;
+    process.env.GIT_INDEX_FILE = join(other, ".git", "index");
+    let record: IngestBatchRecord;
+    try {
+      record = recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(git(repo, "rev-parse", "HEAD")).toBe(record.commit);
+    expect(git(other, "rev-parse", "HEAD")).toBe(otherHead);
+  });
+
+  it("runs the batch commit without the workspace hooks", () => {
+    const repo = fixture();
+    const hooks = join(repo, "hooks");
+    mkdirSync(hooks);
+    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    git(repo, "config", "core.hooksPath", hooks);
+    put(repo, "vault/ops/probe.md", note("Probe", "Probe"));
+    git(repo, "add", "vault/ops/probe.md");
+    expect(() => git(repo, "commit", "-q", "-m", "Probe the hook.")).toThrow();
+    git(repo, "reset", "-q");
+    rmSync(join(repo, "vault", "ops", "probe.md"));
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+
+    const record = recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+
+    expect(git(repo, "rev-parse", "HEAD")).toBe(record.commit);
+  });
+
+  it("keeps the revert commit and reports the failure when the batch file cannot be written", async () => {
+    const repo = fixture();
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    const head = git(repo, "rev-parse", "HEAD");
+    const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
+    mkdirSync(join(repo, ".state", `ingest-batches.json.${process.pid}.tmp`));
+
+    await expect(revert(repo, "batch-dock")).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("reverts batch batch-dock") });
+
+    expect(git(repo, "rev-parse", "HEAD^")).toBe(head);
+    expect(existsSync(join(repo, "vault", "ops", "dock.md"))).toBe(false);
+    expect(git(repo, "status", "--porcelain", "--", "vault")).toBe("");
+    expect(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")).toBe(file);
+  });
+
+  it("keeps the batch commit when the batch file cannot be written", () => {
+    const repo = fixture();
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    mkdirSync(join(repo, ".state", `ingest-batches.json.${process.pid}.tmp`), { recursive: true });
+
+    expect(() => recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] })).toThrow(/holds batch batch-dock/);
+
+    expect(git(repo, "log", "-1", "--format=%B")).toContain("CAI-Batch: batch-dock");
+    expect(existsSync(join(repo, "vault", "ops", "dock.md"))).toBe(true);
+  });
+
+  it("says Nothing changed only when Git left HEAD and the vault as they were", async () => {
+    const repo = fixture();
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    const head = git(repo, "rev-parse", "HEAD");
+    writeFileSync(join(repo, ".git", "index.lock"), "");
+
+    await expect(revert(repo, "batch-dock")).rejects.toMatchObject({ code: "conflict", message: "Git cannot revert that batch. Nothing changed." });
+
+    rmSync(join(repo, ".git", "index.lock"));
+    expect(git(repo, "rev-parse", "HEAD")).toBe(head);
   });
 
   it("refuses the CAI platform repository before Git runs", async () => {

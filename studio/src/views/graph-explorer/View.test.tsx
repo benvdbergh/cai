@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { caidUnreachableContent } from "../../ui/states.tsx";
 import {
   CHANNELS_ID,
@@ -17,6 +18,7 @@ import { EMPTY_TITLE, GRAPH_TITLE, LOADING_LABEL, NO_PATH, NOT_VIEWPOINT, View }
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  resetCaidBridge();
 });
 
 function neighborhood(): HTMLElement {
@@ -28,7 +30,8 @@ function pathRegion(): HTMLElement {
 }
 
 function clickExact(name: string): void {
-  fireEvent.click(screen.getByRole("button", { name, exact: true }));
+  // A string name matches the whole accessible name.
+  fireEvent.click(screen.getByRole("button", { name }));
 }
 
 describe("Graph explorer", () => {
@@ -164,5 +167,13 @@ describe("Graph explorer", () => {
     render(<View />);
     fireEvent.click(screen.getByRole("button", { name: "Open note" }));
     expect(screen.getByRole("status").textContent).toContain("Open note vault/systems/ledger-service.md.");
+  });
+
+  it("asks the host to open the note", () => {
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: "Open note" }));
+    expect(postMessage).toHaveBeenCalledWith({ type: "cai-open-note", path: "vault/systems/ledger-service.md" });
   });
 });

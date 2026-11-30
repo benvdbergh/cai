@@ -11,7 +11,8 @@ import { mintId } from "../../graph/ids.ts";
 import { DEFAULT_GRAPH_SETTINGS, proposeEdge } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import { newNoteId, WRITER } from "../ingest.ts";
-import { recordIngestBatch } from "../batch/batch.ts";
+import { appendPendingBatch, IngestBatchError, recordIngestBatch } from "../batch/batch.ts";
+import { frontMatterClose } from "../parse.ts";
 import type { NodeInput, Store, StoredNode } from "../../store/index.ts";
 import { planVault, type PlanOptions } from "./plan.ts";
 import type { IngestBatchRecord, LinkProposal, PlanNote, PlanReport } from "./types.ts";
@@ -60,11 +61,8 @@ export function renderNote(original: string, fm: Record<string, unknown>): strin
   const nl = original.includes("\r\n") ? "\r\n" : "\n";
   const text = original.replace(/^\uFEFF/, "");
   const lines = text.split(/\r?\n/);
-  let body = lines;
-  if (lines[0]?.trim() === "---") {
-    const close = lines.findIndex((line, i) => i > 0 && (line.trim() === "---" || line.trim() === "..."));
-    if (close > 0) body = lines.slice(close + 1);
-  }
+  const close = frontMatterClose(lines);
+  const body = close > 0 ? lines.slice(close + 1) : lines;
   const yaml = stringify(fm, { lineWidth: 0 }).replace(/\r?\n$/, "");
   return `---${nl}${yaml.split(/\r?\n/).join(nl)}${nl}---${nl}${body.join(nl)}`;
 }
@@ -230,7 +228,6 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
     const previous = await store.graph.getNode(previousId);
     if (previous?.props.classification_rejected === true) return;
   }
-  const id = previousId ?? newNoteId();
   const props: Record<string, unknown> = queued
     ? { ingest_proposal: { placement: note.placement.value, type: note.type.value, confidence: note.type.confidence } }
     : mark === "ambiguous"
@@ -244,6 +241,13 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
           unclassified: null,
         }
       : { unclassified: true, review_reasons: note.review_reasons, ambiguous_classification: null };
+  // A note in the graph keeps its title, columns and props: only the review keys merge in.
+  // A queued proposal does not change what the graph knows, so it keeps the confidence too.
+  if (previousId) {
+    await store.graph.updateNode(previousId, { props, ...(queued ? {} : { confidence: note.domain.confidence }) });
+    return;
+  }
+  const id = newNoteId();
   const input: NodeInput = {
     id,
     kind: "note",
@@ -258,10 +262,25 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
     props,
     note: { path: note.path },
   };
-  if (previousId) await store.graph.replaceNode(input);
-  else {
-    await store.graph.writeNode(input);
-    existing.set(note.path, id);
+  await store.graph.writeNode(input);
+  existing.set(note.path, id);
+}
+
+/** Refuse the plan before the first move when two notes share a placement or a different file holds one (FEAT-023 behaviour 16). */
+async function checkPlacements(vaultRoot: string, notes: readonly PlanNote[]): Promise<void> {
+  const key = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+  const seen = new Map<string, string>();
+  for (const note of notes) {
+    const dest = note.placement.value;
+    const other = seen.get(key(dest));
+    if (other !== undefined) throw new IngestBatchError("conflict", `${other} and ${note.path} share the placement ${dest}. Apply moved no file.`);
+    seen.set(key(dest), note.path);
+    if (key(dest) === key(note.path)) continue;
+    const taken = await stat(vaultAbs(vaultRoot, dest)).then(
+      () => true,
+      () => false,
+    );
+    if (taken) throw new IngestBatchError("conflict", `A file is already at ${dest}, the placement of ${note.path}. Apply moved no file.`);
   }
 }
 
@@ -334,44 +353,58 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
       await storeWaitingNote(store, note, existing, now, false);
     }
   }
-  for (const note of queueNotes) await storeWaitingNote(store, note, existing, now, true);
+  // The queued proposals are review-queue entries: they are written only when proposals.queue executes.
+  if (options.storeReview !== false) for (const note of queueNotes) await storeWaitingNote(store, note, existing, now, true);
+  await checkPlacements(vault.root, executeNotes);
 
   const written: string[] = [];
   const commitFiles: string[] = [];
   const prepared: Prepared[] = [];
-  for (const note of executeNotes) {
-    const moved = await writePlacement(workspace, vault.root, note);
-    const vaultPath = moved?.vaultPath ?? note.path;
-    if (moved) {
-      written.push(moved.vaultPath);
-      for (const file of moved.files) if (!commitFiles.includes(file)) commitFiles.push(file);
-    }
-    const sourceId = existing.get(note.path);
-    if (sourceId && vaultPath !== note.path) existing.set(vaultPath, sourceId);
-    prepared.push(await prepare(store, vault.root, { ...note, path: vaultPath }, existing));
-  }
-  const knownEntities = new Set<string>();
-  for (const item of prepared) {
-    if (!makesEntity(item.note)) continue;
-    const node = await store.graph.getTypedNode(item.note.entity_id);
-    if (node?.kind === "entity") knownEntities.add(item.note.entity_id);
-  }
-
   const notes_created: string[] = [];
   const entities_created: string[] = [];
-  await store.graph.atomic(async () => {
-    for (const item of prepared) {
-      const created = await writeNoteAndEntity(store, item, now, knownEntities);
-      if (item.createdNote) notes_created.push(item.noteId);
-      if (created && makesEntity(item.note)) entities_created.push(item.note.entity_id);
-    }
-  });
-
   const link_findings: LinkFinding[] = [];
   let links_created = 0;
-  for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings);
+  let batch: IngestBatchRecord | null;
+  try {
+    for (const note of executeNotes) {
+      const moved = await writePlacement(workspace, vault.root, note);
+      const vaultPath = moved?.vaultPath ?? note.path;
+      if (moved) {
+        written.push(moved.vaultPath);
+        for (const file of moved.files) if (!commitFiles.includes(file)) commitFiles.push(file);
+      }
+      const sourceId = existing.get(note.path);
+      if (sourceId && vaultPath !== note.path) existing.set(vaultPath, sourceId);
+      prepared.push(await prepare(store, vault.root, { ...note, path: vaultPath }, existing));
+    }
+    const knownEntities = new Set<string>();
+    for (const item of prepared) {
+      if (!makesEntity(item.note)) continue;
+      const node = await store.graph.getTypedNode(item.note.entity_id);
+      if (node?.kind === "entity") knownEntities.add(item.note.entity_id);
+    }
 
-  const batch = commitFiles.length > 0 ? recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;
+    await store.graph.atomic(async () => {
+      for (const item of prepared) {
+        const created = await writeNoteAndEntity(store, item, now, knownEntities);
+        if (item.createdNote) notes_created.push(item.noteId);
+        if (created && makesEntity(item.note)) entities_created.push(item.note.entity_id);
+      }
+      for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings);
+    });
+
+    batch = commitFiles.length > 0 ? recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;
+  } catch (e) {
+    // FEAT-026 behaviour 11: keep the moved files, append a record with commit null, and report the failure.
+    if (commitFiles.length === 0) throw e;
+    let pending: string;
+    try {
+      pending = `Batch ${appendPendingBatch(workspace, commitFiles, new Date(now)).id} lists the moved files with no commit.`;
+    } catch (inner) {
+      pending = `The pending batch record was not written either: ${(inner as Error).message}`;
+    }
+    throw new IngestBatchError("conflict", `Apply did not complete: ${(e as Error).message} ${pending}`);
+  }
   const queued = queueNotes.map((note) => note.path);
   const applied = executeNotes.length > 0;
   return {

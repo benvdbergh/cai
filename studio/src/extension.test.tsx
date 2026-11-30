@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as vscode from "vscode";
@@ -14,6 +14,14 @@ const host = vi.hoisted(() => ({
   failUri: false,
   folders: [{ uri: { fsPath: "C:/workspaces/acme" } }] as { uri: { fsPath: string } }[],
   activeFile: undefined as string | undefined,
+  trusted: true,
+}));
+
+const editor = vi.hoisted(() => ({
+  showTextDocument: vi.fn(async () => undefined),
+  showWarningMessage: vi.fn(async () => undefined),
+  showInformationMessage: vi.fn(async () => undefined),
+  executeCommand: vi.fn(async (_command: string): Promise<unknown> => undefined),
 }));
 
 const live = vi.hoisted(() => ({
@@ -102,8 +110,12 @@ vi.mock("vscode", () => {
           .join("/");
         return { fsPath: text, toString: () => text };
       },
+      file: (fsPath: string) => ({ fsPath, toString: () => fsPath }),
     },
     window: {
+      showTextDocument: editor.showTextDocument,
+      showWarningMessage: editor.showWarningMessage,
+      showInformationMessage: editor.showInformationMessage,
       get activeTextEditor() {
         if (!host.activeFile) return undefined;
         return { document: { uri: { fsPath: host.activeFile, scheme: "file" } } };
@@ -112,8 +124,9 @@ vi.mock("vscode", () => {
         tree = provider;
         return { dispose() {} };
       }),
-      createWebviewPanel: vi.fn(() => {
+      createWebviewPanel: vi.fn((_type: string, title: string) => {
         const panel = {
+          title,
           reveal: vi.fn(),
           dispose() {},
           onDidDispose: vi.fn(() => ({ dispose() {} })),
@@ -143,6 +156,7 @@ vi.mock("vscode", () => {
         handlers.set(id, handler);
         return { dispose() {} };
       }),
+      executeCommand: editor.executeCommand,
     },
     languages: {
       createDiagnosticCollection: vi.fn((name: string) => ({ name, dispose() {} })),
@@ -151,9 +165,16 @@ vi.mock("vscode", () => {
       get workspaceFolders() {
         return host.folders;
       },
-      isTrusted: false,
+      get isTrusted() {
+        return host.trusted;
+      },
       getConfiguration: () => ({
-        get: (key: string) => (key === "studio.highlight_color" ? "#336699" : undefined),
+        get: (key: string) => {
+          if (key === "studio.highlight_color") return "#336699";
+          // Keep a trusted test window from starting a real caid.
+          if (key === "autoStart") return false;
+          return undefined;
+        },
       }),
     },
     lm: {
@@ -180,6 +201,7 @@ describe("extension host", () => {
     tree = undefined;
     mcp = undefined;
     host.failUri = false;
+    host.trusted = true;
     host.folders = [{ uri: { fsPath: "C:/workspaces/acme" } }];
     host.activeFile = undefined;
     live.locateOpenWorkspace.mockReset();
@@ -208,6 +230,13 @@ describe("extension host", () => {
     expect(mcp?.id).toBe("cai");
     const defined = mcp?.provider.provideMcpServerDefinitions() as { label?: string }[] | undefined;
     expect(defined?.[0]?.label).toBe("CAI");
+  });
+
+  it("does not register cai-mcp in an untrusted window", () => {
+    // covers: AC-048.4
+    host.trusted = false;
+    activate(context);
+    expect(mcp).toBeUndefined();
   });
 
   it("registers cai-mcp for the resolved workspace", () => {
@@ -360,6 +389,145 @@ describe("extension host", () => {
     expect(panel?.webview.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: "cai-result", id: 4, down: false, status: 200, body: { name: "cai-vault" } }),
     );
+  });
+
+  it("opens a review note inside the vault and refuses a path outside it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cai-open-note-"));
+    try {
+      mkdirSync(join(root, "vault", "markets"), { recursive: true });
+      writeFileSync(join(root, "vault", "markets", "note.md"), "# Note\n");
+      writeFileSync(join(root, "secret.md"), "outside\n");
+      live.connectedCaid.mockResolvedValue({ name: "acme", path: root, baseUrl: "http://127.0.0.1:7422", token: "abc123token" });
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      editor.showTextDocument.mockClear();
+      editor.showWarningMessage.mockClear();
+      activate(context);
+      handlers.get(COMMANDS.openView)?.("review");
+      const panel = panels.at(-1);
+      await panel?.onMessage?.({ type: "cai-open-note", path: "markets/note.md" });
+      expect(editor.showTextDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ fsPath: join(root, "vault", "markets", "note.md") }),
+        { preview: false },
+      );
+      await panel?.onMessage?.({ type: "cai-open-note", path: "../secret.md" });
+      expect(editor.showTextDocument).toHaveBeenCalledTimes(1);
+      expect(editor.showWarningMessage).toHaveBeenCalledWith("The file ../secret.md is not in the vault or the model folder.");
+      expect(panel?.webview.postMessage).not.toHaveBeenCalled();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("opens a vault/ path, the note of a node, and another view from a fixture view", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cai-open-node-"));
+    try {
+      mkdirSync(join(root, "vault", "systems"), { recursive: true });
+      mkdirSync(join(root, "model"), { recursive: true });
+      writeFileSync(join(root, "vault", "systems", "ledger.md"), "# Ledger\n");
+      writeFileSync(join(root, "model", "expectations.yaml"), "types: []\n");
+      live.connectedCaid.mockResolvedValue({ name: "acme", path: root, baseUrl: "http://127.0.0.1:7422", token: "abc123token" });
+      const fetchMock = vi.fn(async () => ({
+        status: 200,
+        text: async () =>
+          JSON.stringify({ node: { id: "APP-1", kind: "entity" }, notes: [{ id: "NOTE-1", title: "Ledger", path: "systems/ledger.md", role: "primary" }] }),
+      }));
+      vi.stubGlobal("fetch", fetchMock);
+      editor.showTextDocument.mockClear();
+      editor.showWarningMessage.mockClear();
+      activate(context);
+      handlers.get(COMMANDS.openView)?.("notifications");
+      const panel = panels.at(-1);
+      const ledger = expect.objectContaining({ fsPath: join(root, "vault", "systems", "ledger.md") });
+      await panel?.onMessage?.({ type: "cai-open-note", path: "vault/systems/ledger.md" });
+      expect(editor.showTextDocument).toHaveBeenLastCalledWith(ledger, { preview: false });
+      await panel?.onMessage?.({ type: "cai-open-note", node: "APP-1" });
+      expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:7422/node/APP-1", expect.objectContaining({ method: "GET" }));
+      expect(editor.showTextDocument).toHaveBeenCalledTimes(2);
+      expect(editor.showTextDocument).toHaveBeenLastCalledWith(ledger, { preview: false });
+      const before = panels.length;
+      await panel?.onMessage?.({ type: "cai-open-view", view: "viewpoints" });
+      await panel?.onMessage?.({ type: "cai-open-view", view: "not-a-view" });
+      expect(panels.length).toBe(before + 1);
+      expect(panels.at(-1)?.webview.html).toContain('data-view-id="viewpoints"');
+      await panel?.onMessage?.({ type: "cai-call", id: 9, method: "GET", path: "/model" });
+      expect(panel?.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "cai-result", id: 9, down: true }));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("opens a model file read-only and refuses a path that escapes through .. or a junction", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cai-open-model-"));
+    const outside = mkdtempSync(join(tmpdir(), "cai-outside-"));
+    try {
+      mkdirSync(join(root, "vault"), { recursive: true });
+      mkdirSync(join(root, "model", "domains"), { recursive: true });
+      writeFileSync(join(root, "model", "expectations.yaml"), "types: []\n");
+      writeFileSync(join(root, "model", "domains", "systems.md"), "# Systems\n");
+      writeFileSync(join(outside, "secret.md"), "outside\n");
+      writeFileSync(join(root, "secret.md"), "workspace root\n");
+      symlinkSync(outside, join(root, "model", "link"), "junction");
+      live.connectedCaid.mockResolvedValue({ name: "acme", path: root, baseUrl: "http://127.0.0.1:7422", token: "abc123token" });
+      editor.showTextDocument.mockClear();
+      editor.showWarningMessage.mockClear();
+      editor.showInformationMessage.mockClear();
+      editor.executeCommand.mockClear();
+      activate(context);
+      handlers.get(COMMANDS.openView)?.("completeness");
+      const panel = panels.at(-1);
+      await panel?.onMessage?.({ type: "cai-open-note", path: "model/expectations.yaml" });
+      expect(editor.showTextDocument).toHaveBeenCalledTimes(1);
+      expect(editor.executeCommand).toHaveBeenCalledWith("workbench.action.files.setActiveEditorReadonlyInSession");
+      await panel?.onMessage?.({ type: "cai-open-note", path: "model/domains/systems.md" });
+      expect(editor.showTextDocument).toHaveBeenCalledTimes(2);
+      for (const path of ["model/link/secret.md", "model/../secret.md", "vault/../model/expectations.yaml", "model/missing.yaml", "models/expectations.yaml"]) {
+        await panel?.onMessage?.({ type: "cai-open-note", path });
+      }
+      expect(editor.showTextDocument).toHaveBeenCalledTimes(2);
+      expect(editor.showWarningMessage).toHaveBeenCalledTimes(5);
+      editor.executeCommand.mockRejectedValueOnce(new Error("unknown command"));
+      await panel?.onMessage?.({ type: "cai-open-note", path: "model/expectations.yaml" });
+      expect(editor.showInformationMessage).toHaveBeenCalledWith(
+        "model/expectations.yaml opened for editing. This VS Code cannot lock it read-only.",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("passes a filter to the target view and ignores it for a view that takes none", async () => {
+    activate(context);
+    handlers.get(COMMANDS.openView)?.("health");
+    const panel = panels.at(-1);
+    await panel?.onMessage?.({ type: "cai-open-view", view: "completeness", filter: "systems" });
+    const completeness = panels.at(-1);
+    expect(completeness?.webview.html).toContain('data-view-id="completeness"');
+    expect(completeness?.webview.html).toContain('data-filter="systems"');
+    await panel?.onMessage?.({ type: "cai-open-view", view: "completeness", filter: "portfolio" });
+    expect(panels.filter((item) => item.webview.html.includes('data-view-id="completeness"')).length).toBe(1);
+    expect(completeness?.webview.html).toContain('data-filter="portfolio"');
+    expect(completeness?.reveal).toHaveBeenCalled();
+    await panel?.onMessage?.({ type: "cai-open-view", view: "viewpoints", filter: "orphan-processes" });
+    expect(panels.at(-1)?.webview.html).toContain('data-filter="orphan-processes"');
+    await panel?.onMessage?.({ type: "cai-open-view", view: "workspace", filter: "x" });
+    expect(panels.some((item) => item.webview.html.includes('data-filter="x"'))).toBe(false);
+    await panel?.onMessage?.({ type: "cai-open-view", view: "domains", filter: "strategy" });
+    expect(panels.at(-1)?.webview.html).toContain('data-domain-id="strategy"');
+  });
+
+  it("focuses the Problems panel for a Health check and publishes nothing", async () => {
+    activate(context);
+    handlers.get(COMMANDS.openView)?.("health");
+    editor.executeCommand.mockClear();
+    const diagnostics = vi.mocked(vscode.languages.createDiagnosticCollection);
+    diagnostics.mockClear();
+    await panels.at(-1)?.onMessage?.({ type: "cai-show-problems", check: "dangling-references" });
+    expect(editor.executeCommand).toHaveBeenCalledWith("workbench.action.problems.focus");
+    await panels.at(-1)?.onMessage?.({ type: "cai-show-problems", check: "" });
+    expect(editor.executeCommand).toHaveBeenCalledTimes(1);
+    expect(diagnostics).not.toHaveBeenCalled();
   });
 
   it("reads the session again when the first read misses", async () => {

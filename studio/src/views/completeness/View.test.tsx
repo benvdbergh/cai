@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { AGNOSTIC_REPORT, EMPTY_REPORT, FIXTURE } from "./fixture.ts";
 import { headlines } from "./types.ts";
 import { View } from "./View.tsx";
@@ -11,6 +12,7 @@ function strongText(label: string): string {
 
 afterEach(() => {
   cleanup();
+  resetCaidBridge();
 });
 
 describe("Completeness view", () => {
@@ -181,6 +183,28 @@ describe("Completeness view", () => {
       id: "model/expectations.yaml",
       label: "expectations.yaml",
     });
+  });
+
+  it("asks the host to open a jump target and keeps the webview in place", () => {
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View />);
+    const node = screen.getByRole("link", { name: "Open failing nodes APP-00000060-e5f6, Has a source link" });
+    expect(fireEvent.click(node)).toBe(false);
+    expect(fireEvent.click(screen.getAllByRole("link", { name: "Open expectations.yaml" })[0]!)).toBe(false);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: "cai-open-note", node: "APP-00000060-e5f6" },
+      { type: "cai-open-note", path: "model/expectations.yaml" },
+    ]);
+  });
+
+  it("starts on the domain another view asks for", () => {
+    const domain = FIXTURE.domains[1]!;
+    render(<View domainId={domain.id} />);
+    expect(screen.getByText(`Domain: ${domain.title}`)).toBeTruthy();
+    cleanup();
+    render(<View domainId="not-a-domain" />);
+    expect(screen.queryByText(/^Domain: /)).toBeNull();
   });
 
   it("notes realization candidates for review", () => {

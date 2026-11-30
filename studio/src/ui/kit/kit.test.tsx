@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DiffBlock, domainTint, DropZone, Meter, Pill, Segmented } from "./index.tsx";
+import { DiffBlock, domainTint, DropZone, Meter, Pill, SAMPLE_LABEL, SampleNotice, Segmented } from "./index.tsx";
 
 afterEach(() => {
   cleanup();
@@ -39,6 +39,18 @@ describe("ui kit", () => {
     expect(screen.getByText("- removed").className).toBe("cai-diff-remove");
     expect(screen.getByText("~ changed").className).toBe("cai-diff-change");
     expect(screen.getByText("Drop files").textContent).toBe("Drop files");
+  });
+
+  it("prevents the browser default on drag over and drop without a caller handler", () => {
+    render(<DropZone>Drop here</DropZone>);
+    const zone = screen.getByText("Drop here");
+    expect(fireEvent.dragOver(zone)).toBe(false);
+    expect(fireEvent.drop(zone)).toBe(false);
+  });
+
+  it("labels fixture rows as sample data", () => {
+    render(<SampleNotice>No route lists these rows.</SampleNotice>);
+    expect(screen.getByText(`${SAMPLE_LABEL} No route lists these rows.`)).toBeTruthy();
   });
 
   it("cycles chart colors and keeps hex colors out of the kit CSS", () => {

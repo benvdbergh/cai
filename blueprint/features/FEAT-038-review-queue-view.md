@@ -53,7 +53,7 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 29. Send reassign with the chosen domain.
 30. Write that domain on the note.
 31. Do not link the note from this screen.
-32. Show Open the note when the item has a path.
+32. Show Open the note when the item has a path. The host opens the note only when its real path is inside the vault root. The host warns and opens nothing for another path.
 33. Show the confidence choices 0.80, 0.85, and 0.90.
 34. Start the chosen confidence at 0.85.
 35. Label the bulk action with the chosen confidence and the qualifying count.

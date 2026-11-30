@@ -1,6 +1,6 @@
 // Review queue view (FEAT-038). The layout follows design/studio/CAI Studio.html.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { browserCall, CaidError, type CaidMethod } from "../../caid/browser.ts";
+import { browserCall, CaidError, openVaultNote, type CaidMethod } from "../../caid/browser.ts";
 import { DiffBlock, Field, Notice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import "./review.css";
@@ -13,6 +13,8 @@ export const BULK_THRESHOLDS = [0.8, 0.85, 0.9] as const;
 export const DEFAULT_BULK_THRESHOLD = 0.85;
 
 const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
+export const BULK_WHY = "Bulk accept counts edges, promotions, merges, and realizations. It skips notes and model proposals.";
+export const EDIT_WHY = "Edit is not available. No review call stores a new type, folder, or link.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
 
@@ -277,8 +279,9 @@ function candidatesOf(item: ReviewItem): { domain: string; confidence: number }[
   return rows;
 }
 
-function defaultDomain(item: ReviewItem, domains: string[]): string {
-  return text(item.proposal?.domain) ?? candidatesOf(item)[0]?.domain ?? domains[0] ?? "";
+/** Only a proposed domain is preselected. Without one, the user must choose before Reassign is active. */
+function defaultDomain(item: ReviewItem): string {
+  return text(item.proposal?.domain) ?? candidatesOf(item)[0]?.domain ?? "";
 }
 
 function domainOptions(item: ReviewItem, domains: string[]): string[] {
@@ -526,7 +529,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
     pushLog(setLog, line);
   }
 
-  async function commit(id: string, body: DecideBody, fixtureNext: (items: ReviewItem[]) => ReviewItem[]) {
+  async function commit(id: string, body: DecideBody, fixtureNext: (items: ReviewItem[]) => ReviewItem[], done?: string) {
     const current = phaseRef.current;
     if (current.status === "ready" && current.fixture) {
       applyFixture(fixtureNext, "caid is down. The graph was not written.");
@@ -540,6 +543,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
         return;
       }
       await reloadLive();
+      if (done) pushLog(setLog, done);
     } catch (error) {
       pushLog(setLog, errorText(error));
     } finally {
@@ -589,7 +593,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
   const bulkCount = ready ? ready.items.filter((item) => isBulkEligible(item, threshold)).length : 0;
   const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
   const action = selected ? primaryAction(selected) : null;
-  const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected, ready?.domains ?? [])) : "";
+  const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected)) : "";
   const score = selected ? band(selected.confidence, trusted) : null;
 
   const domainName = selected ? text(selected.proposal?.domain) : undefined;
@@ -677,6 +681,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
               >
                 {bulkLabel}
               </button>
+              <p className="review-bulk-hint">{BULK_WHY}</p>
             </div>
             {ready.fixture || log.length > 0 ? (
               <div className="review-notices">
@@ -771,6 +776,11 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
                         value={chosenDomain}
                         onChange={(event) => setDomainChoice((current) => ({ ...current, [selected.id]: event.target.value }))}
                       >
+                        {chosenDomain === "" ? (
+                          <option value="" disabled>
+                            Choose a domain
+                          </option>
+                        ) : null}
                         {domainOptions(selected, ready.domains).map((domain) => (
                           <option key={domain} value={domain}>
                             {domain}
@@ -827,8 +837,13 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
                         return;
                       }
                       if (action.decision === "reassign") {
-                        void commit(selected.id, { decision: "reassign", domain: chosenDomain }, (items) =>
-                          selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id),
+                        void commit(
+                          selected.id,
+                          { decision: "reassign", domain: chosenDomain },
+                          (items) => (selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id)),
+                          selected.kind === "unlinked_note"
+                            ? `The domain of ${selected.target_id} is now ${chosenDomain}. The note stays in the queue until a link exists.`
+                            : `The domain of ${selected.target_id} is now ${chosenDomain}.`,
                         );
                         return;
                       }
@@ -837,14 +852,18 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
                   >
                     {action.label}
                   </button>
-                  <button type="button" className="cai-button" disabled>
+                  <button type="button" className="cai-button" disabled aria-describedby="review-edit-why" title={EDIT_WHY}>
                     Edit
                   </button>
                   {selected.path ? (
                     <button
                       type="button"
                       className="cai-button"
-                      onClick={() => onOpenNote?.({ id: selected.target_id, path: selected.path })}
+                      onClick={() => {
+                        const target = { id: selected.target_id, path: selected.path };
+                        if (onOpenNote) onOpenNote(target);
+                        else if (!openVaultNote(selected.path ?? "")) pushLog(setLog, "The note opens only in VS Code.");
+                      }}
                     >
                       Open the note
                     </button>
@@ -860,6 +879,9 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
                     </button>
                   ) : null}
                 </div>
+                <p id="review-edit-why" className="review-foot">
+                  {EDIT_WHY}
+                </p>
                 <p className="review-foot">
                   Accepting an edge writes the graph. The confidence becomes 1. Front matter stays unchanged. A lower item stays in the list.
                   Confirm realization flips the element to baseline. The engine stamps valid_from. Apply increases the model version by one. A held

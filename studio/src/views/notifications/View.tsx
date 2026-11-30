@@ -1,4 +1,5 @@
-import { Id, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
+import { openNodeNote, openVaultNote } from "../../caid/browser.ts";
+import { Id, Page, Pill, SampleNotice, Toolbar } from "../../ui/kit/index.tsx";
 import { ViewFrame } from "../../ui/kit/ViewFrame.tsx";
 import {
   FIXTURE_NOTIFICATIONS,
@@ -43,9 +44,9 @@ export function jumpLabel(target: JumpTarget): string {
 }
 
 function openTarget(target: JumpTarget, onJump?: (target: JumpTarget) => void): void {
-  onJump?.(target);
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent("cai-open", { detail: target }));
+  if (onJump) onJump(target);
+  else if (target.kind === "file") openVaultNote(target.path);
+  else openNodeNote(target.id);
 }
 
 function NotificationRowView({
@@ -94,6 +95,7 @@ export function View({ model, onRetry, onJump }: ViewProps = {}) {
 
   return (
     <Page title={LIST_TITLE} lede={LEDE}>
+      {model === undefined ? <SampleNotice>No route lists notifications.</SampleNotice> : null}
       <ViewFrame
         status={current.status}
         loading={LOADING_LABEL}

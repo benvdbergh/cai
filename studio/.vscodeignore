@@ -13,3 +13,4 @@ vite.config.ts
 tsconfig.json
 package-lock.json
 **/*.vsix
+**/debug.log

@@ -59,9 +59,14 @@ function responder(options: {
   types?: unknown[];
   plan?: unknown;
   failItems?: boolean;
+  /** caid answered the item request with an error. */
+  itemsError?: string;
   failApply?: boolean;
 }): CaidCall {
   return async (method, path, body) => {
+    if (options.itemsError && method === "GET" && path === "/ingest/items") {
+      throw new Error(options.itemsError);
+    }
     if (options.failItems && method === "GET" && path === "/ingest/items") {
       throw new TypeError("Failed to fetch");
     }
@@ -108,6 +113,33 @@ describe("Ingest view", () => {
     expect(screen.getByRole("region", { name: "Evidence" }).textContent).toContain("Agreed: all new ledger calls go over gRPC.");
   });
 
+  it("shows the error text when caid answers the item request with an error", async () => {
+    // covers: AC-035.1
+    const { call } = renderLive({ itemsError: "The inbox is locked." });
+    expect(await screen.findByRole("heading", { name: "Ingest did not load" })).toBeTruthy();
+    expect(screen.getByText("The inbox is locked.")).toBeTruthy();
+    expect(screen.queryByText(/caid is down/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Proposal" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Try again|Retry/ }));
+    await waitFor(() => {
+      expect(call.mock.calls.filter((entry) => entry[1] === "/ingest/items").length).toBe(2);
+    });
+  });
+
+  it("opens with reads, scan, and plan only and writes nothing", async () => {
+    // covers: AC-035.10
+    const { call } = renderLive({ items: [liveItem()] });
+    await screen.findByRole("button", { name: "Bulk adoption" });
+    const sent = call.mock.calls.map((entry) => `${entry[0]} ${entry[1]}`).sort();
+    expect(sent).toEqual([
+      "GET /ingest/batches",
+      "GET /ingest/items",
+      "GET /model",
+      "POST /ingest/plan",
+      "POST /ingest/scan",
+    ]);
+  });
+
   it("shows the bulk steps and the folder table", async () => {
     // covers: AC-035.2
     render(<View connection="offline" />);
@@ -132,6 +164,28 @@ describe("Ingest view", () => {
     expect(diff.textContent).toContain("Ledger Service");
     expect(screen.getByRole("button", { name: "Confirm apply" })).toBeTruthy();
     expect(call.mock.calls.some((entry) => entry[1] === "/ingest/apply" && (entry[2] as { dry_run?: boolean } | undefined)?.dry_run === false)).toBe(false);
+  });
+
+  it("closes the diff after a successful apply and sends dry_run false once", async () => {
+    // covers: AC-035.3
+    const { call } = renderLive({ plan: planForApply(), items: [liveItem()] });
+    await openBulk();
+    fireEvent.click(await screen.findByRole("button", { name: "Apply plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm apply" }));
+    expect(await screen.findByText("The folder plan is applied.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Diff" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm apply" })).toBeNull();
+    const writes = call.mock.calls.filter((entry) => entry[1] === "/ingest/apply" && (entry[2] as { dry_run?: boolean } | undefined)?.dry_run === false);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("says that nothing was written when Confirm runs on fixture data", async () => {
+    // covers: AC-035.3
+    render(<View connection="offline" />);
+    await openBulk();
+    fireEvent.click(screen.getAllByRole("button", { name: "Apply plan" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm apply" }));
+    expect(screen.getByText("Nothing was written. The screen shows fixture data.")).toBeTruthy();
   });
 
   it("offers Revert only when revertedAt is absent", async () => {

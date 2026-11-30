@@ -270,9 +270,11 @@ export function parseWorkspaceYaml(yaml: string): Record<string, unknown> {
     items.push({ indent: raw.length - trimmed.length, text });
   }
   for (let i = 0; i < items.length; i++) {
-    const { indent, text } = items[i];
-    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
-    const parent = stack[stack.length - 1].value;
+    const item = items[i];
+    if (!item) continue;
+    const { indent, text } = item;
+    while (stack.length > 1 && indent <= (stack[stack.length - 1]?.indent ?? -1)) stack.pop();
+    const parent = stack[stack.length - 1]?.value ?? root;
     if (text.startsWith("- ")) {
       if (!Array.isArray(parent)) continue;
       const body = text.slice(2).trim();
@@ -344,6 +346,22 @@ export function valuesFromYaml(yaml: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const row of indexRows) values[row.key] = shownValue(tree, row);
   return values;
+}
+
+/**
+ * A level in the yaml that the view cannot show: an unknown level, or one that the row disables.
+ * The draft shows the default for it. This list keeps the raw value so that the view can flag it.
+ */
+export function illegalLevels(yaml: string): { key: string; raw: string }[] {
+  const tree = parseWorkspaceYaml(yaml);
+  const found: { key: string; raw: string }[] = [];
+  for (const row of autonomyRows) {
+    const raw = readSetting(tree, row.key);
+    if (raw === undefined) continue;
+    const value = formatUnknown(raw);
+    if (!isLevel(value) || row.disableLevels?.includes(value)) found.push({ key: row.key, raw: value });
+  }
+  return found;
 }
 
 export function readOverrides(tree: Record<string, unknown>): SettingsOverride[] {

@@ -180,6 +180,12 @@ export function decide(settings: AutonomySettings, action: Action): Decision {
   const bulk = (cls === "nodes.organize" || cls === "notes.edit") && (action.files ?? 0) > settings.bulkLimit;
   if (bulk) cls = "bulk.change";
   if (action.actor === "user") return { class: cls, level: "user", outcome: "execute", notify: false, reason: "A user action needs no autonomy level." };
+  if (action.confidence !== undefined && !Number.isFinite(action.confidence)) {
+    return { class: cls, level: "blocked", outcome: "refuse", notify: false, reason: `Confidence ${action.confidence} is not a number from 0 to 1.` };
+  }
+  if ((action.class === "nodes.organize" || action.class === "notes.edit") && !(Number.isInteger(action.files) && action.files! >= 0)) {
+    return { class: cls, level: "blocked", outcome: "refuse", notify: false, reason: `${action.class} needs the number of files it changes.` };
+  }
 
   const configured = configuredLevel(settings, cls, action);
   let level: Level;

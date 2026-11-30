@@ -2,7 +2,7 @@
 // Coverage is the share of in-scope notes that are linked or ignored.
 // A graduated folder reports an error for a new unlinked note.
 // A warning does not block.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
 import { isSkipped, normalizeFolder, readVaultConfig } from "../../../connectors/vault/config.ts";
@@ -260,7 +260,7 @@ function parseEnforced(raw: unknown): GraduatedFolder[] {
     ) {
       throw new FolderEnforcementError("enforced-folders.json has a folder record that is not usable.");
     }
-    const folder = normalizeFolder(row.folder);
+    const folder = assertFolder(row.folder);
     if (seen.has(folder)) throw new FolderEnforcementError(`enforced-folders.json lists ${JSON.stringify(folder)} twice.`);
     seen.add(folder);
     folders.push({ folder, graduated_at: row.graduated_at, coverage: row.coverage, note_ids: noteIds as string[] });
@@ -328,8 +328,18 @@ export async function graduateFolder(store: Store, workspaceDir: string, folder:
     note_ids: [...new Set(ids)].sort(),
   };
   const folders = [...readEnforcedFolders(workspaceDir), record];
+  // Both gates change together: a failed workspace.yaml write puts the old JSON back.
+  const setting = enforcedSettingText(workspaceDir, folders.map((folder) => folder.folder));
+  const jsonFile = enforcedFoldersPath(workspaceDir);
+  const previous = existsSync(jsonFile) ? readFileSync(jsonFile, "utf8") : undefined;
   writeEnforced(workspaceDir, folders);
-  writeEnforcedFolderSetting(workspaceDir, folders.map((folder) => folder.folder));
+  try {
+    writeFileSync(setting.file, setting.text);
+  } catch (e) {
+    if (previous === undefined) rmSync(jsonFile, { force: true });
+    else writeFileSync(jsonFile, previous);
+    throw e;
+  }
   return record;
 }
 
@@ -352,6 +362,12 @@ export function readEnforcedFolderSetting(workspaceDir: string): string[] {
 }
 
 function writeEnforcedFolderSetting(workspaceDir: string, folders: readonly string[]): void {
+  const { file, text } = enforcedSettingText(workspaceDir, folders);
+  writeFileSync(file, text);
+}
+
+/** workspace.yaml with `validation.enforced_folders` set to `folders`. Nothing is written. */
+function enforcedSettingText(workspaceDir: string, folders: readonly string[]): { file: string; text: string } {
   const file = join(resolve(workspaceDir), "workspace.yaml");
   if (!existsSync(file)) throw new FolderEnforcementError(`${file} does not exist.`);
   let doc: unknown;
@@ -364,7 +380,7 @@ function writeEnforcedFolderSetting(workspaceDir: string, folders: readonly stri
   const validation = record(cfg.validation);
   validation.enforced_folders = [...new Set(folders.map((folder) => normalizeFolder(folder)))].sort();
   cfg.validation = validation;
-  writeFileSync(file, stringify(cfg));
+  return { file, text: stringify(cfg) };
 }
 
 export interface CommitGateFinding {

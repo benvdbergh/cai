@@ -127,6 +127,7 @@ export const feat023Operations: Operation[] = [
     summary: "Inventory every in-scope note. Excluded folders are skipped. The call writes nothing.",
     body: scanBody,
     response: object({ scan: object({ notes: list(scanNote), needs_text: list(str) }) }),
+    readOnly: true,
   },
   {
     id: "ingest.plan",
@@ -154,5 +155,6 @@ export const feat023Operations: Operation[] = [
       readOnly: false,
     },
     actionClass: "ingest.apply",
+    gatesItems: true,
   },
 ];

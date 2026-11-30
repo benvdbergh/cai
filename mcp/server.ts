@@ -29,7 +29,7 @@ export interface McpTool {
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: false };
 }
 
-interface ToolBinding {
+export interface ToolBinding {
   tool: McpTool;
   call(args: Record<string, unknown>): { op: Operation; args: Record<string, unknown> };
 }
@@ -44,7 +44,7 @@ function bindings(): ToolBinding[] {
         description: op.tool.description,
         inputSchema: toolInputSchema(op),
         outputSchema: op.response,
-        annotations: { readOnlyHint: op.tool.readOnly, destructiveHint: !op.tool.readOnly, openWorldHint: false },
+        annotations: { readOnlyHint: op.tool.readOnly, destructiveHint: !op.tool.readOnly && op.tool.destructive !== false, openWorldHint: false },
       },
       call: (args) => ({ op, args }),
     });
@@ -59,9 +59,41 @@ function bindings(): ToolBinding[] {
   return out;
 }
 
+/** One binding per tool name. A second tool with the same name is a registry error. */
+export function toolMap(list: ToolBinding[] = bindings()): Map<string, ToolBinding> {
+  const tools = new Map<string, ToolBinding>();
+  for (const b of list) {
+    if (tools.has(b.tool.name)) throw new Error(`cai-mcp: two tools are named ${b.tool.name}.`);
+    tools.set(b.tool.name, b);
+  }
+  return tools;
+}
+
 /** The tools cai-mcp lists: every operation with a tool, then the query-backed tools. */
 export function listTools(): McpTool[] {
-  return bindings().map((b) => b.tool);
+  return [...toolMap().values()].map((b) => b.tool);
+}
+
+export const USAGE = "cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]";
+
+/** The command-line options of cai-mcp. An unknown option or a value option without its value is an error. */
+export function parseOptions(argv: string[]): { workspace?: string; profile?: string; start: boolean } | { error: string } {
+  const out: { workspace?: string; profile?: string; start: boolean } = { start: true };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    if (name === "--no-start" && eq === -1) {
+      out.start = false;
+      continue;
+    }
+    if (name !== "--workspace" && name !== "--profile") return { error: `unknown option ${arg.length > 40 ? `${arg.slice(0, 40)}...` : arg}. Usage: ${USAGE}` };
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (value === undefined || value === "" || value.startsWith("--")) return { error: `${name} needs a value. Usage: ${USAGE}` };
+    if (name === "--workspace") out.workspace = value;
+    else out.profile = value;
+  }
+  return out;
 }
 
 /** What the server needs from caid: the shared client's `call` (FEAT-016). */
@@ -88,7 +120,7 @@ export class McpServer {
 
   constructor(caller: Caller) {
     this.caller = caller;
-    this.tools = new Map(bindings().map((b) => [b.tool.name, b]));
+    this.tools = toolMap();
   }
 
   /** Handle one JSON-RPC message; a notification gets no response. */
@@ -136,7 +168,9 @@ export class McpServer {
     }
     const err = replyError(reply);
     if (err) return ok(id, toolError(err.code, err.message));
-    return ok(id, { content: [{ type: "text", text: JSON.stringify(reply.body) }], structuredContent: reply.body });
+    // An empty caid body stays visible as `null`; JSON.stringify(undefined) would drop the text.
+    const body = reply.body ?? null;
+    return ok(id, { content: [{ type: "text", text: JSON.stringify(body) }], ...(body !== null && typeof body === "object" ? { structuredContent: body } : {}) });
   }
 }
 
@@ -145,8 +179,14 @@ export function serveStdio(server: McpServer, input: NodeJS.ReadableStream, outp
   return new Promise((done) => {
     let buffer = "";
     let pending = Promise.resolve();
+    // A failed write is logged, so `pending` still settles and the input end still finishes.
     const write = (r: Response | undefined) => {
-      if (r) output.write(`${JSON.stringify(r)}\n`);
+      if (!r) return;
+      try {
+        output.write(`${JSON.stringify(r)}\n`);
+      } catch (e) {
+        console.error(`cai-mcp: the answer could not be written: ${(e as Error).message}`);
+      }
     };
     const line = (text: string) => {
       if (text.trim() === "") return;
@@ -159,7 +199,7 @@ export function serveStdio(server: McpServer, input: NodeJS.ReadableStream, outp
       }
       // Requests run concurrently; each answer is written when it is ready.
       const p = server.handle(message).then(write, (e: Error) => write(fail(null, -32603, e.message)));
-      pending = pending.then(() => p);
+      pending = pending.then(() => p).catch(() => undefined);
     };
     input.setEncoding?.("utf8");
     input.on("data", (chunk: string) => {

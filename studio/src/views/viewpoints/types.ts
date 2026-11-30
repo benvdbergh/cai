@@ -23,6 +23,8 @@ export interface GraphNode {
   state: NodeState;
   layer: NodeLayer;
   status: string;
+  /** Numeric properties of the type, for example `maturity`. A missing property scores 0. */
+  properties?: Record<string, number>;
 }
 
 export interface GraphEdge {
@@ -133,6 +135,7 @@ export interface AgentHandoff {
   fromType?: string;
   toType?: string;
   automation?: string;
+  "dry-run"?: true;
 }
 
 export const VIEWPOINT_TOOLS = [

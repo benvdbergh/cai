@@ -106,6 +106,15 @@ function relationOf(model: ModelLoadResult, type: string): Relation | undefined 
 
 const isRejected = (e: StoredEdge) => e.status === "rejected";
 
+/**
+ * The edges a cardinality-one edge closes (03 · Supersede): every other current, non-rejected core
+ * edge of the same type from the same node in the same state. Supersede, accept and realization use it.
+ */
+export async function currentRivals(store: Store, e: { id?: string; type: string; from: string; state: State }): Promise<StoredEdge[]> {
+  const edges = await store.graph.findEdges({ from: e.from, type: e.type, layer: "core", state: e.state, current: true });
+  return edges.filter((x) => x.id !== e.id && !isRejected(x));
+}
+
 function checkProposal(p: EdgeProposal): void {
   const bad = (m: string) => new EdgeError("bad-proposal", m);
   if (typeof p.type !== "string" || p.type.trim() === "") throw bad("An edge needs a type.");
@@ -197,7 +206,7 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
   // Supersede: cardinality one, and a different current edge from the same node in the same state.
   const rel = layer === "core" ? relationOf(model, p.type) : undefined;
   if (rel?.cardinality === "one") {
-    const others = (await store.graph.findEdges({ from: p.from, type: p.type, layer: "core", state, current: true })).filter((e) => e.to !== p.to && !isRejected(e));
+    const others = await currentRivals(store, { type: p.type, from: p.from, state: state! });
     if (others.length > 0) {
       if (p.confidence >= settings.trusted) {
         await write();
@@ -226,22 +235,20 @@ export const ACCEPTED_CONFIDENCE = 1;
 /**
  * A person accepts a queued edge (FEAT-010 behaviour 10): its confidence becomes 1, so it is no
  * longer stored below `confidence.trusted` and leaves the review queue, and `props.accepted_at`
- * records the moment. When it is a queued successor (`props.supersedes`), the edge it replaces is
- * closed with a `valid_to` equal to the successor's `valid_from` (03 · Supersede). One transaction.
+ * records the moment. When it is a queued successor (`props.supersedes`), every edge it replaces
+ * now (see currentRivals) is closed with a `valid_to` equal to the successor's `valid_from`
+ * (03 · Supersede). One transaction.
  */
 export async function acceptEdge(store: Store, id: string, at = new Date().toISOString()): Promise<{ superseded: string[] }> {
   return store.graph.atomic(async () => {
     const edge = await store.graph.getEdge(id);
     if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
     if (edge.valid_to !== null || edge.status === "rejected") throw new EdgeError("not-current", `Edge "${id}" is not a current, non-rejected edge.`);
-    const superseded: string[] = [];
-    const replaces = typeof edge.props.supersedes === "string" ? await store.graph.getEdge(edge.props.supersedes) : undefined;
-    if (replaces && replaces.valid_to === null) {
-      await store.graph.updateEdge(replaces.id, { valid_to: edge.valid_from ?? at, props: { superseded_by: id } });
-      superseded.push(replaces.id);
-    }
+    const replaces =
+      typeof edge.props.supersedes === "string" && edge.layer === "core" && edge.state ? await currentRivals(store, { ...edge, state: edge.state }) : [];
+    for (const old of replaces) await store.graph.updateEdge(old.id, { valid_to: edge.valid_from ?? at, props: { superseded_by: id } });
     await store.graph.updateEdge(id, { confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: at } });
-    return { superseded };
+    return { superseded: replaces.map((e) => e.id) };
   });
 }
 
@@ -283,6 +290,5 @@ export async function wouldSupersede(store: Store, model: ModelLoadResult, p: Ed
   if ((p.layer ?? "core") !== "core" || relationOf(model, p.type)?.cardinality !== "one") return [];
   const state: State = p.state ?? "baseline";
   if ((await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer: "core", state, current: true })).length > 0) return [];
-  const others = await store.graph.findEdges({ from: p.from, type: p.type, layer: "core", state, current: true });
-  return others.filter((e) => e.to !== p.to && !isRejected(e)).map((e) => e.id);
+  return (await currentRivals(store, { type: p.type, from: p.from, state })).map((e) => e.id);
 }

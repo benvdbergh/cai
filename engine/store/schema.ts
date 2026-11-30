@@ -214,8 +214,11 @@ export function planSchema(model: ModelLoadResult, dimensions = DEFAULT_DIMENSIO
   statements.push(`CALL CREATE_FTS_INDEX('Node', '${INDEX.nodeText}', ['title', 'summary', 'aliases_text'])`);
   statements.push(`CALL CREATE_FTS_INDEX('Chunk', '${INDEX.chunkText}', ['terms'])`);
 
+  // A JSON property has the same DDL as a plain string, so the hash names it apart. Engine JSON
+  // columns are fixed by SCHEMA_VERSION, and a model without JSON properties keeps its old hash.
+  const json = model.types.flatMap((t) => propertyColumns.get(t.name)!.filter((c) => c.json).map((c) => `${t.name}.${c.name}`));
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify({ version: SCHEMA_VERSION, dimensions, statements }))
+    .update(JSON.stringify({ version: SCHEMA_VERSION, dimensions, statements, ...(json.length > 0 ? { json } : {}) }))
     .digest("hex");
   return { statements, propertyColumns, pairs, dimensions, fingerprint };
 }

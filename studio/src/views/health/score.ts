@@ -10,7 +10,7 @@ export function overallScore(checks: Pick<HealthCheck, "score">[]): number {
 
 export function changeSincePreviousDay(trend: number[]): string {
   if (trend.length < 2) return "No change since last run";
-  const delta = trend[trend.length - 1] - trend[trend.length - 2];
+  const delta = (trend[trend.length - 1] ?? 0) - (trend[trend.length - 2] ?? 0);
   if (delta > 0) return `Up ${delta} since last run`;
   if (delta < 0) return `Down ${Math.abs(delta)} since last run`;
   return "No change since last run";

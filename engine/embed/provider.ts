@@ -61,7 +61,8 @@ export function localEmbedder(settings: EmbeddingSettings, options: { timeoutMs?
   const url = `http://${EMBED_HOST}:${settings.port}`;
   const unavailable = (why: string) => new EmbeddingUnavailableError(`The embedding runtime at ${url} (model ${settings.model}): ${why}`);
   const now = options.now ?? Date.now;
-  let down: { until: number; error: EmbeddingUnavailableError } | undefined;
+  // One failure window per purpose: a query timeout must not cost a document call its model-load time.
+  const down: Partial<Record<EmbedPurpose, { until: number; error: EmbeddingUnavailableError }>> = {};
   const call = async (texts: string[], purpose: EmbedPurpose): Promise<number[][]> => {
     let res;
     const prefix = purpose === "query" ? settings.queryPrefix : settings.documentPrefix;
@@ -92,13 +93,14 @@ export function localEmbedder(settings: EmbeddingSettings, options: { timeoutMs?
     dimensions: settings.dimensions,
     async embed(texts, purpose = "document") {
       if (texts.length === 0) return [];
-      if (down && now() < down.until) throw down.error;
+      const failed = down[purpose];
+      if (failed && now() < failed.until) throw failed.error;
       try {
         const vectors = await call(texts, purpose);
-        down = undefined;
+        delete down[purpose];
         return vectors;
       } catch (e) {
-        if (e instanceof EmbeddingUnavailableError) down = { until: now() + (options.retryMs ?? EMBED_RETRY_MS), error: e };
+        if (e instanceof EmbeddingUnavailableError) down[purpose] = { until: now() + (options.retryMs ?? EMBED_RETRY_MS), error: e };
         throw e;
       }
     },

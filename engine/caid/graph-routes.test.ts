@@ -10,6 +10,8 @@ import { loadModel } from "../model/load.ts";
 import { openStore } from "../store/index.ts";
 import { type Caid, CaidStartError, startCaid } from "./index.ts";
 import { ingestItemHandlers } from "./graph-routes.ts";
+import { gateOperation } from "./dispatch.ts";
+import { operation } from "../api/index.ts";
 
 const temps: string[] = [];
 const running: Caid[] = [];
@@ -199,10 +201,8 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
         note: { path: "vault/org/loose.md", note_kind: "note" },
       });
       expect((await store.graph.getTypedNode("NOTE-1"))?.props.ignored).toBeUndefined();
-      const decision = await ingestItemHandlers({
-        store,
-        autonomy: new AutonomyGate(readAutonomySettings({}), join(dir, ".state", "logs", "actions.jsonl")),
-      })["ingest.decide"]!({
+      const autonomy = new AutonomyGate(readAutonomySettings({}), join(dir, ".state", "logs", "actions.jsonl"));
+      const decision = await gateOperation(operation("ingest.decide"), ingestItemHandlers({ store, autonomy })["ingest.decide"]!, autonomy)({
         params: { id: "NOTE-1" },
         query: {},
         body: { decision: "ignore" },

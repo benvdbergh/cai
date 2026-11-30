@@ -211,6 +211,11 @@ export interface GraphStore {
   getTypedEdge(id: string): Promise<StoredEdge | undefined>;
   /** Change a node's typed row (core) and generic row in one transaction. */
   updateNode(id: string, patch: NodePatch): Promise<void>;
+  /**
+   * Count one use of a node: add 1 to `use_count` and set `last_seen`, in its typed row (core) and
+   * its generic row, with one statement per row, so parallel calls lose no count. Returns the new count.
+   */
+  countUse(id: string, lastSeen: string): Promise<number>;
   /** Change an edge's relationship row (core) and generic row in one transaction. */
   updateEdge(id: string, patch: EdgePatch): Promise<void>;
   /** Generic rows of the nodes that pass the filter, sorted by ID. */

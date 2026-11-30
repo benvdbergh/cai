@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { OPERATIONS } from "../api/operations.ts";
+import { readSession } from "../api/client.ts";
 import { type Caid, startCaid } from "./index.ts";
+import { capRows, QUERY_ROW_CAP, writeSessionFile } from "./service.ts";
 
 const FIXTURE = join(process.cwd(), "tests/fixtures/kestrel-bay-ferries");
 const STORE = { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 };
@@ -224,6 +226,56 @@ describe("caid service skeleton (FEAT-005)", () => {
       await new Promise((done) => setTimeout(done, 20));
     }
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("FEAT-005 behaviour 9: the session file is restricted while it is still empty, before the token is written", () => {
+    const dir = fixtureWorkspace();
+    mkdirSync(join(dir, ".state"));
+    const file = join(dir, ".state", "caid.json");
+    writeFileSync(file, "stale");
+    const seen: string[] = [];
+    writeSessionFile(file, { pid: 1, port: 2, token: "t", started_at: "now" }, (f) => seen.push(readFileSync(f, "utf8")));
+    expect(seen).toEqual([""]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ pid: 1, port: 2, token: "t" });
+    expect(() => writeSessionFile(file, { pid: 1, port: 2, token: "t", started_at: "now" }, () => { throw new Error("icacls failed"); })).toThrow(/cannot be restricted/);
+    expect(readFileSync(file, "utf8")).toBe("");
+  });
+
+  it("AC-005.9: stop waits for a request in flight before it closes the store", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((ok) => (release = ok));
+    let embedding!: () => void;
+    const started = new Promise<void>((ok) => (embedding = ok));
+    const embedder = { url: "http://127.0.0.1:0", dimensions: 4, embed: async (texts: string[]) => (embedding(), await gate, texts.map(() => [1, 0, 0, 0])) };
+    const dir = fixtureWorkspace();
+    const caid = await startCaid(dir, { port: 0, store: STORE, embedder, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
+    running.push(caid);
+    const reply = call(caid, "POST", "/working", { body: JSON.stringify({ title: "Harbor idea", evidence: ["session:1"] }), headers: { "content-type": "application/json" } });
+    await started;
+    const stopped = caid.stop();
+    await new Promise((ok) => setTimeout(ok, 50));
+    release();
+    expect((await reply).status).toBe(200);
+    await stopped;
+    expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
+  }, 30_000);
+
+  it("FEAT-016 behaviour 8: POST /graph/query answers at most 500 rows and sets truncated", () => {
+    const rows = Array.from({ length: QUERY_ROW_CAP + 1 }, (_, i) => ({ id: i }));
+    expect(capRows(rows)).toEqual({ rows: rows.slice(0, QUERY_ROW_CAP), truncated: true });
+    expect(capRows(rows.slice(0, 2))).toEqual({ rows: rows.slice(0, 2) });
+  });
+
+  it("readSession refuses pid 0, a port outside 1..65535 and a blank token", () => {
+    const dir = fixtureWorkspace();
+    mkdirSync(join(dir, ".state"));
+    const write = (s: unknown) => writeFileSync(join(dir, ".state", "caid.json"), JSON.stringify(s));
+    for (const bad of [{ pid: 0, port: 7421, token: "t" }, { pid: process.pid, port: 0, token: "t" }, { pid: process.pid, port: 70000, token: "t" }, { pid: process.pid, port: 1.5, token: "t" }, { pid: process.pid, port: 7421, token: " " }]) {
+      write(bad);
+      expect(readSession(dir), JSON.stringify(bad)).toBeUndefined();
+    }
+    write({ pid: process.pid, port: 7421, token: "t" });
+    expect(readSession(dir)).toEqual({ pid: process.pid, port: 7421, token: "t" });
   });
 
   it("AC-006.8: caid refuses to start on invalid autonomy settings, at the workspace step", async () => {

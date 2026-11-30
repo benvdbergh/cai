@@ -546,17 +546,53 @@ function renameType(types: ProposedType[], relations: ProposedRelation[], expect
   }
 }
 
-/** The model version in `model/version.yaml`. A missing file means version 0. */
+/** The model version in `model/version.yaml`. A missing file means version 0. A file without a usable version throws. */
 export function readModelVersion(workspaceDir: string): number {
   const file = join(workspaceDir, "model", "version.yaml");
+  let text: string;
   try {
-    const doc = asRecord(parse(readFileSync(file, "utf8")));
-    const version = doc?.version;
-    if (typeof version === "number" && Number.isInteger(version) && version >= 0) return version;
-  } catch {
-    return 0;
+    text = readFileSync(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw e;
   }
-  return 0;
+  let version: unknown;
+  try {
+    version = asRecord(parse(text))?.version;
+  } catch {
+    version = undefined;
+  }
+  if (typeof version === "number" && Number.isInteger(version) && version >= 0) return version;
+  fail("conflict", "model/version.yaml must hold a whole version number of 0 or more.");
+}
+
+/** The rows of `model/expectations.yaml`. A missing file means none. A file that is not a list throws. */
+export function readExpectationRows(modelDir: string): Record<string, unknown>[] {
+  let text: string;
+  try {
+    text = readFileSync(join(modelDir, "expectations.yaml"), "utf8");
+  } catch {
+    return [];
+  }
+  let data: unknown;
+  try {
+    data = parse(text);
+  } catch (e) {
+    fail("conflict", `expectations.yaml cannot be parsed: ${(e as Error).message.split("\n")[0]}`);
+  }
+  if (data == null) return [];
+  if (!Array.isArray(data)) fail("conflict", "expectations.yaml must hold a list of entries.");
+  return data.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
+}
+
+/** The stored expectations in proposal form, so a type remove or rename also changes them. */
+function storedExpectations(workspaceDir: string): ProposedExpectation[] {
+  return readExpectationRows(join(workspaceDir, "model")).flatMap((row) => {
+    const { id, for: from, path, to, min } = row;
+    if (typeof id !== "string" || typeof from !== "string" || typeof to !== "string" || typeof min !== "number") return [];
+    if (!Array.isArray(path) || path.some((step) => typeof step !== "string")) return [];
+    return [{ id, for: from, path: path as string[], to, min }];
+  });
 }
 
 function proposalId(body: Pick<ModelProposal, "affected_nodes" | "held_changes" | "domains" | "types" | "relations" | "expectations">): string {
@@ -573,7 +609,8 @@ export function proposeFromContent(workspaceDir: string, request: ProposalReques
   const domains = model.domains.map(keepDomain);
   const types = model.types.map(keepType);
   const relations = model.relations.map(keepRelation);
-  const expectations: ProposedExpectation[] = [];
+  const changesTypes = request.remove_types.length > 0 || request.retype.length > 0;
+  const expectations: ProposedExpectation[] = changesTypes ? storedExpectations(workspaceDir) : [];
   const usedNames = new Set(types.map((type) => type.name));
   const usedPrefixes = new Set(types.map((type) => type.prefix));
 

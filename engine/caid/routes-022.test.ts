@@ -9,6 +9,8 @@ import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
 import { loadModel } from "../model/load.ts";
 import type { RequestContext } from "./service.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
+import { gateOperation } from "./dispatch.ts";
+import { operation } from "../api/index.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -41,11 +43,9 @@ function ctx(actor: "agent" | "user", body: Record<string, unknown> = {}): Reque
 
 function handlers(dir: string, nodes: Record<string, string[]> = {}, levels: Record<string, string> = {}) {
   const autonomy = new AutonomyGate(readAutonomySettings({ autonomy: levels }), join(dir, "actions.jsonl"));
-  return modelProposalHandlers({
-    workspaceDir: dir,
-    autonomy,
-    nodesOfType: async (type) => nodes[type] ?? [],
-  });
+  const routes = modelProposalHandlers({ workspaceDir: dir, nodesOfType: async (type) => nodes[type] ?? [] });
+  // caid runs the autonomy gate before the handler, so the test calls the gated handler.
+  return Object.fromEntries(Object.entries(routes).map(([id, route]) => [id, gateOperation(operation(id), route, autonomy)]));
 }
 
 const proposeOp = feat022Operations.find((op) => op.id === "model.propose")!;

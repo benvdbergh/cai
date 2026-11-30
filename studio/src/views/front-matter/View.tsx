@@ -1,6 +1,6 @@
 // Front matter view (FEAT-043). A quick fix shows a diff. This view does not write a vault file.
 import { Fragment, useEffect, useState } from "react";
-import { Card, DiffBlock, Id, Notice, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
+import { Card, DiffBlock, Id, Notice, Page, Pill, SampleNotice, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   bandOf,
@@ -103,7 +103,9 @@ function ProblemRow({
   );
 }
 
-export function View({ load = loadFixture }: ViewProps) {
+export function View({ load: given }: ViewProps) {
+  const load = given ?? loadFixture;
+  const sample = given === undefined;
   const [phase, setPhase] = useState<"loading" | "error" | "ready">("loading");
   const [report, setReport] = useState<FrontMatterReport | null>(null);
   const [detail, setDetail] = useState("");
@@ -165,6 +167,7 @@ export function View({ load = loadFixture }: ViewProps) {
       title="Front matter"
       lede="Validity by tier and node type. Errors name the field and the rule. Quick fixes show the diff before a write."
     >
+      {sample ? <SampleNotice>No route returns a front matter report.</SampleNotice> : null}
       <div className="fm-cards">
         <section aria-label="Tier 1, entity notes">
           <Card>

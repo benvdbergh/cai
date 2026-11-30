@@ -162,6 +162,18 @@ export function Notice(props: {
   );
 }
 
+export const SAMPLE_LABEL = "Sample data. These rows are examples.";
+
+/** Put this label above fixture rows. */
+export function SampleNotice(props: { children?: ReactNode }): ReactElement {
+  return (
+    <Notice tone="info" status={false}>
+      {SAMPLE_LABEL}
+      {props.children ? <> {props.children}</> : null}
+    </Notice>
+  );
+}
+
 export function Field(props: { label: string; children: ReactNode }): ReactElement {
   return (
     <label className="cai-field">
@@ -226,13 +238,24 @@ export function DiffBlock(props: { lines: readonly string[] }): ReactElement {
   );
 }
 
+/** The browser opens a dropped file unless both events call preventDefault. */
 export function DropZone(props: {
   children: ReactNode;
   onDragOver?: (event: DragEvent<HTMLDivElement>) => void;
   onDrop?: (event: DragEvent<HTMLDivElement>) => void;
 }): ReactElement {
   return (
-    <div className="cai-drop" onDragOver={props.onDragOver} onDrop={props.onDrop}>
+    <div
+      className="cai-drop"
+      onDragOver={(event) => {
+        event.preventDefault();
+        props.onDragOver?.(event);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        props.onDrop?.(event);
+      }}
+    >
       {props.children}
     </div>
   );

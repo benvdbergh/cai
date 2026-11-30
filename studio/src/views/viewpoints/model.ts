@@ -427,7 +427,7 @@ function measureValue(
 ): number {
   const parsed = parseMeasure(vp.measure);
   if (!parsed) return 0;
-  if (parsed.kind === "prop") return 0;
+  if (parsed.kind === "prop") return node.properties?.[parsed.arg] ?? 0;
   if (parsed.kind === "share") {
     if (parsed.arg !== "cap-has-owner") return 0;
     return edges.some((edge) => edge.relation === "OWNED_BY" && (edge.from === node.id || edge.to === node.id)) ? 1 : 0;

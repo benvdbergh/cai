@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
+import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { BULK_WHY, CaidDown, CaidHttpError, EDIT_WHY, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
 
 afterEach(() => {
   cleanup();
+  resetCaidBridge();
 });
 
 function item(overrides: Partial<ReviewItem> & Pick<ReviewItem, "id" | "kind">): ReviewItem {
@@ -198,6 +200,63 @@ describe("Review queue view", () => {
     expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Accept edge" })).toBeNull();
     expect(button("Reassign")).toBeTruthy();
+  });
+
+  it("asks the host to open the note when the mount passes no handler", async () => {
+    // covers: AC-038.8
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", target_id: "NOTE-e5f6a7b8-c9d0", path: "inbox/loose-note.md" });
+    render(<View caller={caller({ items: [note] })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open the note" }));
+    expect(postMessage).toHaveBeenCalledWith({ type: "cai-open-note", path: "inbox/loose-note.md" });
+  });
+
+  it("reports a reassign of an unlinked note that stays in the queue", async () => {
+    const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", target_id: "NOTE-e5f6a7b8-c9d0", path: "inbox/loose-note.md" });
+    const decide = vi.fn(async () => ({ applied: true }));
+    render(<View caller={caller({ items: [note], decide, domains: ["markets", "systems"] })} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Domain" }), { target: { value: "systems" } });
+    fireEvent.click(button("Reassign"));
+    expect(
+      await screen.findByText("The domain of NOTE-e5f6a7b8-c9d0 is now systems. The note stays in the queue until a link exists."),
+    ).toBeTruthy();
+    expect(decide).toHaveBeenCalledWith("note:NOTE-e5f6a7b8-c9d0", { decision: "reassign", domain: "systems" });
+  });
+
+  it("preselects no domain and keeps Reassign inactive when the item has no proposal", async () => {
+    // covers: AC-038.9
+    const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", target_id: "NOTE-e5f6a7b8-c9d0", path: "inbox/loose-note.md" });
+    const decide = vi.fn(async () => ({ applied: true }));
+    render(<View caller={caller({ items: [note], decide, domains: ["strategy", "markets"] })} />);
+    const select = (await screen.findByRole("combobox", { name: "Domain" })) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect((button("Reassign") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button("Reassign"));
+    expect(decide).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: "markets" } });
+    expect((button("Reassign") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button("Reassign"));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("note:NOTE-e5f6a7b8-c9d0", { decision: "reassign", domain: "markets" });
+    });
+  });
+
+  it("preselects the proposed domain when the item has a proposal", async () => {
+    const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", path: "inbox/loose-note.md", proposal: { domain: "markets" } });
+    render(<View caller={caller({ items: [note], domains: ["strategy", "markets"] })} />);
+    expect(((await screen.findByRole("combobox", { name: "Domain" })) as HTMLSelectElement).value).toBe("markets");
+    expect((button("Reassign") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("says why Edit and bulk accept are inactive", async () => {
+    const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", confidence: 1, path: "inbox/loose-note.md" });
+    render(<View caller={caller({ items: [note] })} />);
+    const edit = await screen.findByRole("button", { name: "Edit" });
+    expect((edit as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById(edit.getAttribute("aria-describedby") ?? "")?.textContent).toBe(EDIT_WHY);
+    expect((button("Accept all above confidence 0.85 (0)") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(BULK_WHY)).toBeTruthy();
   });
 
   it("sends reassign with the chosen domain", async () => {

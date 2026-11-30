@@ -19,7 +19,19 @@ describe("webview html", () => {
     expect(html).toContain("--cai-highlight:#336699");
     expect(html).toContain("vscode-webview://out/webview/webview.js");
     expect(html).not.toContain("5190");
+    expect(html).not.toContain("connect-src");
     expect(escapeHtml(`"&"`)).toBe("&quot;&amp;&quot;");
+  });
+
+  it("passes an escaped filter into the webview", () => {
+    const base = {
+      title: "Completeness",
+      cssHref: "vscode-webview://out/webview/webview.css",
+      scriptHref: "vscode-webview://out/webview/webview.js",
+      cspSource: "vscode-webview:",
+    };
+    expect(webviewDocument({ ...base, viewId: "completeness", filter: 'a"b' })).toContain('data-filter="a&quot;b"');
+    expect(webviewDocument({ ...base, viewId: "completeness" })).not.toContain("data-filter");
   });
 
   it("passes the live workspace name and path into the webview", () => {

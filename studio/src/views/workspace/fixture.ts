@@ -13,8 +13,6 @@ export interface LiveWorkspace {
   path: string;
 }
 
-export const SAMPLE_LABEL = "Sample data. These rows are examples.";
-
 /** One active row for the connected workspace. */
 export function liveWorkspaceRow(live: LiveWorkspace): WorkspaceRow {
   return {

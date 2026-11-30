@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { DiffBlock, domainTint, Field, Notice, Page, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
+import { DiffBlock, domainTint, Field, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { loadViewpointBundle } from "./api.ts";
 import {
@@ -41,6 +41,8 @@ import "./viewpoints.css";
 
 export interface ViewProps {
   load?: () => Promise<ViewpointBundle>;
+  /** Select this viewpoint first when it is listed. */
+  initialId?: string;
 }
 
 type Phase =
@@ -56,7 +58,7 @@ type PendingWrite = {
 
 const LAYOUTS: Layout[] = ["tree", "list", "graph", "diagram", "matrix", "heatmap"];
 
-export function View({ load = loadViewpointBundle }: ViewProps = {}): ReactElement {
+export function View({ load = loadViewpointBundle, initialId }: ViewProps = {}): ReactElement {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -88,10 +90,10 @@ export function View({ load = loadViewpointBundle }: ViewProps = {}): ReactEleme
       />
     );
   }
-  return <Ready initial={phase.bundle} />;
+  return <Ready initial={phase.bundle} initialId={initialId} />;
 }
 
-function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
+function Ready({ initial, initialId }: { initial: ViewpointBundle; initialId?: string }): ReactElement {
   const [viewpoints, setViewpoints] = useState(initial.viewpoints);
   const [saved, setSaved] = useState<Record<string, Viewpoint>>(() => {
     const map: Record<string, Viewpoint> = {};
@@ -100,9 +102,10 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
     }
     return map;
   });
-  const [selectedId, setSelectedId] = useState(
-    () => initial.viewpoints.find((vp) => vp.origin === "user" || vp.origin === "agent")?.id ?? "",
-  );
+  const [selectedId, setSelectedId] = useState(() => {
+    const listedFirst = initial.viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent");
+    return listedFirst.find((vp) => vp.id === initialId)?.id ?? listedFirst[0]?.id ?? "";
+  });
   const [editOpen, setEditOpen] = useState(false);
   const [yamlOpen, setYamlOpen] = useState(false);
   const [ask, setAsk] = useState("");
@@ -115,6 +118,18 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
   const [addState, setAddState] = useState<NodeState>("baseline");
   const [selectedEl, setSelectedEl] = useState("");
   const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number } | null>(null);
+
+  useEffect(() => {
+    const end = (): void => {
+      drag.current = null;
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, []);
 
   const listed = useMemo(
     () => viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent"),
@@ -229,7 +244,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
     setSaved((map) => ({ ...map, [next.id]: structuredClone(next) }));
     setSelectedId(next.id);
     setPending(null);
-    setMessage("Saved in this view. The viewpoint route is absent, so the file is not written yet.");
+    setMessage("Saved in this view. No viewpoint route writes the file.");
   }
 
   function confirmDelete(): void {
@@ -237,7 +252,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
     setViewpoints(rest);
     setSelectedId(rest.find((item) => item.origin === "user" || item.origin === "agent")?.id ?? "");
     setPending(null);
-    setMessage("Deleted in this view. The viewpoint route is absent, so the file is not removed yet.");
+    setMessage("Deleted in this view. No viewpoint route removes the file.");
   }
 
   function confirmDiagram(): void {
@@ -246,7 +261,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
     setSaved((map) => ({ ...map, [vp.id]: structuredClone({ ...(map[vp.id] ?? next), positions: next.positions }) }));
     updateDiagram((current) => ({ ...current, mode: "saved", positions: {} }));
     setPending(null);
-    setMessage("Saved positions in this view. The viewpoint route is absent, so the file is not written yet.");
+    setMessage("Saved positions in this view. No viewpoint route writes the file.");
   }
 
   function confirmApply(): void {
@@ -269,6 +284,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
         viewpointId: vp.id,
         question: vp.question,
         automation: "ingest-for-question",
+        "dry-run": true,
       },
       "Dry run sent to the IDE agent. Tool: run_automation. Automation: ingest-for-question.",
     );
@@ -305,7 +321,7 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
 
   return (
     <Page title="Viewpoints">
-      <Notice tone="info" status={false}>No viewpoint route is in the operation registry. This list is fixture data.</Notice>
+      <SampleNotice>No viewpoint route is in the operation registry.</SampleNotice>
       <Toolbar>
         <button type="button" className="cai-button-primary" onClick={() => createDraft()}>
           Create new viewpoint
@@ -716,9 +732,14 @@ function Ready({ initial }: { initial: ViewpointBundle }): ReactElement {
                           setSelectedEl(item.id);
                           setPair(null);
                         }}
+                        onLostPointerCapture={() => {
+                          drag.current = null;
+                        }}
                         onPointerDown={(event) => {
                           if (tool !== "select") return;
                           drag.current = { id: item.id, sx: event.clientX, sy: event.clientY, ox: point.x, oy: point.y };
+                          // jsdom has no pointer capture. The window listeners above end the drag there.
+                          event.currentTarget.setPointerCapture?.(event.pointerId);
                           setSelectedEl(item.id);
                         }}
                       >
@@ -909,6 +930,19 @@ function Graph({ vp, bundle }: { vp: Viewpoint; bundle: ViewpointBundle }): Reac
     <section aria-label="Graph">
       <p className="cai-muted">Read-only neighborhood.</p>
       <div className="vp-canvas" style={{ width: 640, height: 320 }}>
+        <svg width={640} height={320} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          {model.lines.map((line) => (
+            <line
+              key={line.key}
+              x1={line.x1 + BOX_W / 2}
+              y1={line.y1 + BOX_H / 2}
+              x2={line.x2 + BOX_W / 2}
+              y2={line.y2 + BOX_H / 2}
+              stroke="var(--vscode-foreground)"
+              strokeDasharray={line.target ? "4 3" : undefined}
+            />
+          ))}
+        </svg>
         {model.nodes.map((node) => (
           <div
             key={node.id}
@@ -1049,8 +1083,7 @@ function diagramEdges(
     push(`${edge.from}:${edge.relation}:${edge.to}`, edge.from, edge.to, edge.relation, edge.state === "target");
   }
   for (const edge of edit.addedEdges) {
-    if (edge.applied) continue;
-    push(`new:${edge.from}:${edge.relation}:${edge.to}`, edge.from, edge.to, edge.relation, true);
+    push(`new:${edge.from}:${edge.relation}:${edge.to}`, edge.from, edge.to, edge.relation, !edge.applied);
   }
   return out;
 }

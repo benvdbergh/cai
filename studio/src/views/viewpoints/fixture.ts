@@ -89,9 +89,9 @@ export const fixtureBundle: ViewpointBundle = {
   nodes: [
     { id: "PR-0002", name: "Checkout", type: "Product", domain: "portfolio", parent: "", state: "baseline", layer: "core", status: "active" },
     { id: "PR-0003", name: "Payouts", type: "Product", domain: "portfolio", parent: "", state: "baseline", layer: "core", status: "active" },
-    { id: "CA-0031", name: "Fraud screening", type: "Capability", domain: "portfolio", parent: "PR-0002", state: "baseline", layer: "core", status: "active" },
-    { id: "CA-0014", name: "Refund handling", type: "Capability", domain: "portfolio", parent: "PR-0002", state: "baseline", layer: "core", status: "active" },
-    { id: "CA-0028", name: "Onboarding", type: "Capability", domain: "portfolio", parent: "PR-0003", state: "baseline", layer: "core", status: "active" },
+    { id: "CA-0031", name: "Fraud screening", type: "Capability", domain: "portfolio", parent: "PR-0002", state: "baseline", layer: "core", status: "active", properties: { maturity: 3 } },
+    { id: "CA-0014", name: "Refund handling", type: "Capability", domain: "portfolio", parent: "PR-0002", state: "baseline", layer: "core", status: "active", properties: { maturity: 4 } },
+    { id: "CA-0028", name: "Onboarding", type: "Capability", domain: "portfolio", parent: "PR-0003", state: "baseline", layer: "core", status: "active", properties: { maturity: 2 } },
     { id: "CA-0040", name: "Instant payouts", type: "Capability", domain: "portfolio", parent: "PR-0003", state: "target", layer: "core", status: "active" },
     { id: "CA-0099", name: "Retired billing", type: "Capability", domain: "portfolio", parent: "PR-0002", state: "baseline", layer: "core", status: "retired" },
     { id: "TM-0007", name: "Risk team", type: "Team", domain: "organization", parent: "", state: "baseline", layer: "core", status: "active" },

@@ -11,6 +11,7 @@ import {
   defaultFixture,
   emptyOverride,
   highlightCss,
+  illegalLevels,
   indexRows,
   overrideError,
   parseWorkspaceYaml,
@@ -27,6 +28,8 @@ export { defaultFixture } from "./settingsModel.ts";
 
 export interface ViewProps {
   fixture?: SettingsFixture;
+  /** The host reads the settings again and passes a new fixture. */
+  onReload?: () => void;
 }
 
 const LEVEL_LABEL: Record<Level, string> = {
@@ -185,6 +188,7 @@ export function View(props: ViewProps = {}) {
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [seenYaml, setSeenYaml] = useState(fixture.yaml);
+  const illegal = useMemo(() => illegalLevels(fixture.yaml), [fixture.yaml]);
 
   if (seenYaml !== fixture.yaml) {
     setSeenYaml(fixture.yaml);
@@ -193,6 +197,16 @@ export function View(props: ViewProps = {}) {
     setForm(emptyOverride());
     setFormError("");
     setNotice("");
+  }
+
+  /** Read the yaml text again, drop the pending edits, and ask the host to reload. */
+  function reload() {
+    setDraft(valuesFromYaml(fixture.yaml));
+    setAdded([]);
+    setForm(emptyOverride());
+    setFormError("");
+    setNotice("");
+    props.onReload?.();
   }
 
   if (status === "loading") {
@@ -208,7 +222,7 @@ export function View(props: ViewProps = {}) {
         <ErrorState
           title="Settings did not load"
           detail={fixture.errorDetail ?? "The view cannot read the workspace settings."}
-          onRetry={() => setNotice("")}
+          onRetry={reload}
         />
       </div>
     );
@@ -220,7 +234,7 @@ export function View(props: ViewProps = {}) {
           title="No workspace settings"
           detail="The fixture has no workspace.yaml text."
           actionLabel="Reload"
-          onAction={() => setNotice("")}
+          onAction={reload}
         />
       </div>
     );
@@ -299,6 +313,15 @@ export function View(props: ViewProps = {}) {
             <h2>Autonomy matrix</h2>
             <p className="cai-muted">One level applies to each action class. The default sits beside the value.</p>
             <p className="cai-muted">Agents cannot change these settings.</p>
+            {illegal.length > 0 ? (
+              <ul className="cai-list" aria-label="Levels that the view cannot show">
+                {illegal.map((item) => (
+                  <li key={item.key} className="cai-band-warn">
+                    {`workspace.yaml sets ${item.key} to ${item.raw}. That level is not allowed. The view shows the default. The view does not change the file value.`}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <LevelMatrix draft={draft} onPick={(key, level) => setValue(key, level)} />
             <OverrideForm form={form} error={formError} existing={existing} onChange={setForm} onAdd={addOverride} />
           </Card>

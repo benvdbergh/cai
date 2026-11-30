@@ -4,9 +4,10 @@
 // Revert undoes that commit and updates the record. It does not run the ingest pipeline.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { readVaultConfig } from "../../../connectors/vault/index.ts";
 import { mintId } from "../../graph/ids.ts";
 
 export const INGEST_BATCHES_FILE = ".state/ingest-batches.json";
@@ -36,19 +37,30 @@ class GitFailure extends Error {
   }
 }
 
-const GIT_ENV = {
-  ...process.env,
-  GIT_LITERAL_PATHSPECS: "1",
-  GIT_OPTIONAL_LOCKS: "0",
-  GIT_TERMINAL_PROMPT: "0",
-  LC_ALL: "C",
-};
+// These point Git at another repository or index. `-C repo` must decide the repository alone.
+const REPO_OVERRIDES = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
+const GIT_TIMEOUT_MS = 120_000;
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPO_OVERRIDES.has(key.toUpperCase())));
+  return { ...inherited, GIT_LITERAL_PATHSPECS: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
+}
+
+let noHooks: string | undefined;
+
+/** An empty folder for `core.hooksPath`. A workspace hook such as post-commit `cai ingest run` must not call back into caid. */
+function noHooksDir(): string {
+  if (noHooks === undefined || !existsSync(noHooks)) noHooks = mkdtempSync(join(tmpdir(), "cai-no-hooks-"));
+  return noHooks;
+}
 
 function git(repo: string, args: string[]): string {
   try {
-    return execFileSync("git", ["-C", repo, "-c", "core.quotepath=false", "-c", "commit.gpgsign=false", ...args], {
+    const config = ["-c", "core.quotepath=false", "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${noHooksDir()}`];
+    return execFileSync("git", ["-C", repo, ...config, ...args], {
       encoding: "utf8",
-      env: GIT_ENV,
+      env: gitEnv(),
+      timeout: GIT_TIMEOUT_MS,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
@@ -116,9 +128,15 @@ function parseRecord(value: unknown, index: number): IngestBatchRecord {
   if (row.revertedAt !== undefined && typeof row.revertedAt !== "string") {
     throw new IngestBatchError("conflict", `Batch record ${index} has a bad revertedAt.`);
   }
+  let files: string[];
+  try {
+    files = (row.files as string[]).map(normalizeFile);
+  } catch (e) {
+    throw new IngestBatchError("conflict", `Batch record ${index}: ${(e as Error).message}`);
+  }
   return {
     id: row.id,
-    files: row.files as string[],
+    files,
     commit: row.commit === null ? null : (row.commit as string),
     createdAt: row.createdAt,
     ...(typeof row.revertedAt === "string" ? { revertedAt: row.revertedAt } : {}),
@@ -148,14 +166,15 @@ function writeBatches(repo: string, batches: IngestBatchRecord[]): void {
 }
 
 function normalizeFile(file: string): string {
-  const slash = file.replaceAll("\\", "/").replace(/^\.\//, "");
-  if (slash === "" || slash.startsWith("/") || /^[A-Za-z]:/.test(slash) || slash.split("/").includes("..")) {
+  const slash = file.replaceAll("\\", "/");
+  const parts = slash.split("/").filter((part) => part !== "" && part !== ".");
+  if (parts.length === 0 || slash.startsWith("/") || /^[A-Za-z]:/.test(slash) || parts.includes("..")) {
     throw new IngestBatchError("bad-param", `The file path "${file}" must stay inside the workspace.`);
   }
-  if (slash === ".state" || slash.startsWith(".state/")) {
+  if (parts[0] === ".state") {
     throw new IngestBatchError("bad-param", "A batch does not commit files under .state.");
   }
-  return slash;
+  return parts.join("/");
 }
 
 function checkId(id: string): void {
@@ -184,11 +203,11 @@ function unstage(repo: string, files: string[]): void {
   }
 }
 
-function resetTo(repo: string, before: string | undefined, mode: "mixed" | "hard"): void {
+function resetTo(repo: string, before: string | undefined): void {
   const head = headCommit(repo);
   if (head === undefined || head === before) return;
   if (before === undefined) git(repo, ["update-ref", "-d", "HEAD"]);
-  else git(repo, ["reset", `--${mode}`, before]);
+  else git(repo, ["reset", "--mixed", before]);
 }
 
 /** A missing path is staged only when Git already tracks it. An untracked move has no old path. */
@@ -227,7 +246,7 @@ function commitBatch(repo: string, id: string, files: string[]): string {
     if (!sha) throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
     return sha;
   } catch (e) {
-    if (committed) resetTo(repo, before, "mixed");
+    if (committed) resetTo(repo, before);
     else unstage(repo, present);
     if (e instanceof IngestBatchError) throw e;
     throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
@@ -246,7 +265,7 @@ export function appendPendingBatch(workspaceDir: string, files: readonly string[
   const batches = listIngestBatches(root);
   const record: IngestBatchRecord = {
     id: mintId("BATCH"),
-    files: files.map((file) => file.replaceAll("\\", "/")),
+    files: [...new Set(files.map(normalizeFile))],
     commit: null,
     createdAt: now.toISOString(),
   };
@@ -270,43 +289,67 @@ export function recordIngestBatch(workspaceDir: string, input: { id: string; fil
   if (batches.some((batch) => batch.id === input.id)) {
     throw new IngestBatchError("conflict", `Batch ${input.id} already exists.`);
   }
-  const parent = headCommit(repo);
   const commit = commitBatch(repo, input.id, files);
   const record = { id: input.id, files, commit, createdAt: now.toISOString() };
   try {
     writeBatches(repo, [...batches, record]);
   } catch (e) {
-    resetTo(repo, parent, "mixed");
-    throw e;
+    throw new IngestBatchError("conflict", `Commit ${commit} holds batch ${input.id}. The batch file was not written: ${(e as Error).message}`);
   }
   return record;
 }
 
-function sharesFile(left: string[], right: string[]): string | undefined {
-  const known = new Set(left);
-  return right.find((file) => known.has(file));
+/** A directory entry such as `vault/ops` shares every file under it. */
+function sameOrUnder(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
-function vaultDirty(repo: string): boolean {
+function sharesFile(left: string[], right: string[]): string | undefined {
+  return right.find((file) => left.some((other) => sameOrUnder(file, other)));
+}
+
+/** The vault folder relative to the repository. An empty string means that every path counts. */
+function vaultFolder(repo: string): string {
+  let root: string;
+  try {
+    root = readVaultConfig(repo).root;
+  } catch {
+    return "";
+  }
+  const base = canonicalDir(repo);
+  const vault = canonicalDir(root);
+  return vault.startsWith(`${base}/`) ? vault.slice(base.length + 1) : "";
+}
+
+/** True when a vault file, or a file of the batch, has uncommitted changes. `.state` and other workspace files do not count. */
+function vaultDirty(repo: string, files: readonly string[]): boolean {
+  const vault = vaultFolder(repo);
   const out = git(repo, ["status", "--porcelain", "--untracked-files=all"]);
   return out.split("\n").some((line) => {
     if (line.length < 4) return false;
     const path = line.slice(3).trim().replaceAll("\\", "/").replace(/^"|"$/g, "");
     const name = path.includes(" -> ") ? (path.split(" -> ").pop() ?? path) : path;
-    return name !== ".state" && !name.startsWith(".state/");
+    if (name === ".state" || name.startsWith(".state/")) return false;
+    if (files.some((file) => sameOrUnder(name, file))) return true;
+    const key = process.platform === "win32" ? name.toLowerCase() : name;
+    return vault === "" || key === vault || key.startsWith(`${vault}/`);
   });
 }
 
-function revertCommit(repo: string, sha: string): void {
+function revertCommit(repo: string, sha: string, before: string | undefined, files: readonly string[]): void {
   try {
     // Rename detection stays off. A later file with similar text is not a rename.
     git(repo, ["revert", "-X", "no-renames", "--no-edit", sha]);
   } catch {
+    let clean: boolean;
     try {
       git(repo, ["revert", "--abort"]);
+      clean = true;
     } catch {
-      // Revert did not start. The work tree stays as it was.
+      // No revert in progress also fails --abort. Then HEAD and the vault are unchanged.
+      clean = headCommit(repo) === before && !vaultDirty(repo, files);
     }
+    if (!clean) throw new IngestBatchError("conflict", "Git cannot revert that batch, and git revert --abort failed. Check the workspace with git status.");
     throw new IngestBatchError("conflict", "Git cannot revert that batch. Nothing changed.");
   }
 }
@@ -328,16 +371,19 @@ export function revertIngestBatch(workspaceDir: string, id: string, now = new Da
     const file = sharesFile(later.files, record.files);
     throw new IngestBatchError("conflict", `Batch ${id} shares ${file} with later batch ${later.id}.`);
   }
-  if (vaultDirty(repo)) throw new IngestBatchError("conflict", "The workspace has uncommitted changes. Revert changes nothing.");
+  if (vaultDirty(repo, record.files)) throw new IngestBatchError("conflict", "The vault has uncommitted changes. Revert changes nothing.");
   const before = headCommit(repo);
-  revertCommit(repo, record.commit);
+  revertCommit(repo, record.commit, before, record.files);
   const updated: IngestBatchRecord = { ...record, revertedAt: now.toISOString() };
   const next = batches.map((batch) => (batch.id === id ? updated : batch));
   try {
     writeBatches(repo, next);
   } catch (e) {
-    resetTo(repo, before, "hard");
-    throw e;
+    const head = headCommit(repo) ?? "HEAD";
+    throw new IngestBatchError(
+      "conflict",
+      `Commit ${head} reverts batch ${id}. The batch file was not written: ${(e as Error).message} Set revertedAt on that record by hand.`,
+    );
   }
   return updated;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { autonomyRows, defaultFixture, indexedKeys } from "./settingsModel.ts";
 import { View } from "./View.tsx";
 
@@ -126,6 +126,31 @@ describe("Settings view", () => {
     render(<View fixture={{ ...defaultFixture, status: "empty" }} />);
     expect(screen.getByRole("heading", { name: "No workspace settings" })).toBeTruthy();
     expect(screen.getByText("The fixture has no workspace.yaml text.")).toBeTruthy();
+  });
+
+  it("asks the host to reload on Retry and on Reload", () => {
+    // covers: AC-041.8
+    const onReload = vi.fn();
+    render(<View fixture={{ ...defaultFixture, status: "error" }} onReload={onReload} />);
+    fireEvent.click(screen.getByRole("button", { name: /Try again|Retry/ }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<View fixture={{ ...defaultFixture, status: "empty" }} onReload={onReload} />);
+    fireEvent.click(screen.getByRole("button", { name: /Reload/ }));
+    expect(onReload).toHaveBeenCalledTimes(2);
+  });
+
+  it("flags an illegal autonomy level and shows the default", () => {
+    // covers: AC-041.2
+    render(<View fixture={{ ...defaultFixture, yaml: `${defaultFixture.yaml}autonomy:\n  external.write: auto\n  ingest.apply: maybe\n` }} />);
+    const flags = screen.getByRole("list", { name: "Levels that the view cannot show" });
+    expect(flags.textContent).toContain("autonomy.external.write to auto");
+    expect(flags.textContent).toContain("autonomy.ingest.apply to maybe");
+    const group = screen.getByRole("group", { name: "External writes of any kind." });
+    expect(within(group).getByRole("button", { name: "blocked" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+    render(<View />);
+    expect(screen.queryByRole("list", { name: "Levels that the view cannot show" })).toBeNull();
   });
 
   it("discards a pending diff", () => {

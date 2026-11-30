@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caidUnreachableContent } from "../../ui/states.tsx";
-import { SAMPLE_LABEL } from "./fixture.ts";
+import { SAMPLE_LABEL } from "../../ui/kit/index.tsx";
 import {
   DO_NOT_EXPORT,
   DO_NOT_RESTORE,

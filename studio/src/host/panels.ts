@@ -1,11 +1,13 @@
 import * as vscode from "vscode";
-import { isCaidCall } from "../caid/protocol.ts";
+import { isCaidCall, isOpenNote, isOpenView, isShowProblems, type OpenNoteMessage } from "../caid/protocol.ts";
 import { accentColor, isViewId, viewTitle, type ViewId } from "../catalog.ts";
 import type { LiveWorkspace } from "../views/workspace/fixture.ts";
 import { forwardCaidCall } from "./caid-call.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
 import { activeEditorPath } from "./active-file.ts";
 import { connectedCaid, connectedWorkspace, locateOpenWorkspace, type ConnectedCaid } from "./live-workspace.ts";
+import { PROBLEMS_COMMAND } from "./lifecycle-core.ts";
+import { notePathOf, trustedFile } from "./open-note.ts";
 import { studioPanelKey } from "./route.ts";
 
 /** Views that read the running caid. Fixture-only views stay out of this set. */
@@ -17,20 +19,26 @@ export function clearOpenViews(): void {
   openPanels.clear();
 }
 
+/** These views take a filter from another view: a domain id, or a viewpoint id. Domains routes its id as a tab. */
+const FILTER_VIEWS = new Set(["completeness", "viewpoints"]);
+
 export function openStudioView(
   context: vscode.ExtensionContext,
   viewId: string,
   domainId?: string,
   domainTitle?: string,
+  filter?: string,
 ): void {
   if (!isViewId(viewId)) {
     return;
   }
   const routedDomain = viewId === "domains" && domainId ? domainId : undefined;
+  const routedFilter = FILTER_VIEWS.has(viewId) && filter ? filter : undefined;
   const key = studioPanelKey(viewId, routedDomain);
   try {
     const existing = openPanels.get(key);
     if (existing) {
+      if (routedFilter) paint(existing, context, viewId, existing.title, { filter: routedFilter });
       existing.reveal(vscode.ViewColumn.Active);
       return;
     }
@@ -43,9 +51,15 @@ export function openStudioView(
     openPanels.set(key, panel);
     context.subscriptions.push(panel);
     const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    const session = CAID_VIEWS.has(viewId) ? openSession(starts) : undefined;
-    if (session) void session();
-    const listener = panel.webview.onDidReceiveMessage((message: unknown) => answerCaid(panel, session, message));
+    const session = openSession(starts);
+    const reads = CAID_VIEWS.has(viewId);
+    if (reads) void session();
+    const listener = panel.webview.onDidReceiveMessage((message: unknown) => {
+      if (isOpenNote(message)) return openNote(session, starts, message);
+      if (isOpenView(message)) return openFromView(context, message.view, message.filter);
+      if (isShowProblems(message)) return showProblems();
+      return answerCaid(panel, reads ? session : undefined, message);
+    });
     context.subscriptions.push(listener);
     panel.onDidDispose(() => {
       openPanels.delete(key);
@@ -55,9 +69,27 @@ export function openStudioView(
       openWorkspace(panel, context, title);
       return;
     }
-    paint(panel, context, viewId, title, { domainId: routedDomain });
+    paint(panel, context, viewId, title, { domainId: routedDomain, filter: routedFilter });
   } catch {
     // A view error must not throw into the side panel.
+  }
+}
+
+/** A view opens another view. The host ignores a name that is not a Studio view. */
+function openFromView(context: vscode.ExtensionContext, view: string, filter: string | undefined): void {
+  if (view === "domains") openStudioView(context, view, filter);
+  else openStudioView(context, view, undefined, undefined, filter);
+}
+
+/**
+ * Health has no live problem list, so the host publishes nothing for a check.
+ * The Problems panel already holds the model findings and workspace problems (FEAT-046).
+ */
+async function showProblems(): Promise<void> {
+  try {
+    await vscode.commands.executeCommand(PROBLEMS_COMMAND);
+  } catch {
+    // The panel did not open. The view stays as it is.
   }
 }
 
@@ -109,6 +141,50 @@ function openSession(starts: readonly string[]): () => Promise<ConnectedCaid | u
   };
 }
 
+/** Open a note from the connected workspace, or from the open folder when caid is down. A node id needs caid. */
+async function openNote(
+  session: () => Promise<ConnectedCaid | undefined>,
+  starts: readonly string[],
+  message: OpenNoteMessage,
+): Promise<void> {
+  try {
+    const live = await session();
+    let path: string | undefined;
+    if ("path" in message) {
+      path = message.path;
+    } else {
+      const answer = await forwardCaidCall(live, "GET", `/node/${encodeURIComponent(message.node)}`, undefined);
+      path = !answer.down && answer.status === 200 ? notePathOf(answer.body) : undefined;
+      if (!path) {
+        void vscode.window.showWarningMessage(
+          answer.down ? `caid is down. The note of ${message.node} did not open.` : `${message.node} has no note in the vault.`,
+        );
+        return;
+      }
+    }
+    const workspace = live?.path ?? locateOpenWorkspace(starts, activeEditorPath());
+    const target = workspace ? trustedFile(workspace, path) : undefined;
+    if (!target) {
+      void vscode.window.showWarningMessage(`The file ${path} is not in the vault or the model folder.`);
+      return;
+    }
+    await vscode.window.showTextDocument(vscode.Uri.file(target.file), { preview: false });
+    if (target.readOnly) await openReadOnly(path);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "The note did not open.";
+    void vscode.window.showWarningMessage(reason);
+  }
+}
+
+/** Model files are not edited here. When VS Code cannot set the editor read-only, say so. */
+async function openReadOnly(path: string): Promise<void> {
+  try {
+    await vscode.commands.executeCommand("workbench.action.files.setActiveEditorReadonlyInSession");
+  } catch {
+    void vscode.window.showInformationMessage(`${path} opened for editing. This VS Code cannot lock it read-only.`);
+  }
+}
+
 async function answerCaid(
   panel: vscode.WebviewPanel,
   session: (() => Promise<ConnectedCaid | undefined>) | undefined,
@@ -140,7 +216,7 @@ function paint(
   context: vscode.ExtensionContext,
   viewId: string,
   title: string,
-  options?: { domainId?: string; live?: LiveWorkspace },
+  options?: { domainId?: string; filter?: string; live?: LiveWorkspace },
 ): void {
   try {
     const css = panel.webview.asWebviewUri(
@@ -154,6 +230,7 @@ function paint(
       title,
       viewId,
       domainId: options?.domainId,
+      filter: options?.filter,
       body: "",
       cssHref: css.toString(),
       scriptHref: script.toString(),

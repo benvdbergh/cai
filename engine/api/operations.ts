@@ -28,6 +28,8 @@ export interface ToolSpec {
   description: string;
   /** True for a tool that changes nothing (MCP `readOnlyHint`). */
   readOnly: boolean;
+  /** False for a write tool that only adds data (MCP `destructiveHint`). A write tool is destructive by default. */
+  destructive?: boolean;
 }
 
 export interface Operation {
@@ -47,8 +49,22 @@ export interface Operation {
   response: JsonSchema;
   /** The MCP tool that mirrors this endpoint; none for the Studio-only and CLI-only endpoints (05). */
   tool?: ToolSpec;
-  /** The autonomy action class an agent call is checked against (01 · Autonomy levels); none for reads. */
+  /**
+   * The autonomy action class an agent call is checked against (01 · Autonomy levels); none for reads.
+   * caid checks it before the handler runs. A write without a class is for users only (FEAT-016 behaviour 3).
+   */
   actionClass?: ActionClass;
+  /** True for a POST that changes nothing and has no read-only tool. */
+  readOnly?: true;
+  /** True when the handler checks each item against the autonomy levels, so caid does not check the call first. */
+  gatesItems?: true;
+  /** An agent call never executes. Unless its level refuses it, caid queues it with this reason. */
+  agentHold?: string;
+}
+
+/** True for an operation that changes the workspace. */
+export function isWrite(op: Operation): boolean {
+  return op.method !== "GET" && op.readOnly !== true && op.tool?.readOnly !== true;
 }
 
 // ---- Shared pieces -------------------------------------------------------------------------
@@ -295,7 +311,8 @@ export const OPERATIONS: Operation[] = [
     path: "/graph/query",
     summary: "Run a read-only named query from the catalog (FEAT-004).",
     body: object({ name: { type: "string", minLength: 1 }, params: anyObject }, ["name"]),
-    response: object({ rows: list(anyObject) }),
+    response: object({ rows: list(anyObject), truncated: { ...bool, description: "True when the query had more than 500 rows; rows holds the first 500." } }, ["rows"]),
+    readOnly: true,
   },
   {
     id: "edges.set",
@@ -326,6 +343,7 @@ export const OPERATIONS: Operation[] = [
       readOnly: false,
     },
     actionClass: "core.write",
+    gatesItems: true,
   },
   {
     id: "working.remember",
@@ -359,6 +377,7 @@ export const OPERATIONS: Operation[] = [
       description:
         "Remember something that is not (yet) typed company knowledge: an observation, a loose fact, a preference (label preference), with evidence and optional free-text relations to other node IDs. An exact title or alias match reuses the existing node instead of creating a duplicate. Working memory stays out of default search.",
       readOnly: false,
+      destructive: false,
     },
     actionClass: "working.write",
   },
@@ -386,6 +405,7 @@ export const OPERATIONS: Operation[] = [
       readOnly: false,
     },
     actionClass: "working.promote",
+    gatesItems: true,
   },
   {
     id: "graph.backup",
@@ -436,6 +456,7 @@ export const OPERATIONS: Operation[] = [
       readOnly: false,
     },
     actionClass: "review.decide",
+    agentHold: "An agent ignore waits until 01 names a class for it.",
   },
   ...feat022Operations,
   ...feat023Operations,

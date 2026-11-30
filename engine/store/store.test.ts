@@ -112,6 +112,13 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect(plan.statements.find((s) => s.startsWith("CREATE NODE TABLE `App`"))).toContain("`launched` DATE");
   });
 
+  it("AC-003.11: a property that changes from a plain string to JSON text changes the schema fingerprint", () => {
+    const plain = planSchema(loadModel(workspace({ domains: DOMAINS, types: TYPES.replace("contract: { type: object }", "contract: { type: string }"), relations: RELATIONS })), DIM);
+    const json = planSchema(loadModel(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS })), DIM);
+    expect(plain.statements).toEqual(json.statements);
+    expect(plain.fingerprint).not.toBe(json.fingerprint);
+  });
+
   it("AC-003.3: typed row and generic projection hold the same values", async () => {
     const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
     const store = await openTracked(dir);

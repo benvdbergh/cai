@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { openNodeNote, openVaultNote } from "../../caid/browser.ts";
 import { Card, DiffBlock, Notice, Page, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { FIXTURE } from "./fixture.ts";
@@ -60,9 +61,14 @@ function JumpLink(props: {
       href={props.href}
       aria-label={props.label}
       onClick={(event) => {
-        if (!props.onJump) return;
-        event.preventDefault();
-        props.onJump(props.target);
+        if (props.onJump) {
+          event.preventDefault();
+          props.onJump(props.target);
+          return;
+        }
+        // The preview follows the href. In VS Code the host opens the target instead.
+        const sent = props.target.kind === "file" ? openVaultNote(props.target.id) : openNodeNote(props.target.id);
+        if (sent) event.preventDefault();
       }}
     >
       {props.text}

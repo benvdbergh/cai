@@ -1,5 +1,5 @@
 /** One caid caller for Studio views. The extension host forwards the call when the bridge is installed. */
-import { isCaidResult, type CaidMethod, type CaidResultMessage } from "./protocol.ts";
+import { isCaidResult, type CaidMethod, type CaidResultMessage, type OpenNoteMessage, type OpenViewMessage, type ShowProblemsMessage } from "./protocol.ts";
 
 export type { CaidMethod };
 
@@ -56,6 +56,39 @@ export function resetCaidBridge(): void {
   api = undefined;
   for (const waiter of pending.values()) waiter.reject(new TypeError("caid is down"));
   pending.clear();
+}
+
+function postOpen(message: OpenNoteMessage | OpenViewMessage | ShowProblemsMessage): boolean {
+  if (!api) return false;
+  try {
+    api.postMessage(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ask the extension host to open a file. The path is vault-relative, starts with `vault/`, or starts with `model/`.
+ * The host refuses a file outside the vault root and the model root. False when no host is bound, as in the preview.
+ */
+export function openVaultNote(path: string): boolean {
+  return postOpen({ type: "cai-open-note", path });
+}
+
+/** Ask the extension host to open the note that describes a node. */
+export function openNodeNote(node: string): boolean {
+  return postOpen({ type: "cai-open-note", node });
+}
+
+/** Ask the extension host to open another Studio view. The filter is a domain id or a viewpoint id. */
+export function openStudioView(view: string, filter?: string): boolean {
+  return postOpen(filter ? { type: "cai-open-view", view, filter } : { type: "cai-open-view", view });
+}
+
+/** Ask the extension host to focus the Problems panel for one Health check. */
+export function showProblems(check: string): boolean {
+  return postOpen({ type: "cai-show-problems", check });
 }
 
 export async function browserCall(method: CaidMethod, path: string, body?: unknown): Promise<unknown> {

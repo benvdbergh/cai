@@ -1,6 +1,7 @@
 // The Graph explorer shows one node neighborhood and is not a saved viewpoint.
 import { useState, type ReactElement } from "react";
-import { Card, Id, Notice, Page, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
+import { openVaultNote } from "../../caid/browser.ts";
+import { Card, Id, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   choiceLabels,
@@ -50,8 +51,9 @@ export function View({
   status = "ready",
   detail,
   onRetry,
-  snapshot = FIXTURE,
+  snapshot: given,
 }: ViewProps = {}): ReactElement {
+  const snapshot = given ?? FIXTURE;
   const [selectedId, setSelectedId] = useState(LEDGER_ID);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [pathTo, setPathTo] = useState("");
@@ -117,6 +119,7 @@ export function View({
       return;
     }
     setMessage(`Open note ${note.path}.`);
+    openVaultNote(note.path);
   }
 
   return (
@@ -126,6 +129,7 @@ export function View({
         lede="Neighborhood of one node. Filter by type, domain, layer, relation, minimum confidence, and as-of date."
       >
         <p className="cai-muted">{NOT_VIEWPOINT}</p>
+        {given === undefined ? <SampleNotice /> : null}
         <Segmented
           label="Nodes"
           value={selected.id}

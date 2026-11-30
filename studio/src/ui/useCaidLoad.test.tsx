@@ -49,6 +49,22 @@ describe("useCaidLoad", () => {
     });
     expect(result.current.detail).toBe("The model is invalid.");
     expect(result.current.source).toBe("live");
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("shows the error and not the fixture when the parser throws after caid answered", async () => {
+    // covers: FEAT-047 behaviour 32
+    const call = vi.fn<CaidCall>(async () => ({ domains: null }));
+    const load = async (run: CaidCall) => {
+      const body = (await run("GET", "/model")) as { domains: unknown[] };
+      return { id: `live-${body.domains.length}` };
+    };
+    const { result } = renderHook(() => useCaidLoad({ connection: "probe", call, load, fixture }));
+    await waitFor(() => {
+      expect(result.current.status).toBe("error");
+    });
+    expect(result.current.source).toBe("live");
+    expect(result.current.data).toBeUndefined();
   });
 
   it("stays loading while the call is pending", () => {

@@ -167,14 +167,18 @@ export async function search(store: Store, request: SearchRequest, options: Sear
     const near = vector
       ? await store.vectors.nearestNodes(vector, { k: candidates, kind: req.kind, layer: pushedLayer, domain: req.domain })
       : [];
-    const fused = fuse([text.map((m) => m.id), near.map((n) => n.id)]);
-    const byText = new Set(text.map((m) => m.id));
-    const byVector = new Set(near.map((n) => n.id));
-    const nodes = await store.graph.getNodes([...fused.keys()]);
+    // Filter each list before the fusion, so a hidden row does not lower a shown row's rank (FEAT-008 behaviour 2).
+    const found = await store.graph.getNodes([...new Set([...text.map((m) => m.id), ...near.map((n) => n.id)])]);
+    const nodes = found.filter((n) => visible(n, req));
+    const shown = new Set(nodes.map((n) => n.id));
+    const textIds = text.map((m) => m.id).filter((id) => shown.has(id));
+    const nearIds = near.map((n) => n.id).filter((id) => shown.has(id));
+    const fused = fuse([textIds, nearIds]);
+    const byText = new Set(textIds);
+    const byVector = new Set(nearIds);
 
     const hits: SearchHit[] = [];
     for (const node of nodes) {
-      if (!visible(node, req)) continue;
       const fusedScore = fused.get(node.id) ?? 0;
       const priority = node.priority ?? computePriority(node, ranking, now);
       const matched: MatchedBy[] = [];
@@ -230,14 +234,15 @@ async function recordRetrieval(store: Store, candidates: StoredNode[], returned:
   const missing = [...new Set(chunks.map((c) => c.node_id))].filter((id) => !seen.has(id));
   if (missing.length > 0) for (const note of await store.graph.getNodes(missing)) take(note);
   const last_seen = now.toISOString();
-  for (const node of used) {
-    const use_count = node.use_count + 1;
-    await store.graph.updateNode(node.id, {
-      last_seen,
-      use_count,
-      priority: computePriority({ layer: node.layer, last_seen, last_modified: node.last_modified, use_count }, ranking, now),
-    });
-  }
+  // One transaction: a parallel search cannot write its priority between this count and this priority.
+  await store.graph.atomic(async () => {
+    for (const node of used) {
+      const use_count = await store.graph.countUse(node.id, last_seen);
+      await store.graph.updateNode(node.id, {
+        priority: computePriority({ layer: node.layer, last_seen, last_modified: node.last_modified, use_count }, ranking, now),
+      });
+    }
+  });
 }
 
 const PRIORITY_EPSILON = 1e-6;
@@ -269,18 +274,23 @@ async function passages(store: Store, req: SearchRequest, limit: number, ranking
   for (;;) {
     const text = await store.vectors.textChunks(req.text, { k: candidates });
     const near = vector ? await store.vectors.nearestChunks(vector, { k: candidates }) : [];
-    const fused = fuse([text.map((m) => m.id), near.map((n) => n.id)]);
-    const byText = new Set(text.map((m) => m.id));
-    const byVector = new Set(near.map((n) => n.id));
-    const chunks = await store.graph.getChunks([...fused.keys()]);
-    const notes = new Map((await store.graph.getNodes([...new Set(chunks.map((c) => c.node_id))])).map((n) => [n.id, n]));
+    const found = await store.graph.getChunks([...new Set([...text.map((m) => m.id), ...near.map((n) => n.id)])]);
+    const notes = new Map((await store.graph.getNodes([...new Set(found.map((c) => c.node_id))])).map((n) => [n.id, n]));
+    // A passage is a passage of a note; `type` names the entity types the note describes (04 · Search step 2),
+    // or "Note" for passages of any note. As for nodes, each list is filtered before the fusion.
+    const chunks = found.filter((c) => {
+      const note = notes.get(c.node_id);
+      return note !== undefined && visible(note, { ...req, type: undefined }) && (req.type === undefined || req.type === "Note" || c.entity_types.includes(req.type));
+    });
+    const shown = new Set(chunks.map((c) => c.id));
+    const textIds = text.map((m) => m.id).filter((id) => shown.has(id));
+    const nearIds = near.map((n) => n.id).filter((id) => shown.has(id));
+    const fused = fuse([textIds, nearIds]);
+    const byText = new Set(textIds);
+    const byVector = new Set(nearIds);
     const hits: ChunkHit[] = [];
     for (const c of chunks) {
-      const note = notes.get(c.node_id);
-      // A passage is a passage of a note; `type` names the entity types the note describes (04 · Search step 2),
-      // or "Note" for passages of any note.
-      if (!note || !visible(note, { ...req, type: undefined })) continue;
-      if (req.type !== undefined && req.type !== "Note" && !c.entity_types.includes(req.type)) continue;
+      const note = notes.get(c.node_id)!;
       const fusedScore = fused.get(c.id) ?? 0;
       const priority = note.priority ?? computePriority(note, ranking, now);
       const matched: MatchedBy[] = [];

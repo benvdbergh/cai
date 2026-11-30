@@ -95,5 +95,6 @@ export const feat027Operations: Operation[] = [
       readOnly: false,
     },
     actionClass: "review.decide",
+    gatesItems: true,
   },
 ];

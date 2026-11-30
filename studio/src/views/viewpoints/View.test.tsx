@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadViewpointBundle } from "./api.ts";
+import { SAMPLE_LABEL } from "../../ui/kit/index.tsx";
+import { HANDOFF_EVENT } from "./types.ts";
 import { View } from "./View.tsx";
 
 afterEach(() => {
@@ -21,6 +23,14 @@ describe("Viewpoints view", () => {
     expect(screen.getByRole("button", { name: "Applications without a capability agent" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Payments dependency graph" })).toBeTruthy();
     expect(screen.queryByText("Portfolio dashboard")).toBeNull();
+  });
+
+  it("selects the viewpoint another view asks for and falls back when it is not listed", async () => {
+    render(<View initialId="payments-dependency-graph" />);
+    expect(await screen.findByRole("heading", { name: "Payments dependency graph" })).toBeTruthy();
+    cleanup();
+    render(<View initialId="not-a-viewpoint" />);
+    expect(await screen.findByRole("heading", { name: "Capability heatmap" })).toBeTruthy();
   });
 
   it("opens a draft in the edit panel", async () => {
@@ -220,7 +230,78 @@ describe("Viewpoints view", () => {
   it("shows the fixture viewpoint", async () => {
     // covers: AC-037.21
     await showList();
-    expect(screen.getByText("No viewpoint route is in the operation registry. This list is fixture data.")).toBeTruthy();
+    expect(screen.getByText(`${SAMPLE_LABEL} No viewpoint route is in the operation registry.`)).toBeTruthy();
+  });
+
+  it("keeps dry-run true in the question pipeline hand-off", async () => {
+    // covers: AC-037.11
+    const seen: unknown[] = [];
+    const listen = (event: Event): void => {
+      seen.push((event as CustomEvent).detail);
+    };
+    window.addEventListener(HANDOFF_EVENT, listen);
+    try {
+      await showList();
+      fireEvent.click(screen.getByRole("button", { name: "Run question pipeline" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send to IDE agent" }));
+    } finally {
+      window.removeEventListener(HANDOFF_EVENT, listen);
+    }
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ kind: "question-pipeline", automation: "ingest-for-question", "dry-run": true });
+  });
+
+  it("keeps an applied diagram edge drawn as a solid line", async () => {
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const lines = (): Element[] => [...screen.getByTestId("diagram-canvas").querySelectorAll("line")];
+    const count = lines().length;
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ledger Service/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Fraud Scoring/ }));
+    fireEvent.click(screen.getByRole("button", { name: "DEPENDS_ON (serving)" }));
+    expect(lines()).toHaveLength(count + 1);
+    const dashed = lines().filter((line) => line.getAttribute("stroke-dasharray")).length;
+    fireEvent.click(screen.getByRole("button", { name: "Apply to model" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
+    expect(lines()).toHaveLength(count + 1);
+    expect(lines().filter((line) => line.getAttribute("stroke-dasharray"))).toHaveLength(dashed - 1);
+  });
+
+  it("draws the edges of graph mode", async () => {
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Layout graph" }));
+    expect(screen.getByRole("region", { name: "Graph" }).querySelectorAll("line").length).toBeGreaterThan(0);
+  });
+
+  it("scores a property measure from the property value", async () => {
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Layout list" }));
+    fireEvent.change(screen.getByLabelText("Measure"), { target: { value: "maturity" } });
+    expect(screen.getByText("Refund handling").parentElement?.lastElementChild?.textContent).toBe("4");
+    expect(screen.getByText("Onboarding").parentElement?.lastElementChild?.textContent).toBe("2");
+  });
+
+  it("ends a drag on a pointer release outside the canvas", async () => {
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
+    const element = screen.getByRole("button", { name: /Payments Gateway/ });
+    fireEvent.pointerDown(element, { clientX: 0, clientY: 0 });
+    fireEvent.pointerUp(document.body);
+    const before = element.getAttribute("data-y");
+    fireEvent.pointerMove(screen.getByTestId("diagram-canvas"), { clientX: 30, clientY: 40 });
+    expect(screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("data-y")).toBe(before);
+  });
+
+  it("says that no route writes the file after a save", async () => {
+    await showList();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
+    expect(screen.getByRole("status").textContent).toBe("Saved in this view. No viewpoint route writes the file.");
   });
 
   it("calls no viewpoint route", async () => {

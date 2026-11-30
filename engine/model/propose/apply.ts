@@ -1,12 +1,21 @@
 // Apply a stored model proposal (FEAT-022). A person writes the model files and receives the
 // typed schema plan. This module does not open the graph database.
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parse, stringify } from "yaml";
+import { stringify } from "yaml";
 import { planSchema, SchemaError } from "../../store/schema.ts";
 import { loadModel } from "../load.ts";
-import { type ModelProposal, ProposalError, type ProposedDomain, type ProposedExpectation, type ProposedRelation, type ProposedType, readModelVersion } from "./propose.ts";
+import {
+  type ModelProposal,
+  ProposalError,
+  type ProposedDomain,
+  type ProposedExpectation,
+  type ProposedRelation,
+  type ProposedType,
+  readExpectationRows,
+  readModelVersion,
+} from "./propose.ts";
 
 export interface SchemaPlanBody {
   fingerprint: string;
@@ -62,25 +71,6 @@ function expectationDoc(item: ProposedExpectation): Record<string, unknown> {
   return { id: item.id, for: item.for, path: item.path, to: item.to, min: item.min };
 }
 
-function readExpectations(modelDir: string): Record<string, unknown>[] {
-  const file = join(modelDir, "expectations.yaml");
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return [];
-  }
-  let data: unknown;
-  try {
-    data = parse(text);
-  } catch (e) {
-    throw new ProposalError("conflict", `expectations.yaml cannot be parsed: ${(e as Error).message.split("\n")[0]}`);
-  }
-  if (data == null) return [];
-  if (!Array.isArray(data)) throw new ProposalError("conflict", "expectations.yaml must hold a list of entries.");
-  return data.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item));
-}
-
 /** The typed schema plan for a loaded model (fingerprint and statements). */
 export function migrateTypedSchema(workspaceDir: string): SchemaPlanBody {
   const model = loadModel(workspaceDir);
@@ -99,16 +89,24 @@ export function migrateTypedSchema(workspaceDir: string): SchemaPlanBody {
 
 /**
  * Write the proposal into `model/` and return the typed schema plan.
- * A proposal that lists affected nodes is not written.
+ * A proposal that lists affected nodes is not written. An applied proposal keeps the version (FEAT-022 behaviour 16).
  */
 export function applyProposal(workspaceDir: string, proposal: ModelProposal): ApplyResult {
+  if (proposal.status === "applied") {
+    return { id: proposal.id, status: "applied", version: readModelVersion(workspaceDir), schema: migrateTypedSchema(workspaceDir) };
+  }
   if (proposal.affected_nodes.length > 0) {
     return { id: proposal.id, status: "held", affected_nodes: proposal.affected_nodes };
   }
   const modelDir = join(workspaceDir, "model");
-  const kept = readExpectations(modelDir);
   const ids = new Set(proposal.expectations.map((item) => item.id));
-  const expectations = [...kept.filter((item) => typeof item.id !== "string" || !ids.has(item.id)), ...proposal.expectations.map(expectationDoc)];
+  const typeNames = new Set(proposal.types.map((type) => type.name));
+  // A stored row that names a type the proposal no longer has is dropped with that type.
+  const kept = readExpectationRows(modelDir).filter(
+    (item) => (typeof item.id !== "string" || !ids.has(item.id)) && [item.for, item.to].every((name) => typeof name !== "string" || typeNames.has(name)),
+  );
+  const expectations = [...kept, ...proposal.expectations.map(expectationDoc)];
+  const version = readModelVersion(workspaceDir) + 1;
   const files: Record<string, string> = {
     "domains.yaml": stringify(proposal.domains.map(domainDoc)),
     "types.yaml": stringify(proposal.types.map(typeDoc)),
@@ -125,8 +123,10 @@ export function applyProposal(workspaceDir: string, proposal: ModelProposal): Ap
     rmSync(scratch, { recursive: true, force: true });
   }
   mkdirSync(modelDir, { recursive: true });
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(modelDir, name), text);
-  const version = readModelVersion(workspaceDir) + 1;
-  writeFileSync(join(modelDir, "version.yaml"), stringify({ version }));
+  // Write every file first, then rename them, with the version last: a stop leaves the old model or a short rename gap.
+  files["version.yaml"] = stringify({ version });
+  const names = Object.keys(files);
+  for (const name of names) writeFileSync(join(modelDir, `${name}.next`), files[name]!);
+  for (const name of names) renameSync(join(modelDir, `${name}.next`), join(modelDir, name));
   return { id: proposal.id, status: "applied", version, schema: migrateTypedSchema(workspaceDir) };
 }

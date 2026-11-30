@@ -18,10 +18,11 @@ import {
   ReviewError,
 } from "../review/index.ts";
 import type { Store } from "../store/index.ts";
-import { applyProposal, ProposalError } from "../model/propose/index.ts";
+import { ProposalError } from "../model/propose/index.ts";
 import { WorkingError } from "../working/index.ts";
+import { gate, queued } from "./dispatch.ts";
 import type { Handler, RequestContext } from "./service.ts";
-import { loadStoredProposal, saveStoredProposal } from "./routes-022.ts";
+import { applyStoredProposal } from "./routes-022.ts";
 
 export interface ReviewRouteContext {
   store: Store;
@@ -53,14 +54,6 @@ function asApi(e: unknown): never {
   }
   throw e;
 }
-
-function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, "actor" | "profile">): Decision {
-  const decision = autonomy.check({ ...action, actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}) });
-  if (decision.outcome === "refuse") throw new ApiError("blocked", decision.reason);
-  return decision;
-}
-
-const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
 
 function requireFields(body: Record<string, unknown>, allowed: Set<string>): void {
   for (const key of Object.keys(body)) {
@@ -204,15 +197,14 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
         if (held) return queued(held);
         if (decision === "confirm" && item.kind === "model_proposal" && c.workspaceDir) {
           const proposalId = typeof item.proposal?.id === "string" ? item.proposal.id : "";
-          const proposal = loadStoredProposal(c.workspaceDir, proposalId);
-          if (!proposal) throw new ReviewError("not-found", `Proposal "${proposalId}" does not exist.`);
-          let applied: { status: string };
+          let applied: { status: string } | undefined;
           try {
-            applied = applyProposal(c.workspaceDir, proposal);
+            applied = applyStoredProposal(c.workspaceDir, proposalId);
           } catch (error) {
             if (error instanceof ProposalError) throw new ReviewError("conflict", error.message);
             throw error;
           }
+          if (!applied) throw new ReviewError("not-found", `Proposal "${proposalId}" does not exist.`);
           if (applied.status === "held") {
             return queued({
               class: "model.change",
@@ -222,7 +214,6 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
               reason: "The proposal names affected nodes. The model files stay unchanged.",
             });
           }
-          saveStoredProposal(c.workspaceDir, { ...proposal, status: "applied" });
         }
         return await decideReviewItem(store, model, settings, {
           id,

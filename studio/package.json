@@ -13,6 +13,11 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
   "scripts": {
     "preview": "vite --host 127.0.0.1 --port 5190 --strictPort",
     "test": "vitest run",

@@ -5,6 +5,7 @@ import type { AutonomyGate, Decision } from "../autonomy/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { VaultError } from "../../connectors/vault/index.ts";
+import { IngestBatchError } from "../ingest/batch/batch.ts";
 import { classifyNoteForPlan } from "../ingest/plan/classify-adapter.ts";
 import { applyVault, planVault, scanVault, type ApplyAdmit, type ClassifyFn, type PlanNote } from "../ingest/plan/index.ts";
 import type { Handler } from "./service.ts";
@@ -36,6 +37,7 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (e) {
     if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
+    if (e instanceof IngestBatchError) throw new ApiError(e.code, e.message);
     throw e;
   }
 }

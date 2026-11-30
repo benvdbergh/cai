@@ -50,6 +50,13 @@ function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = [], c
         const n = byId.get(id);
         if (n) Object.assign(n, patch);
       },
+      countUse: async (id: string, lastSeen: string) => {
+        const n = byId.get(id)!;
+        n.use_count += 1;
+        n.last_seen = lastSeen;
+        return n.use_count;
+      },
+      atomic: <T>(fn: () => Promise<T>) => fn(),
     },
     vectors: {
       textChunks: async (_t: string, o: { k: number }) => chunks.slice(0, o.k).map((c, i) => ({ id: c.id, score: 100 - i })),
@@ -102,6 +109,23 @@ describe("FEAT-008 ranking and filters", () => {
     await search(store, { text: "x" }, { embed, now: NOW });
     await search(store, { text: "x", include_working: true }, { embed, now: NOW });
     expect(calls.vector.map((o) => o.layer)).toEqual(["core", undefined]);
+  });
+
+  it("AC-008.2, AC-008.3: hidden working and target rows are filtered before the fusion, so a baseline hit keeps its rank", async () => {
+    const nodes = [node("MEM-1", { layer: "working", type: "working", domain: null, state: null }), node("T1", { state: "target" }), node("B1")];
+    const { store } = fakeStore(nodes, ["MEM-1", "T1", "B1"], ["T1", "MEM-1", "B1"]);
+    const r = await search(store, { text: "x" }, { embed, now: NOW });
+    expect(r.nodes.map((h) => h.id)).toEqual(["B1"]);
+    expect(r.nodes[0]!.fused_score).toBeCloseTo(2 / (RRF_K + 1));
+  });
+
+  it("filters passages before the fusion, the same way as nodes", async () => {
+    const notes = [node("NOTE-W", { kind: "note", type: "Note", domain: null, state: null, status: "archived" }), node("NOTE-1", { kind: "note", type: "Note", domain: null, state: null })];
+    const chunk = (id: string, note: string): StoredChunk => ({ id, node_id: note, heading_path: [], text_ref: `${note}.md#L1-L2`, entity_ids: [], entity_types: [], domains: [] });
+    const { store } = fakeStore(notes, [], [], [chunk("NOTE-W#1", "NOTE-W"), chunk("NOTE-1#1", "NOTE-1")]);
+    const r = await search(store, { text: "x" }, { now: NOW });
+    expect(r.chunks.map((c) => c.id)).toEqual(["NOTE-1#1"]);
+    expect(r.chunks[0]!.fused_score).toBeCloseTo(1 / (RRF_K + 1));
   });
 
   it("AC-008.3: target nodes come back only with include_target", async () => {
@@ -297,6 +321,14 @@ describe("FEAT-008 on LadybugDB", () => {
     const stored = await store.graph.getNode("AP-1");
     expect(stored).toMatchObject({ use_count: 1, priority: 1 });
     expect(stored!.last_seen).toBe(now.toISOString());
+  });
+
+  it("parallel searches lose no use count, in the typed and the generic row", async () => {
+    const store = await dbStore();
+    await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ticketing portal", use_count: 0 });
+    await Promise.all(Array.from({ length: 5 }, () => search(store, { text: "ticketing" })));
+    expect((await store.graph.getNode("AP-1"))!.use_count).toBe(5);
+    expect((await store.graph.getTypedNode("AP-1"))!.use_count).toBe(5);
   });
 
   it("recomputePriorities stores 03 · Priority and leaves a node alone when it already matches", async () => {

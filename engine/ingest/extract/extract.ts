@@ -1,6 +1,6 @@
 // Pure extraction of decisions, entities, and actions (FEAT-025).
 // Text in. Items out. This file does not write the graph. It does not move files.
-import { parseNote, type Section } from "../parse.ts";
+import { FENCE, frontMatterClose, parseNote, type Section } from "../parse.ts";
 
 /** Kinds named by `ingest.extract` (01 · Settings). */
 export const DEFAULT_EXTRACT = ["decisions", "entities", "actions"] as const;
@@ -67,7 +67,6 @@ const LABELS: ReadonlyArray<{ kind: ItemKind; re: RegExp }> = [
 ];
 const CHECK_RE = /^(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+(.+)$/;
 const BULLET_RE = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
-const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;
 const PLANNED = /\b(?:planned|desired|target)\b/i;
 
 /** Normalize a vault-relative path. Use `/`. Drop empty segments and `.`. */
@@ -136,10 +135,8 @@ function frontMatterText(frontMatter: Record<string, unknown> | null, key: strin
 
 function bodyLines(content: string): string[] {
   const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
-  if (lines[0]?.trim() !== "---") return lines;
-  const close = lines.findIndex((line, index) => index > 0 && (line.trim() === "---" || line.trim() === "..."));
-  if (close < 0) return lines;
-  return lines.slice(close + 1);
+  const close = frontMatterClose(lines);
+  return close < 0 ? lines : lines.slice(close + 1);
 }
 
 function readSource(content: string, frontMatter: Record<string, unknown> | null): { source: EmailSource | null; skip: Set<string> } {

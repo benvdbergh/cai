@@ -1,6 +1,6 @@
 // Domain dashboards (FEAT-036). Layout comes from studio/src/ui/kit.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
-import { browserCall, errorText, isCaidDown, type CaidCall } from "./caid.ts";
+import { browserCall, errorText, isCaidDown, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
 import { fixtureBundle } from "./fixture.ts";
 import {
   assignments,
@@ -14,6 +14,7 @@ import {
   folderUnder,
   groupsByType,
   hasDrift,
+  isRetiredStatus,
   linkGroups,
   mergeDetail,
   nextCoreId,
@@ -86,15 +87,12 @@ function fixturePage(requested?: string): { bundle: DomainBundle; domainId: stri
   return { bundle, domainId, selected: firstId(bundle, domainId) };
 }
 
-function openDetail(detail: { view?: string; domain?: string; path?: string }): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent("cai-open", { detail }));
-}
-
 function StateMarks(props: { node: EntityNode }): ReactElement {
   return (
     <>
-      {props.node.retired ? <Pill tone="neutral">retired</Pill> : null}
+      {props.node.retired || isRetiredStatus(props.node.status) ? (
+        <Pill tone="neutral">{props.node.status && isRetiredStatus(props.node.status) ? props.node.status : "retired"}</Pill>
+      ) : null}
       {props.node.state === "target" ? <Pill tone="target">target</Pill> : null}
     </>
   );
@@ -172,6 +170,8 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   const [domainId, setDomainId] = useState(startId);
   const [selected, setSelected] = useState(connection === "offline" ? firstId(fixture, startId) : "");
   const [treeReady, setTreeReady] = useState(connection === "offline");
+  const [treeError, setTreeError] = useState("");
+  const [treeAttempt, setTreeAttempt] = useState(0);
   const [sourceOverride, setSourceOverride] = useState<Source | undefined>(undefined);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState("");
@@ -224,10 +224,11 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       };
     }
     setTreeReady(false);
+    setTreeError("");
     run("POST", "/graph/query", { name: "domain-tree", params: { domain: id } })
       .then((tree) => {
         if (cancel) return;
-        const nodes = nodesFromTree(id, rowsOf(tree), loaded.data.types, domain.root);
+        const nodes = nodesFromTree(id, rowsOf(tree), loaded.data.types);
         const next = withDomainNodes(loaded.data, id, nodes);
         setBundle(next);
         setSelected(firstId(next, id));
@@ -244,13 +245,13 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
           setTreeReady(true);
           return;
         }
-        setNotice(errorText(error));
+        setTreeError(errorText(error));
         setTreeReady(true);
       });
     return () => {
       cancel = true;
     };
-  }, [call, domainId, initialDomainId, loaded.data, loaded.source, loaded.status, sourceOverride]);
+  }, [call, domainId, initialDomainId, loaded.data, loaded.source, loaded.status, sourceOverride, treeAttempt]);
 
   useEffect(() => {
     if (connection === "offline" || source !== "live" || !treeReady || selected === "") return;
@@ -300,7 +301,18 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       />
     );
   }
-  if (loaded.data.domains.length === 0) {
+  if (treeError !== "" && source === "live") {
+    return (
+      <ViewFrame
+        status="error"
+        loading={LOADING_LABEL}
+        errorTitle={ERROR_TITLE}
+        errorDetail={treeError}
+        onRetry={() => setTreeAttempt((value) => value + 1)}
+      />
+    );
+  }
+  if (loaded.status !== "ready" || loaded.data.domains.length === 0) {
     return (
       <ViewFrame
         status="ready"
@@ -518,7 +530,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
             className="cai-button"
             onClick={() => {
               showNotice(`Domain overlay file: ${domain.overlay}.`);
-              openDetail({ path: domain.overlay });
+              openVaultNote(domain.overlay);
             }}
           >
             Open overlay
@@ -528,7 +540,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
             className="cai-button"
             onClick={() => {
               showNotice(`Hub note: ${domain.hub}.`);
-              openDetail({ path: domain.hub });
+              if (domain.hub !== "") openVaultNote(domain.hub);
             }}
           >
             Open hub note
@@ -546,7 +558,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
             className="cai-button"
             onClick={() => {
               showNotice(`Completeness filtered to ${domain.id}.`);
-              openDetail({ view: "completeness", domain: domain.id });
+              openStudioView("completeness", domain.id);
             }}
           >
             Open in Completeness
@@ -867,6 +879,7 @@ function Wiki({
                 <Id>{current.id}</Id>
               </p>
               <p className="cai-muted">{current.label}</p>
+              <StateMarks node={current} />
               {current.body.map((line) => (
                 <p key={line}>{line}</p>
               ))}

@@ -104,6 +104,22 @@ function fmt(points: number): string {
   return (points / 100).toFixed(2);
 }
 
+/** A setting at its own precision, with at least two decimals. */
+function fmtSetting(value: number): string {
+  const decimals = String(value).split(".")[1]?.length ?? 0;
+  return value.toFixed(Math.max(2, decimals));
+}
+
+/** Points against a 0..1 setting. `points / 100` is the stored score, so 0.401 is above a score of 0.40. */
+function reaches(points: number, setting: number): boolean {
+  return points / 100 >= setting;
+}
+
+/** Collation first. Names that collate as equal (NFC and NFD forms) fall back to code units, so model order does not decide. */
+function byName(a: string, b: string): number {
+  return a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
 function points(parts: number[]): number {
   return Math.min(100, parts.reduce((sum, n) => sum + n, 0));
 }
@@ -259,9 +275,8 @@ function blank(evidence: string[]): Classification {
  */
 export function classifyNote(input: ClassifyInput, model: ModelLoadResult, settings?: Partial<ClassifySettings>): Classification {
   const cfg = resolveSettings(settings);
-  const floorPoints = Math.round(cfg.floor * 100);
-  const marginPoints = Math.round(cfg.ambiguityMargin * 100);
-  const trustedPoints = Math.round(cfg.trusted * 100);
+  const atFloor = (p: number) => reaches(p, cfg.floor);
+  const withinMargin = (gap: number) => gap / 100 <= cfg.ambiguityMargin;
   const evidence: string[] = [];
 
   const domains = model.domains.filter((domain) => domain.id !== "" && domain.root !== "");
@@ -313,13 +328,13 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
     domainScores.set(domain.id, row);
   }
 
-  const ranked = [...domainScores.values()].filter((row) => row.points > 0).sort((a, b) => b.points - a.points || a.id.localeCompare(b.id));
+  const ranked = [...domainScores.values()].filter((row) => row.points > 0).sort((a, b) => b.points - a.points || byName(a.id, b.id));
   const best = ranked[0];
   const second = ranked[1];
-  const domainAmbiguous = Boolean(best && second && best.points - second.points <= marginPoints);
+  const domainAmbiguous = Boolean(best && second && withinMargin(best.points - second.points));
   // The leader wins at or above the floor. Below the floor, the file's domain root remains a hint.
   const folderHint = [...domainScores.values()].find((row) => row.folder > 0);
-  const chosen = best && best.points >= floorPoints ? best : folderHint;
+  const chosen = best && atFloor(best.points) ? best : folderHint;
 
   const chosenDomain = chosen ? domains.find((domain) => domain.id === chosen.id) : undefined;
   const typeScores: TypeScore[] = [];
@@ -337,13 +352,13 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
       row.points = points([row.template, row.placement, row.entity, row.content]);
       if (row.points > 0) typeScores.push(row);
     }
-    typeScores.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+    typeScores.sort((a, b) => b.points - a.points || byName(a.name, b.name));
   }
 
   const bestType = typeScores[0];
   const secondType = typeScores[1];
-  const typeAmbiguous = Boolean(bestType && secondType && bestType.points - secondType.points <= marginPoints);
-  const proposed = bestType && bestType.points >= floorPoints ? bestType : undefined;
+  const typeAmbiguous = Boolean(bestType && secondType && withinMargin(bestType.points - secondType.points));
+  const proposed = bestType && atFloor(bestType.points) ? bestType : undefined;
 
   let targetId: string | null = null;
   let targetAmbiguous = false;
@@ -367,7 +382,7 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
   if (chosen && !domainAmbiguous) {
     for (const row of ranked) {
       if (row.id === chosen.id) continue;
-      if (row.content >= floorPoints || row.template >= floorPoints) supporting.add(row.id);
+      if (atFloor(row.content) || atFloor(row.template)) supporting.add(row.id);
     }
     for (const id of stringsOf(input.frontMatter.related_entity_ids)) {
       const related = byPrefix.get(idPrefix(id) ?? "");
@@ -393,14 +408,14 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
   if (domainAmbiguous && best && second) {
     evidence.push(`Domain "${best.id}" and domain "${second.id}" are ambiguous (${fmt(best.points)} and ${fmt(second.points)}).`);
   }
-  if (!chosen) evidence.push(`No domain reaches the floor ${fmt(floorPoints)}.`);
+  if (!chosen) evidence.push(`No domain reaches the floor ${fmtSetting(cfg.floor)}.`);
   for (const row of [...typeScores].sort((a, b) => a.name.localeCompare(b.name))) {
     evidence.push(`Type "${row.name}" scores ${fmt(row.points)} (${methods(row).join(", ")}).`);
   }
   if (typeAmbiguous && bestType && secondType) {
     evidence.push(`Type "${bestType.name}" and type "${secondType.name}" are ambiguous (${fmt(bestType.points)} and ${fmt(secondType.points)}).`);
   }
-  if (unclassified) evidence.push(`No type reaches the floor ${fmt(floorPoints)}.`);
+  if (unclassified) evidence.push(`No type reaches the floor ${fmtSetting(cfg.floor)}.`);
   evidence.push(...relatedLines);
   for (const id of [...supporting].sort()) evidence.push(`Domain "${id}" is supporting.`);
   if (state === "target") evidence.push("State is target. The note describes something planned or desired. The proposal does not replace a baseline element.");
@@ -409,7 +424,7 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
   const secondTarget = targetIds[1];
   if (targetAmbiguous && firstTarget && secondTarget) evidence.push(`Target ${firstTarget} and target ${secondTarget} are ambiguous.`);
   else if (targetId) evidence.push(`Target entity is ${targetId}.`);
-  if (proposed && proposed.points >= trustedPoints) evidence.push(`The confidence is at or above confidence.trusted (${fmt(trustedPoints)}).`);
+  if (proposed && reaches(proposed.points, cfg.trusted)) evidence.push(`The confidence is at or above confidence.trusted (${fmtSetting(cfg.trusted)}).`);
 
   if (targetId) extra.push("entity-id");
   const fired = new Set([...methods(chosen ?? best ?? {}), ...methods(proposed ?? bestType ?? {}), ...extra]);

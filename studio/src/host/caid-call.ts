@@ -45,8 +45,18 @@ export async function forwardCaidCall(
   }
 }
 
+/** A view may not reach `/control/*`. Only the host stops caid (FEAT-048). */
 function safePath(path: string): boolean {
-  if (!path.startsWith("/") || path.startsWith("//")) return false;
-  if (path.includes("://") || path.includes("\\") || path.includes("..")) return false;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return false;
+  }
+  for (const text of [path, decoded]) {
+    if (!text.startsWith("/") || text.startsWith("//")) return false;
+    if (text.includes("://") || text.includes("\\") || text.includes("..")) return false;
+    if (/^\/control(?:[/?#]|$)/i.test(text)) return false;
+  }
   return true;
 }

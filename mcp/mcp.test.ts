@@ -1,14 +1,15 @@
 // FEAT-017: cai-mcp. The first block drives the server with a stand-in caller; the second runs
 // cai-mcp as a child process against a stand-in caid; the third starts a real caid on demand.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CaidClient, ClientError, type Operation, OPERATIONS, QUERY_TOOLS, type Reply, validate } from "../engine/api/index.ts";
-import { listTools, McpServer, PROTOCOL_VERSIONS } from "./server.ts";
+import { PassThrough } from "node:stream";
+import { listTools, McpServer, parseOptions, PROTOCOL_VERSIONS, serveStdio, toolMap } from "./server.ts";
 
 const MAIN = join(process.cwd(), "mcp", "main.ts");
 
@@ -81,6 +82,40 @@ describe("FEAT-017 MCP server", () => {
     const down = (await call("get_model", {})).result;
     expect([down.isError, down.content[0].text]).toEqual([true, "caid-unavailable: caid is not running."]);
     expect((await call("no_such_tool", {})).error.code).toBe(-32602);
+  });
+
+  it("FEAT-017 behaviour 3: destructiveHint comes from the registry; an additive tool is not destructive", () => {
+    const hints = new Map(listTools().map((t) => [t.name, t.annotations]));
+    expect(hints.get("propose_model_change")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(hints.get("remember")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(hints.get("revert_ingest_batch")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(hints.get("search_context")).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  });
+
+  it("two tools with the same name are refused at registration", () => {
+    const [first] = [...toolMap().values()];
+    expect(() => toolMap([first!, first!])).toThrow(/two tools are named/);
+  });
+
+  it("an empty caid body stays visible in the tool result", async () => {
+    const server = new McpServer(fakeCaller(() => ({ status: 200, body: undefined })));
+    const res = ((await server.handle(rpc(1, "tools/call", { name: "get_model", arguments: {} }))) as any).result;
+    expect([res.isError, res.content]).toEqual([undefined, [{ type: "text", text: "null" }]]);
+  });
+
+  it("a throw from the output stream does not stop serveStdio from finishing", async () => {
+    const input = new PassThrough();
+    const output = { write: () => { throw new Error("EPIPE"); } } as unknown as NodeJS.WritableStream;
+    const done = serveStdio(new McpServer(fakeCaller(() => ({ status: 200, body: {} }))), input, output);
+    input.write(`${JSON.stringify(rpc(1, "ping"))}\n`);
+    input.end();
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it("FEAT-017 scope: an unknown option, such as a misspelled --no-start, is refused", () => {
+    expect(parseOptions(["--workspace=/data/w=x", "--no-start"])).toEqual({ workspace: "/data/w=x", start: false });
+    expect(parseOptions(["--no-strat"])).toMatchObject({ error: expect.stringMatching(/^unknown option --no-strat/) });
+    expect(parseOptions(["-h"])).toMatchObject({ error: expect.stringMatching(/^unknown option -h/) });
   });
 });
 
@@ -177,6 +212,10 @@ describe("FEAT-017 cai-mcp over stdio", () => {
       const r = spawnSync(process.execPath, [MAIN, ...argv], { encoding: "utf8", input: "" });
       expect([r.status, r.stderr]).toEqual([2, expect.stringMatching(/needs a value/)]);
     }
+    const dir = tempWorkspace();
+    const typo = spawnSync(process.execPath, [MAIN, "--workspace", dir, "--no-strat"], { encoding: "utf8", input: "" });
+    expect([typo.status, typo.stderr]).toEqual([2, expect.stringMatching(/unknown option --no-strat/)]);
+    expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
   });
 
   it("AC-017.6: with --no-start and no caid running, a tool call is a caid-unavailable tool error", async () => {

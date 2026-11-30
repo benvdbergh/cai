@@ -2,7 +2,7 @@
 // writing an edge live in proposeEdge; this module holds realization, which a person confirms.
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
-import { EdgeError } from "./edges.ts";
+import { currentRivals, EdgeError } from "./edges.ts";
 
 export interface RealizeResult {
   kind: "node" | "edge";
@@ -27,14 +27,12 @@ async function realizeIn(store: Store, model: ModelLoadResult, id: string, at: s
   const edge = await store.graph.getEdge(id);
   if (edge) {
     if (edge.layer !== "core" || edge.state !== "target" || edge.valid_to !== null) throw new EdgeError("not-target", `Edge "${id}" is not a current target edge.`);
+    if (edge.status === "rejected") throw new EdgeError("not-current", `Edge "${id}" is rejected; a rejected edge is not realized.`);
     const ends = await store.graph.getNodes([edge.from, edge.to]);
     const target = ends.find((n) => n.state === "target");
     if (target) throw new EdgeError("endpoint-is-target", `Edge "${id}" cannot become baseline while ${target.id} is a target node; realize the node first.`);
-    const superseded: string[] = [];
-    if (model.relations.find((r) => r.type === edge.type)?.cardinality === "one") {
-      const current = await store.graph.findEdges({ from: edge.from, type: edge.type, layer: "core", state: "baseline", current: true });
-      for (const old of current.filter((e) => e.status !== "rejected")) superseded.push(old.id);
-    }
+    const superseded =
+      model.relations.find((r) => r.type === edge.type)?.cardinality === "one" ? (await currentRivals(store, { ...edge, state: "baseline" })).map((e) => e.id) : [];
     await store.graph.updateEdge(id, { state: "baseline", valid_from: at, props: superseded.length > 0 ? { supersedes: superseded[0] } : undefined });
     for (const old of superseded) await store.graph.updateEdge(old, { valid_to: at, props: { superseded_by: id } });
     return { kind: "edge", id, at, superseded };

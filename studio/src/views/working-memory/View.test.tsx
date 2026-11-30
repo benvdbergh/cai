@@ -191,6 +191,7 @@ describe("Working memory view", () => {
     });
     render(<View connection="live" call={call} />);
     expect(await screen.findByText("No working items.")).toBeTruthy();
+    expect(screen.getByText(/The list shows only items added in this session\./)).toBeTruthy();
     expect(screen.queryByText(TOP_ITEM)).toBeNull();
   });
 

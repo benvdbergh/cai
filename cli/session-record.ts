@@ -1,17 +1,13 @@
 // `cai session record` (FEAT-028). `cli/commands.ts` calls `run` with the original argv.
 // argv: cai session record [--workspace <folder>] [--path <path>]... [--graph-call <name>]... [<path>...]
-import { existsSync, statSync } from "node:fs";
-import { findWorkspace } from "../engine/api/client.ts";
 import { recordSessionEvent, SessionRecordError } from "../engine/session/index.ts";
+import { commandHelp, EXIT, type Io, resolveWorkspace, wantsHelp } from "./shared.ts";
+
+export { EXIT };
+export type { Io };
 
 export const USAGE = "cai session record [--workspace <folder>] [--path <path>]... [--graph-call <name>]... [<path>...]";
-
-export const EXIT = { ok: 0, failed: 1, usage: 2 } as const;
-
-export interface Io {
-  out(line: string): void;
-  err(line: string): void;
-}
+export const SUMMARY = "Record touched paths and graph calls. Store no file contents.";
 
 interface Parsed {
   workspace?: string;
@@ -55,20 +51,13 @@ function parse(argv: string[]): Parsed {
   return { paths, graphCalls, workspace };
 }
 
-function isDirectory(path: string): boolean {
-  try {
-    return existsSync(path) && statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
 /** Run `cai session record`. `argv` is the argument list after `cai`. */
 export async function run(argv: string[], io: Io, cwd = process.cwd()): Promise<number> {
+  if (wantsHelp(argv.slice(1))) return commandHelp(USAGE, SUMMARY, io);
   if (argv[0] !== "session" || argv[1] !== "record") {
     io.err(`Usage: ${USAGE}`);
     return EXIT.usage;
@@ -78,11 +67,8 @@ export async function run(argv: string[], io: Io, cwd = process.cwd()): Promise<
     io.err(parsed.error);
     return EXIT.usage;
   }
-  const workspace = findWorkspace(parsed.workspace, cwd);
-  if (!workspace || !isDirectory(workspace)) {
-    io.err("No workspace: pass --workspace <folder>, set CAI_WORKSPACE, or run inside a workspace folder.");
-    return EXIT.usage;
-  }
+  const workspace = resolveWorkspace(parsed.workspace, io, cwd);
+  if (!workspace) return EXIT.usage;
   if (parsed.paths.length === 0 && parsed.graphCalls.length === 0) {
     io.err(`Record a path or a graph call. Usage: ${USAGE}`);
     return EXIT.usage;

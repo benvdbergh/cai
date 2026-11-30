@@ -1,13 +1,12 @@
 // The Workspace wizard walks setup and does not write a workspace.
 import { useState, type ChangeEvent, type ReactElement } from "react";
-import { Card, DiffBlock, Id, Notice, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
+import { Card, DiffBlock, Id, Notice, Page, Pill, SampleNotice, Toolbar } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, ErrorState, LoadingState } from "../../ui/states.tsx";
 import {
   archiveDiff,
   createDiff,
   FIXTURE_WORKSPACES,
   liveWorkspaceRow,
-  SAMPLE_LABEL,
   switchDiff,
   wipeDiff,
   WIZARD_STEPS,
@@ -140,7 +139,7 @@ export function View({
     <section className="workspace-view cai-shell" aria-label={WORKSPACE_TITLE}>
       <Page title={WORKSPACE_TITLE} lede={`${WORKSPACE_INTRO} ${WIZARD_INTRO}`}>
       {message ? <Notice tone="info">{message}</Notice> : null}
-      {sample ? <p className="cai-muted">{SAMPLE_LABEL}</p> : null}
+      {sample ? <SampleNotice /> : null}
       <ul className="cai-list" aria-label={sample ? "Sample data" : "Workspaces"}>
         {rows.map((row) => (
           <li key={row.name} className="cai-row" aria-label={row.name}>

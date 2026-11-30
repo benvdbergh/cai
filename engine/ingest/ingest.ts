@@ -393,11 +393,12 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     touched.push({ id, path: c.path, parsed, hash: c.content_hash ?? "", ...(primary ? { primary: primary.id } : {}) });
   }
 
-  // ---- notes outside this run that named an entity this run created: their links resolve now ----
+  // ---- notes outside this run that name an entity this run defines and miss its link: their links resolve now ----
   // A `related_entity_ids` entry whose entity did not exist yet was only reported; without this the
-  // link would wait until the note changed again (03 · Front matter, D18).
-  if (hasTypes && report.entities_created.length > 0) {
-    const created = new Set(report.entities_created);
+  // link would wait until the note changed again (03 · Front matter, D18). A defined entity, not only a
+  // created one, so a run that failed on an unreadable note retries that note when the cursor did not move.
+  const defined = new Set(touched.map((t) => t.primary).filter((id): id is string => id !== undefined));
+  if (hasTypes && defined.size > 0) {
     const inRun = new Set(touched.map((t) => t.id));
     const stored = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status, n.front_matter AS fm")) as {
       id: string;
@@ -409,15 +410,20 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       if (inRun.has(row.id) || row.status === "archived" || !isTextFile(row.path)) continue;
       const fm = typeof row.fm === "string" ? safeJson(row.fm) : row.fm;
       const related = stringList((fm as Record<string, unknown> | null | undefined)?.related_entity_ids);
-      if (!related.some((r) => created.has(r))) continue;
+      if (!related.some((r) => defined.has(r))) continue;
+      const open = await openDescribes(row.id);
+      if (related.every((r) => !defined.has(r) || open.some((e) => e.to === r))) continue;
+      let content: string;
       try {
-        const content = await readFile(join(vault.root, ...row.path.split("/")), "utf8");
-        const primary = (await openDescribes(row.id)).find((e) => e.role === "primary")?.to;
-        touched.push({ id: row.id, path: row.path, parsed: parseNote(row.path, content), hash: "", ...(primary ? { primary } : {}) });
-        report.relinked.push(row.path);
-      } catch {
-        // the file is gone; the next check reports it
+        content = await readFile(join(vault.root, ...row.path.split("/")), "utf8");
+      } catch (e) {
+        // A file that is gone is reported by the next check. Any other failure stops the run before the cursor moves.
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw e;
       }
+      const primary = open.find((e) => e.role === "primary")?.to;
+      touched.push({ id: row.id, path: row.path, parsed: parseNote(row.path, content), hash: "", ...(primary ? { primary } : {}) });
+      report.relinked.push(row.path);
     }
   }
 

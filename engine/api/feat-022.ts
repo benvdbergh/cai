@@ -111,6 +111,7 @@ export const feat022Operations: Operation[] = [
       name: "propose_model_change",
       description: "Propose a model from the notes already in the workspace. The answer lists domains, then types, then relations, then expectations. The call does not write the model files and does not apply the proposal.",
       readOnly: false,
+      destructive: false,
     },
     actionClass: "proposals.queue",
   },
@@ -122,5 +123,6 @@ export const feat022Operations: Operation[] = [
     body: object({ id: { type: "string", minLength: 1, description: "The proposal id returned by POST /model/propose." } }, ["id"]),
     response: proposalResponse,
     actionClass: "model.change",
+    agentHold: "A person applies a model change.",
   },
 ];

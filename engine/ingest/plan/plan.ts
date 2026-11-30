@@ -8,7 +8,7 @@ import type { Domain, EntityType, ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { typeForId } from "../ingest.ts";
 import { stringList } from "../parse.ts";
-import { defaultClassify, domainRootOnDisk, vaultPrefix } from "./default-classify.ts";
+import { defaultClassify, domainRootOnDisk, fileIsUnder, vaultPrefix } from "./default-classify.ts";
 import { scanVault, type ScanOptions } from "./scan.ts";
 import {
   LEGACY_KEYS,
@@ -148,8 +148,8 @@ function placementFor(domain: Domain | undefined, type: EntityType | null, note:
   const place = type.placement.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
   const name = note.path.split("/").pop() ?? note.path;
   const target = join(root, ...place.split("/").filter((part) => part !== ""), name);
+  if (!fileIsUnder(vault.root, target)) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   const rel = relative(vault.root, target).split(sep).join("/");
-  if (rel.startsWith("..") || rel.startsWith("/")) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   return { value: rel, confidence, method: "placement", evidence: [`placement:${type.placement}`] };
 }
 

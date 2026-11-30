@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
-import { Card, Meter, Page, Pill, Segmented } from "../../ui/kit/index.tsx";
+import { openNodeNote, openStudioView, showProblems } from "../../caid/browser.ts";
+import { Card, Meter, Page, Pill, SampleNotice, Segmented } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { healthFixture } from "./fixture.ts";
 import { changeSincePreviousDay, overallScore, topProblems } from "./score.ts";
@@ -11,7 +12,9 @@ function formatCount(value: number): string {
 }
 
 function openTarget(onOpen: ViewProps["onOpen"], target: OpenTarget): void {
-  onOpen?.(target);
+  if (onOpen) onOpen(target);
+  else if (target.kind === "viewpoint") openStudioView("viewpoints", target.id);
+  else openNodeNote(target.id);
 }
 
 export function View({
@@ -38,15 +41,17 @@ export function View({
   if (data === null || data.checks.length === 0) {
     return <EmptyState title="No health snapshot" detail="The view has no checks to show." />;
   }
-  return <HealthOverview snapshot={data} onOpen={onOpen} onShowInProblems={onShowInProblems} />;
+  return <HealthOverview snapshot={data} sample={snapshot === undefined} onOpen={onOpen} onShowInProblems={onShowInProblems} />;
 }
 
 function HealthOverview({
   snapshot,
+  sample,
   onOpen,
   onShowInProblems,
 }: {
   snapshot: HealthSnapshot;
+  sample: boolean;
   onOpen?: ViewProps["onOpen"];
   onShowInProblems?: ViewProps["onShowInProblems"];
 }): ReactElement {
@@ -59,6 +64,7 @@ function HealthOverview({
   return (
     <Page title="Health overview">
       <section className="health" aria-label="Health overview">
+      {sample ? <SampleNotice>The score and the times are not live.</SampleNotice> : null}
       <div className="health-head">
         <Card>
           <div className="health-score-card">
@@ -68,7 +74,7 @@ function HealthOverview({
               <span className="cai-muted">/100</span>
             </div>
             <div>{changeSincePreviousDay(snapshot.trend)}</div>
-            <div className="cai-muted">Last check {snapshot.lastCheck}</div>
+            {sample ? null : <div className="cai-muted">Last check {snapshot.lastCheck}</div>}
           </div>
         </Card>
         <div className="health-kpis">
@@ -178,7 +184,7 @@ function HealthOverview({
                   type="button"
                   className="cai-button"
                   aria-label={`Show ${check.title} in Problems`}
-                  onClick={() => onShowInProblems?.(check.id)}
+                  onClick={() => (onShowInProblems ? onShowInProblems(check.id) : showProblems(check.id))}
                 >
                   Show in Problems
                 </button>

@@ -19,7 +19,12 @@ interface McpApi {
   ): vscode.Disposable;
 }
 
-function mcpApi(host: typeof vscode): { api: McpApi; Stdio: StdioCtor } | undefined {
+interface FoundMcp {
+  api: McpApi;
+  Stdio: StdioCtor;
+}
+
+function mcpApi(host: typeof vscode): FoundMcp | undefined {
   const vendor = host as typeof vscode & {
     lm?: McpApi;
     McpStdioServerDefinition?: StdioCtor;
@@ -30,15 +35,27 @@ function mcpApi(host: typeof vscode): { api: McpApi; Stdio: StdioCtor } | undefi
   return { api: vendor.lm, Stdio: vendor.McpStdioServerDefinition };
 }
 
+/** cai-mcp can start caid, so an untrusted window registers nothing until trust is granted (AC-048.4). */
 export function registerMcp(context: vscode.ExtensionContext): void {
   const found = mcpApi(vscode);
   if (!found) {
     return;
   }
-  const { api, Stdio } = found;
+  if (vscode.workspace.isTrusted) {
+    provide(context, found);
+    return;
+  }
+  const grant = vscode.workspace.onDidGrantWorkspaceTrust;
+  if (grant) {
+    context.subscriptions.push(grant(() => provide(context, found)));
+  }
+}
+
+function provide(context: vscode.ExtensionContext, { api, Stdio }: FoundMcp): void {
   context.subscriptions.push(
     api.registerMcpServerDefinitionProvider("cai", {
       provideMcpServerDefinitions() {
+        if (!vscode.workspace.isTrusted) return [];
         const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
         const workspace = selectWorkspaceRoot(folders, activeEditorPath());
         const launch = mcpLaunch(context.extensionUri.fsPath, workspace);

@@ -3,15 +3,15 @@
 // `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`) and
 // `ingest.decide` (`POST /ingest/items/{id}/decide`, ignore only).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
-// Requests are already checked against their schemas (FEAT-016); every call is checked against
-// the autonomy levels (FEAT-006) for the caller the cai-actor header names.
+// Requests are already checked against their schemas (FEAT-016). caid checks remember and ignore
+// against the autonomy levels (FEAT-006) before they run; edges and promote check each step here.
 import { ApiError } from "../api/index.ts";
 import { decide, type Action, type AutonomyGate, type Decision } from "../autonomy/index.ts";
 import { type EdgeProposal, type GraphSettings, proposeEdge, wouldSupersede } from "../graph/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { liveCoreEntity, mergeWorking, parseRememberRequest, promote, remember, workingNode } from "../working/index.ts";
-import type { Handler, RequestContext } from "./service.ts";
+import { gate, queued, type Route } from "./dispatch.ts";
 
 export interface GraphRouteContext {
   store: Store;
@@ -22,41 +22,7 @@ export interface GraphRouteContext {
   embedText?: (text: string) => Promise<number[]>;
 }
 
-/** Refused: 403 blocked. Queued: the answer says so; nothing is applied until a person decides. */
-function gate(autonomy: AutonomyGate, ctx: RequestContext, action: Omit<Action, "actor" | "profile">): Decision {
-  const decision = autonomy.check({ ...action, actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}) });
-  if (decision.outcome === "refuse") throw new ApiError("blocked", decision.reason);
-  return decision;
-}
-
-const queued = (decision: Decision) => ({ status: "queued" as const, decision: { class: decision.class, level: decision.level, reason: decision.reason } });
-
-/**
- * An agent ignore waits until 01 names a class for it.
- * `review.decide` is for edges and its default executes.
- * Pass the note domain so a domain override can refuse or queue.
- * A blocked domain still refuses. Any other agent result is queued.
- */
-function queueAgentIgnore(
-  autonomy: AutonomyGate,
-  ctx: RequestContext,
-  review: Omit<Action, "actor" | "profile">,
-): ReturnType<typeof queued> {
-  const action: Action = { ...review, actor: "agent", ...(ctx.profile ? { profile: ctx.profile } : {}) };
-  const preview = decide(autonomy.settings, action);
-  if (preview.outcome === "refuse" || preview.outcome === "queue") return queued(gate(autonomy, ctx, review));
-  const held: Decision = {
-    class: "review.decide",
-    level: "propose",
-    outcome: "queue",
-    notify: false,
-    reason: "An agent ignore waits until 01 names a class for it.",
-  };
-  autonomy.record(action, held);
-  return queued(held);
-}
-
-export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler> {
+export function graphWriteHandlers(c: GraphRouteContext): Record<string, Route> {
   const { store, model, settings, autonomy, embedText } = c;
   return {
     "edges.set": async (ctx) => {
@@ -140,11 +106,9 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
       return { results };
     },
 
-    "working.remember": async (ctx) => {
-      const request = parseRememberRequest(ctx.body);
-      const decision = gate(autonomy, ctx, { class: "working.write", targets: [], summary: `remember ${request.title}` });
-      if (decision.outcome === "queue") return queued(decision);
-      return remember(store, model, settings, request, embedText ? { embed: embedText } : {});
+    "working.remember": {
+      facts: (ctx) => ({ targets: [], summary: `remember ${String(ctx.body.title)}` }),
+      run: async (ctx) => remember(store, model, settings, parseRememberRequest(ctx.body), embedText ? { embed: embedText } : {}),
     },
 
     "working.promote": async (ctx) => {
@@ -195,20 +159,27 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Handler
 }
 
 /** Ignore one ingest item (01 · Items, batches and undo). Confirm, reject, merge and reassign come later. */
-export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonomy">): Record<string, Handler> {
-  const { store, autonomy } = c;
+export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonomy">): Record<string, Route> {
+  const { store } = c;
+  const note = async (id: string) => {
+    const node = await store.graph.getNode(id);
+    if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
+    if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
+    return node;
+  };
   return {
-    "ingest.decide": async (ctx) => {
-      const id = ctx.params.id!;
-      const node = await store.graph.getNode(id);
-      if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
-      if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
-      const review = { class: "review.decide" as const, domain: node.domain ?? undefined, targets: [id], summary: `ignore ingest item ${id}` };
-      // 01 gives ignore to the user and names no class for an agent ignore.
-      if (ctx.actor === "agent") return queueAgentIgnore(autonomy, ctx, review);
-      gate(autonomy, ctx, review);
-      await store.graph.updateNode(id, { props: { ignored: true } });
-      return { id, ignored: true };
+    // 01 gives ignore to the user and names no class for an agent ignore, so the operation holds an agent call.
+    "ingest.decide": {
+      facts: async (ctx) => {
+        const id = ctx.params.id!;
+        return { domain: (await note(id)).domain ?? undefined, targets: [id], summary: `ignore ingest item ${id}` };
+      },
+      run: async (ctx) => {
+        const id = ctx.params.id!;
+        await note(id);
+        await store.graph.updateNode(id, { props: { ignored: true } });
+        return { id, ignored: true };
+      },
     },
   };
 }

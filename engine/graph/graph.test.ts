@@ -91,6 +91,23 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     await expect(acceptEdge(g.store, old.edge_id!)).rejects.toMatchObject({ code: "not-current" });
   });
 
+  it("AC-010.12: accepting a queued successor closes every current rival, as realization does, so one edge stays current", async () => {
+    await entities(g.store, ["PR-1", "TM-1", "TM-2", "TM-3"]);
+    const old = await core("OWNED_BY", "PR-1", "TM-1");
+    const first = await core("OWNED_BY", "PR-1", "TM-2", 0.6);
+    const second = await core("OWNED_BY", "PR-1", "TM-3", 0.6);
+    const { superseded } = await acceptEdge(g.store, second.edge_id!);
+    expect(superseded.sort()).toEqual([old.edge_id, first.edge_id].sort());
+    expect((await g.store.graph.findEdges({ from: "PR-1", type: "OWNED_BY", current: true })).map((e) => e.to)).toEqual(["TM-3"]);
+  });
+
+  it("realize refuses a rejected target edge, as accept and supersede do", async () => {
+    await entities(g.store, ["PR-1", "TM-1"]);
+    const plan = await core("OWNED_BY", "PR-1", "TM-1", 0.9, { state: "target" });
+    await rejectEdge(g.store, plan.edge_id!);
+    await expect(realize(g.store, g.model, plan.edge_id!)).rejects.toMatchObject({ code: "not-current" });
+  });
+
   it("AC-010.6: an edge the catalog does not allow is refused, as a warning below trusted and an error at or above it", async () => {
     await entities(g.store, ["PR-1", "TM-1"]);
     expect(await core("RUNS_ON", "PR-1", "TM-1", 0.5)).toMatchObject({ outcome: "refused", finding: { severity: "warning", rule: "endpoint-not-allowed" } });

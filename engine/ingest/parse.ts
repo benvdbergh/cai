@@ -34,8 +34,16 @@ export interface ParsedNote {
 // An optional closing run of #s counts only after a space ("## Title ##"), so "# Migrating to C#" keeps its #.
 const HEADING = /^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
 // A code fence opens with three or more backticks or tildes (CommonMark); a closing fence uses the same
-// character, is at least as long and has nothing after it.
-const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;
+// character, is at least as long and has nothing after it. A tab counts as four columns, so only spaces indent a fence.
+export const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FRONT_MATTER_OPEN = /^---[ \t]*$/;
+const FRONT_MATTER_CLOSE = /^(?:---|\.\.\.)[ \t]*$/;
+
+/** Index of the line that closes the front matter, or -1. Both markers start in column 0, so an indented `---` stays YAML. */
+export function frontMatterClose(lines: readonly string[]): number {
+  if (!FRONT_MATTER_OPEN.test(lines[0] ?? "")) return -1;
+  return lines.findIndex((line, i) => i > 0 && FRONT_MATTER_CLOSE.test(line));
+}
 
 function fileTitle(path: string): string {
   const name = path.split("/").pop() ?? path;
@@ -50,17 +58,15 @@ export function parseNote(path: string, content: string): ParsedNote {
   let bodyStart = 0;
   let front_matter: Record<string, unknown> | null = null;
   let front_matter_error: string | undefined;
-  if (lines[0]?.trim() === "---") {
-    const close = lines.findIndex((l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."));
-    if (close > 0) {
-      bodyStart = close + 1;
-      try {
-        const doc = parseYaml(lines.slice(1, close).join("\n")) as unknown;
-        if (typeof doc === "object" && doc !== null && !Array.isArray(doc)) front_matter = doc as Record<string, unknown>;
-        else front_matter_error = "The front matter is not a list of keys and values.";
-      } catch (e) {
-        front_matter_error = `The front matter cannot be parsed: ${(e as Error).message.split("\n")[0]}`;
-      }
+  const close = frontMatterClose(lines);
+  if (close > 0) {
+    bodyStart = close + 1;
+    try {
+      const doc = parseYaml(lines.slice(1, close).join("\n")) as unknown;
+      if (typeof doc === "object" && doc !== null && !Array.isArray(doc)) front_matter = doc as Record<string, unknown>;
+      else front_matter_error = "The front matter is not a list of keys and values.";
+    } catch (e) {
+      front_matter_error = `The front matter cannot be parsed: ${(e as Error).message.split("\n")[0]}`;
     }
   }
 

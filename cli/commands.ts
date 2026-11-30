@@ -1,50 +1,56 @@
 // The operational CLI (FEAT-018; 05 · Operational CLI). Small on purpose: the commands hooks,
 // the OS scheduler, install and tests need (D15). Each one uses caid when it runs and otherwise
 // works one-shot, holding the database lock itself (04 · Single writer).
-import { CaidClient, ClientError, findWorkspace, operation, readSession, replyError } from "../engine/api/index.ts";
-import { run as recordSession, USAGE as SESSION_USAGE } from "./session-record.ts";
-import { runSyncAgents, USAGE as SYNC_USAGE } from "./sync-agents.ts";
+import { CaidClient, ClientError, operation, readSession, replyError } from "../engine/api/index.ts";
+import { run as recordSession, SUMMARY as SESSION_SUMMARY, USAGE as SESSION_USAGE } from "./session-record.ts";
+import { commandHelp, EXIT, type Io, resolveWorkspace } from "./shared.ts";
+import { runSyncAgents, SUMMARY as SYNC_SUMMARY, USAGE as SYNC_USAGE } from "./sync-agents.ts";
 import { readBackupSettings, restoreBackup, takeBackup } from "../engine/backup/index.ts";
 import { CaidStartError, readWorkspace, startCaid } from "../engine/caid/index.ts";
 import { localEmbedder } from "../engine/embed/index.ts";
 import { commitGateFindings, readEnforcedFolderSetting } from "../engine/ingest/folders/index.ts";
 import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
-import { loadModel } from "../engine/model/load.ts";
+import { loadModel, type ModelLoadResult } from "../engine/model/load.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { parse } from "yaml";
 
-export const EXIT = { ok: 0, failed: 1, usage: 2 } as const;
-
-export interface Io {
-  out(line: string): void;
-  err(line: string): void;
-}
+export { EXIT };
+export type { Io };
 
 export interface Args {
   command: string | undefined;
   positionals: string[];
   flags: Record<string, string | true>;
+  /** The first usage error in the arguments. */
+  error?: string;
 }
 
 const VALUE_FLAGS = new Set(["workspace", "port"]);
+const BOOLEAN_FLAGS = new Set(["staged", "full", "help"]);
 
 export function parseArgs(argv: string[]): Args {
   const positionals: string[] = [];
   const flags: Record<string, string | true> = {};
+  let error: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a.startsWith("--")) {
-      const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
-      if (inline !== undefined) flags[name] = inline;
-      else if (VALUE_FLAGS.has(name) && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--")) flags[name] = argv[++i]!;
-      else flags[name] = true;
-    } else positionals.push(a);
+    if (a === "-h") flags.help = true;
+    else if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      const name = eq === -1 ? a.slice(2) : a.slice(2, eq);
+      if (eq === -1) {
+        if (VALUE_FLAGS.has(name) && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--")) flags[name] = argv[++i]!;
+        else flags[name] = true;
+      } else if (BOOLEAN_FLAGS.has(name)) error ??= `--${name} takes no value.`;
+      else flags[name] = a.slice(eq + 1);
+    } else if (a.startsWith("-") && a !== "-") error ??= `Unknown option ${a}.`;
+    else positionals.push(a);
   }
-  return { command: positionals.shift(), positionals, flags };
+  return { command: positionals.shift(), positionals, flags, ...(error === undefined ? {} : { error }) };
 }
 
 interface Command {
@@ -64,32 +70,51 @@ export const PLANNED: Record<string, string> = {
 };
 
 function workspaceOf(args: Args, io: Io): string | undefined {
-  const given = typeof args.flags.workspace === "string" ? args.flags.workspace : undefined;
-  const dir = findWorkspace(given);
-  if (!dir) io.err("No workspace: pass --workspace <folder>, set CAI_WORKSPACE, or run inside a workspace folder.");
-  return dir;
+  return resolveWorkspace(typeof args.flags.workspace === "string" ? args.flags.workspace : undefined, io);
 }
 
-function vaultRootName(workspace: string): string {
+/** The one-shot open: the store with the workspace's embedding dimensions, holding the database lock until it closes. */
+function openOneShot(dir: string, model: ModelLoadResult) {
+  return openStore(dir, model, { dimensions: readWorkspace(dir).embedding.dimensions });
+}
+
+function vaultRootName(workspaceYaml: string | undefined): string {
   try {
-    const doc = parse(readFileSync(join(workspace, "workspace.yaml"), "utf8")) as { connectors?: { vault?: { root?: unknown } } };
+    const doc = parse(workspaceYaml ?? "") as { connectors?: { vault?: { root?: unknown } } };
     const root = doc?.connectors?.vault?.root;
     if (typeof root === "string" && root.trim() !== "" && !isAbsolute(root)) return root.replaceAll("\\", "/").replace(/\/$/, "");
   } catch {
-    // A missing file keeps the default vault folder.
+    // An unreadable file keeps the default vault folder; check reports it.
   }
   return "vault";
 }
 
+/** Run Git in the workspace. A failure names the step and carries the Git message. */
+function git(workspace: string, step: string, args: string[], input?: string): string {
+  try {
+    return execFileSync("git", args, { cwd: workspace, encoding: "utf8", stdio: "pipe", ...(input === undefined ? {} : { input }) });
+  } catch (e) {
+    const message = String((e as { stderr?: unknown }).stderr ?? "").trim() || (e as Error).message;
+    throw new Error(step === "rev-parse" ? `--staged needs the workspace in a Git repository: ${message}` : `--staged failed at git ${step}: ${message}`);
+  }
+}
+
 /** The staged workspace.yaml, model/, and vault notes, copied out of the Git index into a temporary folder. */
 function stagedCopy(workspace: string): { root: string; dir: string } {
-  const files = execFileSync("git", ["ls-files", "-z", "--", "workspace.yaml", "model", vaultRootName(workspace)], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
-    .split("\0")
-    .filter((f) => f !== "");
   // checkout-index writes paths from the repository root, so the copy sits under the workspace's prefix.
-  const prefix = execFileSync("git", ["rev-parse", "--show-prefix"], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const prefix = git(workspace, "rev-parse", ["rev-parse", "--show-prefix"]).trim();
+  const list = (...paths: string[]) => git(workspace, "ls-files", ["ls-files", "-z", "--", ...paths]).split("\0").filter((f) => f !== "");
+  const files = list("workspace.yaml", "model");
+  const staged = files.includes("workspace.yaml") ? git(workspace, "show", ["show", ":./workspace.yaml"]) : undefined;
+  files.push(...list(vaultRootName(staged)));
   const tmp = mkdtempSync(join(tmpdir(), "cai-check-"));
-  if (files.length > 0) execFileSync("git", ["checkout-index", `--prefix=${tmp}/`, "--", ...files], { cwd: workspace, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    // The paths go through stdin: a long list passes the command line limit of Windows.
+    if (files.length > 0) git(workspace, "checkout-index", ["checkout-index", `--prefix=${tmp}/`, "-z", "--stdin"], files.map((f) => `${f}\0`).join(""));
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    throw e;
+  }
   return { root: tmp, dir: join(tmp, prefix) };
 }
 
@@ -117,10 +142,11 @@ async function check(dir: string, shown: string, io: Io): Promise<number> {
     errors++;
   }
   if (enforced.length > 0) {
-    let store: Awaited<ReturnType<typeof openStore>> | undefined;
-    if (existsSync(join(dir, ".state", "db"))) {
+    let store: Awaited<ReturnType<typeof openOneShot>> | undefined;
+    // While caid runs it holds the database lock, so the check uses the file rules alone.
+    if (!readSession(dir) && existsSync(join(dir, ".state", "db"))) {
       try {
-        store = await openStore(dir, model);
+        store = await openOneShot(dir, model);
       } catch (e) {
         io.err(`error graph: ${(e as Error).message}`);
         errors++;
@@ -202,7 +228,7 @@ const COMMANDS: Record<string, Command> = {
       try {
         staged = stagedCopy(workspace);
       } catch (e) {
-        io.err(`--staged needs the workspace in a Git repository: ${(e as Error).message.split("\n")[0]}`);
+        io.err((e as Error).message);
         return EXIT.failed;
       }
       try {
@@ -227,7 +253,7 @@ const COMMANDS: Record<string, Command> = {
           if (err) throw new Error(`caid answered ${err.code}: ${err.message}`);
           b = (reply.body as { backup: { path: string; nodes: number; edges: number; chunks: number } }).backup;
         } else {
-          const store = await openStore(dir, loadModel(dir), { dimensions: readWorkspace(dir).embedding.dimensions });
+          const store = await openOneShot(dir, loadModel(dir));
           try {
             b = await takeBackup(store, readBackupSettings(dir), "manual");
           } finally {
@@ -266,7 +292,7 @@ const COMMANDS: Record<string, Command> = {
           const config = readWorkspace(dir);
           const model = loadModel(dir);
           if (!model.valid) throw new Error("the model is invalid; run cai check to see why.");
-          const store = await openStore(dir, model, { dimensions: config.embedding.dimensions });
+          const store = await openOneShot(dir, model);
           try {
             const embedder = localEmbedder(config.embedding);
             // One-shot ingest uses the same ranking block caid reads from workspace.yaml (A8).
@@ -324,8 +350,8 @@ const COMMANDS: Record<string, Command> = {
 export function help(): string {
   const rows: [string, string][] = [
     ...Object.values(COMMANDS).map((c) => [c.usage, c.summary] as [string, string]),
-    [SESSION_USAGE, "Record touched paths and graph calls. Store no file contents."],
-    [`cai ${SYNC_USAGE}`, "Write the domain skills and the intent-router skill."],
+    [SESSION_USAGE, SESSION_SUMMARY],
+    [SYNC_USAGE, SYNC_SUMMARY],
   ];
   const width = Math.max(...rows.map((row) => row[0].length));
   return [
@@ -341,15 +367,24 @@ export function help(): string {
 
 /** Run one command line; resolves to the exit code. */
 export async function run(argv: string[], io: Io): Promise<number> {
-  // session record keeps repeated flags. parseArgs keeps one value per flag.
+  // session record keeps repeated flags. parseArgs keeps one value per flag. Both apply the shared help and workspace rule.
   if (argv[0] === "session") return recordSession(argv, io);
   if (argv[0] === "sync-agents") return runSyncAgents(argv.slice(1), io);
   const args = parseArgs(argv);
-  if (args.command === undefined || args.command === "help" || args.flags.help === true) {
+  const cmd = args.command === undefined ? undefined : COMMANDS[args.command];
+  if (args.flags.help === true && cmd) return commandHelp(cmd.usage, cmd.summary, io);
+  if (args.flags.help === true || args.command === "help") {
     io.out(help());
-    return args.command === undefined && args.flags.help !== true ? EXIT.usage : EXIT.ok;
+    return EXIT.ok;
   }
-  const cmd = COMMANDS[args.command];
+  if (args.error) {
+    io.err(`${args.error} ${cmd ? `Usage: ${cmd.usage}` : "Run cai help."}`);
+    return EXIT.usage;
+  }
+  if (args.command === undefined) {
+    io.out(help());
+    return EXIT.usage;
+  }
   if (!cmd) {
     const planned = PLANNED[args.command];
     io.err(planned ? `cai ${args.command} is not available yet; it comes with ${planned}.` : `Unknown command: ${args.command}. Run cai help.`);

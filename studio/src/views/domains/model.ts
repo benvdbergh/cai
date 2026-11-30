@@ -28,6 +28,7 @@ export interface RelationInfo {
   from: string[];
   to: string[];
   term: string;
+  inverse?: boolean;
 }
 
 export interface EntityNode {
@@ -42,6 +43,8 @@ export interface EntityNode {
   expectedFolder: string;
   body: string[];
   retired: boolean;
+  /** The node's status column, when caid sent it. */
+  status?: string;
 }
 
 export interface DomainLink {
@@ -54,6 +57,8 @@ export interface DomainLink {
   toTitle: string;
   toDomain: string;
   state: NodeState;
+  /** The stored direction runs against the term's reading (03 · Relations). */
+  inverse?: boolean;
 }
 
 export interface DomainBundle {
@@ -84,6 +89,41 @@ export function kindLabel(kind: DashboardKind): string {
 
 export function hasDrift(node: EntityNode): boolean {
   return node.folder !== "" && node.expectedFolder !== "" && node.folder !== node.expectedFolder;
+}
+
+export function isRetiredStatus(status: string | undefined): status is "deprecated" | "archived" {
+  return status === "deprecated" || status === "archived";
+}
+
+/** The link as it reads along its term: an inverse relation swaps its ends and shows the term. */
+export function readLink(link: DomainLink): DomainLink {
+  if (!link.inverse) return link;
+  return {
+    ...link,
+    fromId: link.toId,
+    fromTitle: link.toTitle,
+    fromDomain: link.toDomain,
+    toId: link.fromId,
+    toTitle: link.fromTitle,
+    toDomain: link.fromDomain,
+    relation: link.term || link.relation,
+    inverse: false,
+  };
+}
+
+/**
+ * Set each node's expected folder from its parent's folder. Both folders must be known:
+ * an unknown folder gives no expectation, so no drift.
+ */
+export function markDrift(nodes: readonly EntityNode[]): EntityNode[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes.map((node) => {
+    const parent = byId.get(node.parentId);
+    if (node.folder === "" || !parent || parent.folder === "") return node;
+    const base = parent.folder.replace(/\/$/, "");
+    const expectedFolder = node.folder.startsWith(`${base}/`) ? node.folder : `${base}/${node.folder.split("/").pop() ?? ""}`;
+    return { ...node, expectedFolder };
+  });
 }
 
 export function slug(title: string): string {
@@ -181,7 +221,9 @@ export function linkGroups(
 ): { outgoing: LinkGroup[]; incoming: LinkGroup[] } {
   const outgoing: LinkGroup[] = [];
   const incoming: LinkGroup[] = [];
-  for (const link of links) {
+  for (const stored of links) {
+    // Group each link along its term, so an inverse relation reads in the term direction.
+    const link = readLink(stored);
     if (link.fromDomain === domainId && link.toDomain !== domainId) {
       pushGroup(outgoing, titles.get(link.toDomain) ?? link.toDomain, link);
     }
@@ -202,12 +244,14 @@ export function assignments(links: readonly DomainLink[], nodeId: string, domain
 }
 
 export function nodeLinks(links: readonly DomainLink[], nodeId: string, domainId: string): DomainLink[] {
-  return links.filter((link) => {
-    const touches = link.fromId === nodeId || link.toId === nodeId;
-    const crosses = link.fromDomain !== link.toDomain;
-    const inDomain = link.fromId === nodeId ? link.fromDomain === domainId : link.toDomain === domainId;
-    return touches && crosses && inDomain;
-  });
+  return links
+    .map(readLink)
+    .filter((link) => {
+      const touches = link.fromId === nodeId || link.toId === nodeId;
+      const crosses = link.fromDomain !== link.toDomain;
+      const inDomain = link.fromId === nodeId ? link.fromDomain === domainId : link.toDomain === domainId;
+      return touches && crosses && inDomain;
+    });
 }
 
 export function wikiMatch(node: EntityNode, query: string): boolean {
@@ -290,19 +334,23 @@ export function parseBundle(value: unknown): DomainBundle {
     const row = asRecord(raw);
     const type = text(row?.type);
     if (type === "") continue;
-    relations.push({ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary) });
+    relations.push({ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary), inverse: row?.inverse === true });
   }
   return { domains, types, relations, nodes: [], links: [] };
 }
 
-export function nodesFromTree(domainId: string, rows: unknown, types: readonly TypeInfo[], root: string): EntityNode[] {
+/** The folder stays empty until the node's note path is read: the domain root is not the node's folder. */
+export function nodesFromTree(domainId: string, rows: unknown, types: readonly TypeInfo[]): EntityNode[] {
   if (!Array.isArray(rows)) return [];
   const labelOf = new Map(types.map((type) => [type.name, type.label]));
   const nodes: EntityNode[] = [];
+  const seen = new Set<string>();
   for (const raw of rows) {
     const row = asRecord(raw);
     const id = text(row?.id);
-    if (id === "") continue;
+    // An id with two parents comes as two rows. The first row keeps its parent.
+    if (id === "" || seen.has(id)) continue;
+    seen.add(id);
     const type = text(row?.type);
     const parent = row?.parent_id;
     nodes.push({
@@ -313,10 +361,11 @@ export function nodesFromTree(domainId: string, rows: unknown, types: readonly T
       label: labelOf.get(type) ?? (type || "Entity"),
       parentId: typeof parent === "string" ? parent : "",
       state: "baseline",
-      folder: root,
-      expectedFolder: root,
+      folder: "",
+      expectedFolder: "",
       body: [],
       retired: false,
+      status: text(row?.status),
     });
   }
   return nodes;
@@ -352,12 +401,14 @@ export function linksFromDetail(node: EntityNode, value: unknown, relations: rea
   const edges = asRecord(value)?.edges;
   if (!Array.isArray(edges)) return [];
   const termOf = new Map(relations.map((relation) => [relation.type, relation.term]));
+  const inverseOf = new Map(relations.map((relation) => [relation.type, relation.inverse === true]));
   const links: DomainLink[] = [];
   for (const raw of edges) {
     const edge = asRecord(raw);
     const other = asRecord(edge?.node);
     const otherId = text(other?.id);
-    if (!edge || otherId === "") continue;
+    // A rejected edge is not current (03 · Edges).
+    if (!edge || otherId === "" || edge.status === "rejected") continue;
     const inbound = edge.direction === "in";
     const relation = text(edge.type);
     const otherTitle = text(other?.title) || otherId;
@@ -373,6 +424,7 @@ export function linksFromDetail(node: EntityNode, value: unknown, relations: rea
       toTitle: inbound ? node.title : otherTitle,
       toDomain: inbound ? node.domain : otherDomain,
       state,
+      ...(inverseOf.get(relation) ? { inverse: true } : {}),
     });
   }
   return links;
@@ -381,14 +433,19 @@ export function linksFromDetail(node: EntityNode, value: unknown, relations: rea
 export function mergeDetail(bundle: DomainBundle, nodeId: string, value: unknown): DomainBundle {
   const state = readNodeState(value);
   const folder = folderFromDetail(value);
-  const nodes = bundle.nodes.map((node) => {
-    if (node.id !== nodeId) return node;
-    return {
-      ...node,
-      ...(state ? { state } : {}),
-      ...(folder !== "" ? { folder, expectedFolder: node.expectedFolder || folder } : {}),
-    };
-  });
+  const status = text(asRecord(asRecord(value)?.node)?.status);
+  const nodes = markDrift(
+    bundle.nodes.map((node) => {
+      if (node.id !== nodeId) return node;
+      return {
+        ...node,
+        // Keep the status from the tree when the detail has none.
+        ...(status !== "" ? { status } : {}),
+        ...(state ? { state } : {}),
+        ...(folder !== "" ? { folder, expectedFolder: folder } : {}),
+      };
+    }),
+  );
   const node = nodes.find((item) => item.id === nodeId);
   const links = node ? linksFromDetail(node, value, bundle.relations) : [];
   const kept = bundle.links.filter((link) => link.fromId !== nodeId && link.toId !== nodeId);

@@ -1,7 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { SAMPLE_LABEL } from "../../ui/kit/index.tsx";
 import { View } from "./View.tsx";
 import { healthFixture } from "./fixture.ts";
+
+afterEach(() => {
+  cleanup();
+  resetCaidBridge();
+});
 
 const CHECKS = [
   "Note coverage",
@@ -95,6 +102,28 @@ describe("Health overview", () => {
     expect(onOpen).toHaveBeenCalledWith({ kind: "viewpoint", id: "orphan-processes" });
   });
 
+  it("asks the host to open a node note or the Viewpoints view when the mount passes no handler", () => {
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: /AP-a1b2c3d4-e5f1 points at a missing entity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show problems for Viewpoint validity" }));
+    fireEvent.click(screen.getByRole("button", { name: "orphan-processes names a missing domain." }));
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: "cai-open-note", node: "AP-a1b2c3d4-e5f1" },
+      { type: "cai-open-view", view: "viewpoints", filter: "orphan-processes" },
+    ]);
+  });
+
+  it("asks the host to focus the Problems panel with the check id", () => {
+    // covers: AC-042.7
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: "Show Dangling references in Problems" }));
+    expect(postMessage).toHaveBeenCalledWith({ type: "cai-show-problems", check: "dangling-references" });
+  });
+
   it("does not open a Git view", () => {
     // covers: AC-042.7
     const onOpen = vi.fn();
@@ -102,7 +131,7 @@ describe("Health overview", () => {
     render(<View onOpen={onOpen} onShowInProblems={onShowInProblems} />);
     fireEvent.click(screen.getByRole("button", { name: /AP-a1b2c3d4-e5f1 points at a missing entity/ }));
     fireEvent.click(screen.getByRole("button", { name: "Show Dangling references in Problems" }));
-    const target = onOpen.mock.calls[0][0] as { kind: string; id: string };
+    const target = onOpen.mock.calls[0]?.[0] as { kind: string; id: string };
     expect(["node", "viewpoint"]).toContain(target.kind);
     expect(Object.keys(target).sort()).toEqual(["id", "kind"]);
     expect(JSON.stringify(onOpen.mock.calls)).not.toMatch(/git|vault\/|\.md/i);
@@ -151,6 +180,19 @@ describe("Health overview", () => {
     expect(screen.getByLabelText("Core nodes").textContent).toBe("576");
     expect(screen.getByLabelText("Confirmed edges").textContent).toBe("1,204");
     expect(screen.getByLabelText("Working items").textContent).toBe("41");
+  });
+
+  it("labels the fixture as a sample and shows no live time", () => {
+    // covers: AC-042.10
+    render(<View />);
+    expect(screen.getByText(new RegExp(SAMPLE_LABEL))).toBeTruthy();
+    expect(screen.queryByText(/4 minutes ago/)).toBeNull();
+  });
+
+  it("does not label a given snapshot as a sample", () => {
+    render(<View snapshot={healthFixture} />);
+    expect(screen.queryByText(new RegExp(SAMPLE_LABEL))).toBeNull();
+    expect(screen.getByText(/4 minutes ago/)).toBeTruthy();
   });
 
   it("lists the problems for one check", () => {

@@ -15,7 +15,7 @@ const agent = (a: Omit<Action, "actor">): Action => ({ actor: "agent", ...a });
 describe("autonomy-level enforcement (FEAT-006)", () => {
   it("AC-006.1: with no settings, every class gets its default level and outcome", () => {
     const got = Object.fromEntries(ACTION_CLASSES.map((c) => {
-      const d = decide(defaults, agent({ class: c, confidence: 0.9 }));
+      const d = decide(defaults, agent({ class: c, confidence: 0.9, files: 1 }));
       return [c, `${d.level}/${d.outcome}`];
     }));
     expect(got).toEqual({
@@ -37,7 +37,19 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
       "external.write": "blocked/refuse",
     });
     expect(decide(defaults, agent({ class: "node.retire" })).notify).toBe(true);
-    expect(decide(defaults, agent({ class: "notes.edit" })).notify).toBe(false);
+    expect(decide(defaults, agent({ class: "notes.edit", files: 1 })).notify).toBe(false);
+  });
+
+  it("refuses a confidence that is not finite, and a file change without a file count", () => {
+    for (const confidence of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(decide(defaults, agent({ class: "core.write", confidence })).outcome).toBe("refuse");
+      expect(decide(defaults, agent({ class: "ingest.apply", confidence })).outcome).toBe("refuse");
+    }
+    for (const c of ["notes.edit", "nodes.organize"] as const) {
+      expect(decide(defaults, agent({ class: c })).outcome).toBe("refuse");
+      expect(decide(defaults, agent({ class: c, files: 1.5 })).outcome).toBe("refuse");
+      expect(decide(defaults, agent({ class: c, files: 0 })).outcome).toBe("execute");
+    }
   });
 
   it("AC-006.2: ingest.apply at auto applies items at or above confidence.auto and queues the rest", () => {

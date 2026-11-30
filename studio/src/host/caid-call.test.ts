@@ -59,4 +59,13 @@ describe("forwardCaidCall", () => {
     expect((await forwardCaidCall(session, "GET", "//evil/model", undefined)).down).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("refuses a control path from a view", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const path of ["/control/stop", "/Control/stop", "/%63ontrol/stop", "/control", "/control?x=1"]) {
+      expect((await forwardCaidCall(session, "POST", path, {})).down).toBe(true);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

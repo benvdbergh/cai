@@ -5,6 +5,7 @@ export {
   ACTOR_HEADER,
   API_VERSION,
   fillPath,
+  isWrite,
   matchPath,
   type Method,
   NODE,

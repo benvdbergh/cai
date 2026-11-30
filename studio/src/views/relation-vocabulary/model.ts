@@ -62,6 +62,7 @@ interface RelationRef {
   from: string[];
   to: string[];
   term: string;
+  inverse: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -77,9 +78,11 @@ function textList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function exampleOf(from: readonly string[], type: string, to: readonly string[]): string {
+/** The example reads along the term. An inverse relation swaps its ends and shows the term. */
+function exampleOf(from: readonly string[], type: string, to: readonly string[], inverse = false, term = ""): string {
   const left = from[0] ?? "entity";
   const right = to[0] ?? "entity";
+  if (inverse) return `${right} ${term || type} ${left}`;
   return `${left} ${type} ${right}`;
 }
 
@@ -120,7 +123,7 @@ export function readCatalog(value: unknown): Catalog {
     const row = asRecord(raw);
     const type = text(row?.type);
     if (type === "") return [];
-    return [{ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary) }];
+    return [{ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary), inverse: row?.inverse === true }];
   });
   const vocab = Array.isArray(body?.vocabulary) ? body.vocabulary : [];
   const terms: TermRow[] = [];
@@ -136,14 +139,14 @@ export function readCatalog(value: unknown): Catalog {
     terms.push({
       term,
       readsAs: text(row?.reads_as),
-      example: type === "" ? "none" : exampleOf(from.length > 0 ? from : ["entity"], type, to),
+      example: type === "" ? "none" : exampleOf(from.length > 0 ? from : ["entity"], type, to, first?.inverse === true, term),
     });
   }
   const pairs: PairGroup[] = [];
   for (const relation of relations) {
     if (relation.term === "") continue;
     const pair = pairLabel(relation.from, relation.to, types, titles);
-    const row = { type: relation.type, term: relation.term, example: exampleOf(relation.from, relation.type, relation.to) };
+    const row = { type: relation.type, term: relation.term, example: exampleOf(relation.from, relation.type, relation.to, relation.inverse, relation.term) };
     const found = pairs.find((group) => group.pair === pair);
     if (found) found.rows.push(row);
     else pairs.push({ pair, rows: [row] });

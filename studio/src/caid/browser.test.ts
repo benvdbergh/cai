@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CAID_ORIGIN, CaidError, browserCall, installCaidBridge, isCaidDown, resetCaidBridge } from "./browser.ts";
+import { CAID_ORIGIN, CaidError, browserCall, installCaidBridge, isCaidDown, openStudioView, resetCaidBridge, showProblems } from "./browser.ts";
+import { isOpenView, isShowProblems } from "./protocol.ts";
 
 afterEach(() => {
   resetCaidBridge();
@@ -39,6 +40,23 @@ describe("browserCall", () => {
     });
     await expect(browserCall("GET", "/model")).resolves.toEqual({ path: "/model" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("posts a view filter only when one is given, and a Problems request", () => {
+    const postMessage = vi.fn();
+    expect(openStudioView("health")).toBe(false);
+    installCaidBridge({ postMessage });
+    expect(openStudioView("completeness")).toBe(true);
+    expect(openStudioView("completeness", "systems")).toBe(true);
+    expect(showProblems("orphan-nodes")).toBe(true);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: "cai-open-view", view: "completeness" },
+      { type: "cai-open-view", view: "completeness", filter: "systems" },
+      { type: "cai-show-problems", check: "orphan-nodes" },
+    ]);
+    expect(isOpenView({ type: "cai-open-view", view: "completeness", filter: "" })).toBe(false);
+    expect(isOpenView({ type: "cai-open-view", view: "viewpoints", filter: "x" })).toBe(true);
+    expect(isShowProblems({ type: "cai-show-problems", check: "" })).toBe(false);
   });
 
   it("treats a host down reply as caid down", async () => {

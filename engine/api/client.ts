@@ -48,15 +48,25 @@ function alive(pid: number): boolean {
   }
 }
 
-/** The running caid's session file, or undefined when none is there or its process has ended. */
-export function readSession(workspace: string): Session | undefined {
+/** The session file, including one whose process has ended; undefined when it is missing or malformed. */
+export function readSessionRecord(workspace: string): Session | undefined {
   try {
     const s = JSON.parse(readFileSync(join(workspace, ".state", "caid.json"), "utf8")) as Partial<Session>;
     if (typeof s.pid !== "number" || typeof s.port !== "number" || typeof s.token !== "string") return undefined;
-    return alive(s.pid) ? (s as Session) : undefined;
+    // process.kill(0, 0) succeeds on Windows, so pid 0 would count as a live caid.
+    if (!Number.isInteger(s.pid) || s.pid <= 0) return undefined;
+    if (s.token.trim() === "" || /\s/.test(s.token)) return undefined;
+    if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) return undefined;
+    return { pid: s.pid, port: s.port, token: s.token };
   } catch {
     return undefined;
   }
+}
+
+/** The running caid's session file, or undefined when none is there or its process has ended. */
+export function readSession(workspace: string): Session | undefined {
+  const s = readSessionRecord(workspace);
+  return s && alive(s.pid) ? s : undefined;
 }
 
 /** The live process that holds the workspace's database lock (`.state/db.lock`), if any. */

@@ -78,6 +78,14 @@ export async function exportGraph(run: Run, dir: string, trigger: BackupTrigger)
   return manifest;
 }
 
+/** The path of a manifest file entry. Only a bare file name inside the backup folder is accepted. */
+function fileIn(dir: string, file: string): string {
+  if (typeof file !== "string" || file === "" || file === "." || file === ".." || /[\\/:]/.test(file)) {
+    throw new StoreError("bad-backup", `${join(dir, MANIFEST)} names the file ${JSON.stringify(file)}; a backup file is a bare file name in the backup folder.`);
+  }
+  return join(dir, file);
+}
+
 /** Read and check a backup's manifest and files, or throw StoreError("bad-backup"). */
 export function readManifest(dir: string): BackupManifest {
   const file = join(dir, MANIFEST);
@@ -91,7 +99,7 @@ export function readManifest(dir: string): BackupManifest {
     throw new StoreError("bad-backup", `${file} is not a graph backup manifest this engine can read.`);
   }
   for (const f of m.files) {
-    if (f.file && !existsSync(join(dir, f.file))) throw new StoreError("bad-backup", `${dir} is missing ${f.file} (table ${f.table}).`);
+    if (f.file !== undefined && !existsSync(fileIn(dir, f.file))) throw new StoreError("bad-backup", `${dir} is missing ${f.file} (table ${f.table}).`);
   }
   return m;
 }
@@ -101,10 +109,10 @@ export async function importGraph(run: Run, dir: string, manifest: BackupManifes
   const isIndex = (s: string) => s.startsWith("CALL CREATE_");
   for (const s of statements.filter((x) => !isIndex(x))) await run(s);
   for (const f of manifest.files.filter((x) => x.kind === "node")) {
-    if (f.file) await run(`COPY ${ident(f.table)} FROM ${path(join(dir, f.file))}`);
+    if (f.file !== undefined) await run(`COPY ${ident(f.table)} FROM ${path(fileIn(dir, f.file))}`);
   }
   for (const f of manifest.files.filter((x) => x.kind === "rel")) {
-    if (f.file) await run(`COPY ${ident(f.table)} FROM ${path(join(dir, f.file))} (from=${path(f.from!)}, to=${path(f.to!)})`);
+    if (f.file !== undefined) await run(`COPY ${ident(f.table)} FROM ${path(fileIn(dir, f.file))} (from=${path(f.from!)}, to=${path(f.to!)})`);
   }
   // Indexes last, over the loaded rows.
   for (const s of statements.filter(isIndex)) await run(s);

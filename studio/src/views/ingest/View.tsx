@@ -1,6 +1,6 @@
 // Ingest view (FEAT-035). Layout comes from studio/src/ui/kit.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { browserCall as caidBrowserCall, errorText } from "../../caid/browser.ts";
+import { browserCall as caidBrowserCall, errorText, isCaidDown } from "../../caid/browser.ts";
 import {
   Card,
   DataRow,
@@ -73,7 +73,9 @@ type Mode = "inbox" | "bulk";
 type Group = "folder" | "domain";
 
 interface Page {
-  status: "loading" | "ready";
+  status: "loading" | "ready" | "error";
+  /** The error text of a failed first load. */
+  detail?: string;
   source: Source;
   items: InboxFile[];
   batches: IngestBatch[];
@@ -154,7 +156,11 @@ async function loadLive(run: CaidCall): Promise<Page> {
     run("POST", "/ingest/scan", {}),
     run("POST", "/ingest/plan", {}),
   ]);
-  if (itemsR.status === "rejected") return fixturePage();
+  if (itemsR.status === "rejected") {
+    // A network failure means caid is down. An HTTP error means caid answered (FEAT-035 behaviour 2).
+    if (isCaidDown(itemsR.reason)) return fixturePage();
+    return { ...loadingPage(), status: "error", detail: errorText(itemsR.reason) };
+  }
   const parsedDomains = modelR.status === "fulfilled" ? parseDomains(modelR.value) : [];
   const domains = parsedDomains.length > 0 ? parsedDomains : FIXTURE_DOMAINS;
   const plan = planR.status === "fulfilled" ? parsePlan(planR.value) : { notes: [], byFolder: {} };
@@ -215,6 +221,8 @@ export function View({ call, connection = "probe" }: ViewProps) {
   const [diff, setDiff] = useState<DiffState | null>(null);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [reload, setReload] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -227,7 +235,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
     return () => {
       cancel = true;
     };
-  }, [call, connection, run]);
+  }, [call, connection, run, reload]);
 
   const ranked = rankInbox(page.items);
   const selected = ranked.find((file) => file.id === selectedId) ?? ranked[0] ?? null;
@@ -287,13 +295,22 @@ export function View({ call, connection = "probe" }: ViewProps) {
   }
 
   async function onConfirm() {
-    if (!diff?.confirm || !diff.folder || page.source !== "live") return;
+    if (!diff?.confirm || !diff.folder || confirming) return;
+    if (page.source !== "live") {
+      setNotice("Nothing was written. The screen shows fixture data.");
+      return;
+    }
     setActionError("");
+    setConfirming(true);
     try {
       await run("POST", "/ingest/apply", { folder: diff.folder, dry_run: false });
+      // Close the diff so that a second click cannot send dry_run false again (behaviour 25).
+      setDiff(null);
       setNotice("The folder plan is applied.");
     } catch (error) {
       setActionError(errorText(error));
+    } finally {
+      setConfirming(false);
     }
   }
 
@@ -454,6 +471,10 @@ export function View({ call, connection = "probe" }: ViewProps) {
     >
       {page.status === "loading" ? <LoadingState label="Loading ingest" /> : null}
 
+      {page.status === "error" ? (
+        <ErrorState title="Ingest did not load" detail={page.detail ?? ""} onRetry={() => setReload((value) => value + 1)} />
+      ) : null}
+
       {page.status === "ready" ? (
         <>
           {page.source === "fixture" ? <Notice tone="warn">caid is down. This screen shows fixture data.</Notice> : null}
@@ -555,7 +576,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
                 {diff.confirm ? (
                   <>
                     <p>The write waits until you confirm.</p>
-                    <button type="button" className="cai-button-primary" onClick={() => void onConfirm()}>
+                    <button type="button" className="cai-button-primary" disabled={confirming} onClick={() => void onConfirm()}>
                       Confirm apply
                     </button>
                   </>

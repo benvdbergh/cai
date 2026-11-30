@@ -99,4 +99,16 @@ describe("the local embedder after a failure", () => {
     await expect(e.embed(["x"])).rejects.toThrow(/answered 404/);
     expect(rt.requests).toHaveLength(2);
   });
+
+  it("AC-019.4: a failed query call does not stop a document call; each purpose has its own window", async () => {
+    const rt = await startFakeRuntime({ dimensions: 4, model: "only-this" });
+    runtimes.push(rt);
+    const e = localEmbedder(readEmbeddingSettings({ ports: { embedding: rt.port }, embedding: { dimensions: 4 } }), { retryMs: 1000, now: () => 0 })!;
+    await expect(e.embed(["x"], "query")).rejects.toThrow(/answered 404/);
+    await expect(e.embed(["x"], "query")).rejects.toThrow(/answered 404/);
+    expect(rt.requests).toHaveLength(1);
+    await expect(e.embed(["x"], "document")).rejects.toThrow(/answered 404/);
+    expect(rt.requests).toHaveLength(2);
+    expect(rt.requests[1]!.input).toEqual(["search_document: x"]);
+  });
 });

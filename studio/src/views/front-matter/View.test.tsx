@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SAMPLE_LABEL } from "../../ui/kit/index.tsx";
 import { View } from "./View.tsx";
 import { clearReport, emptyReport, fixtureReport, type FrontMatterReport } from "./fixture.ts";
 
@@ -25,6 +26,16 @@ async function openFixture(load: () => Promise<FrontMatterReport> = () => Promis
 describe("Front matter view", () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it("labels the built-in report as a sample", async () => {
+    // covers: AC-043.1
+    render(<View />);
+    await screen.findByRole("heading", { name: "Front matter" });
+    expect(screen.getByText(new RegExp(SAMPLE_LABEL))).toBeTruthy();
+    cleanup();
+    await openFixture();
+    expect(screen.queryByText(new RegExp(SAMPLE_LABEL))).toBeNull();
   });
 
   it("shows Tier 1 and Tier 0 counts", async () => {

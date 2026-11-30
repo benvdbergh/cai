@@ -61,7 +61,7 @@ The user sees a 30-day trend and the top 10 problems.
 18. Show a loading state, an error state, or an empty state when the snapshot is not ready.
 19. Show the problems for one check when the user chooses Show problems.
 20. Show the Problems control on each check.
-21. The Problems control reports the check id.
+21. The Problems control reports the check id. The host then shows the VS Code Problems panel. The host publishes no diagnostics, because the rows are fixture data.
 22. The Problems control does not open a Git view.
 
 Band rules stay in 01 · Health checks.

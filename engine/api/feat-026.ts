@@ -46,12 +46,20 @@ export const feat026Operations: Operation[] = [
     summary: "Revert one ingest batch commit when no later batch lists the same file (FEAT-026).",
     pathParams: { id: { ...str, description: "The batch id to revert." } },
     body: object({}, []),
-    response: object({ batch: INGEST_BATCH }, ["batch"]),
+    response: object(
+      {
+        batch: INGEST_BATCH,
+        status: { type: "string", enum: ["queued"] },
+        decision: object({ class: str, level: str, reason: str }, ["class", "level", "reason"]),
+      },
+      [],
+    ),
     tool: {
       name: "revert_ingest_batch",
       description:
-        "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged.",
+        "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged. A batch with more files than ingest.bulk_limit waits for a person.",
       readOnly: false,
     },
+    actionClass: "nodes.organize",
   },
 ];

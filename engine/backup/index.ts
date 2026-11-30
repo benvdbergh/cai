@@ -1,7 +1,7 @@
 // Daily and manual graph backups, retention and restore for a workspace (FEAT-009;
 // 04 · Persistence, 06 · Backup and recovery). The database work is in engine/store.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parse } from "yaml";
 import type { ModelLoadResult } from "../model/load.ts";
 import { type BackupManifest, type BackupTrigger, MANIFEST, type OpenOptions, readManifest, restoreGraph, type Store, StoreError } from "../store/index.ts";
@@ -49,9 +49,17 @@ export function readBackupSettings(workspaceDir: string): BackupSettings {
   if (typeof keep !== "number" || !Number.isInteger(keep) || keep < 1) throw new Error(`workspace.yaml: backup.keep must be a whole number of at least 1, not ${JSON.stringify(keep)}.`);
   if (typeof daily !== "boolean") throw new Error(`workspace.yaml: backup.daily must be true or false, not ${JSON.stringify(daily)}.`);
   const abs = isAbsolute(dir) ? dir : join(ws, dir);
-  const inState = relative(join(ws, ".state"), resolve(abs));
+  const inState = relative(realPath(join(ws, ".state")), realPath(abs));
   if (inState === "" || (!inState.startsWith("..") && !isAbsolute(inState))) throw new Error("workspace.yaml: backup.dir may not be inside .state/, which a restore replaces.");
   return { dir: abs, keep, daily };
+}
+
+/** `path` with its symlinks and junctions resolved, as far as it exists; the rest is appended. */
+function realPath(path: string): string {
+  const abs = resolve(path);
+  const parent = dirname(abs);
+  if (existsSync(abs)) return realpathSync.native(abs);
+  return parent === abs ? abs : join(realPath(parent), basename(abs));
 }
 
 const NAME = /^graph-(\d{8}T\d{6}Z)-(daily|manual)(-\d+)?$/;

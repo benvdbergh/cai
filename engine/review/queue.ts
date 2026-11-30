@@ -145,8 +145,8 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     );
     for (const note of notes) {
       // Same rule as the ingest report: no entity link, not a hub, not ignored.
+      // A rejected classification clears both marks, so the note stays as an unlinked note (FEAT-027 behaviour 22).
       if (links.has(note.id) || note.props.note_kind === "hub" || note.props.ignored === true) continue;
-      if (note.props.classification_rejected === true) continue;
       const path = typeof note.props.path === "string" ? note.props.path : null;
       const ambiguous = isObject(note.props.ambiguous_classification);
       const unclassified = note.props.unclassified === true;
@@ -213,7 +213,9 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
         });
         continue;
       }
-      const promotion = promotionVisible(node, settings);
+      // One item per working node: a merge item hides the promotion item (FEAT-027 behaviour 21).
+      const merge = mergeVisible(node);
+      const promotion = merge ? undefined : promotionVisible(node, settings);
       if (promotion && (want === undefined || want === "promotion")) {
         items.push({
           id: promotionId(node.id),
@@ -227,7 +229,6 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           proposal: { type: promotion.type, confidence: promotion.confidence },
         });
       }
-      const merge = mergeVisible(node);
       if (merge && (want === undefined || want === "merge")) {
         items.push({
           id: mergeId(node.id),

@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import type { CaidCall } from "./caid.ts";
 import { fixtureBundle } from "./fixture.ts";
-import { CORE_ID } from "./model.ts";
+import { CORE_ID, linksFromDetail, nodesFromTree } from "./model.ts";
 import { FIXTURE_BANNER, View } from "./View.tsx";
 
 afterEach(() => {
@@ -86,7 +86,81 @@ describe("Domains view", () => {
     expect(screen.getByText("vault/processes/order-to-cash/settlement-run")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Entities by type" })).toBeTruthy();
     expect(screen.getAllByText("Process step").length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "to Organization" })).toBeTruthy();
+    // An inverse relation groups along its term: the assignment runs from Organization.
+    expect(screen.getByRole("heading", { name: "from Organization" })).toBeTruthy();
+  });
+
+  it("reads an inverse relation along its term in the link list", () => {
+    // covers: AC-036.3
+    render(<View connection="offline" initialDomainId="processes" />);
+    const side = screen.getByRole("complementary", { name: "Cross-domain links" });
+    const line = Array.from(side.querySelectorAll("p")).find((item) => item.textContent?.includes("PC-d0e1f2a3-b4c5"));
+    expect(line?.textContent).toBe("OU-b2c3d4e5-f6a7 Core Payments assignment PC-d0e1f2a3-b4c5 Settlement run");
+    expect(side.textContent).not.toContain("OWNED_BY");
+  });
+
+  it("reads an inverse relation along its term in the wiki", () => {
+    // covers: AC-036.9
+    render(<View connection="offline" initialDomainId="strategy" />);
+    const nav = screen.getByRole("navigation", { name: "Strategy pages" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Self-service onboarding" }));
+    const article = screen.getByRole("article", { name: "Page reader" });
+    expect(within(article).getByText("assignment")).toBeTruthy();
+    expect(within(article).queryByText("OWNED_BY")).toBeNull();
+  });
+
+  it("marks a deprecated and an archived entity", async () => {
+    // covers: AC-036.4
+    const { call } = liveCall((method, path) => {
+      if (method === "POST" && path === "/graph/query") {
+        return {
+          rows: [
+            { id: "OU-a1b2c3d4-e5f6", title: "Payments", type: "OrgUnit", parent_id: null, status: "deprecated" },
+            { id: "OU-b2c3d4e5-f6a7", title: "Core Payments", type: "OrgUnit", parent_id: "OU-a1b2c3d4-e5f6", status: "archived" },
+          ],
+        };
+      }
+      return undefined;
+    });
+    render(<View connection="live" call={call} />);
+    expect(await screen.findByText("deprecated")).toBeTruthy();
+    expect(screen.getByText("archived")).toBeTruthy();
+    expect(screen.queryByText("retired")).toBeNull();
+  });
+
+  it("shows the error state on a domain-tree error and keeps no fixture rows", async () => {
+    // covers: AC-036.11
+    const { call, calls } = liveCall((method, path) => {
+      if (method === "POST" && path === "/graph/query") throw new Error("The query failed.");
+      return undefined;
+    });
+    render(<View connection="live" call={call} />);
+    expect(await screen.findByRole("heading", { name: "Domains did not load" })).toBeTruthy();
+    expect(screen.getByText("The query failed.")).toBeTruthy();
+    expect(screen.queryByText(FIXTURE_BANNER)).toBeNull();
+    expect(screen.queryByText("Core Payments")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Try again|Retry/ }));
+    await screen.findByRole("heading", { name: "Domains did not load" });
+    expect(calls.filter((item) => item.method === "POST" && item.path === "/graph/query").length).toBe(2);
+  });
+
+  it("drops a rejected edge and reads a two-parent id once", () => {
+    // covers: AC-036.14
+    const node = fixtureBundle().nodes[0]!;
+    const links = linksFromDetail(node, {
+      edges: [
+        { type: "OWNED_BY", direction: "in", status: "rejected", node: { id: "PC-d0e1f2a3-b4c5", title: "Settlement run", domain: "processes" } },
+        { type: "OWNED_BY", direction: "in", node: { id: "PC-e1f2a3b4-c5d6", title: "Payout run", domain: "processes" } },
+      ],
+    }, []);
+    expect(links.map((link) => link.fromId)).toEqual(["PC-e1f2a3b4-c5d6"]);
+    const nodes = nodesFromTree("organization", [
+      { id: "OU-a1b2c3d4-e5f6", title: "Payments", type: "OrgUnit", parent_id: null },
+      { id: "OU-b2c3d4e5-f6a7", title: "Core", type: "OrgUnit", parent_id: "OU-a1b2c3d4-e5f6" },
+      { id: "OU-b2c3d4e5-f6a7", title: "Core", type: "OrgUnit", parent_id: "OU-zzzzzzzz-0000" },
+    ], []);
+    expect(nodes.map((item) => item.id)).toEqual(["OU-a1b2c3d4-e5f6", "OU-b2c3d4e5-f6a7"]);
+    expect(nodes.every((item) => item.folder === "")).toBe(true);
   });
 
   it("draws a target entity with a dashed outline", () => {
@@ -262,6 +336,20 @@ describe("Domains view", () => {
     expect(screen.getByRole("status").textContent).toContain("vault/organization/_organization.md");
     fireEvent.click(screen.getByRole("button", { name: "Show assembled domain skill" }));
     expect(screen.getByRole("region", { name: "Assembled domain skill" }).textContent).toContain("REPORTS_INTO");
+  });
+
+  it("asks the host to open the overlay, the hub note, and Completeness", () => {
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View connection="offline" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open overlay" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open hub note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open in Completeness" }));
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: "cai-open-note", path: "model/domains/organization.md" },
+      { type: "cai-open-note", path: "vault/organization/_organization.md" },
+      { type: "cai-open-view", view: "completeness", filter: "organization" },
+    ]);
   });
 
   it("creates a fixture entity with a core id", () => {

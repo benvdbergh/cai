@@ -243,6 +243,7 @@ const links = [
     fromDomain: "processes",
     relation: "OWNED_BY",
     term: "assignment",
+    inverse: true,
     toId: "OU-b2c3d4e5-f6a7",
     toTitle: "Core Payments",
     toDomain: "organization",
@@ -254,6 +255,7 @@ const links = [
     fromDomain: "strategy",
     relation: "OWNED_BY",
     term: "assignment",
+    inverse: true,
     toId: "OU-a1b2c3d4-e5f6",
     toTitle: "Payments",
     toDomain: "organization",
@@ -334,7 +336,7 @@ function fixtureBundle() {
     ],
     relations: [
       { type: "REPORTS_INTO", from: ["OrgUnit", "Team"], to: ["OrgUnit"], term: "composition" },
-      { type: "OWNED_BY", from: ["Process", "Theme"], to: ["OrgUnit"], term: "assignment" },
+      { type: "OWNED_BY", from: ["Process", "Theme"], to: ["OrgUnit"], term: "assignment", inverse: true },
       { type: "REALIZED_BY", from: ["Epic"], to: ["Capability"], term: "realization" },
       { type: "PART_OF_PROCESS", from: ["Process", "ProcessStep"], to: ["Process"], term: "composition" }
     ],
@@ -463,6 +465,24 @@ function commandView(command) {
   }
   return void 0;
 }
+function filled$1(value) {
+  return typeof value === "string" && value !== "";
+}
+function isOpenNote(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-open-note" && filled$1(message.path) !== filled$1(message.node);
+}
+function isOpenView(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-open-view" && filled$1(message.view) && (message.filter === void 0 || filled$1(message.filter));
+}
+function isShowProblems(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-show-problems" && filled$1(message.check);
+}
 function isCaidCall(value) {
   if (typeof value !== "object" || value === null) return false;
   const message = value;
@@ -500,8 +520,17 @@ async function forwardCaidCall(session, method, path, body) {
   }
 }
 function safePath(path) {
-  if (!path.startsWith("/") || path.startsWith("//")) return false;
-  if (path.includes("://") || path.includes("\\") || path.includes("..")) return false;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return false;
+  }
+  for (const text2 of [path, decoded]) {
+    if (!text2.startsWith("/") || text2.startsWith("//")) return false;
+    if (text2.includes("://") || text2.includes("\\") || text2.includes("..")) return false;
+    if (/^\/control(?:[/?#]|$)/i.test(text2)) return false;
+  }
   return true;
 }
 function escapeHtml(value) {
@@ -511,17 +540,18 @@ function webviewDocument(input) {
   const style = input.accent ? `--cai-highlight:${escapeHtml(input.accent)}` : "";
   const csp = escapeHtml(input.cspSource);
   const domain2 = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
+  const filter = input.filter ? ` data-filter="${escapeHtml(input.filter)}"` : "";
   const live = input.live ? ` data-workspace-name="${escapeHtml(input.live.name)}" data-workspace-path="${escapeHtml(input.live.path)}"` : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp}; connect-src http://127.0.0.1:* http://localhost:*;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp};">
 <link rel="stylesheet" href="${escapeHtml(input.cssHref)}">
 <title>${escapeHtml(input.title)}</title>
 </head>
 <body class="cai-shell" style="${style}">
-<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain2}${live}>${input.body ?? ""}</div>
+<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain2}${filter}${live}>${input.body ?? ""}</div>
 <script src="${escapeHtml(input.scriptHref)}"><\/script>
 </body>
 </html>`;
@@ -8305,7 +8335,7 @@ function mcpLaunch(extensionPath, workspace, command = defaultRuntime()) {
   if (script) return { command, args: [script, ...args] };
   return { command: "cai-mcp", args };
 }
-function readSessionRecord(workspace) {
+function readSessionRecord$1(workspace) {
   const file = node_path.join(workspace, ".state", "caid.json");
   try {
     const raw = JSON.parse(node_fs.readFileSync(file, "utf8"));
@@ -8319,8 +8349,8 @@ function readSessionRecord(workspace) {
   }
 }
 async function stopManagedCaid(workspace, hooks = {}) {
-  const record = (hooks.readRecord ?? readSessionRecord)(workspace);
-  if (!record) return "absent";
+  const record2 = (hooks.readRecord ?? readSessionRecord$1)(workspace);
+  if (!record2) return "absent";
   const alive2 = hooks.alive ?? processAlive;
   const kill = hooks.kill ?? defaultKill;
   const exists = hooks.sessionExists ?? node_fs.existsSync;
@@ -8328,39 +8358,39 @@ async function stopManagedCaid(workspace, hooks = {}) {
   const graceMs = hooks.graceMs ?? STOP_GRACE_MS;
   const killWaitMs = hooks.killWaitMs ?? STOP_KILL_WAIT_MS;
   const dropIfDead = () => {
-    if (alive2(record.pid)) return false;
-    if (exists(record.file)) remove(record.file);
+    if (alive2(record2.pid)) return false;
+    if (exists(record2.file)) remove(record2.file);
     return true;
   };
   if (dropIfDead()) return "stopped";
   const clock = hooks.now ?? Date.now;
   const started = clock();
-  await gracefulStop(record, hooks.platform ?? process.platform, kill, hooks.requestStop ?? defaultRequestStop);
+  await gracefulStop(record2, hooks.platform ?? process.platform, kill, hooks.requestStop ?? defaultRequestStop);
   const remain = Math.max(0, graceMs - (clock() - started));
-  if (await waitUntilDead(record.pid, remain, alive2, hooks)) {
+  if (await waitUntilDead(record2.pid, remain, alive2, hooks)) {
     dropIfDead();
     return "stopped";
   }
   try {
-    kill(record.pid, "SIGKILL");
+    kill(record2.pid, "SIGKILL");
   } catch {
   }
-  if (await waitUntilDead(record.pid, killWaitMs, alive2, hooks)) {
+  if (await waitUntilDead(record2.pid, killWaitMs, alive2, hooks)) {
     dropIfDead();
     return "killed";
   }
   return "alive";
 }
-async function gracefulStop(record, platform, kill, requestStop) {
+async function gracefulStop(record2, platform, kill, requestStop) {
   if (platform === "win32") {
     try {
-      await requestStop(record);
+      await requestStop(record2);
     } catch {
     }
     return;
   }
   try {
-    kill(record.pid, "SIGTERM");
+    kill(record2.pid, "SIGTERM");
   } catch {
   }
 }
@@ -8387,11 +8417,11 @@ function processAlive(pid) {
 function defaultKill(pid, signal) {
   process.kill(pid, signal);
 }
-async function defaultRequestStop(record) {
-  await fetch(`http://127.0.0.1:${record.port}${CONTROL_STOP_PATH}`, {
+async function defaultRequestStop(record2) {
+  await fetch(`http://127.0.0.1:${record2.port}${CONTROL_STOP_PATH}`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${record.token}`,
+      authorization: `Bearer ${record2.token}`,
       "cai-api-version": "1"
     },
     signal: AbortSignal.timeout(STOP_GRACE_MS)
@@ -8684,9 +8714,9 @@ function readWorkspaceFile(root, file) {
 }
 function providerProblem(section, key, file, problems) {
   if (typeof section !== "object" || section === null || Array.isArray(section)) return false;
-  const record = section;
-  if (!Object.prototype.hasOwnProperty.call(record, "provider")) return false;
-  const value = record.provider;
+  const record2 = section;
+  if (!Object.prototype.hasOwnProperty.call(record2, "provider")) return false;
+  const value = record2.provider;
   if (value === "local" || value === "none") return false;
   const hosted = typeof value === "string";
   const message = hosted && key === "agent.provider" ? "agent.provider names a hosted model provider." : key === "embedding.provider" ? "embedding.provider must be local or none." : "agent.provider must be none or local.";
@@ -8701,9 +8731,9 @@ function providerProblem(section, key, file, problems) {
 }
 function portProblem(section, file, problems) {
   if (typeof section !== "object" || section === null || Array.isArray(section)) return;
-  const record = section;
-  if (!Object.prototype.hasOwnProperty.call(record, "caid")) return;
-  const port = record.caid;
+  const record2 = section;
+  if (!Object.prototype.hasOwnProperty.call(record2, "caid")) return;
+  const port = record2.caid;
   if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return;
   problems.push({
     file,
@@ -8810,6 +8840,103 @@ async function caidAnswers(baseUrl, token) {
     return false;
   }
 }
+const DEFAULT_VAULT_ROOT = "vault/";
+class VaultError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "VaultError";
+  }
+}
+function record$1(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v) ? v : {};
+}
+function normalizeFolder(folder2) {
+  return folder2.replaceAll("\\", "/").split("/").filter((p) => p !== "" && p !== ".").join("/");
+}
+function readVaultConfig(workspaceDir) {
+  const workspace = node_path.resolve(workspaceDir);
+  const file = node_path.join(workspace, "workspace.yaml");
+  let doc = {};
+  if (node_fs.existsSync(file)) {
+    try {
+      doc = distExports.parse(node_fs.readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new VaultError(`workspace.yaml cannot be parsed: ${e.message}`);
+    }
+  }
+  const cfg = record$1(doc);
+  const rootSetting = record$1(record$1(cfg.connectors).vault).root ?? DEFAULT_VAULT_ROOT;
+  if (typeof rootSetting !== "string" || rootSetting.trim() === "") {
+    throw new VaultError(`workspace.yaml: connectors.vault.root must be a folder path, not ${JSON.stringify(rootSetting)}.`);
+  }
+  const root = node_path.isAbsolute(rootSetting) ? node_path.resolve(rootSetting) : node_path.resolve(workspace, rootSetting);
+  if (!node_fs.existsSync(root) || !node_fs.statSync(root).isDirectory()) {
+    throw new VaultError(`The vault root ${root} (connectors.vault.root) is not a folder.`);
+  }
+  const raw = cfg.excluded_folders ?? [];
+  if (!Array.isArray(raw) || raw.some((f) => typeof f !== "string")) {
+    throw new VaultError("workspace.yaml: excluded_folders must be a list of folder paths relative to the vault root.");
+  }
+  const excluded = [];
+  for (const f of raw) {
+    const folder2 = normalizeFolder(f);
+    if (folder2 === "" || folder2.split("/").includes("..")) {
+      throw new VaultError(`workspace.yaml: excluded folder ${JSON.stringify(f)} must be a folder inside the vault.`);
+    }
+    excluded.push(folder2);
+  }
+  return { workspace, root, excluded };
+}
+function norm(declared) {
+  return declared.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+}
+function vaultPrefix(declared) {
+  const root = norm(declared);
+  if (root === "vault") return "";
+  if (root.startsWith("vault/")) return root.slice("vault/".length);
+  if (node_path.isAbsolute(declared)) return null;
+  return root;
+}
+function insideRoot(root, file) {
+  const inside = node_path.relative(root, file);
+  return inside !== "" && !inside.startsWith("..") && !node_path.isAbsolute(inside);
+}
+function existingFile(root, parts) {
+  try {
+    const real = node_fs.realpathSync.native(node_path.resolve(root, ...parts));
+    if (!insideRoot(node_fs.realpathSync.native(root), real)) return void 0;
+    return node_fs.statSync(real).isFile() ? real : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function trustedFile(workspace, path) {
+  if (path.includes("\0")) return void 0;
+  const inVault = vaultPrefix(path);
+  if (inVault === null || inVault === "") return void 0;
+  try {
+    const vault = existingFile(readVaultConfig(workspace).root, inVault.split("/"));
+    if (vault) return { file: vault, readOnly: false };
+  } catch {
+  }
+  const rest = /^model\/(.+)$/.exec(path.replaceAll("\\", "/"))?.[1];
+  const model = rest ? existingFile(node_path.join(workspace, "model"), rest.split("/")) : void 0;
+  return model ? { file: model, readOnly: true } : void 0;
+}
+function record(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function filled(value) {
+  return typeof value === "string" && value !== "" ? value : void 0;
+}
+function notePathOf(body) {
+  const answer = record(body);
+  const node2 = record(answer?.node);
+  if (node2?.kind === "note") return filled(record(node2.props)?.path);
+  const notes = Array.isArray(answer?.notes) ? answer.notes.map(record) : [];
+  const primary = notes.find((note) => note?.role === "primary" && filled(note.path));
+  return filled((primary ?? notes.find((note) => filled(note?.path)))?.path);
+}
 function studioPanelKey(viewId, domainId) {
   if (viewId === "domains" && domainId !== void 0 && domainId !== "") return `domains:${domainId}`;
   return viewId;
@@ -8823,15 +8950,18 @@ function openViewArguments(viewId, entryId, label) {
 }
 const CAID_VIEWS = /* @__PURE__ */ new Set(["ingest", "domains", "relation-vocabulary", "review", "working-memory"]);
 const openPanels = /* @__PURE__ */ new Map();
-function openStudioView(context, viewId, domainId, domainTitle) {
+const FILTER_VIEWS = /* @__PURE__ */ new Set(["completeness", "viewpoints"]);
+function openStudioView(context, viewId, domainId, domainTitle, filter) {
   if (!isViewId(viewId)) {
     return;
   }
   const routedDomain = viewId === "domains" && domainId ? domainId : void 0;
+  const routedFilter = FILTER_VIEWS.has(viewId) && filter ? filter : void 0;
   const key = studioPanelKey(viewId, routedDomain);
   try {
     const existing = openPanels.get(key);
     if (existing) {
+      if (routedFilter) paint(existing, context, viewId, existing.title, { filter: routedFilter });
       existing.reveal(vscode__namespace.ViewColumn.Active);
       return;
     }
@@ -8844,9 +8974,15 @@ function openStudioView(context, viewId, domainId, domainTitle) {
     openPanels.set(key, panel);
     context.subscriptions.push(panel);
     const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
-    const session = CAID_VIEWS.has(viewId) ? openSession(starts) : void 0;
-    if (session) void session();
-    const listener = panel.webview.onDidReceiveMessage((message) => answerCaid(panel, session, message));
+    const session = openSession(starts);
+    const reads = CAID_VIEWS.has(viewId);
+    if (reads) void session();
+    const listener = panel.webview.onDidReceiveMessage((message) => {
+      if (isOpenNote(message)) return openNote(session, starts, message);
+      if (isOpenView(message)) return openFromView(context, message.view, message.filter);
+      if (isShowProblems(message)) return showProblems();
+      return answerCaid(panel, reads ? session : void 0, message);
+    });
     context.subscriptions.push(listener);
     panel.onDidDispose(() => {
       openPanels.delete(key);
@@ -8856,7 +8992,17 @@ function openStudioView(context, viewId, domainId, domainTitle) {
       openWorkspace(panel, context, title);
       return;
     }
-    paint(panel, context, viewId, title, { domainId: routedDomain });
+    paint(panel, context, viewId, title, { domainId: routedDomain, filter: routedFilter });
+  } catch {
+  }
+}
+function openFromView(context, view, filter) {
+  if (view === "domains") openStudioView(context, view, filter);
+  else openStudioView(context, view, void 0, void 0, filter);
+}
+async function showProblems() {
+  try {
+    await vscode__namespace.commands.executeCommand(PROBLEMS_COMMAND);
   } catch {
   }
 }
@@ -8902,6 +9048,42 @@ function openSession(starts) {
     return run;
   };
 }
+async function openNote(session, starts, message) {
+  try {
+    const live = await session();
+    let path;
+    if ("path" in message) {
+      path = message.path;
+    } else {
+      const answer = await forwardCaidCall(live, "GET", `/node/${encodeURIComponent(message.node)}`, void 0);
+      path = !answer.down && answer.status === 200 ? notePathOf(answer.body) : void 0;
+      if (!path) {
+        void vscode__namespace.window.showWarningMessage(
+          answer.down ? `caid is down. The note of ${message.node} did not open.` : `${message.node} has no note in the vault.`
+        );
+        return;
+      }
+    }
+    const workspace = live?.path ?? locateOpenWorkspace(starts, activeEditorPath());
+    const target = workspace ? trustedFile(workspace, path) : void 0;
+    if (!target) {
+      void vscode__namespace.window.showWarningMessage(`The file ${path} is not in the vault or the model folder.`);
+      return;
+    }
+    await vscode__namespace.window.showTextDocument(vscode__namespace.Uri.file(target.file), { preview: false });
+    if (target.readOnly) await openReadOnly(path);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "The note did not open.";
+    void vscode__namespace.window.showWarningMessage(reason);
+  }
+}
+async function openReadOnly(path) {
+  try {
+    await vscode__namespace.commands.executeCommand("workbench.action.files.setActiveEditorReadonlyInSession");
+  } catch {
+    void vscode__namespace.window.showInformationMessage(`${path} opened for editing. This VS Code cannot lock it read-only.`);
+  }
+}
 async function answerCaid(panel, session, message) {
   if (!isCaidCall(message)) return;
   try {
@@ -8935,6 +9117,7 @@ function paint(panel, context, viewId, title, options) {
       title,
       viewId,
       domainId: options?.domainId,
+      filter: options?.filter,
       body: "",
       cssHref: css.toString(),
       scriptHref: script.toString(),
@@ -9070,7 +9253,8 @@ const feat022Operations = [
     tool: {
       name: "propose_model_change",
       description: "Propose a model from the notes already in the workspace. The answer lists domains, then types, then relations, then expectations. The call does not write the model files and does not apply the proposal.",
-      readOnly: false
+      readOnly: false,
+      destructive: false
     },
     actionClass: "proposals.queue"
   },
@@ -9081,7 +9265,8 @@ const feat022Operations = [
     summary: "Apply a stored model proposal. A person decides. The call then writes the model and returns the typed schema plan.",
     body: object$5({ id: { type: "string", minLength: 1, description: "The proposal id returned by POST /model/propose." } }, ["id"]),
     response: proposalResponse,
-    actionClass: "model.change"
+    actionClass: "model.change",
+    agentHold: "A person applies a model change."
   }
 ];
 const str$4 = { type: "string" };
@@ -9194,7 +9379,8 @@ const feat023Operations = [
     path: "/ingest/scan",
     summary: "Inventory every in-scope note. Excluded folders are skipped. The call writes nothing.",
     body: scanBody,
-    response: object$4({ scan: object$4({ notes: list$3(scanNote), needs_text: list$3(str$4) }) })
+    response: object$4({ scan: object$4({ notes: list$3(scanNote), needs_text: list$3(str$4) }) }),
+    readOnly: true
   },
   {
     id: "ingest.plan",
@@ -9221,7 +9407,8 @@ const feat023Operations = [
       description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items at or above confidence.auto are applied and the rest are queued.",
       readOnly: false
     },
-    actionClass: "ingest.apply"
+    actionClass: "ingest.apply",
+    gatesItems: true
   }
 ];
 const str$3 = { type: "string", minLength: 1 };
@@ -9262,12 +9449,20 @@ const feat026Operations = [
     summary: "Revert one ingest batch commit when no later batch lists the same file (FEAT-026).",
     pathParams: { id: { ...str$3, description: "The batch id to revert." } },
     body: object$3({}, []),
-    response: object$3({ batch: INGEST_BATCH }, ["batch"]),
+    response: object$3(
+      {
+        batch: INGEST_BATCH,
+        status: { type: "string", enum: ["queued"] },
+        decision: object$3({ class: str$3, level: str$3, reason: str$3 }, ["class", "level", "reason"])
+      },
+      []
+    ),
     tool: {
       name: "revert_ingest_batch",
-      description: "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged.",
+      description: "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged. A batch with more files than ingest.bulk_limit waits for a person.",
       readOnly: false
-    }
+    },
+    actionClass: "nodes.organize"
   }
 ];
 const str$2 = { type: "string" };
@@ -9355,7 +9550,8 @@ const feat027Operations = [
       description: "Decide one review item. confirm of an edge sets its confidence to 1. reject of an edge keeps it rejected. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
       readOnly: false
     },
-    actionClass: "review.decide"
+    actionClass: "review.decide",
+    gatesItems: true
   }
 ];
 const str$1 = { type: "string" };
@@ -9625,7 +9821,8 @@ const EDGE_RESULT = object(
     path: "/graph/query",
     summary: "Run a read-only named query from the catalog (FEAT-004).",
     body: object({ name: { type: "string", minLength: 1 }, params: anyObject }, ["name"]),
-    response: object({ rows: list(anyObject) })
+    response: object({ rows: list(anyObject), truncated: { ...bool, description: "True when the query had more than 500 rows; rows holds the first 500." } }, ["rows"]),
+    readOnly: true
   },
   {
     id: "edges.set",
@@ -9654,7 +9851,8 @@ const EDGE_RESULT = object(
       description: "Add typed relations from a node to other nodes. Use a catalog relation from get_model between types it allows, with a confidence from 0 to 1 and evidence. Below the trusted threshold an edge waits in the review queue; for a one-per-node relation a confident new edge supersedes the current one. Each edge answers its outcome. Free-text relations belong in remember, not here.",
       readOnly: false
     },
-    actionClass: "core.write"
+    actionClass: "core.write",
+    gatesItems: true
   },
   {
     id: "working.remember",
@@ -9686,7 +9884,8 @@ const EDGE_RESULT = object(
     tool: {
       name: "remember",
       description: "Remember something that is not (yet) typed company knowledge: an observation, a loose fact, a preference (label preference), with evidence and optional free-text relations to other node IDs. An exact title or alias match reuses the existing node instead of creating a duplicate. Working memory stays out of default search.",
-      readOnly: false
+      readOnly: false,
+      destructive: false
     },
     actionClass: "working.write"
   },
@@ -9712,7 +9911,8 @@ const EDGE_RESULT = object(
       description: "Propose that a working item is a real entity: give its type and your confidence, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
       readOnly: false
     },
-    actionClass: "working.promote"
+    actionClass: "working.promote",
+    gatesItems: true
   },
   {
     id: "graph.backup",
@@ -9761,7 +9961,8 @@ const EDGE_RESULT = object(
       description: "Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet.",
       readOnly: false
     },
-    actionClass: "review.decide"
+    actionClass: "review.decide",
+    agentHold: "An agent ignore waits until 01 names a class for it."
   },
   ...feat022Operations,
   ...feat023Operations,
@@ -9787,14 +9988,21 @@ function alive(pid) {
     return e.code === "EPERM";
   }
 }
-function readSession(workspace) {
+function readSessionRecord(workspace) {
   try {
     const s = JSON.parse(node_fs.readFileSync(node_path.join(workspace, ".state", "caid.json"), "utf8"));
     if (typeof s.pid !== "number" || typeof s.port !== "number" || typeof s.token !== "string") return void 0;
-    return alive(s.pid) ? s : void 0;
+    if (!Number.isInteger(s.pid) || s.pid <= 0) return void 0;
+    if (s.token.trim() === "" || /\s/.test(s.token)) return void 0;
+    if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) return void 0;
+    return { pid: s.pid, port: s.port, token: s.token };
   } catch {
     return void 0;
   }
+}
+function readSession(workspace) {
+  const s = readSessionRecord(workspace);
+  return s && alive(s.pid) ? s : void 0;
 }
 function lockHolder(workspace) {
   try {
@@ -9935,10 +10143,20 @@ function registerMcp(context) {
   if (!found) {
     return;
   }
-  const { api, Stdio } = found;
+  if (vscode__namespace.workspace.isTrusted) {
+    provide(context, found);
+    return;
+  }
+  const grant = vscode__namespace.workspace.onDidGrantWorkspaceTrust;
+  if (grant) {
+    context.subscriptions.push(grant(() => provide(context, found)));
+  }
+}
+function provide(context, { api, Stdio }) {
   context.subscriptions.push(
     api.registerMcpServerDefinitionProvider("cai", {
       provideMcpServerDefinitions() {
+        if (!vscode__namespace.workspace.isTrusted) return [];
         const folders = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
         const workspace = selectWorkspaceRoot(folders, activeEditorPath());
         const launch = mcpLaunch(context.extensionUri.fsPath, workspace);
@@ -10015,7 +10233,7 @@ function parseBundle(value) {
     const row = asRecord(raw);
     const type = text(row?.type);
     if (type === "") continue;
-    relations.push({ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary) });
+    relations.push({ type, from: textList(row?.from), to: textList(row?.to), term: text(row?.vocabulary), inverse: row?.inverse === true });
   }
   return { domains, types, relations, nodes: [], links: [] };
 }

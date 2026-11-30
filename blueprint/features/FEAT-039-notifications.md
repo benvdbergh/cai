@@ -66,7 +66,7 @@ The Studio shows that report on the Notifications list.
 
 - **Record id.** 03 names node, note, source, and edge ids. It does not name a notification id. The list shows the prototype form `NT-` plus digits until the owner names one.
 - **Stored rows.** FEAT-006 logs a notify decision. It does not store a notification row. 05 names `GET /notifications`. The operation registry has no such route. The list reads fixture rows.
-- **Jump host.** The list reports the target. The extension host does not open the node, the note, or the file yet.
+- **Jump host.** Decided Nov 30, 2026. The extension host opens a node, a note, or a file. The real path of the file must be inside the vault root or the `model/` root, and the file must exist. A `model/` file opens read-only when VS Code allows it. Otherwise it opens for editing and the host says so. The host refuses other paths with a warning. `cai-open-view` opens another Studio view and can carry one filter. Proposal for 05 (approved): add this open rule to the Studio host section. Do not change 05 until the owner approves.
 - **Copy.** 02 section 8 does not set empty or error copy for this list. The list uses short American sentences. Gap G4 stays open.
 - **Refresh.** 02 section 8 names events for ingest, health, review, and run status. It does not name a notifications event. The list does not subscribe.
 

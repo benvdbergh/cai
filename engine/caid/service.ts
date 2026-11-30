@@ -26,6 +26,7 @@ import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
 import { reviewHandlers } from "./routes-027.ts";
 import { inboxHandlers } from "./routes-029.ts";
+import { gateOperation, type Route } from "./dispatch.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -400,6 +401,25 @@ function protectSessionFile(file: string): void {
   }
 }
 
+/** Write the session file. The file is created empty and restricted before the token goes in. */
+export function writeSessionFile(file: string, session: SessionFile, protect: (file: string) => void = protectSessionFile): void {
+  rmSync(file, { force: true });
+  writeFileSync(file, "", { mode: 0o600, flag: "wx" });
+  try {
+    protect(file);
+  } catch (e) {
+    throw new Error(`it cannot be restricted to the current user: ${(e as Error).message}`);
+  }
+  writeFileSync(file, JSON.stringify(session, null, 2));
+}
+
+/** `POST /graph/query` answers at most this many rows (FEAT-016 behaviour 8). */
+export const QUERY_ROW_CAP = 500;
+
+export function capRows(rows: Record<string, unknown>[]): { rows: Record<string, unknown>[]; truncated?: true } {
+  return rows.length > QUERY_ROW_CAP ? { rows: rows.slice(0, QUERY_ROW_CAP), truncated: true } : { rows };
+}
+
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
@@ -472,7 +492,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   const workspaceDoc = parse(readFileSync(join(dir, "workspace.yaml"), "utf8"));
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
-  const handlers: Record<string, Handler> = {
+  const handlers: Record<string, Route> = {
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store, autonomy }),
     ...modelProposalHandlers({
@@ -519,15 +539,15 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
     "graph.query": async ({ body }) => {
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
-      if (body.name === "impact") return { rows: impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))) };
-      return { rows: await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>) };
+      if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))));
+      return capRows(await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>));
     },
   };
   let requestStop: (() => Promise<void>) | undefined;
   const routes = OPERATIONS.map((op) => {
     const fn = handlers[op.id];
     if (!fn) throw new Error(`caid has no handler for operation ${op.id}.`);
-    return { op, fn };
+    return { op, fn: gateOperation(op, fn, autonomy) };
   });
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -543,7 +563,9 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       if (req.method === "POST" && url.pathname === "/control/stop") {
         send(res, 200, { stopping: true });
         setTimeout(() => {
-          void requestStop?.().then(() => options.onAfterStop?.()).catch(() => undefined);
+          void requestStop?.()
+            .catch((e: unknown) => console.error(`caid: stop did not complete: ${(e as Error).message}`))
+            .finally(() => options.onAfterStop?.());
         }, 30);
         return;
       }
@@ -580,7 +602,17 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     }
   };
 
-  const server: Server = createServer((req, res) => void handle(req, res));
+  // stop() waits for these before it closes the store, so a handler keeps its later writes.
+  const inFlight = new Set<Promise<void>>();
+  let closing = false;
+  const server: Server = createServer((req, res) => {
+    if (closing) {
+      res.setHeader("connection", "close");
+      return send(res, 503, new ApiError("unavailable", "caid is stopping.").body());
+    }
+    const p = handle(req, res).finally(() => inFlight.delete(p));
+    inFlight.add(p);
+  });
   try {
     await new Promise<void>((ok, fail) => {
       server.once("error", fail);
@@ -603,14 +635,9 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   };
   const session: SessionFile = { pid: process.pid, port, token, started_at: startedAt };
   try {
-    writeFileSync(sessionFile, JSON.stringify(session, null, 2), { mode: 0o600 });
+    writeSessionFile(sessionFile, session);
   } catch (e) {
     await abandonListen(`caid cannot write ${sessionFile}: ${(e as Error).message}`);
-  }
-  try {
-    protectSessionFile(sessionFile);
-  } catch (e) {
-    await abandonListen(`caid cannot restrict ${sessionFile} to the current user: ${(e as Error).message}`);
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
@@ -622,15 +649,20 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   let stopping: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
-      await new Promise<void>((ok) => {
-        server.close(() => ok());
+      try {
+        closing = true;
+        const closed = new Promise<void>((ok) => server.close(() => ok()));
+        server.closeIdleConnections();
+        await Promise.allSettled([...inFlight]);
         server.closeAllConnections();
-      });
-      await ingestQueue;
-      await daily?.stop();
-      await dailyPriority?.stop();
-      await store.close();
-      rmSync(sessionFile, { force: true });
+        await closed;
+        await ingestQueue;
+        await daily?.stop();
+        await dailyPriority?.stop();
+        await store.close();
+      } finally {
+        rmSync(sessionFile, { force: true });
+      }
     })();
     return stopping;
   };

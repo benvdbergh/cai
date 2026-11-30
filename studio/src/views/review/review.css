@@ -137,6 +137,13 @@ body:has(.review-queue) {
   text-transform: uppercase;
 }
 
+.review-bulk-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
 .review-thresholds {
   display: flex;
   gap: 2px;

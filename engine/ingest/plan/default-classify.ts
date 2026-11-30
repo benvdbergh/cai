@@ -36,7 +36,8 @@ export function domainRootOnDisk(declared: string, vaultRoot: string, workspace:
   return isAbsolute(declared) ? resolve(declared) : resolve(workspace, declared);
 }
 
-function fileIsUnder(root: string, file: string): boolean {
+/** True when `file` is `root` or inside it. A path on another drive is not inside. */
+export function fileIsUnder(root: string, file: string): boolean {
   const abs = resolve(file);
   const base = resolve(root);
   const rel = relative(base, abs);

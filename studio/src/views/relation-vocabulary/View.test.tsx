@@ -33,6 +33,14 @@ describe("Relation vocabulary view", () => {
     expect(screen.getByRole("heading", { name: "Strategy to Portfolio" })).toBeTruthy();
   });
 
+  it("reads an inverse term along the term direction", () => {
+    // covers: AC-036.22
+    render(<View connection="offline" />);
+    expect(screen.getByText("OrgUnit assignment Process")).toBeTruthy();
+    expect(screen.queryByText("Process OWNED_BY OrgUnit")).toBeNull();
+    expect(screen.getByText("OrgUnit REPORTS_INTO OrgUnit")).toBeTruthy();
+  });
+
   it("lists an unmapped relation", () => {
     // covers: AC-036.23
     render(<View connection="offline" />);
