@@ -12,7 +12,7 @@ How people work with CAI through the Studio, the VS Code extension. Visual desig
 
 ## Principles
 
-1. **Thin front end.** The Studio holds no vault logic. Each view calls caid and listens to its event stream, so switching agents never changes it.
+1. **Thin front end.** The Studio holds no vault logic. Each view calls caid, so switching agents never changes it.
 2. **Show the diff before writing.** Ingest plans, model changes, settings and diagram edits show a diff and apply only on confirmation. Applied batches can be reverted.
 3. **Ask, don't call.** The Studio never calls a model. When it offers to build something from a question, it hands the question to the IDE's agent through MCP (D35).
 4. **Confidence is visible.** Proposals show confidence and evidence; the user applies what is sure in bulk and inspects the rest.
@@ -61,4 +61,4 @@ A viewpoint renders as a tree, list, graph, diagram, matrix or heatmap. A diagra
 
 ## States
 
-Validation errors show as diagnostics with field and rule. Views refresh from server-sent events. A view that shows fixture rows labels them as sample data. A workspace with no model is valid and starts empty. Empty, error, loading and accessibility states beyond these are still open (G4).
+Validation errors show as diagnostics with field and rule. Live refresh from server-sent events comes later. A view that shows fixture rows labels them as sample data. A workspace with no model is valid and starts empty. Empty, error, loading and accessibility states beyond these are still open (G4).

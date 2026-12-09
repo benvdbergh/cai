@@ -21,9 +21,9 @@ How CAI is installed, run, configured, backed up and kept safe on one workstatio
 
 | Process | Started by |
 | --- | --- |
-| caid | The Studio (trusted window, `cai.autoStart`), `cai serve`, a login item, or on demand by cai-mcp, a Git hook or the CLI |
+| caid | The Studio (trusted window, `cai.autoStart`), `cai serve`, a login item, or on demand by cai-mcp or the CLI |
 | cai-mcp | The agent, as a stdio child process |
-| CLI | The user, the OS scheduler or Git hooks; one-shot when caid is not running |
+| CLI | The user or the OS scheduler (Git hooks later); one-shot when caid is not running |
 | Embedding model | On demand; stops when idle |
 
 Nothing runs while caid is stopped. Scheduled work (connector syncs, daily and weekly automations) runs through the OS scheduler calling the CLI one-shot, so it works with the IDE closed. On start, caid catches up from the Git diff since the last indexed commit.
@@ -56,7 +56,7 @@ Clone the platform once; `cai setup` builds the engine and installs the Studio e
 
 ## Observability
 
-Everything lives in `.state/`: dated health snapshots (for trends), an append-only action log with the autonomy level behind every agent action, caid's log (tokens redacted) and session logs (paths only, never contents). The Studio shows live status from server-sent events and caid's reachability in the status bar.
+Everything lives in `.state/`: dated health snapshots (for trends), an append-only action log with the autonomy level behind every agent action, caid's log (tokens redacted) and session logs (paths only, never contents). The Studio polls caid's status and shows its reachability in the status bar.
 
 ## Backup and recovery
 

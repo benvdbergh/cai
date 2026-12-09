@@ -25,7 +25,7 @@ The working layer holds short-term and unproven knowledge on top of the core.
 - Agents write with `remember`; the user can add items in the Studio. Every item keeps its evidence and writer.
 - Preferences are working items with the label `preference`. They rank like any other item and are never deleted (D38).
 - **Resolve before creating.** An exact title or alias match reuses the existing node. A near match creates the item and queues a merge proposal.
-- **Promotion.** A working item with enough independent evidence and classifier confidence becomes a promotion candidate in the review queue. The user decides, unless autonomy is set to promote confident candidates automatically. Merges into a core node are never automatic. A rejected candidate comes back only once its evidence has grown.
+- **Promotion.** An agent or the user proposes promoting a working item into the core. The proposal waits in the review queue for the user, unless autonomy is set to promote confident items automatically. Merges into a core node are never automatic. A rejected candidate comes back only once its evidence has grown. A daily pass that finds candidates by evidence and classifier confidence comes later.
 
 ## Connect: sources and platforms
 
@@ -128,7 +128,7 @@ Agents use one contract, `cai-mcp`, so the same skills work in any agent that sp
 - **Read** through search and traversal tools instead of grepping the vault.
 - **Answer** a stakeholder question from a viewpoint; if none fits, create one so the next person reuses it.
 - **Write notes** as plain files. **Write structure** (nodes, edges, model changes) only through MCP tools.
-- **Validate** notes after editing; a pre-commit hook blocks schema errors only in enforced folders.
+- **Validate** notes after editing. A pre-commit hook that blocks schema errors in enforced folders comes later.
 - **Cite** node IDs, marked core or working.
 - Work without a running caid: the MCP server starts it on demand.
 

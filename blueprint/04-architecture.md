@@ -28,13 +28,13 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | caid (`engine/`) | The local engine service and only writer of the graph: query, validate, classify, ingest, rank, promote, run checks and automations, host the review queue and connectors. HTTP on loopback |
 | cai-mcp (`mcp/`) | MCP over stdio for any agent; a stateless proxy to caid, one per agent session. Its tools come from the same operation registry as the HTTP API |
 | cai CLI (`cli/`) | The few commands that hooks, the OS scheduler, install and tests need; uses caid or runs one-shot |
-| Studio (`studio/`) | VS Code extension; webviews that call caid and listen to its event stream |
+| Studio (`studio/`) | VS Code extension; webviews that call caid |
 | Connectors (`connectors/`) | Pull or link knowledge from company platforms, behind one interface, running inside caid |
 | Session recorder | Agent hooks that log which notes a session read or edited, as context for classification |
 | Embedding model | Local, Ollama-compatible, started on demand; replaceable by a hosted API |
 | Methods (`methods/`) | Agent-neutral skills: the modeling method, input-to-model, domain methods, cross-references |
 
-**Typical flow.** A note changes or a source updates; the ingestion pipeline parses it, decides its domain, links or classifies it with a confidence, reconciles the result with the graph, updates the indexes and emits an event. Ambiguous items land in the review queue. The Studio refreshes and the next agent query sees the new context.
+**Typical flow.** A note changes or a source updates; the ingestion pipeline parses it, decides its domain, links or classifies it with a confidence, reconciles the result with the graph and updates the indexes. Ambiguous items land in the review queue. The next agent query sees the new context.
 
 ## Technology stack
 
@@ -69,8 +69,8 @@ No automated check enforces the engine side of this table (D47); reviews do.
 
 ## Key mechanisms
 
-- **Ingestion pipeline.** Detect a change, normalize connector input, parse front matter and assign a validation tier, link or classify top-down, reconcile with the graph (add, update, supersede or ignore), resolve declared links into edges, embed what changed, emit an event.
-- **Change detection.** Git first, no always-on watcher. caid remembers the last indexed commit and re-ingests only what `git diff` and `git status` report; Git hooks trigger the check and the Studio polls while open. A moved folder is a set of renames, so IDs survive. A vault outside Git falls back to content hashes. The trade-off: unsaved editor buffers are not seen.
+- **Ingestion pipeline.** Detect a change, normalize connector input, parse front matter and assign a validation tier, link or classify top-down, reconcile with the graph (add, update, supersede or ignore), resolve declared links into edges, embed what changed. Emitting an event comes later.
+- **Change detection.** Git first, no always-on watcher. caid remembers the last indexed commit and re-ingests only what `git diff` and `git status` report; The check runs when caid starts and on `cai ingest run`; Git hooks that trigger it come later. A moved folder is a set of renames, so IDs survive. A vault outside Git falls back to content hashes. The trade-off: unsaved editor buffers are not seen.
 - **Search.** Full-text and vector search run in parallel over nodes and are fused by reciprocal rank fusion; visibility filters apply before fusion so hidden rows never change shown rows' rank. The same runs over chunks for passages. Final rank multiplies the fused score by layer weight and priority. Search does not traverse.
 - **Query layer.** Graph queries run from a catalog of named, parameterized, read-only Cypher templates; no free-form write queries exist. Templates are written in terms of the relation vocabulary and expanded per workspace, so a company that names its relations differently changes no query.
 - **Transactions.** Typed rows and their generic projections are written in one transaction. A graph operation that takes several writes (reconcile, supersede, realize, promote, merge) is also one transaction (D49).

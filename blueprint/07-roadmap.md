@@ -83,7 +83,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [ ] Verify A5 and tune defaults on the real vault (A8)
-- [ ] Email replay on the real vault (D43, FEAT-032)
+- [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
 
 ### Phase 3 — Studio v1
@@ -109,12 +109,14 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Jira (Q2, A7), Confluence links, org chart import
 - [ ] Source link integrity and connector status in the Studio
 - [ ] Automation runner with dry-run and the first automations
+- [ ] Daily promotion-candidate pass
+- [ ] Git hooks for the change check and the pre-commit validation
 - [ ] Exit gate
 
 ### Phase 5 — Portability proof
 
 - [ ] Second fictional workspace end to end
-- [ ] Adapters for a second agent
+- [ ] Agent adapters from `cai sync-agents`, for two agents
 - [ ] Versioning and release cadence (G2)
 - [ ] Exit gate
 
