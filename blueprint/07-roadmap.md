@@ -81,6 +81,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [x] Entry: first model reviewed (D48)
 - [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
+- [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43, FEAT-032)
@@ -147,6 +148,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 Newest first. One line per milestone.
 
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
+- **Dec 9, 2026.** FEAT-049 built: extracted items from a meeting note or email are routed to the core, the working layer or the review queue.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.
 - **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (D50); sidebar is a webview; Review queue and Notifications are live.
 - **Nov 28, 2026.** FEAT-048 approved: a trusted window starts caid.
