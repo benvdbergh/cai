@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [03, 04, 05]
-source: Phase 1 task "Chunk table and vocabulary-aware Cypher templates" (07 · Phase 1 — Engine)
+source: Phase 1 task "Chunk table and vocabulary-aware Cypher templates" (07)
 ---
 
 # FEAT-004 · Named query catalog with vocabulary expansion
 
 ## Problem & outcome
 
-FEAT-003 stores nodes and edges, but nothing reads the graph beyond a lookup by ID. The `impact` query, the Completeness view, domain dashboards, viewpoints and `POST /graph/query` all need graph queries that work on any workspace's model. 04 · Key mechanisms says how: a named catalog of parameterized, read-only Cypher templates, written once in terms of the relation vocabulary and expanded per workspace.
+FEAT-003 stores nodes and edges, but nothing reads the graph beyond a lookup by ID. The `impact` query, the Completeness view, domain dashboards, viewpoints and `POST /graph/query` all need graph queries that work on any workspace's model. 04 says how: a named catalog of parameterized, read-only Cypher templates, written once in terms of the relation vocabulary and expanded per workspace.
 
 Outcome: the engine has a query catalog. A template names relations by vocabulary term (`{term:serving}`), not by the workspace's relation names; the engine expands it against the loaded model into Cypher for that workspace's tables, caches the expansion, and runs it read-only through the store. A first set of templates proves the mechanism.
 

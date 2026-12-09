@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 03, 04, 05]
-source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07)
 ---
 
 # FEAT-031 · Domain methods and generated domain skills
@@ -21,7 +21,7 @@ Outcome: generic methods live in `methods/`. A run writes one domain skill per d
 **In:**
 
 - Add `methods/modeling.md`, `methods/from-input-to-model.md`, `methods/cross-references.md` and `methods/intent-router.md`.
-- Add one method in `methods/domains/` for each reference domain in 03 · Domains.
+- Add one method in `methods/domains/` for each reference domain in 03.
 - Add `methods/domains/template.md` for a domain the workspace invents.
 - Assemble each skill in `engine/skills/sync-agents.ts` from the method, the overlay and a header.
 - Read the header from `domains.yaml`, `types.yaml`, `relations.yaml` and `expectations.yaml`.

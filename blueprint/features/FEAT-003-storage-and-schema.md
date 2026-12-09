@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [03, 04]
-source: Phase 1 tasks "Storage adapters", "Typed node and relationship tables generated from the model" and "Generic Node and Edge tables" (07 · Phase 1 — Engine)
+source: Phase 1 tasks "Storage adapters", "Typed node and relationship tables generated from the model" and "Generic Node and Edge tables" (07)
 ---
 
 # FEAT-003 · Storage adapters and generated tables
 
 ## Problem & outcome
 
-FEAT-002 loads and checks a workspace's model, but nothing stores anything yet. Ingestion, search, the `impact` query and backups all need the database and its tables. 03 · Storage structure and 04 · Key mechanisms describe the tables and the two interfaces; this feature builds them.
+FEAT-002 loads and checks a workspace's model, but nothing stores anything yet. Ingestion, search, the `impact` query and backups all need the database and its tables. 03 and 04 describe the tables and the two interfaces; this feature builds them.
 
 Outcome: from a valid loaded model, the engine creates the full database schema in `.state/db/`: one typed node table per entity type, one relationship table per catalog relation, the fixed engine tables, the generic Node and Edge tables, the Chunk table and the indexes. The engine writes a node or edge to its typed table and its generic projection in one transaction, and reads them back through the GraphStore and VectorStore interfaces.
 
@@ -20,8 +20,8 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 
 **In:**
 
-- The GraphStore and VectorStore interfaces (04 · Key mechanisms), and their first implementation on LadybugDB (`@ladybugdb/core`).
-- Schema generation from a loaded model (03 · Storage structure, 03 · Columns):
+- The GraphStore and VectorStore interfaces (04), and their first implementation on LadybugDB (`@ladybugdb/core`).
+- Schema generation from a loaded model (03, 03):
   - one node table per entity type: the common node columns plus one column per declared property, with the column type taken from the property's JSON Schema type;
   - the fixed Note and Source tables;
   - one relationship table per catalog relation, spanning the from and to types it allows, plus DESCRIBES (Note → any entity type) and HAS_SOURCE (any entity type → Source);
@@ -29,11 +29,11 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
   - a vector index on `Node.embedding` and on `Chunk.embedding`, and a full-text index on Node (`title`, `summary`, `aliases`).
 - Writing and reading core entity, note and source nodes and their edges, with the typed row and its generic projection in one transaction (D8). Working nodes and edges are written to the generic tables only.
 - Loading the vector and full-text extensions when the database opens. The extensions download from the vendor's server on first use (07 · A9, accepted for now).
-- Refusing to open a second writer on the same `.state/db/` (04 · Architectural principles).
+- Refusing to open a second writer on the same `.state/db/` (04).
 
 **Out:**
 
-- Applying a model change to a live database: migrations, rebuilds, regenerating projections (a later task; 04 · Key mechanisms). This feature builds a schema for a new, empty database, and refuses to open a database whose schema was built from a different model.
+- Applying a model change to a live database: migrations, rebuilds, regenerating projections (a later task; 04). This feature builds a schema for a new, empty database, and refuses to open a database whose schema was built from a different model.
 - Search and ranking, named queries, the vocabulary expansion, the `impact` query.
 - Ingestion, reconciliation, embedding, chunking of notes.
 - Graph backups and restore.
@@ -57,6 +57,6 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 
 Answered by the product owner on Nov 20, 2026, before approval (the proposed defaults):
 
-- **Embedding size.** A setting `embedding.dimensions` (06 · Configuration), default 768, fixed when the database is created.
-- **Relation properties.** Catalog relations have no properties in v1; 03 · Storage structure is corrected to match. DESCRIBES and HAS_SOURCE keep their `role` and `direction`.
+- **Embedding size.** A setting `embedding.dimensions` (06), default 768, fixed when the database is created.
+- **Relation properties.** Catalog relations have no properties in v1; 03 is corrected to match. DESCRIBES and HAS_SOURCE keep their `role` and `direction`.
 - **Full-text index on Chunk.** Left to the chunking task, which decides whether chunk text is stored. This feature builds the Node full-text index only.

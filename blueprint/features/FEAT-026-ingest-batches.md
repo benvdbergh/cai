@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 05, 07]
-source: Phase 2 task "Ingest items and batches with revert (decide Q9)" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Ingest items and batches with revert (decide Q9)" (07)
 ---
 
 # FEAT-026 · Ingest batches and revert
 
 ## Problem & outcome
 
-01 · Ingest says an applied batch is one Git commit. The commit holds the file moves and the front matter changes. The trailer is `CAI-Batch: <id>`. A revert undoes that commit. The vault change check ingests the difference later.
+01 says an applied batch is one Git commit. The commit holds the file moves and the front matter changes. The trailer is `CAI-Batch: <id>`. A revert undoes that commit. The vault change check ingests the difference later.
 
 This feature records each applied batch and reverts one batch. Confirm, reject, merge, reassign and ignore stay out.
 
@@ -29,7 +29,7 @@ This feature records each applied batch and reverts one batch. Confirm, reject, 
 **Out:**
 
 - Confirm, reject, merge, reassign and ignore. Ignore stays FEAT-021.
-- A new database table. Items stay derived (01 · Ingest).
+- A new database table. Items stay derived (01).
 - A call to the ingest pipeline during revert.
 - A decision on Q9. Q9 stays open.
 

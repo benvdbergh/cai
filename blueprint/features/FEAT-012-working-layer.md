@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 03, 05]
-source: Phase 1 task "Working layer with remember, resolution and promotion settings; preferences as working nodes (D38)" (07 · Phase 1 — Engine)
+source: Phase 1 task "Working layer with remember, resolution and promotion settings; preferences as working nodes (D38)" (07)
 ---
 
 # FEAT-012 · Working layer with remember, resolution and promotion
 
 ## Problem & outcome
 
-Job 2 (Remember) puts free-form knowledge in a working layer that agents write with `remember` and that is promoted into the core when it proves to be an entity (00 · Jobs to be done, 01 · Remember: working memory). The store holds working nodes and edges (FEAT-003), but nothing resolves a new item against the core, gathers evidence, or promotes or merges an item.
+Job 2 (Remember) puts free-form knowledge in a working layer that agents write with `remember` and that is promoted into the core when it proves to be an entity (00, 01). The store holds working nodes and edges (FEAT-003), but nothing resolves a new item against the core, gathers evidence, or promotes or merges an item.
 
 Outcome: `POST /working` remembers an item, reusing a core node on an exact match and proposing a merge on a close one. The engine lists promotion candidates by the promotion settings, and `POST /working/{id}/promote` promotes an item to a new core node or merges it into an existing one, with its working edges following, under the autonomy levels of `working.promote` and `working.merge`.
 
@@ -21,16 +21,16 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 **In:**
 
 - `remember` with a title, optional label, summary, evidence, writer, domain hint and free-text relations to other nodes; preferences are working nodes with the label `preference` (D38).
-- Resolution against the core (01 · Remember: working memory): exact title or alias match (case-insensitive) reuses the core node; similarity at or above `resolution.merge_threshold` creates the working node with a merge proposal; otherwise a new working node.
+- Resolution against the core (01): exact title or alias match (case-insensitive) reuses the core node; similarity at or above `resolution.merge_threshold` creates the working node with a merge proposal; otherwise a new working node.
 - Promotion candidates by `promotion.min_evidence` and `promotion.min_confidence`, with a rejected candidate held back until its evidence grows by `min_evidence`.
-- Promotion (create) and merge as 03 · Lifecycle describes, with working edges following the item.
+- Promotion (create) and merge as 03 describes, with working edges following the item.
 - `POST /working` and `POST /working/{id}/promote` in caid, behind the autonomy gate; `resolution.*` and `promotion.*` read from `workspace.yaml`.
 
 **Out:**
 
 - The classifier (Phase 2, C5): candidates and edge mapping take a classifier function; caid has none yet, so it does not run the daily candidate pass, and promotion through caid names the type itself.
 - The review queue and the digest automation (Phase 2): queued promotions and merges are recorded on the working node (`props.promotion_proposal`, `props.merge_proposal`) for the queue to list.
-- Query embeddings (no embedding provider yet, 05 · Providers): caid's `remember` resolves by exact match only until one exists.
+- Query embeddings (no embedding provider yet, 05): caid's `remember` resolves by exact match only until one exists.
 - Extraction of working items from notes (`working.extract_from_notes`, Ingestion).
 - The MCP tools beyond the registry entries: `remember` and `promote` come from the operation registry (FEAT-016, FEAT-017).
 

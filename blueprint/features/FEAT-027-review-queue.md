@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 03, 05]
-source: Phase 2 task "Review queue" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Review queue" (07)
 ---
 
 # FEAT-027 · Review queue
 
 ## Problem & outcome
 
-01 · Review queue holds items that wait for a person. The queue is a query over the graph. This slice lists the stored items. Confirm, reject, merge and reassign write to the graph.
+01 holds items that wait for a person. The queue is a query over the graph. This slice lists the stored items. Confirm, reject, merge and reassign write to the graph.
 
 ## Scope
 

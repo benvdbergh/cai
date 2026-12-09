@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 03, 06]
-source: Phase 2 task "Per-folder enforcement" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Per-folder enforcement" (07)
 ---
 
 # FEAT-030 · Per-folder enforcement
 
 ## Problem & outcome
 
-01 · Ingest graduates a folder at `ingest.coverage_target`. A graduated folder raises an error for a new unlinked note. This feature computes that coverage and stores the graduation. Graduation writes `validation.enforced_folders`. `cai check` blocks Tier 1 errors and new unlinked notes in those folders.
+01 graduates a folder at `ingest.coverage_target`. A graduated folder raises an error for a new unlinked note. This feature computes that coverage and stores the graduation. Graduation writes `validation.enforced_folders`. `cai check` blocks Tier 1 errors and new unlinked notes in those folders.
 
 ## Scope
 

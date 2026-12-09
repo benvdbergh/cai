@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [00, 02, 03, 05]
-source: Phase 3 task "Domains group with domain dashboards and the Relation vocabulary view with impact query" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Domains group with domain dashboards and the Relation vocabulary view with impact query" (07)
 ---
 
 # FEAT-036 · Domains group and Relation vocabulary

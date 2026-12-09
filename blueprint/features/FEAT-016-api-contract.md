@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05]
-source: Phase 1 task "Specify payload schemas, error codes, pagination and API versioning for the HTTP API and MCP tools in 05 (G3)" (07 · Phase 1 — Engine)
+source: Phase 1 task "Specify payload schemas, error codes, pagination and API versioning for the HTTP API and MCP tools in 05 (G3)" (07)
 ---
 
 # FEAT-016 · API contract (payload schemas, error codes, versioning)
 
 ## Problem & outcome
 
-05 lists the HTTP endpoints and MCP tools but not their payloads, error codes, status conventions, pagination or versioning (05 · Still open, gap G3). caid's first endpoints each check their own body by hand (FEAT-005, FEAT-008), and cai-mcp and the CLI need one description of every endpoint to call it, list it as a tool and check what comes back.
+05 lists the HTTP endpoints and MCP tools but not their payloads, error codes, status conventions, pagination or versioning (05, gap G3). caid's first endpoints each check their own body by hand (FEAT-005, FEAT-008), and cai-mcp and the CLI need one description of every endpoint to call it, list it as a tool and check what comes back.
 
 Outcome: one operation registry in the engine is the contract. Each entry names an endpoint, its request and response schemas and the MCP tool that mirrors it. caid routes and checks every request from it, cai-mcp lists and calls tools from it, and a test holds caid's answers to it. Later tasks extend the API by adding entries.
 
@@ -32,7 +32,7 @@ Outcome: one operation registry in the engine is the contract. Each entry names 
 
 **Out:**
 
-- Endpoints for work still being built: edge writes, working memory and promotion, the impact query (graph semantics tasks), ingest (ingestion task), and the rest of 05 · HTTP API and MCP tools. Each comes with its task, which adds its registry entry and handler.
+- Endpoints for work still being built: edge writes, working memory and promotion, the impact query (graph semantics tasks), ingest (ingestion task), and the rest of 05. Each comes with its task, which adds its registry entry and handler.
 - Connector retry, rate limits and the mapping syntax in `workspace.yaml` (G3's Phase 4 part).
 - An OpenAPI document. The registry is plain data, so one can be generated from it when a consumer needs it.
 - `GET /events` and its event payloads (with the Studio, Phase 3).

@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 04, 05]
-source: Phase 2 task "Scan, plan and apply" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Scan, plan and apply" (07)
 ---
 
 # FEAT-023 · Scan, plan and apply
 
 ## Problem & outcome
 
-Ingestion already links a note that declares `entity_id` (FEAT-013). Cold start still needs a scan, a dry-run plan and an apply (01 · Ingest).
+Ingestion already links a note that declares `entity_id` (FEAT-013). Cold start still needs a scan, a dry-run plan and an apply (01).
 
 Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a placement, front matter and links. A person can write the approved notes.
 

@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [03, 04, 05]
-source: Phase 1 task "Model loader and validation, including domains, roots and hierarchy relations" (07 · Phase 1 — Engine)
+source: Phase 1 task "Model loader and validation, including domains, roots and hierarchy relations" (07)
 ---
 
 # FEAT-002 · Model loader and validation
 
 ## Problem & outcome
 
-Every other Phase 1 part (typed tables, ingestion, search with a domain filter, the `impact` query) reads the workspace's model. caid must refuse to start on an invalid model (04 · Components), and the user must be able to see why. Today nothing reads `model/` at all.
+Every other Phase 1 part (typed tables, ingestion, search with a domain filter, the `impact` query) reads the workspace's model. caid must refuse to start on an invalid model (04), and the user must be able to see why. Today nothing reads `model/` at all.
 
 Outcome: one engine module that reads a workspace's model files, checks them against the rules in 03, and returns either the loaded model or a list of findings that name the file, the item and the rule. The three fixture workspaces load with no errors.
 
@@ -20,10 +20,10 @@ Outcome: one engine module that reads a workspace's model files, checks them aga
 
 **In:**
 
-- Reading `model/domains.yaml`, `model/types.yaml` and `model/relations.yaml` of a workspace (03 · Model files). A missing file counts as an empty list; a model with no domains and no types is valid (03 · Node kinds and engine relations).
+- Reading `model/domains.yaml`, `model/types.yaml` and `model/relations.yaml` of a workspace (03). A missing file counts as an empty list; a model with no domains and no types is valid (03).
 - Reading `model/expectations.yaml` when present, checking only that it parses.
-- The model rules of 03 · Domains, 03 · Entity types, 03 · Relations and the relation vocabulary and 03 · Domains that can be checked from the model files alone.
-- JSON Schemas for the three model file formats in `schema/` (04 · Engine and workspace boundary).
+- The model rules of 03, 03, 03 and 03 that can be checked from the model files alone.
+- JSON Schemas for the three model file formats in `schema/` (04).
 - A finding format that caid, the CLI and later the Studio diagnostics can show unchanged.
 
 **Out:**
@@ -31,7 +31,7 @@ Outcome: one engine module that reads a workspace's model files, checks them aga
 - Generating typed tables from the model (separate Phase 1 task).
 - Checking `workspace.yaml` (part of the caid service task).
 - The rules inside `expectations.yaml` and viewpoints (Phase 3 completeness and viewpoints).
-- Model proposals, review and apply with a version bump (Phase 2, 01 · Model).
+- Model proposals, review and apply with a version bump (Phase 2, 01).
 - Checking notes or front matter against the model (`validate_notes`, Tier 1 validation).
 
 ## Acceptance criteria

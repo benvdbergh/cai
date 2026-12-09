@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 04, 05, 06]
-source: Phase 1 task "MCP server" (07 · Phase 1 — Engine)
+source: Phase 1 task "MCP server" (07)
 ---
 
 # FEAT-017 · MCP server (cai-mcp)
 
 ## Problem & outcome
 
-Agents use the graph through one contract, cai-mcp (01 · Agent work, 05 · Three surfaces), but there is no MCP server yet: an agent can reach search, the model and the graph only by calling caid's HTTP API itself, with the token.
+Agents use the graph through one contract, cai-mcp (01, 05), but there is no MCP server yet: an agent can reach search, the model and the graph only by calling caid's HTTP API itself, with the token.
 
 Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent starts as a child process. It lists one tool per registry operation that has one (FEAT-016), checks the arguments, calls caid as an agent, and returns caid's answer. It starts caid when none runs. New tools appear when their task adds a registry entry; cai-mcp itself does not change.
 
@@ -24,14 +24,14 @@ Outcome: `cai-mcp` is an MCP server over stdio that any MCP-speaking agent start
 - The tools for what caid serves today: `search_context`, `get_node`, `get_model`, and since the graph semantics tasks `set_edges`, `remember` and `promote`. Tools that mirror a named query (05: `impact`) are a second list in the registry, `QUERY_TOOLS`, which call `POST /graph/query`.
 - Input and output schemas and the read-only hint on each tool, from the registry.
 - Calling caid through the shared client, marked as an agent action with the configured profile (FEAT-016).
-- Starting caid on demand when no caid runs on the workspace (06 · Processes), and reporting why when it does not start.
+- Starting caid on demand when no caid runs on the workspace (06), and reporting why when it does not start.
 - The entry point `cai-mcp [--workspace <folder>] [--profile <name>] [--no-start]`, also `npm run cai-mcp --`; an option without its value exits 2. An unknown option exits 2.
 
 **Out:**
 
-- The tools of endpoints not built yet (05 · HTTP API and MCP tools): each comes with its task through the registry.
+- The tools of endpoints not built yet (05): each comes with its task through the registry.
 - MCP resources, prompts, sampling and the HTTP transport. The neutral instructions and domain skills reach agents through the generated adapters (`cai sync-agents`, Phase 2), not MCP prompts.
-- Registering cai-mcp in an agent's or IDE's configuration: `cai sync-agents` and the Studio do that (05 · Agent adapters and hooks).
+- Registering cai-mcp in an agent's or IDE's configuration: `cai sync-agents` and the Studio do that (05).
 - Stopping a caid it started: caid keeps serving for the next agent session and the Studio.
 
 ## Acceptance criteria

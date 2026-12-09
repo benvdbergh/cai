@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-12-09
 docs: [02, 04, 05]
-source: Phase 3 task "Studio shell" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Studio shell" (07)
 ---
 
 # FEAT-034 · Studio shell

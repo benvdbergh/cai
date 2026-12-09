@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 04, 05, 06]
-source: Phase 1 task "Autonomy-level enforcement, with one general agent profile (D29, D37)" (07 · Phase 1 — Engine)
+source: Phase 1 task "Autonomy-level enforcement, with one general agent profile (D29, D37)" (07)
 ---
 
 # FEAT-006 · Autonomy-level enforcement and the action log
 
 ## Problem & outcome
 
-01 · Autonomy levels is the single authority on what agents may do by themselves (D4), and 04 says caid enforces it and logs each action. Before the first agent-facing write endpoint exists, the engine needs the gate those endpoints will call.
+01 is the single authority on what agents may do by themselves (D4), and 04 says caid enforces it and logs each action. Before the first agent-facing write endpoint exists, the engine needs the gate those endpoints will call.
 
 Outcome: caid reads the autonomy settings from `workspace.yaml` and refuses to start on invalid ones. For any action, a single gate works out the effective level from the defaults, the workspace's settings and its overrides, and the action's confidence and size. It then says whether to execute, queue or refuse the action, and appends the decision to the action log. v1 has one agent profile, `general` (D37).
 
@@ -20,7 +20,7 @@ Outcome: caid reads the autonomy settings from `workspace.yaml` and refuses to s
 
 **In:**
 
-- Action class identifiers for the 16 rows of 01 · Autonomy levels, with their default levels.
+- Action class identifiers for the 16 rows of 01, with their default levels.
 - Reading `autonomy` from `workspace.yaml`: a level per action class and a list of overrides, each matching any of agent profile, domain, input type and target type. The thresholds the table refers to are read too: `confidence.trusted`, `confidence.auto`, `promotion.auto_confidence` with `promotion.per_type`, and `ingest.bulk_limit`.
 - The decision for one action: the effective level and the outcome (`execute`, `queue` or `refuse`), whether it is reported as a notification, and why.
 - The action log: one JSON line per decision in `.state/logs/actions.jsonl`, with the level that allowed it.
@@ -35,7 +35,7 @@ Outcome: caid reads the autonomy settings from `workspace.yaml` and refuses to s
 
 ## Acceptance criteria
 
-- AC-006.1: Given a workspace with no `autonomy` settings, when each action class is decided for an agent, then the level and outcome match the defaults in 01 · Autonomy levels, and `external.write` is refused.
+- AC-006.1: Given a workspace with no `autonomy` settings, when each action class is decided for an agent, then the level and outcome match the defaults in 01, and `external.write` is refused.
 - AC-006.2: Given `autonomy.ingest.apply: auto`, when an agent applies an ingest item at confidence 0.9, then it executes; at 0.6 it is queued; and with `confidence.auto: 0.5`, the 0.6 item executes.
 - AC-006.3: Given the defaults, when an agent moves 26 files in one `nodes.organize` action, then it is decided as `bulk.change` and queued; 25 files execute.
 - AC-006.4: Given an override for domain `finance` setting `core.write` to `propose`, when an agent writes a core node in `finance`, then it is queued; in another domain it executes.

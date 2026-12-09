@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 05]
-source: Phase 2 task "Inbox classification" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Inbox classification" (07)
 ---
 
 # FEAT-029 · Inbox classification
 
 ## Problem & outcome
 
-01 · Ingest classifies a file in a watched folder and lists it. The Inbox is a filtered view. Items are derived, not stored (01 · Ingest).
+01 classifies a file in a watched folder and lists it. The Inbox is a filtered view. Items are derived, not stored (01).
 
 This slice lists those files. The caller supplies the classify function. Each item shows the classifier result. Do not move a file in this slice.
 
@@ -37,8 +37,8 @@ This slice lists those files. The caller supplies the classify function. Each it
 
 ## Open questions
 
-- **Non-text files.** 01 · Ingest lists a non-text file as "needs text" and does not classify it. This slice leaves that file off the list.
-- **Ignored notes.** 01 · Ingest does not propose an ignored item again. Ignore stays FEAT-021. This slice does not read `props.ignored`.
-- **Note nodes and the cache.** 01 · Ingest also derives items from unlinked note nodes and from `.state/cache/`. This slice derives items from files in the watched folders.
+- **Non-text files.** 01 lists a non-text file as "needs text" and does not classify it. This slice leaves that file off the list.
+- **Ignored notes.** 01 does not propose an ignored item again. Ignore stays FEAT-021. This slice does not read `props.ignored`.
+- **Note nodes and the cache.** 01 also derives items from unlinked note nodes and from `.state/cache/`. This slice derives items from files in the watched folders.
 - **Paste tool.** 05 names `list_ingest_items`. 05 names no MCP tool for `POST /ingest/items`.
 - **Workspace loader.** `readWorkspace` does not return `folders.inbox` or `ingest.watch_folders`. Pass the folder list, or pass a parsed workspace document.

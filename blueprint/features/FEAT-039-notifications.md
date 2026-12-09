@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 02, 05]
-source: Phase 3 task "Notifications list" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Notifications list" (07)
 ---
 
 # FEAT-039 · Notifications list

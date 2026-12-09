@@ -12,13 +12,13 @@ If the documents are still empty templates (`status: draft`, placeholders like `
 
 ## Rules
 
-1. **Keep the blueprint true in the same change.** When your change makes a blueprint statement wrong (a table, an endpoint, a screen, a term), update that statement in the same PR. If you can't, say in the PR description which document needs a follow-up.
-2. **Propose, don't override.** Never edit `blueprint/00-product-core.md`. Don't change the requirements of anything with `status: approved`; describe the change you'd propose instead. Factual updates (a new screen in the inventory, a delivery-log line) are fine.
+1. **Keep the blueprint true in the same change.** When your change makes a blueprint statement wrong (a rule, a principle, a boundary), update it in the same PR. Detail the blueprint doesn't mention needs no update.
+2. **Propose, don't override.** Changes to `blueprint/00-product-core.md` and to the requirements of anything `approved` need the product owner's OK; otherwise describe the change you'd propose. Factual updates are fine.
 3. **New behaviour starts with a spec.** A new feature gets a spec in `blueprint/features/` before it's built (`blueprint/workflows/define-feature.md`). Small fixes and refactors don't.
-4. **Use the domain's words.** Use the terms from the glossary in `blueprint/03-domain-data.md`, not the ones in its *Avoid* column.
+4. **Use the domain's words.** Use the terminology in `blueprint/03-domain-data.md`.
 5. **Make deviations explicit.** If the code deliberately differs from the blueprint, add `blueprint/deviations/DEV-nnn-<name>.md` (format in `blueprint/README.md`) instead of bending either side to look consistent.
 6. **Link acceptance criteria to tests.** When a test covers `AC-nnn.n`, put the ID in the test name or a `// covers: AC-nnn.n` comment.
-7. **Report drift you didn't cause.** If you notice a mismatch outside your task, mention it in your PR or an issue. Don't fix it in passing.
+7. **Report drift you didn't cause.** If you notice a real mismatch in behaviour or principles outside your task, mention it in your PR. Don't fix it in passing.
 
 ## Workflows
 

@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05]
-source: Phase 1 task "Generic edge model with confidence and reconciliation" (07 · Phase 1 — Engine)
+source: Phase 1 task "Generic edge model with confidence and reconciliation" (07)
 ---
 
 # FEAT-010 · Generic edge model with confidence and reconciliation
 
 ## Problem & outcome
 
-The store can create an edge (FEAT-003) but nothing decides whether it should be created, nor what happens when the graph already holds it. 03 · Confidence and 03 · Lifecycle describe those rules, and the ingestion pipeline in 04 · Key mechanisms relies on them. Ingestion, `set_edges`, promotion and realization all need the same rules, so they belong in one place.
+The store can create an edge (FEAT-003) but nothing decides whether it should be created, nor what happens when the graph already holds it. 03 and 03 describe those rules, and the ingestion pipeline in 04 relies on them. Ingestion, `set_edges`, promotion and realization all need the same rules, so they belong in one place.
 
 Outcome: every engine write of an edge goes through one function. It applies the confidence floor and the catalog checks, compares the edge with the current edges in the graph, and applies exactly one outcome: add, update, supersede or ignore. caid serves it to agents as `PUT /nodes/{id}/edges`.
 
@@ -20,17 +20,17 @@ Outcome: every engine write of an edge goes through one function. It applies the
 
 **In:**
 
-- The confidence floor and trusted threshold of 03 · Confidence for core edges (`confidence.floor`, `confidence.trusted` in `workspace.yaml`).
-- The catalog checks of 03 · Relations and Layers: known relation, allowed endpoint types, both endpoints core for a core edge. A mismatch is a warning below `confidence.trusted` and an error at or above it.
-- The four reconciliation outcomes of 03 · Lifecycle, with cardinality evaluated within one state.
-- Rejected edges stay and block automated revival; a person writing the edge again revives it (03 · Front matter).
+- The confidence floor and trusted threshold of 03 for core edges (`confidence.floor`, `confidence.trusted` in `workspace.yaml`).
+- The catalog checks of 03: known relation, allowed endpoint types, both endpoints core for a core edge. A mismatch is a warning below `confidence.trusted` and an error at or above it.
+- The four reconciliation outcomes of 03, with cardinality evaluated within one state.
+- Rejected edges stay and block automated revival; a person writing the edge again revives it (03).
 - Superseding a review-queue successor once a person accepts it, rejecting an edge, closing an edge.
 - Store support: `GraphStore.updateNode`, `updateEdge`, `findNodes` and `findEdges`, each keeping the typed and generic rows in step.
 - `PUT /nodes/{id}/edges` in caid, checked against the autonomy level of `core.write` (or `working.write` for a working edge).
 
 **Out:**
 
-- The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 · Confidence says, but listing and deciding entries comes with the review queue.
+- The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 says, but listing and deciding entries comes with the review queue.
 - Ambiguity (`confidence.ambiguity_margin`): it concerns the classifier's choice between candidates, under Ingestion.
 - Removing edges that a `set_edges` call leaves out. `set_edges` proposes each edge it names; retiring an edge is a separate action.
 - `as_of` queries. The `set_edges` MCP tool comes from the operation registry (FEAT-016, FEAT-017).

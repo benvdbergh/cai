@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 02, 05]
-source: Phase 3 task "Ingest view (inbox and bulk adoption)" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Ingest view (inbox and bulk adoption)" (07)
 ---
 
 # FEAT-035 · Ingest view
 
 ## Problem & outcome
 
-Cold start and everyday sorting share one Studio screen (01 · Ingest, 02 · Views).
+Cold start and everyday sorting share one Studio screen (01, 02).
 
 Outcome: a person reviews inbox files and folder plans. The view shows a diff before a write. The view can revert a batch.
 
@@ -21,7 +21,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 **In:**
 
 - Two modes: Inbox, and Bulk adoption.
-- Inbox fields from 02 · Views. The fields are domain, type, folder, link, confidence, front matter, extracted items, and evidence.
+- Inbox fields from 02. The fields are domain, type, folder, link, confidence, front matter, extracted items, and evidence.
 - Inbox actions: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files, and paste text.
 - Bulk steps: scan, plan, apply, review, and graduate.
 - A folder table with notes, linked, planned, in review, and coverage.
