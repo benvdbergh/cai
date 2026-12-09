@@ -63,7 +63,8 @@ function git(repo: string, args: string[]): string {
       timeout: GIT_TIMEOUT_MS,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+      // Only the end: `status --porcelain` lines start with a status column that may be a space.
+    }).trimEnd();
   } catch (e) {
     const stderr = (e as { stderr?: string }).stderr ?? "";
     const text = stderr.trim();
@@ -145,6 +146,7 @@ function parseRecord(value: unknown, index: number): IngestBatchRecord {
 
 /** Read `.state/ingest-batches.json` when it exists. No file returns an empty list. */
 export function listIngestBatches(workspaceDir: string): IngestBatchRecord[] {
+  if (isPlatformRepo(resolve(workspaceDir))) throw new IngestBatchError("conflict", "The CAI platform repository is not a workspace.");
   const file = batchPath(resolve(workspaceDir));
   if (!existsSync(file)) return [];
   let parsed: unknown;
@@ -338,8 +340,10 @@ function vaultDirty(repo: string, files: readonly string[]): boolean {
 
 function revertCommit(repo: string, sha: string, before: string | undefined, files: readonly string[]): void {
   try {
-    // Rename detection stays off. A later file with similar text is not a rename.
-    git(repo, ["revert", "-X", "no-renames", "--no-edit", sha]);
+    // Rename detection stays off. A later file with similar text is not a rename. Directory rename
+    // detection is a separate switch: without it, a batch that moved every file out of a folder makes
+    // Git move a later batch's new file in that folder back with it, and the revert conflicts.
+    git(repo, ["-c", "merge.directoryRenames=false", "revert", "-X", "no-renames", "--no-edit", sha]);
   } catch {
     let clean: boolean;
     try {

@@ -19,6 +19,13 @@ function tempDir(): string {
   return dir;
 }
 
+/** A temp folder that holds workspace.yaml, so the CLI accepts it as a workspace. */
+function workspaceDir(): string {
+  const dir = tempDir();
+  writeFileSync(join(dir, "workspace.yaml"), "name: session-test\n");
+  return dir;
+}
+
 function capture(): { io: Io; out: () => string; err: () => string } {
   const out: string[] = [];
   const err: string[] = [];
@@ -53,7 +60,7 @@ async function withWorkspaceEnv(value: string | undefined, body: () => Promise<v
 describe("FEAT-028 session recorder", () => {
   it("AC-028.1: a recorded path line stores the path and omits the note text", async () => {
     // covers: AC-028.1
-    const dir = tempDir();
+    const dir = workspaceDir();
     const note = join(dir, "vault", "a.md");
     mkdirSync(join(dir, "vault"), { recursive: true });
     writeFileSync(note, `# Meeting\n\n${SENTINEL}\n`);
@@ -72,7 +79,7 @@ describe("FEAT-028 session recorder", () => {
 
   it("AC-028.2: one event stores paths and the graph call name only", async () => {
     // covers: AC-028.2
-    const dir = tempDir();
+    const dir = workspaceDir();
     const stored = await record(dir, "--path", "vault/a.md", "vault/foo/../b.md", "--graph-call", "search_context", "--graph-call", "search_context");
     expect(stored.code).toBe(EXIT.ok);
     expect(stored.out).toBe("Recorded 2 paths and 1 graph call to .state/sessions/touches.jsonl.");
@@ -85,7 +92,7 @@ describe("FEAT-028 session recorder", () => {
 
   it("AC-028.3: listSessionTouches returns each path once, newest event first", async () => {
     // covers: AC-028.3
-    const dir = tempDir();
+    const dir = workspaceDir();
     expect((await record(dir, "--path", "vault/a.md", "--path", "vault/b.md")).code).toBe(EXIT.ok);
     expect(listSessionTouches(dir)).toEqual(["vault/a.md", "vault/b.md"]);
     expect((await record(dir, "--path", "vault/c.md")).code).toBe(EXIT.ok);
@@ -103,7 +110,7 @@ describe("FEAT-028 session recorder", () => {
 
   it("AC-028.4: a prompt, a secret, a bad path, or a bad graph call writes no line", async () => {
     // covers: AC-028.4
-    const dir = tempDir();
+    const dir = workspaceDir();
     const cases: string[][] = [
       ["--prompt", SENTINEL],
       [`--secret=${SENTINEL}`],
@@ -153,7 +160,7 @@ describe("FEAT-028 session recorder", () => {
 
   it("AC-028.7: CAI_WORKSPACE or a parent workspace.yaml receives the log", async () => {
     // covers: AC-028.7
-    const dir = tempDir();
+    const dir = workspaceDir();
     await withWorkspaceEnv(dir, async () => {
       const cap = capture();
       expect(await run(["session", "record", "--path", "vault/from-env.md"], cap.io, tmpdir())).toBe(EXIT.ok);

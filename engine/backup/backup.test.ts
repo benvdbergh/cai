@@ -11,7 +11,9 @@ import { type BackupSettings, findBackup, listBackups, pruneBackups, readBackupS
 
 const FIXTURE = join(process.cwd(), "tests/fixtures/kestrel-bay-ferries");
 const DIM = 4;
-const OPTS: OpenOptions = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+// The fixture model has many typed tables, and a search records each hit's use in one write
+// transaction (FEAT-008). Touching a note there runs out of a 64 MB buffer pool, so these tests use 256 MB.
+const OPTS: OpenOptions = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
 
 const temps: string[] = [];
 const open: Store[] = [];
