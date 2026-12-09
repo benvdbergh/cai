@@ -67,7 +67,8 @@ describe("FEAT-016 schemas and registry", () => {
 // ---- On LadybugDB ----------------------------------------------------------------------------
 
 const DIM = 4;
-const STORE = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+// 64 MB filled up once AC-016.4 ingested a third note and its indexes ("buffer pool is full", a 500 on a later write).
+const STORE = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
 const temps: string[] = [];
 const running: Caid[] = [];
 afterEach(async () => {
