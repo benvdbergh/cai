@@ -130,6 +130,7 @@ describe("FEAT-016 on caid", () => {
     const git = (args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
     mkdirSync(join(dir, "vault", "systems"), { recursive: true });
     writeFileSync(join(dir, "vault", "systems", "ticketing.md"), "---\ntitle: Ticketing portal\nnote_kind: entity\nstatus: active\nsummary: Ticketing\nentity_id: AP-1\n---\n\n# Ticketing portal\n");
+    writeFileSync(join(dir, "vault", "systems", "sync.md"), "# Sync\n\n## Follow-ups\n\n- [ ] Renew the ticketing licence.\n\nEntity: [[Ticketing portal]]\n");
     writeFileSync(join(dir, ".gitignore"), ".state/\n");
     git(["init", "-q", "-b", "main"]);
     git(["config", "user.name", "Api Tester"]);
@@ -162,6 +163,7 @@ describe("FEAT-016 on caid", () => {
       ["ingest.revert", { id: batch.id }],
       ["ingest.items.list", {}],
       ["ingest.items.paste", { text: "Sort this note.\n" }],
+      ["ingest.extract", { path: "systems/sync.md" }],
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
