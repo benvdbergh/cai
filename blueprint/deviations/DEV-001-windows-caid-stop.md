@@ -2,13 +2,13 @@
 id: DEV-001
 title: Windows kill does not run caid's clean stop
 status: open
-blueprint_ref: FEAT-005 behaviour 1 and AC-005.9
+blueprint_ref: FEAT-005 Scope and AC-005.9
 review_by: Phase 2
 ---
 
 ## What the blueprint says
 
-FEAT-005 behaviour 1: the start script calls `startCaid` and stops it on SIGINT or SIGTERM. Stopping means caid stops accepting requests, closes the store, and removes `.state/caid.json` and the lock. AC-005.9: after a stop, the port is closed, `.state/caid.json` and `.state/db.lock` are gone, and a new caid can start on the workspace.
+FEAT-005 (Scope and AC-005.9): the start script calls `startCaid` and stops it on SIGINT or SIGTERM. Stopping means caid stops accepting requests, closes the store, and removes `.state/caid.json` and the lock. AC-005.9: after a stop, the port is closed, `.state/caid.json` and `.state/db.lock` are gone, and a new caid can start on the workspace.
 
 ## What the code does
 

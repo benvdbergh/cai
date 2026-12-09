@@ -25,7 +25,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 - Step 4, link: a note with `entity_id` is linked to that entity by a primary DESCRIBES edge; `related_entity_ids` become supporting DESCRIBES edges.
 - Step 5, reconcile, for these links: front matter is authoritative for the links it declares (03 · Front matter, D18).
 - Step 7, embed: notes, entities and chunks, through an `embed` function when one is given.
-- Chunking: one chunk per heading section (03 · Storage structure), the Chunk full-text index, and passages in search (step 2 of 04 · Key mechanisms).
+- Chunking: one chunk per heading section (03 · Storage structure), the Chunk full-text index, and passages in search (search in 04 · Key mechanisms).
 - `POST /ingest/run` and `GET /ingest/run` in caid, and a catch-up run when caid starts (04 · Key mechanisms).
 
 **Out:**

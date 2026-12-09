@@ -12,7 +12,7 @@ source: Phase 1 task "Generic edge model with confidence and reconciliation" (07
 
 ## Problem & outcome
 
-The store can create an edge (FEAT-003) but nothing decides whether it should be created, nor what happens when the graph already holds it. 03 · Confidence, Edge confidence and validity and Reconciliation outcomes describe those rules, and 04 · Key mechanisms step 5 relies on them. Ingestion, `set_edges`, promotion and realization all need the same rules, so they belong in one place.
+The store can create an edge (FEAT-003) but nothing decides whether it should be created, nor what happens when the graph already holds it. 03 · Confidence and 03 · Lifecycle describe those rules, and the ingestion pipeline in 04 · Key mechanisms relies on them. Ingestion, `set_edges`, promotion and realization all need the same rules, so they belong in one place.
 
 Outcome: every engine write of an edge goes through one function. It applies the confidence floor and the catalog checks, compares the edge with the current edges in the graph, and applies exactly one outcome: add, update, supersede or ignore. caid serves it to agents as `PUT /nodes/{id}/edges`.
 
@@ -30,7 +30,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 
 **Out:**
 
-- The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 · Columns says, but listing and deciding entries comes with the review queue.
+- The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 · Confidence says, but listing and deciding entries comes with the review queue.
 - Ambiguity (`confidence.ambiguity_margin`): it concerns the classifier's choice between candidates, under Ingestion.
 - Removing edges that a `set_edges` call leaves out. `set_edges` proposes each edge it names; retiring an edge is a separate action.
 - `as_of` queries. The `set_edges` MCP tool comes from the operation registry (FEAT-016, FEAT-017).

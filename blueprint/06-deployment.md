@@ -40,7 +40,7 @@ Nothing runs while caid is stopped. Scheduled work (connector syncs, daily and w
 
 ## Configuration
 
-All behavior is configured in the workspace's `workspace.yaml`, which holds keychain entry names but never secrets. The settings, their defaults and descriptions are declared in `studio/package.json` (`contributes.configuration`) and read by the engine modules that use them. IDE-only settings such as `cai.autoStart` never go into `workspace.yaml`.
+All behavior is configured in the workspace's `workspace.yaml`, which caid reads; it holds keychain entry names but never secrets. `studio/package.json` (`contributes.configuration`) is the Studio's catalog of these settings as `cai.*` keys. Whether caid also applies those VS Code values is open (DEV-003). IDE-only settings such as `cai.autoStart` never go into `workspace.yaml`.
 
 ## Install and upgrade
 

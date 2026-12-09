@@ -12,7 +12,7 @@ source: Phase 1 task "caid service, single writer to the graph database" (07 · 
 
 ## Problem & outcome
 
-The model loader (FEAT-002), the store (FEAT-003) and the named query catalog (FEAT-004) are libraries. Nothing runs them as the one local process that the Studio, cai-mcp and the CLI talk to (04 · Components, 04 · Components).
+The model loader (FEAT-002), the store (FEAT-003) and the named query catalog (FEAT-004) are libraries. Nothing runs them as the one local process that the Studio, cai-mcp and the CLI talk to (04 · Components).
 
 Outcome: caid starts on a workspace, refuses an invalid one, holds the database as its only writer, serves a first slice of the HTTP API on 127.0.0.1 behind the per-session token, and stops cleanly. Later Phase 1 tasks add their endpoints to it.
 
