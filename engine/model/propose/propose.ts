@@ -220,7 +220,9 @@ function inboxFolder(workspaceDir: string): string {
   const file = join(workspaceDir, "workspace.yaml");
   try {
     const doc = asRecord(parse(readFileSync(file, "utf8")));
-    const inbox = asRecord(doc?.folders)?.inbox;
+    const raw = asRecord(doc?.folders)?.inbox;
+    // `folders.inbox` is one folder or a list; the first one receives new notes.
+    const inbox = Array.isArray(raw) ? raw[0] : raw;
     if (typeof inbox === "string" && inbox.trim() !== "") return normalizeFolder(inbox);
   } catch {
     // A missing or unreadable settings file keeps the default inbox name.

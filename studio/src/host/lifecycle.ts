@@ -1,10 +1,10 @@
 // Start, stop, and status actions for caid (FEAT-048).
 import * as vscode from "vscode";
 import { startDetachedCaid } from "../../../engine/api/client.ts";
-import { activeEditorPath } from "./active-file.ts";
 import { clearLiveWorkspaceCache } from "./live-workspace.ts";
 import { foreignWorkspace, latestHostReport, readSession, refreshHost } from "./diagnostics.ts";
 import { resetPanelSessions } from "./panels.ts";
+import { studioWorkspace } from "./settings-sync.ts";
 import { clearProcessCommandsCache } from "./process-commands.ts";
 import {
   autoStartDecision,
@@ -105,12 +105,9 @@ async function openActions(context: vscode.ExtensionContext, onStarted?: () => v
 function currentWorkspace(context: vscode.ExtensionContext): string | undefined {
   const reported = latestHostReport(context)?.workspace;
   if (reported) return reported;
-  return selectWorkspaceRoot(folderPaths(), activeEditorPath());
+  return studioWorkspace();
 }
 
-function folderPaths(): string[] {
-  return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-}
 
 async function foreignPath(workspace: string): Promise<string | undefined> {
   const port = readCaidPort(workspace);

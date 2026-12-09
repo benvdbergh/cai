@@ -10375,6 +10375,91 @@ async function startDetachedCaid(workspace, launch, timeoutMs = START_TIMEOUT_MS
     await new Promise((ok) => setTimeout(ok, 200));
   }
 }
+const STUDIO_ONLY_SETTINGS = /* @__PURE__ */ new Set(["cai.autoStart", "cai.workspace.path"]);
+function snake(segment) {
+  return segment.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+}
+function yamlPath(key) {
+  if (!key.startsWith("cai.") || STUDIO_ONLY_SETTINGS.has(key)) return void 0;
+  const parts = key.slice("cai.".length).split(".");
+  if (parts[0] === "autonomy" && parts.length > 1) return ["autonomy", parts.slice(1).join(".")];
+  return parts.map(snake);
+}
+function applySettingChanges(text2, changes) {
+  const doc = distExports.parseDocument(text2);
+  if (doc.errors.length > 0) throw new Error(`workspace.yaml cannot be parsed: ${doc.errors[0]?.message}`);
+  for (const change2 of changes) {
+    const path = yamlPath(change2.key);
+    if (!path) continue;
+    if (change2.value === void 0) {
+      if (doc.hasIn(path)) doc.deleteIn(path);
+      pruneEmpty(doc, path.slice(0, -1));
+    } else {
+      doc.setIn(path, change2.value);
+    }
+  }
+  return doc.toString();
+}
+function pruneEmpty(doc, path) {
+  for (let depth = path.length; depth > 0; depth--) {
+    const parent = path.slice(0, depth);
+    const node2 = doc.getIn(parent, true);
+    if (!distExports.isMap(node2) || node2.items.length > 0) return;
+    doc.deleteIn(parent);
+  }
+}
+function configuredWorkspace(setting, firstFolder) {
+  if (typeof setting !== "string" || setting.trim() === "") return void 0;
+  const path = setting.trim();
+  if (node_path.isAbsolute(path)) return node_path.resolve(path);
+  return firstFolder ? node_path.resolve(firstFolder, path) : void 0;
+}
+function syncedKeys(context) {
+  const configuration = context.extension?.packageJSON?.contributes?.configuration;
+  const groups = Array.isArray(configuration) ? configuration : configuration ? [configuration] : [];
+  return groups.flatMap((group) => Object.keys(group.properties ?? {})).filter((key) => yamlPath(key) !== void 0);
+}
+function studioWorkspace() {
+  const folders = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+  const configured = configuredWorkspace(vscode__namespace.workspace.getConfiguration("cai").get("workspace.path"), folders[0]);
+  if (configured && node_fs.existsSync(node_path.join(configured, "workspace.yaml"))) return configured;
+  return selectWorkspaceRoot(folders, activeEditorPath());
+}
+function explicitValue(key) {
+  const info = vscode__namespace.workspace.getConfiguration().inspect(key);
+  return info?.workspaceFolderValue ?? info?.workspaceValue ?? info?.globalValue;
+}
+function registerSettingsSync(context) {
+  if (typeof vscode__namespace.workspace.onDidChangeConfiguration !== "function") return;
+  const keys = syncedKeys(context);
+  context.subscriptions.push(
+    vscode__namespace.workspace.onDidChangeConfiguration((event) => {
+      const changed = keys.filter((key) => event.affectsConfiguration(key));
+      if (changed.length === 0) return;
+      void writeSettings(changed.map((key) => ({ key, value: explicitValue(key) })));
+    })
+  );
+}
+async function writeSettings(changes) {
+  if (!vscode__namespace.workspace.isTrusted) return;
+  const workspace = studioWorkspace();
+  if (!workspace) return;
+  const file = node_path.join(workspace, "workspace.yaml");
+  try {
+    const before = node_fs.readFileSync(file, "utf8");
+    const after = applySettingChanges(before, changes);
+    if (after === before) return;
+    node_fs.writeFileSync(file, after);
+  } catch (error) {
+    void vscode__namespace.window.showWarningMessage(`CAI could not save the setting to workspace.yaml: ${error.message}`);
+    return;
+  }
+  const picked = await vscode__namespace.window.showInformationMessage(
+    "CAI saved the setting to workspace.yaml. Restart caid to apply it.",
+    "Service actions"
+  );
+  if (picked) await vscode__namespace.commands.executeCommand(SERVICE_COMMAND);
+}
 function registerLifecycle(context, onStarted) {
   context.subscriptions.push(
     vscode__namespace.commands.registerCommand(SERVICE_COMMAND, () => {
@@ -10451,10 +10536,7 @@ async function openActions(context, onStarted) {
 function currentWorkspace(context) {
   const reported = latestHostReport(context)?.workspace;
   if (reported) return reported;
-  return selectWorkspaceRoot(folderPaths(), activeEditorPath());
-}
-function folderPaths() {
-  return (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+  return studioWorkspace();
 }
 async function foreignPath(workspace) {
   const port = readCaidPort(workspace);
@@ -11757,6 +11839,7 @@ function activate(context) {
       })
     );
   }
+  safeRegister(() => registerSettingsSync(context));
   safeRegister(() => registerStatusBar(context));
   safeRegister(() => registerMcp(context));
   safeRegister(() => registerLifecycle(context, () => void sidebar.refresh()));

@@ -100,6 +100,7 @@ describe("FEAT-029 inbox classification", () => {
     expect(watchFoldersFrom(doc)).toEqual(["Queue"]);
     expect(watchFoldersFrom({ ingest: { watch_folders: ["Other"] } })).toEqual(["Other"]);
     expect(watchFoldersFrom({})).toEqual(["TO BE SORTED"]);
+    expect(watchFoldersFrom({ folders: { inbox: "TO BE SORTED" } })).toEqual(["TO BE SORTED"]);
     const loaded = readWorkspace(dir);
     expect(JSON.stringify(loaded)).not.toContain("Queue");
     const items = await listInbox({

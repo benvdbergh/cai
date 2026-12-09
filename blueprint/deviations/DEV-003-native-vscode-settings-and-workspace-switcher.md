@@ -1,7 +1,7 @@
 ---
 id: DEV-003
 title: Studio uses native VS Code Settings and QuickPick instead of custom Settings and Workspace views
-status: open
+status: resolved
 blueprint_ref: 02; 02; 06
 review_by: Phase 3
 ---
@@ -22,6 +22,6 @@ CAI Studio removes `studio/src/views/settings/` and `studio/src/views/workspace/
 
 Custom webviews duplicated VS Code's native Settings editor and folder switcher, added fixture-only maintenance overhead, and broke native search, keyboard navigation, and theme integration. Using native VS Code configuration and `QuickPick` keeps the Studio thin and consistent with the IDE.
 
-## Resolution plan
+## Resolution
 
-Review during Phase 3. Update the approved sections of 02 and 06 if the product owner confirms native VS Code Settings and `QuickPick` as the permanent design, and decide whether `caid` reads VS Code settings overrides or stays strictly on `workspace.yaml`.
+Resolved on Dec 9, 2026 by D50. The product owner chose native VS Code settings and the QuickPick as the design. 02 and 06 were updated, and FEAT-041 now specifies the native settings. caid stays on `workspace.yaml`, and the Studio writes each changed `cai.*` setting into that file.

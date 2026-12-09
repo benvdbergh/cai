@@ -1,9 +1,9 @@
 ---
 id: FEAT-025
 title: Extraction from meeting notes and saved emails
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-09
 docs: [01]
 source: Phase 2 task "Extraction from meeting notes and saved emails (decide Q7, Q8)" (07)
 ---

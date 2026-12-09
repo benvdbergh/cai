@@ -68,8 +68,9 @@ function cleanFolder(raw: string, setting: string): string {
 }
 
 function folderList(raw: unknown, setting: string): string[] {
+  if (typeof raw === "string") return [cleanFolder(raw, setting)];
   if (!Array.isArray(raw) || raw.some((f) => typeof f !== "string")) {
-    throw new InboxError(`${setting} must be a list of folder paths.`);
+    throw new InboxError(`${setting} must be a folder path or a list of folder paths.`);
   }
   return (raw as string[]).map((f) => cleanFolder(f, setting));
 }

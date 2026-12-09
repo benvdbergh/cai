@@ -1,9 +1,9 @@
 ---
 id: FEAT-021
 title: Ignore one ingest item
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-09
 docs: [01, 03, 05]
 source: Phase 2 task "Ingest items and batches with revert" (07); ignore only
 ---
