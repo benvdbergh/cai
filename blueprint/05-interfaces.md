@@ -16,7 +16,7 @@ How CAI talks to agents, the Studio, the command line, company platforms and mod
 | --- | --- | --- |
 | MCP (`cai-mcp`, stdio) | Agents | The one contract agents use; a faithful mirror of the API |
 | HTTP API | The Studio, and cai-mcp as a proxy | Views; live updates through server-sent events come later |
-| Operational CLI (`cai`) | Git hooks, the OS scheduler, install, tests, session hooks | Callers that cannot speak MCP |
+| Operational CLI (`cai`) | The OS scheduler, install, tests, session hooks (Git hooks later) | Callers that cannot speak MCP |
 
 ## HTTP API and MCP tools
 

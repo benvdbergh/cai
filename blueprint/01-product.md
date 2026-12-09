@@ -33,7 +33,7 @@ Every entity can link to where its detail lives. v1 connectors only read.
 
 | Platform | What the user gets in v1 |
 | --- | --- |
-| Vault (local file system) | Notes are the primary source; changes are picked up automatically |
+| Vault (local file system) | Notes are the primary source; changes are picked up when caid starts and on `cai ingest run` (Git hooks later) |
 | Confluence | Links only. Agents may search linked spaces and cite pages as evidence; nothing is copied into the vault |
 | Jira | Work items in configured projects become lightweight, read-only nodes; Jira stays the system of record |
 | Org chart | Manual import from a CSV or JSON export |
