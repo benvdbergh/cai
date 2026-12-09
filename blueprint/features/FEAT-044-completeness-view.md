@@ -27,7 +27,7 @@ The user sees met expectations, failing nodes, and the baseline gap.
 - The Gap lens with an Unchanged row.
 - The bands ok, warn, and fail.
 - A jump link on a failing cell.
-- Fixture data until caid serves completeness. The Gap lens reads the `gap` named query (D50) when caid answers.
+- Fixture data until caid serves completeness. The Gap lens reads the `gap` named query (D51) when caid answers.
 - The module `studio/src/views/completeness/View.tsx`.
 
 **Out:**

@@ -100,7 +100,7 @@ Every core node and edge has a `state`: `baseline` (what exists today, the defau
 - Default search, views, checks and agents see baseline only.
 - Cardinality, expectations and checks evaluate within one state (D12).
 - **Realization is proposed, not automatic.** When evidence shows a target element now exists, a realization candidate is queued. On confirmation its state flips to baseline and the engine stamps `valid_from`.
-- **The gap is a query:** a target element with no baseline counterpart is still to be built; a baseline element that no target carries forward is a retirement candidate. Target-state edges carry the baseline forward (D50): every live target node is still to be built, a baseline node that a current target edge touches is unchanged, and any other baseline node in a domain that holds target elements is a retirement candidate.
+- **The gap is a query:** a target element with no baseline counterpart is still to be built; a baseline element that no target carries forward is a retirement candidate. Target-state edges carry the baseline forward (D51): every live target node is still to be built, a baseline node that a current target edge touches is unchanged, and any other baseline node in a domain that holds target elements is a retirement candidate.
 
 ## Expectations
 

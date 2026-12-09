@@ -28,7 +28,7 @@ Outcome: edge writes keep baseline independent of target and evaluate cardinalit
 **Out:**
 
 - Realization candidates in the review queue and the `target.realize` decision (Phase 2, review queue); realization runs only as the result of that decision.
-- The Gap lens (Phase 3, 02). The `gap` named query was added later with the matching rule of D50 (03 · Baseline and target).
+- The Gap lens (Phase 3, 02). The `gap` named query was added later with the matching rule of D51 (03 · Baseline and target).
 - The Relation vocabulary view (Phase 3, D35).
 - Confirming the impact defaults against the benchmark (D21): needs the benchmark runner, which a parallel task builds; the defaults are kept in one table (`IMPACT_TRAVEL`) so the check can change them.
 
