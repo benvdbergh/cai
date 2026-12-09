@@ -1,8 +1,20 @@
 // Relation vocabulary (FEAT-036). The impact call is POST /graph/query.
-import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
-import { Card, Field, Id, Notice, Page as StudioPage, Pill, Segmented, Toolbar } from "../../ui/kit/index.tsx";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
+import {
+  Card,
+  Field,
+  Id,
+  Notice,
+  OFFLINE_FIXTURE_LABEL,
+  OfflineFixtureNotice,
+  Page as StudioPage,
+  Pill,
+  Segmented,
+  Toolbar,
+} from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
-import { browserCall, errorText, isCaidDown, type CaidCall } from "./caid.ts";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
+import { browserCall, errorText, type CaidCall } from "./caid.ts";
 import { DEFAULT_NODE, DEFAULT_TITLE, FIXTURE_NODES, fixtureImpact, fixtureModel } from "./fixture.ts";
 import {
   catalogEmpty,
@@ -10,14 +22,13 @@ import {
   groupImpact,
   readCatalog,
   readImpactRows,
-  type Catalog,
   type Direction,
   type ImpactRow,
   type NodeState,
 } from "./model.ts";
 import "./vocabulary.css";
 
-export const FIXTURE_BANNER = "caid is down. The rows are fixture data.";
+export const FIXTURE_BANNER = OFFLINE_FIXTURE_LABEL;
 export const LOADING_LABEL = "Loading relation vocabulary";
 export const ERROR_TITLE = "Relation vocabulary did not load";
 export const ERROR_DETAIL = "The catalog could not be read. Try again.";
@@ -30,16 +41,7 @@ export const BAD_ID = "Enter a core ID, for example APP-a1b2c3d4-e5f6.";
 
 export interface ViewProps {
   call?: CaidCall;
-  connection?: "probe" | "offline" | "live";
-}
-
-type Source = "fixture" | "live";
-
-interface Page {
-  status: "loading" | "ready" | "error";
-  source: Source;
-  catalog: Catalog;
-  detail: string;
+  connection?: ConnectionMode;
 }
 
 function targetStyle(state: NodeState): CSSProperties | undefined {
@@ -49,41 +51,28 @@ function targetStyle(state: NodeState): CSSProperties | undefined {
 
 /** Read-only relation catalog and the impact query. */
 export function View({ call, connection = "probe" }: ViewProps): ReactElement {
-  const [retry, setRetry] = useState(0);
-  const [page, setPage] = useState<Page>(() =>
-    connection === "offline"
-      ? { status: "ready", source: "fixture", catalog: readCatalog(fixtureModel()), detail: "" }
-      : { status: "loading", source: "live", catalog: readCatalog({}), detail: "" },
-  );
+  const fixture = useMemo(() => readCatalog(fixtureModel()), []);
+  const loadCatalog = useCallback(async (run: CaidCall) => readCatalog(await run("GET", "/model")), []);
+  const loaded = useCaidLoad({
+    connection,
+    call,
+    load: loadCatalog,
+    fixture,
+  });
+
   const [nodeId, setNodeId] = useState(connection === "offline" ? DEFAULT_NODE : "");
   const [direction, setDirection] = useState<Direction>("dependents");
-  const [rows, setRows] = useState<ImpactRow[]>(() => (connection === "offline" ? fixtureImpact(DEFAULT_NODE, "dependents") : []));
+  const [rows, setRows] = useState<ImpactRow[]>(() =>
+    connection === "offline" ? fixtureImpact(DEFAULT_NODE, "dependents") : [],
+  );
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (connection === "offline") return;
-    let cancel = false;
-    const run = call ?? browserCall;
-    setPage((current) => ({ ...current, status: "loading", detail: "" }));
-    run("GET", "/model")
-      .then((body) => {
-        if (cancel) return;
-        setPage({ status: "ready", source: "live", catalog: readCatalog(body), detail: "" });
-      })
-      .catch((error: unknown) => {
-        if (cancel) return;
-        if (isCaidDown(error)) {
-          setPage({ status: "ready", source: "fixture", catalog: readCatalog(fixtureModel()), detail: "" });
-          setNodeId(DEFAULT_NODE);
-          setRows(fixtureImpact(DEFAULT_NODE, "dependents"));
-          return;
-        }
-        setPage({ status: "error", source: "live", catalog: readCatalog({}), detail: errorText(error) });
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [call, connection, retry]);
+    if (loaded.status === "ready" && loaded.source === "fixture") {
+      setNodeId((current) => (current === "" ? DEFAULT_NODE : current));
+      setRows((current) => (current.length === 0 ? fixtureImpact(DEFAULT_NODE, "dependents") : current));
+    }
+  }, [loaded.source, loaded.status]);
 
   async function onRun(): Promise<void> {
     const id = nodeId.trim();
@@ -92,7 +81,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       return;
     }
     setNotice("");
-    if (page.source !== "live") {
+    if (loaded.source !== "live") {
       setRows(fixtureImpact(id, direction));
       return;
     }
@@ -104,24 +93,21 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       });
       setRows(readImpactRows(body));
     } catch (error) {
-      if (isCaidDown(error)) {
-        setPage({ status: "ready", source: "fixture", catalog: readCatalog(fixtureModel()), detail: "" });
-        setRows(fixtureImpact(id, direction));
-        return;
-      }
+      // Never overwrite a live catalog with fixture data when the impact query fails.
       setNotice(errorText(error));
     }
   }
 
-  if (page.status === "loading") return <LoadingState label={LOADING_LABEL} />;
-  if (page.status === "error") {
+  if (loaded.status === "loading") return <LoadingState label={LOADING_LABEL} />;
+  if (loaded.status !== "ready") {
     return (
-      <ErrorState title={ERROR_TITLE} detail={page.detail || ERROR_DETAIL} onRetry={() => setRetry((value) => value + 1)} />
+      <ErrorState title={ERROR_TITLE} detail={loaded.detail || ERROR_DETAIL} onRetry={loaded.reload} />
     );
   }
-  if (catalogEmpty(page.catalog)) return <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />;
+  const catalog = loaded.data;
+  if (catalogEmpty(catalog)) return <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />;
 
-  const titles = new Map(page.catalog.domains.map((domain) => [domain.id, domain.title]));
+  const titles = new Map(catalog.domains.map((domain) => [domain.id, domain.title]));
   const groups = groupImpact(rows, titles);
   const nodeTitle = nodeId === DEFAULT_NODE ? DEFAULT_TITLE : nodeId;
 
@@ -130,7 +116,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       title="Relation vocabulary"
       lede="The catalog is read-only. Company relation names stay in the catalog. The vocabulary term is what the engine reasons with."
     >
-      {page.source === "fixture" ? <Notice tone="warn">{FIXTURE_BANNER}</Notice> : null}
+      {loaded.source === "fixture" ? <OfflineFixtureNotice /> : null}
       <table>
         <thead>
           <tr>
@@ -140,7 +126,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
           </tr>
         </thead>
         <tbody>
-          {page.catalog.terms.map((term) => (
+          {catalog.terms.map((term) => (
             <tr key={term.term}>
               <td><Pill tone="neutral">{term.term}</Pill></td>
               <td>{term.readsAs}</td>
@@ -151,7 +137,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       </table>
       <h2>Company relations by domain pair</h2>
       <div className="rv-grid">
-        {page.catalog.pairs.map((group) => (
+        {catalog.pairs.map((group) => (
           <section key={group.pair} aria-label={group.pair}>
             <Card>
               <h3>{group.pair}</h3>
@@ -165,8 +151,8 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
         ))}
       </div>
       <h2>Unmapped</h2>
-      {page.catalog.unmapped.length === 0 ? <p>{NO_UNMAPPED}</p> : null}
-      {page.catalog.unmapped.map((row) => (
+      {catalog.unmapped.length === 0 ? <p>{NO_UNMAPPED}</p> : null}
+      {catalog.unmapped.map((row) => (
         <div key={row.type}>
           <p>
             <Id>{row.type}</Id> <Pill tone="warn">unmapped</Pill> <span>{row.between}</span>
@@ -176,7 +162,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       ))}
       <h2>Impact query</h2>
       <p className="cai-muted">The query follows the dependency-bearing terms from the chosen node.</p>
-      {page.source === "fixture" ? (
+      {loaded.source === "fixture" ? (
         <Segmented
           label="Impact examples"
           value={nodeId}

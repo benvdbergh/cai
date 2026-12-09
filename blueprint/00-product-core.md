@@ -1,16 +1,12 @@
 ---
-id: "00"
+
+## id: "00"
 title: Product Core
 status: approved
 owner: Product owner
 last_reviewed: 2026-11-20
----
 
 # 00 — Product Core
-
-CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben
-
-This is the foundation document of the CAI product knowledge base. It sets context and direction for documents 01 to 07 and should change rarely.
 
 ## 1. About this specification
 
@@ -27,15 +23,7 @@ The CAI specification is maintained as eight modular documents, each owning one 
 | 06 | Deployment & Operations | Processes, storage locations, install and upgrade, configuration, monitoring, backup and recovery, operational security, performance |
 | 07 | Roadmap & Delivery | Phases, exit gates, task checklists, assumptions to verify, open questions and gaps, delivery status, decision and change logs, revision history |
 
-**Ownership rule.** Every fact has exactly one owning document. Other documents point to it and never restate it. A pointer reads `→ 03 · Layers` (document number, then section title).
-
-**How to read.** All sections are *normative* unless marked otherwise, including the assumptions and open questions in 07 (each open question's default applies until decided). The roadmap in 07 (phases, sequencing, risks, delivery status and revision history) is not normative. Examples (YAML snippets, example type and relation names) and prior art are *informative*. Defaults are assumptions to tune on the real vault; each default sits in the document that owns the behavior (the settings index in 06 maps every key to its owner).
-
-**Conventions.**
-
-- American spelling throughout (D23).
-- Decisions keep their original numbers (D1 to D35); new decisions continue from D36 and are logged in 07 · Decision log. Each document ends with the decisions it owns.
-- Personal facts about the current vault (note counts, scan results, source files) are company data and are kept out of this repository, in a private migration baseline next to the workspace (→ 06 · Operational security). The companion diagram is `architecture/cai-deployment-architecture.html`; the open design gaps are tracked in 07 · Open questions and gaps.
+**How to read.** All sections are *normative* unless marked otherwise, including the assumptions and open questions in 07 (each open question's default applies until decided). The roadmap in 07 (phases, sequencing, risks, delivery status and revision history) is not normative. 
 
 ## 2. Vision, mission and purpose
 
@@ -146,36 +134,3 @@ Each principle points to the document that holds the rule.
 11. **Local first, no accounts.** Everything runs on one workstation; network traffic leaves only for the company's own systems and, optionally, a hosted model provider (→ 04 · Security architecture, 06 · Network).
 
 Architectural principles (graph as source of truth, typed storage, native versus skill, one workspace is one folder tree and one Git repository, thin front end, agent-agnostic contract) are in 04.
-
-## 10. Terminology and foundational concepts
-
-**Foundational terms** (defined here; rules live in the owning document).
-
-- **CAI:** Corporate AI Infrastructure, the product.
-- **Vault:** the root folder where all of the user's text and Markdown files live; it can also be opened as an Obsidian vault and may include other file types. It is the root folder of the corporate data (D25). The vault connector points at it (→ 05).
-- **Workspace:** one company's folder and Git repository: vault, model, settings and ignored `.state/` (→ 03 · Workspace folder layout).
-- **Engine / platform:** the portable software (caid, MCP server, CLI, Studio, methods) the user owns; contains no company facts.
-- **caid:** the engine service and the only writer of the graph database (→ 04).
-- **Studio:** the VS Code extension; views over caid (→ 02).
-- **Core layer / working layer:** typed model content / free-form, unproven knowledge (→ 03 · Layers).
-- **Baseline / target:** what exists today / what is planned or desired (→ 03 · Baseline and target).
-- **In scope (note):** a text note outside excluded folders. Non-text files are "needs text" and outside the resolved count.
-- **Resolved note:** an in-scope note that is linked to an entity, in the review queue, or ignored by decision.
-- **Inbox:** a watched folder (default `TO BE SORTED`) whose files are classified on arrival (→ 01 · Ingest).
-
-**Terms defined elsewhere.**
-
-| Term | Defined in |
-| --- | --- |
-| Entity node, note node, source node, domain, hierarchy relation, cross-domain relation, catalog, vocabulary term, expectation, viewpoint, retire, hub note, type label | 03 · Terminology |
-| Batch, ingest item, review queue, autonomy level, domain skill | 01 |
-| Domain dashboard | 02 · Domains |
-| Connector, source link, work item | 05 |
-
-## 11. Decisions owned by this document
-
-| # | Decision |
-| --- | --- |
-| D5 | "100% resolved" replaces "100% linked": linked, in the review queue, or ignored by decision. Below-floor inbox files go to the review queue as unclassified. |
-| D23 | American spelling throughout (organization, realization, catalog, modeling). |
-| D25 | "Vault" always means the root folder of the user's text and Markdown files. |

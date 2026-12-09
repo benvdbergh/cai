@@ -1,13 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMANDS, TREE_VIEW_ID, VIEW_IDS } from "./catalog.ts";
-import { registerDiagnostics } from "./host/diagnostics.ts";
+import { COMMANDS, CREATE_VIEWPOINT_FILTER, TREE_VIEW_ID, VIEW_IDS } from "./catalog.ts";
 import { clearOpenViews } from "./host/panels.ts";
 import { registerStatusBar } from "./host/status-bar.ts";
-import type { ShellNode } from "./host/tree.ts";
+import type { StudioSidebarProvider } from "./host/tree.ts";
 import { activate } from "./extension.ts";
 
 const host = vi.hoisted(() => ({
@@ -15,13 +14,16 @@ const host = vi.hoisted(() => ({
   folders: [{ uri: { fsPath: "C:/workspaces/acme" } }] as { uri: { fsPath: string } }[],
   activeFile: undefined as string | undefined,
   trusted: true,
+  highlightColor: "#336699" as string | undefined,
+  configListeners: [] as ((event: { affectsConfiguration: (section: string) => boolean }) => void)[],
 }));
 
 const editor = vi.hoisted(() => ({
   showTextDocument: vi.fn(async () => undefined),
   showWarningMessage: vi.fn(async () => undefined),
   showInformationMessage: vi.fn(async () => undefined),
-  executeCommand: vi.fn(async (_command: string): Promise<unknown> => undefined),
+  showQuickPick: vi.fn(async (_items: unknown[], _options?: unknown): Promise<unknown> => undefined),
+  executeCommand: vi.fn(async (_command: string, ..._args: unknown[]): Promise<unknown> => undefined),
 }));
 
 const live = vi.hoisted(() => ({
@@ -36,10 +38,12 @@ vi.mock("./host/live-workspace.ts", () => ({
   locateOpenWorkspace: live.locateOpenWorkspace,
   connectedWorkspace: live.connectedWorkspace,
   connectedCaid: live.connectedCaid,
+  onLiveWorkspaceCacheClear: vi.fn(() => () => {}),
 }));
 
 vi.mock("./host/diagnostics.ts", () => ({
   registerDiagnostics: vi.fn(),
+  bindHost: vi.fn(),
 }));
 
 vi.mock("./host/status-bar.ts", () => ({
@@ -47,20 +51,17 @@ vi.mock("./host/status-bar.ts", () => ({
 }));
 
 const handlers = new Map<string, (...args: unknown[]) => void>();
-const panels: {
+interface MockPanel {
+  title: string;
   reveal: ReturnType<typeof vi.fn>;
+  dispose: () => void;
   onMessage?: (message: unknown) => Promise<void> | void;
+  onViewState?: (event: { webviewPanel: { active: boolean } }) => void;
+  onDispose?: () => void;
   webview: { html: string; postMessage: ReturnType<typeof vi.fn> };
-}[] = [];
-let tree: {
-  getChildren(element?: ShellNode): Promise<ShellNode[]>;
-  getTreeItem(node: ShellNode): {
-    id?: string;
-    command?: { arguments?: string[] };
-    description?: string;
-    contextValue?: string;
-  };
-} | undefined;
+}
+const panels: MockPanel[] = [];
+let sidebarProvider: StudioSidebarProvider | undefined;
 let mcp:
   | {
       id: string;
@@ -69,18 +70,6 @@ let mcp:
   | undefined;
 
 vi.mock("vscode", () => {
-  class TreeItem {
-    label: string;
-    collapsibleState?: number;
-    command?: { command: string; title: string; arguments?: string[] };
-    description?: string;
-    contextValue?: string;
-    id?: string;
-    constructor(label: string, collapsibleState?: number) {
-      this.label = label;
-      this.collapsibleState = collapsibleState;
-    }
-  }
   class McpStdioServerDefinition {
     label: string;
     command: string;
@@ -92,8 +81,6 @@ vi.mock("vscode", () => {
     }
   }
   return {
-    TreeItem,
-    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     ViewColumn: { Active: -1 },
     McpStdioServerDefinition,
     Uri: {
@@ -116,24 +103,40 @@ vi.mock("vscode", () => {
       showTextDocument: editor.showTextDocument,
       showWarningMessage: editor.showWarningMessage,
       showInformationMessage: editor.showInformationMessage,
+      showQuickPick: editor.showQuickPick,
       get activeTextEditor() {
         if (!host.activeFile) return undefined;
         return { document: { uri: { fsPath: host.activeFile, scheme: "file" } } };
       },
-      registerTreeDataProvider: vi.fn((_id: string, provider: NonNullable<typeof tree>) => {
-        tree = provider;
+      registerWebviewViewProvider: vi.fn((_id: string, provider: StudioSidebarProvider) => {
+        sidebarProvider = provider;
         return { dispose() {} };
       }),
       createWebviewPanel: vi.fn((_type: string, title: string) => {
-        const panel = {
+        const panel: MockPanel = {
           title,
           reveal: vi.fn(),
-          dispose() {},
-          onDidDispose: vi.fn(() => ({ dispose() {} })),
-          onMessage: undefined as ((message: unknown) => Promise<void> | void) | undefined,
+          dispose() {
+            panel.onDispose?.();
+          },
+          onMessage: undefined,
+          onViewState: undefined,
+          onDispose: undefined,
           webview: {
             html: "",
             postMessage: vi.fn(),
+          },
+        };
+        const fullPanel = Object.assign(panel, {
+          onDidDispose: vi.fn((cb: () => void) => {
+            panel.onDispose = cb;
+            return { dispose() {} };
+          }),
+          onDidChangeViewState: vi.fn((cb: (event: { webviewPanel: { active: boolean } }) => void) => {
+            panel.onViewState = cb;
+            return { dispose() {} };
+          }),
+          webview: Object.assign(panel.webview, {
             cspSource: "vscode-webview:",
             asWebviewUri: (uri: { toString(): string }) => {
               if (host.failUri) {
@@ -145,10 +148,10 @@ vi.mock("vscode", () => {
               panel.onMessage = handler;
               return { dispose() {} };
             },
-          },
-        };
+          }),
+        });
         panels.push(panel);
-        return panel;
+        return fullPanel;
       }),
     },
     commands: {
@@ -170,12 +173,18 @@ vi.mock("vscode", () => {
       },
       getConfiguration: () => ({
         get: (key: string) => {
-          if (key === "studio.highlight_color") return "#336699";
+          if (key === "studio.highlight_color") return host.highlightColor;
           // Keep a trusted test window from starting a real caid.
           if (key === "autoStart") return false;
           return undefined;
         },
       }),
+      onDidChangeConfiguration: (
+        listener: (event: { affectsConfiguration: (section: string) => boolean }) => void,
+      ) => {
+        host.configListeners.push(listener);
+        return { dispose() {} };
+      },
     },
     lm: {
       registerMcpServerDefinitionProvider: vi.fn(
@@ -188,6 +197,38 @@ vi.mock("vscode", () => {
   };
 });
 
+function createMockWebviewView() {
+  let onMessage: ((message: unknown) => void) | undefined;
+  let onDispose: (() => void) | undefined;
+  const postMessage = vi.fn();
+  const webviewView = {
+    webview: {
+      options: {},
+      html: "",
+      cspSource: "vscode-webview:",
+      postMessage,
+      asWebviewUri: (uri: { toString(): string }) => {
+        if (host.failUri) throw new Error("caid answered 500.");
+        return { toString: () => `vscode-webview://${uri.toString()}` };
+      },
+      onDidReceiveMessage: (handler: (message: unknown) => void) => {
+        onMessage = handler;
+        return { dispose() {} };
+      },
+    },
+    onDidDispose: (handler: () => void) => {
+      onDispose = handler;
+      return { dispose() {} };
+    },
+  };
+  return {
+    webviewView: webviewView as unknown as vscode.WebviewView,
+    postMessage,
+    sendMessage: (message: unknown) => onMessage?.(message),
+    dispose: () => onDispose?.(),
+  };
+}
+
 const extensionUri = { fsPath: "studio" };
 const context = {
   subscriptions: [] as { dispose(): void }[],
@@ -198,10 +239,12 @@ describe("extension host", () => {
   beforeEach(() => {
     handlers.clear();
     panels.length = 0;
-    tree = undefined;
+    sidebarProvider = undefined;
     mcp = undefined;
     host.failUri = false;
     host.trusted = true;
+    host.highlightColor = "#336699";
+    host.configListeners.length = 0;
     host.folders = [{ uri: { fsPath: "C:/workspaces/acme" } }];
     host.activeFile = undefined;
     live.locateOpenWorkspace.mockReset();
@@ -210,12 +253,16 @@ describe("extension host", () => {
     live.connectedWorkspace.mockImplementation(async () => undefined);
     live.connectedCaid.mockReset();
     live.connectedCaid.mockImplementation(async () => undefined);
+    editor.executeCommand.mockClear();
+    editor.showQuickPick.mockReset();
+    editor.showQuickPick.mockResolvedValue(undefined);
+    editor.showTextDocument.mockClear();
     vi.unstubAllGlobals();
     clearOpenViews();
     context.subscriptions.length = 0;
     vi.mocked(vscode.window.createWebviewPanel).mockClear();
+    vi.mocked(vscode.window.registerWebviewViewProvider).mockClear();
     vi.mocked(registerStatusBar).mockClear();
-    vi.mocked(registerDiagnostics).mockClear();
   });
 
   it("calls registerStatusBar from activate", () => {
@@ -223,13 +270,47 @@ describe("extension host", () => {
     expect(registerStatusBar).toHaveBeenCalledWith(context);
   });
 
-  it("registers the tree, diagnostics, and cai-mcp", () => {
+  it("registers the sidebar webview provider and cai-mcp", () => {
     activate(context);
-    expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
-    expect(registerDiagnostics).toHaveBeenCalledWith(context);
+    expect(vscode.window.registerWebviewViewProvider).toHaveBeenCalledWith(
+      TREE_VIEW_ID,
+      expect.anything(),
+      { webviewOptions: { retainContextWhenHidden: true } },
+    );
     expect(mcp?.id).toBe("cai");
     const defined = mcp?.provider.provideMcpServerDefinitions() as { label?: string }[] | undefined;
     expect(defined?.[0]?.label).toBe("CAI");
+  });
+
+  it("activates lazily on workspaceContains:workspace.yaml", () => {
+    const manifest = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      activationEvents: string[];
+    };
+    expect(manifest.activationEvents).toEqual(["workspaceContains:workspace.yaml"]);
+  });
+
+  it("broadcasts live accent updates to the sidebar and open panels on configuration change", () => {
+    activate(context);
+    const mockView = createMockWebviewView();
+    sidebarProvider?.resolveWebviewView(mockView.webviewView);
+    handlers.get(COMMANDS.openView)?.("health");
+    const panel = panels[0];
+    const beforeHtml = panel?.webview.html;
+
+    host.highlightColor = "#11aa55";
+    for (const listener of host.configListeners) {
+      listener({ affectsConfiguration: (section) => section === "studio.highlight_color" });
+    }
+    expect(mockView.postMessage).toHaveBeenCalledWith({ type: "cai-accent", accent: "#11aa55" });
+    expect(panel?.webview.postMessage).toHaveBeenCalledWith({ type: "cai-accent", accent: "#11aa55" });
+    expect(panel?.webview.html).toBe(beforeHtml);
+
+    host.highlightColor = "theme";
+    for (const listener of host.configListeners) {
+      listener({ affectsConfiguration: (section) => section === "studio.highlight_color" });
+    }
+    expect(mockView.postMessage).toHaveBeenCalledWith({ type: "cai-accent", accent: undefined });
+    expect(panel?.webview.postMessage).toHaveBeenCalledWith({ type: "cai-accent", accent: undefined });
   });
 
   it("does not register cai-mcp in an untrusted window", () => {
@@ -263,14 +344,57 @@ describe("extension host", () => {
     }
   });
 
-  it("disables Connectors in the tree", async () => {
+  it("paints the sidebar webview with its lightweight bundle, initial state, and handles sidebar actions", () => {
+    live.locateOpenWorkspace.mockReturnValue("C:\\Users\\vandenbb\\cai-vault");
     activate(context);
-    const explore = (await tree?.getChildren())?.find((node) => node.id === "explore");
-    const connectors = explore ? (await tree?.getChildren(explore))?.find((node) => node.id === "connectors") : undefined;
-    const item = connectors ? tree?.getTreeItem(connectors) : undefined;
-    expect(item?.contextValue).toBe("cai.disabled");
-    expect(item?.description).toBe("Phase 4");
-    expect(item?.command).toBeUndefined();
+    // Startup must not block activate() synchronously on caid probes.
+    expect(live.connectedCaid).not.toHaveBeenCalled();
+    expect(sidebarProvider?.getState().workspace.name).toBe("cai-vault");
+
+    const mockView = createMockWebviewView();
+    sidebarProvider?.resolveWebviewView(mockView.webviewView);
+
+    expect(mockView.webviewView.webview.html).toContain('data-view-id="sidebar"');
+    expect(mockView.webviewView.webview.html).toContain("out/webview/sidebar.js");
+    expect(mockView.webviewView.webview.html).toContain("out/webview/sidebar.css");
+    expect(mockView.webviewView.webview.html).toContain('class="cai-shell cai-shell--sidebar"');
+    expect(mockView.webviewView.webview.html).toContain('id="cai-initial-state"');
+    expect(mockView.webviewView.webview.html).toContain("--cai-highlight:#336699");
+    expect(mockView.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "cai-sidebar-state" }),
+    );
+
+    mockView.sendMessage({ type: "cai-sidebar-open", viewId: "ingest" });
+    expect(panels).toHaveLength(1);
+    expect(panels[0]?.webview.html).toContain('data-view-id="ingest"');
+    expect(sidebarProvider?.getState().activeId).toBe("ingest");
+
+    mockView.sendMessage({
+      type: "cai-sidebar-open",
+      viewId: "domains",
+      domainId: "strategy",
+      domainTitle: "Strategy",
+    });
+    expect(panels).toHaveLength(2);
+    expect(panels[1]?.webview.html).toContain('data-domain-id="strategy"');
+    expect(sidebarProvider?.getState().activeId).toBe("domains:strategy");
+
+    // Switching back to the first panel updates activeId via onDidChangeViewState.
+    panels[0]?.onViewState?.({ webviewPanel: { active: true } });
+    expect(sidebarProvider?.getState().activeId).toBe("ingest");
+
+    // Disposing the active panel clears activeId.
+    panels[0]?.dispose();
+    expect(sidebarProvider?.getState().activeId).toBeUndefined();
+
+    // Workspace switcher triggers the switchWorkspace command.
+    mockView.sendMessage({ type: "cai-sidebar-switch-workspace" });
+    expect(editor.executeCommand).toHaveBeenCalledWith(COMMANDS.switchWorkspace);
+
+    // Create new viewpoint opens viewpoints in create mode.
+    mockView.sendMessage({ type: "cai-sidebar-create-viewpoint" });
+    expect(panels.at(-1)?.webview.html).toContain('data-view-id="viewpoints"');
+    expect(panels.at(-1)?.webview.html).toContain(`data-filter="${CREATE_VIEWPOINT_FILTER}"`);
   });
 
   it("reuses the editor tab for a view id", () => {
@@ -285,73 +409,83 @@ describe("extension host", () => {
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
   });
 
-  async function treeItemIds(): Promise<string[]> {
-    const ids: string[] = [];
-    const walk = async (node?: ShellNode): Promise<void> => {
-      const children = (await tree?.getChildren(node)) ?? [];
-      for (const child of children) {
-        const item = tree?.getTreeItem(child);
-        if (item?.id) {
-          ids.push(item.id);
-        }
-        if (child.kind === "group") {
-          await walk(child);
-        }
-      }
-    };
-    await walk();
-    return ids;
-  }
-
-  it("keeps a unique tree id for the viewpoints group and entry", async () => {
-    activate(context);
-    const ids = await treeItemIds();
-    expect(ids.filter((id) => id.endsWith("viewpoints"))).toEqual(["group:viewpoints", "entry:viewpoints"]);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
   it("registers the side panel when the caid status probe throws", () => {
     vi.mocked(registerStatusBar).mockImplementationOnce(() => {
       throw new Error("caid answered 500.");
     });
     expect(() => activate(context)).not.toThrow();
-    expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
+    expect(vscode.window.registerWebviewViewProvider).toHaveBeenCalledWith(
+      TREE_VIEW_ID,
+      expect.anything(),
+      expect.anything(),
+    );
     handlers.get(COMMANDS.openView)?.("health");
     expect(panels[0]?.webview.html).toContain('data-view-id="health"');
     expect(panels[0]?.webview.html).not.toContain("opens in this tab");
     expect(panels[0]?.webview.html).not.toContain("5190");
   });
 
-  it("shows the view error state when the webview fails after caid answers", async () => {
+  it("shows the view error state when the webview fails after caid answers", () => {
     host.failUri = true;
     activate(context);
-    expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(TREE_VIEW_ID, expect.anything());
+    const mockView = createMockWebviewView();
+    sidebarProvider?.resolveWebviewView(mockView.webviewView);
+    expect(mockView.webviewView.webview.html).toContain("cai-state");
+    expect(mockView.webviewView.webview.html).toContain("caid answered 500.");
+
     expect(() => handlers.get(COMMANDS.openView)?.("health")).not.toThrow();
     expect(panels).toHaveLength(1);
     expect(panels[0]?.webview.html).toContain("cai-state");
     expect(panels[0]?.webview.html).toContain("caid answered 500.");
     expect(panels[0]?.webview.html).not.toContain("opens in this tab");
     expect(panels[0]?.webview.html).not.toContain("5190");
-    const ids = await treeItemIds();
-    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("shows cai-vault and does not mark payments-platform active", async () => {
+  it("opens VS Code native settings filtered to CAI Studio for cai.openSettings", async () => {
+    activate(context);
+    await handlers.get(COMMANDS.openSettings)?.();
+    expect(editor.executeCommand).toHaveBeenCalledWith(
+      "workbench.action.openSettings",
+      "@ext:cai.cai-studio",
+    );
+  });
+
+  it("opens a native QuickPick for cai.switchWorkspace with discovered workspaces and actions", async () => {
     live.locateOpenWorkspace.mockReturnValue("C:\\Users\\vandenbb\\cai-vault");
     live.connectedWorkspace.mockResolvedValue({
       name: "cai-vault",
       path: "C:\\Users\\vandenbb\\cai-vault",
     });
-    activate(context);
-    handlers.get(COMMANDS.switchWorkspace)?.();
-    await vi.waitFor(() => {
-      expect(panels.at(-1)?.webview.html).toContain("cai-vault");
+    editor.showQuickPick.mockImplementationOnce(async (items: unknown[]) => {
+      const list = items as { label: string; action: string; workspacePath?: string }[];
+      return list.find((item) => item.action === "openConfig");
     });
-    const html = panels.at(-1)?.webview.html ?? "";
-    expect(html).toContain('data-workspace-name="cai-vault"');
-    expect(html).toContain('data-workspace-path="C:\\Users\\vandenbb\\cai-vault"');
-    expect(html).not.toContain("payments-platform");
-    expect(html).not.toContain("Sample data");
+    activate(context);
+    await handlers.get(COMMANDS.switchWorkspace)?.();
+    expect(editor.showQuickPick).toHaveBeenCalledTimes(1);
+    const [items] = editor.showQuickPick.mock.calls[0] as [
+      { label: string; description?: string; action: string }[],
+    ];
+    expect(items.map((item) => item.label)).toEqual(
+      expect.arrayContaining([
+        "$(folder) cai-vault",
+        "$(folder-opened) Open folder...",
+        "$(file-code) Open workspace.yaml",
+        "$(settings-gear) Open CAI settings",
+      ]),
+    );
+    expect(editor.showTextDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ fsPath: join("C:\\Users\\vandenbb\\cai-vault", "workspace.yaml") }),
+      { preview: false },
+    );
+    expect(panels).toHaveLength(0);
+
+    editor.showQuickPick.mockImplementationOnce(async (items: unknown[]) => {
+      const list = items as { action: string }[];
+      return list.find((item) => item.action === "openSettings");
+    });
+    await handlers.get(COMMANDS.switchWorkspace)?.();
+    expect(editor.executeCommand).toHaveBeenCalledWith(COMMANDS.openSettings);
   });
 
   it("forwards a domains call to the running caid session", async () => {
@@ -436,7 +570,7 @@ describe("extension host", () => {
       editor.showTextDocument.mockClear();
       editor.showWarningMessage.mockClear();
       activate(context);
-      handlers.get(COMMANDS.openView)?.("notifications");
+      handlers.get(COMMANDS.openView)?.("health");
       const panel = panels.at(-1);
       const ledger = expect.objectContaining({ fsPath: join(root, "vault", "systems", "ledger.md") });
       await panel?.onMessage?.({ type: "cai-open-note", path: "vault/systems/ledger.md" });
@@ -451,7 +585,7 @@ describe("extension host", () => {
       expect(panels.length).toBe(before + 1);
       expect(panels.at(-1)?.webview.html).toContain('data-view-id="viewpoints"');
       await panel?.onMessage?.({ type: "cai-call", id: 9, method: "GET", path: "/model" });
-      expect(panel?.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "cai-result", id: 9, down: true }));
+      expect(panel?.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "cai-result", id: 9, kind: "no_session", down: true }));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -511,7 +645,7 @@ describe("extension host", () => {
     expect(completeness?.reveal).toHaveBeenCalled();
     await panel?.onMessage?.({ type: "cai-open-view", view: "viewpoints", filter: "orphan-processes" });
     expect(panels.at(-1)?.webview.html).toContain('data-filter="orphan-processes"');
-    await panel?.onMessage?.({ type: "cai-open-view", view: "workspace", filter: "x" });
+    await panel?.onMessage?.({ type: "cai-open-view", view: "review", filter: "x" });
     expect(panels.some((item) => item.webview.html.includes('data-filter="x"'))).toBe(false);
     await panel?.onMessage?.({ type: "cai-open-view", view: "domains", filter: "strategy" });
     expect(panels.at(-1)?.webview.html).toContain('data-domain-id="strategy"');
@@ -535,7 +669,6 @@ describe("extension host", () => {
     await vi.waitFor(() => expect(live.connectedCaid).toHaveBeenCalled());
     live.connectedCaid.mockReset();
     live.connectedCaid.mockResolvedValueOnce(undefined);
-    live.connectedCaid.mockResolvedValueOnce(undefined);
     live.connectedCaid.mockResolvedValueOnce({
       name: "cai-vault",
       path: "C:\\Users\\vandenbb\\cai-vault",
@@ -547,10 +680,13 @@ describe("extension host", () => {
       text: async () => JSON.stringify({ name: "cai-vault" }),
     }));
     vi.stubGlobal("fetch", fetchMock);
-    handlers.get(COMMANDS.openView)?.("domains");
+    handlers.get(COMMANDS.openView)?.("review");
+    await vi.waitFor(() => expect(live.connectedCaid).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
     const panel = panels.at(-1);
     await panel?.onMessage?.({ type: "cai-call", id: 5, method: "GET", path: "/model" });
-    expect(live.connectedCaid).toHaveBeenCalledTimes(3);
+    expect(live.connectedCaid).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:7422/model",
       expect.objectContaining({ method: "GET" }),
@@ -560,17 +696,15 @@ describe("extension host", () => {
     );
   });
 
-  it("opens Health, Workspace, and Domains from the command palette", () => {
+  it("opens Health and Domains from the command palette", () => {
     activate(context);
     handlers.get(COMMANDS.runCheck)?.();
-    handlers.get(COMMANDS.switchWorkspace)?.();
     handlers.get(COMMANDS.openDomain)?.();
     expect(panels.map((panel) => panel.webview.html)).toEqual([
       expect.stringContaining('data-view-id="health"'),
-      expect.stringContaining('data-view-id="workspace"'),
       expect.stringContaining('data-view-id="domains"'),
     ]);
-    expect(panels[2]?.webview.html).not.toContain("data-domain-id");
+    expect(panels[1]?.webview.html).not.toContain("data-domain-id");
     for (const html of panels.map((panel) => panel.webview.html)) {
       expect(html).not.toContain("opens in this tab");
     }
@@ -593,19 +727,11 @@ describe("extension host", () => {
     }
   });
 
-  it("opens one tab per domain id", async () => {
+  it("opens one tab per domain id", () => {
     activate(context);
-    const group = (await tree?.getChildren())?.find((node) => node.id === "domains");
-    const entries = group ? ((await tree?.getChildren(group)) ?? []) : [];
-    const organization = entries.find((node) => node.id === "organization");
-    const strategy = entries.find((node) => node.id === "strategy");
-    const vocabulary = entries.find((node) => node.id === "relation-vocabulary");
-    const organizationArgs = organization ? tree?.getTreeItem(organization).command?.arguments : [];
-    expect(organizationArgs).toEqual(["domains", "organization", "Organization"]);
-    expect(vocabulary ? tree?.getTreeItem(vocabulary).command?.arguments : []).toEqual(["relation-vocabulary"]);
-    handlers.get(COMMANDS.openView)?.(...(organizationArgs ?? []));
-    handlers.get(COMMANDS.openView)?.(...(strategy ? (tree?.getTreeItem(strategy).command?.arguments ?? []) : []));
-    handlers.get(COMMANDS.openView)?.(...(organizationArgs ?? []));
+    handlers.get(COMMANDS.openView)?.("domains", "organization", "Organization");
+    handlers.get(COMMANDS.openView)?.("domains", "strategy", "Strategy");
+    handlers.get(COMMANDS.openView)?.("domains", "organization", "Organization");
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(2);
     expect(vi.mocked(vscode.window.createWebviewPanel).mock.calls.map((call) => call[1])).toEqual([
       "Organization",
@@ -619,17 +745,25 @@ describe("extension host", () => {
     expect(panels[1]?.webview.html).toContain("<title>Strategy</title>");
   });
 
-  it("lists workspace domains when caid answers", async () => {
+  it("updates workspace, domains, and live badges without leaking fixture counts or blocking on /review", async () => {
     live.connectedCaid.mockResolvedValue({
       name: "cai-vault",
       path: "C:\\Users\\vandenbb\\cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });
+    let resolveReview: ((value: { status: number; text: () => Promise<string> }) => void) | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (String(url).endsWith("/model")) {
+        const target = String(url);
+        if (target.endsWith("/workspace")) {
+          return {
+            status: 200,
+            text: async () => JSON.stringify({ name: "cai-vault", path: "C:\\Users\\vandenbb\\cai-vault" }),
+          };
+        }
+        if (target.endsWith("/model")) {
           return {
             status: 200,
             text: async () =>
@@ -648,20 +782,70 @@ describe("extension host", () => {
               }),
           };
         }
+        if (target.endsWith("/ingest/items")) {
+          return {
+            status: 200,
+            text: async () => JSON.stringify({ items: [{ path: "a.md" }, { path: "b.md" }] }),
+          };
+        }
+        if (target.endsWith("/notifications")) {
+          return {
+            status: 200,
+            text: async () => JSON.stringify({ items: [{ id: "NT-1" }] }),
+          };
+        }
+        if (target.endsWith("/review")) {
+          return new Promise<{ status: number; text: () => Promise<string> }>((resolve) => {
+            resolveReview = resolve;
+          });
+        }
         return { status: 404, text: async () => "" };
       }),
     );
     activate(context);
-    const group = (await tree?.getChildren())?.find((node) => node.id === "domains");
-    const entries = group ? ((await tree?.getChildren(group)) ?? []) : [];
-    expect(entries.map((node) => node.id)).toEqual(["customers", "relation-vocabulary"]);
-    const customers = entries[0];
-    expect(customers ? tree?.getTreeItem(customers).command?.arguments : []).toEqual([
-      "domains",
-      "customers",
-      "Customers and markets",
-    ]);
-    const vocabulary = entries[1];
-    expect(vocabulary ? tree?.getTreeItem(vocabulary).command?.arguments : []).toEqual(["relation-vocabulary"]);
+    // Fast endpoints update sidebar immediately while /review is still pending.
+    await vi.waitFor(() => {
+      const state = sidebarProvider?.getState();
+      expect(state?.domains.map((d) => d.id)).toEqual(["customers"]);
+      expect(state?.badges.ingest).toBe(2);
+      expect(state?.badges.notifications).toBe(1);
+    });
+    const pendingState = sidebarProvider?.getState();
+    expect(pendingState?.workspace.name).toBe("cai-vault");
+    // No fixture counts leaked while live.
+    expect(pendingState?.badges.review).toBeUndefined();
+    expect(pendingState?.badges.workingMemory).toBeUndefined();
+    expect(pendingState?.badges.frontMatter).toBeUndefined();
+    expect(pendingState?.badges.health).toBeUndefined();
+
+    // Once /review resolves, its live badge appears.
+    resolveReview?.({
+      status: 200,
+      text: async () => JSON.stringify({ items: [{ id: "RV-1" }, { id: "RV-2" }, { id: "RV-3" }] }),
+    });
+    await vi.waitFor(() => {
+      expect(sidebarProvider?.getState().badges.review).toBe(3);
+    });
+  });
+
+  it("forwards GET /notifications for the notifications view", async () => {
+    live.connectedCaid.mockResolvedValue({
+      name: "cai-vault",
+      path: "C:\\Users\\vandenbb\\cai-vault",
+      baseUrl: "http://127.0.0.1:7422",
+      token: "abc123token",
+    });
+    const fetchMock = vi.fn(async () => ({
+      status: 200,
+      text: async () => JSON.stringify({ items: [{ id: "NT-1", title: "Done", detail: "", kind: "result", at: "2026-12-09T10:00:00Z", targets: [] }] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    activate(context);
+    handlers.get(COMMANDS.openView)?.("notifications");
+    const panel = panels.at(-1);
+    await panel?.onMessage?.({ type: "cai-call", id: 12, method: "GET", path: "/notifications" });
+    expect(panel?.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "cai-result", id: 12, kind: "ok", down: false, status: 200 }),
+    );
   });
 });

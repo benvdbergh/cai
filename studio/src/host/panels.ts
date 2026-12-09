@@ -1,22 +1,74 @@
 import * as vscode from "vscode";
 import { isCaidCall, isOpenNote, isOpenView, isShowProblems, type OpenNoteMessage } from "../caid/protocol.ts";
-import { accentColor, isViewId, viewTitle, type ViewId } from "../catalog.ts";
-import type { LiveWorkspace } from "../views/workspace/fixture.ts";
+import { accentColor, CREATE_VIEWPOINT_FILTER, isViewId, viewTitle, type ViewId } from "../catalog.ts";
 import { forwardCaidCall } from "./caid-call.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
 import { activeEditorPath } from "./active-file.ts";
-import { connectedCaid, connectedWorkspace, locateOpenWorkspace, type ConnectedCaid } from "./live-workspace.ts";
+import { connectedCaid, locateOpenWorkspace, onLiveWorkspaceCacheClear, type ConnectedCaid } from "./live-workspace.ts";
 import { PROBLEMS_COMMAND } from "./lifecycle-core.ts";
 import { notePathOf, trustedFile } from "./open-note.ts";
 import { studioPanelKey } from "./route.ts";
 
 /** Views that read the running caid. Fixture-only views stay out of this set. */
-const CAID_VIEWS = new Set(["ingest", "domains", "relation-vocabulary", "review", "working-memory"]);
+const CAID_VIEWS = new Set(["ingest", "domains", "relation-vocabulary", "review", "notifications", "working-memory"]);
 
 const openPanels = new Map<string, vscode.WebviewPanel>();
+const panelSessions = new Set<SessionHandle>();
+const panelActiveIds = new Map<string, string>();
+const activeListeners = new Set<(activeId: string | undefined) => void>();
+let currentActiveId: string | undefined;
+
+/** Invalidate cached caid sessions on every open panel. */
+export function resetPanelSessions(): void {
+  for (const session of panelSessions) session.reset();
+}
+
+if (typeof onLiveWorkspaceCacheClear === "function") {
+  onLiveWorkspaceCacheClear(resetPanelSessions);
+}
+
+function setActivePanelId(next: string | undefined): void {
+  if (currentActiveId === next) return;
+  currentActiveId = next;
+  for (const listener of activeListeners) listener(next);
+}
+
+export function getActivePanelId(): string | undefined {
+  return currentActiveId;
+}
+
+export function onActivePanelChange(listener: (activeId: string | undefined) => void): () => void {
+  activeListeners.add(listener);
+  return () => {
+    activeListeners.delete(listener);
+  };
+}
 
 export function clearOpenViews(): void {
   openPanels.clear();
+  panelSessions.clear();
+  panelActiveIds.clear();
+  activeListeners.clear();
+  currentActiveId = undefined;
+}
+
+/** Push a live accent color update to every open studio webview panel. */
+export function broadcastAccent(accent: string | undefined): void {
+  for (const panel of openPanels.values()) {
+    try {
+      void panel.webview.postMessage({ type: "cai-accent", accent });
+    } catch {
+      // Panel disposed.
+    }
+  }
+}
+
+function sidebarActiveId(viewId: ViewId, domainId?: string, filter?: string): string {
+  if (viewId === "domains" && domainId) return `domains:${domainId}`;
+  if (viewId === "viewpoints" && filter && filter !== CREATE_VIEWPOINT_FILTER) {
+    return `viewpoints:${filter}`;
+  }
+  return viewId;
 }
 
 /** These views take a filter from another view: a domain id, or a viewpoint id. Domains routes its id as a tab. */
@@ -35,10 +87,15 @@ export function openStudioView(
   const routedDomain = viewId === "domains" && domainId ? domainId : undefined;
   const routedFilter = FILTER_VIEWS.has(viewId) && filter ? filter : undefined;
   const key = studioPanelKey(viewId, routedDomain);
+  const activeId = sidebarActiveId(viewId, routedDomain, routedFilter);
   try {
     const existing = openPanels.get(key);
     if (existing) {
-      if (routedFilter) paint(existing, context, viewId, existing.title, { filter: routedFilter });
+      if (routedFilter) {
+        panelActiveIds.set(key, activeId);
+        paint(existing, context, viewId, existing.title, { filter: routedFilter });
+      }
+      setActivePanelId(panelActiveIds.get(key) ?? activeId);
       existing.reveal(vscode.ViewColumn.Active);
       return;
     }
@@ -49,11 +106,14 @@ export function openStudioView(
       localResourceRoots: [context.extensionUri],
     });
     openPanels.set(key, panel);
+    panelActiveIds.set(key, activeId);
+    setActivePanelId(activeId);
     context.subscriptions.push(panel);
     const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
     const session = openSession(starts);
+    panelSessions.add(session);
     const reads = CAID_VIEWS.has(viewId);
-    if (reads) void session();
+    if (reads) void session.get();
     const listener = panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isOpenNote(message)) return openNote(session, starts, message);
       if (isOpenView(message)) return openFromView(context, message.view, message.filter);
@@ -61,14 +121,23 @@ export function openStudioView(
       return answerCaid(panel, reads ? session : undefined, message);
     });
     context.subscriptions.push(listener);
-    panel.onDidDispose(() => {
-      openPanels.delete(key);
-      listener.dispose();
+    const viewStateListener = panel.onDidChangeViewState?.((event) => {
+      if (event.webviewPanel.active) {
+        setActivePanelId(panelActiveIds.get(key));
+      }
     });
-    if (viewId === "workspace") {
-      openWorkspace(panel, context, title);
-      return;
-    }
+    if (viewStateListener) context.subscriptions.push(viewStateListener);
+    panel.onDidDispose(() => {
+      const disposedActive = panelActiveIds.get(key);
+      openPanels.delete(key);
+      panelSessions.delete(session);
+      panelActiveIds.delete(key);
+      listener.dispose();
+      viewStateListener?.dispose();
+      if (currentActiveId === disposedActive) {
+        setActivePanelId(undefined);
+      }
+    });
     paint(panel, context, viewId, title, { domainId: routedDomain, filter: routedFilter });
   } catch {
     // A view error must not throw into the side panel.
@@ -102,62 +171,54 @@ function studioTabTitle(viewId: ViewId, domainId: string | undefined, domainTitl
   return viewTitle(viewId);
 }
 
-function openWorkspace(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, title: string): void {
-  const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-  let known: string | undefined;
-  try {
-    known = locateOpenWorkspace(starts, activeEditorPath());
-  } catch {
-    known = undefined;
-  }
-  if (!known) paint(panel, context, "workspace", title);
-  void connectedWorkspace(starts, activeEditorPath()).then(
-    (live) => {
-      if (!openPanels.has("workspace")) return;
-      if (!live && !known) return;
-      paint(panel, context, "workspace", title, { live });
-    },
-    () => {
-      if (!openPanels.has("workspace") || !known) return;
-      paint(panel, context, "workspace", title);
-    },
-  );
+interface SessionHandle {
+  get: () => Promise<ConnectedCaid | undefined>;
+  reset: () => void;
 }
 
-/** Read the shared session. Read again when the previous read missed. */
-function openSession(starts: readonly string[]): () => Promise<ConnectedCaid | undefined> {
+/** Read the shared session. Read again when the previous read missed or was reset. */
+function openSession(starts: readonly string[]): SessionHandle {
   let pending: Promise<ConnectedCaid | undefined> | undefined;
-  return () => {
-    if (pending) return pending;
-    let run: Promise<ConnectedCaid | undefined>;
-    run = connectedCaid(starts, activeEditorPath())
-      .catch(() => undefined)
-      .then((live) => {
-        if (pending === run && !live) pending = undefined;
-        return live;
-      });
-    pending = run;
-    return run;
+  return {
+    get() {
+      if (pending) return pending;
+      let run: Promise<ConnectedCaid | undefined>;
+      run = connectedCaid(starts, activeEditorPath())
+        .catch(() => undefined)
+        .then((live) => {
+          if (pending === run && !live) pending = undefined;
+          return live;
+        });
+      pending = run;
+      return run;
+    },
+    reset() {
+      pending = undefined;
+    },
   };
 }
 
 /** Open a note from the connected workspace, or from the open folder when caid is down. A node id needs caid. */
 async function openNote(
-  session: () => Promise<ConnectedCaid | undefined>,
+  session: SessionHandle,
   starts: readonly string[],
   message: OpenNoteMessage,
 ): Promise<void> {
   try {
-    const live = await session();
+    const live = await session.get();
     let path: string | undefined;
     if ("path" in message) {
       path = message.path;
     } else {
       const answer = await forwardCaidCall(live, "GET", `/node/${encodeURIComponent(message.node)}`, undefined);
-      path = !answer.down && answer.status === 200 ? notePathOf(answer.body) : undefined;
+      path = answer.kind === "ok" ? notePathOf(answer.body) : undefined;
       if (!path) {
         void vscode.window.showWarningMessage(
-          answer.down ? `caid is down. The note of ${message.node} did not open.` : `${message.node} has no note in the vault.`,
+          answer.kind === "timeout"
+            ? `caid did not respond in time. The note of ${message.node} did not open.`
+            : answer.down
+              ? `caid is down. The note of ${message.node} did not open.`
+              : `${message.node} has no note in the vault.`,
         );
         return;
       }
@@ -187,24 +248,42 @@ async function openReadOnly(path: string): Promise<void> {
 
 async function answerCaid(
   panel: vscode.WebviewPanel,
-  session: (() => Promise<ConnectedCaid | undefined>) | undefined,
+  session: SessionHandle | undefined,
   message: unknown,
 ): Promise<void> {
   if (!isCaidCall(message)) return;
   try {
-    let live = session ? await session() : undefined;
-    if (session && !live) live = await session();
-    const result = await forwardCaidCall(live, message.method, message.path, message.body);
+    const live = session ? await session.get() : undefined;
+    let result = await forwardCaidCall(live, message.method, message.path, message.body);
+    // Only reset and retry when caid was actually unreachable; never reset on timeout or blocked path.
+    if (session && live && result.kind === "unreachable") {
+      session.reset();
+      const refreshed = await session.get();
+      if (refreshed && refreshed.baseUrl !== live.baseUrl) {
+        result = await forwardCaidCall(refreshed, message.method, message.path, message.body);
+      }
+    }
     await panel.webview.postMessage({
       type: "cai-result",
       id: message.id,
+      kind: result.kind,
       down: result.down,
       status: result.status,
       body: result.body,
+      ...(result.message !== undefined ? { message: result.message } : {}),
+      ...(result.elapsedMs !== undefined ? { elapsedMs: result.elapsedMs } : {}),
     });
-  } catch {
+  } catch (error) {
     try {
-      await panel.webview.postMessage({ type: "cai-result", id: message.id, down: true, status: 0, body: {} });
+      await panel.webview.postMessage({
+        type: "cai-result",
+        id: message.id,
+        kind: "host_error",
+        down: false,
+        status: 0,
+        body: {},
+        message: error instanceof Error ? error.message : "The extension host failed to forward the call.",
+      });
     } catch {
       // The webview is gone.
     }
@@ -216,7 +295,7 @@ function paint(
   context: vscode.ExtensionContext,
   viewId: string,
   title: string,
-  options?: { domainId?: string; filter?: string; live?: LiveWorkspace },
+  options?: { domainId?: string; filter?: string },
 ): void {
   try {
     const css = panel.webview.asWebviewUri(
@@ -236,7 +315,6 @@ function paint(
       scriptHref: script.toString(),
       cspSource: panel.webview.cspSource,
       accent: accentColor(setting),
-      live: options?.live,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The view could not open.";

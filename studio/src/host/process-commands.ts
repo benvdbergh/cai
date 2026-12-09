@@ -1,9 +1,17 @@
 // Command lines of a running caid. Do not start caid.
 import { execFile } from "node:child_process";
 
-const LIST_MS = 4000;
+const LIST_MS = 2500;
+const CACHE_TTL_MS = 20_000;
 
 let listing: Promise<readonly string[]> | undefined;
+let cached: { commands: readonly string[]; expiresAt: number } | undefined;
+
+/** Clear the process command cache. Intended for tests and explicit refreshes. */
+export function clearProcessCommandsCache(): void {
+  cached = undefined;
+  listing = undefined;
+}
 
 /** The workspace path on a caid serve command, or undefined. */
 export function workspaceFromServeCommand(command: string): string | undefined {
@@ -15,11 +23,20 @@ export function workspaceFromServeCommand(command: string): string | undefined {
 
 /** Command lines for node processes. Returns an empty list when the read fails. */
 export function listProcessCommands(): Promise<readonly string[]> {
+  if (cached && Date.now() < cached.expiresAt) {
+    return Promise.resolve(cached.commands);
+  }
   if (listing) return listing;
-  listing = readCommands().finally(() => {
-    listing = undefined;
-  });
-  return listing;
+  const run = readCommands()
+    .then((commands) => {
+      cached = { commands, expiresAt: Date.now() + CACHE_TTL_MS };
+      return commands;
+    })
+    .finally(() => {
+      if (listing === run) listing = undefined;
+    });
+  listing = run;
+  return run;
 }
 
 function hasServeWord(command: string): boolean {

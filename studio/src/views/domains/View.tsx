@@ -1,6 +1,6 @@
 // Domain dashboards (FEAT-036). Layout comes from studio/src/ui/kit.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
-import { browserCall, errorText, isCaidDown, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
+import { browserCall, errorText, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
 import { fixtureBundle } from "./fixture.ts";
 import {
   assignments,
@@ -39,6 +39,8 @@ import {
   Field,
   Id,
   Notice,
+  OFFLINE_FIXTURE_LABEL,
+  OfflineFixtureNotice,
   Pill,
   SectionLabel,
   Split,
@@ -46,9 +48,9 @@ import {
 } from "../../ui/kit/index.tsx";
 import { ViewFrame } from "../../ui/kit/ViewFrame.tsx";
 import { EmptyState } from "../../ui/states.tsx";
-import { useCaidLoad } from "../../ui/useCaidLoad.ts";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 
-export const FIXTURE_BANNER = "caid is down. The rows are fixture data.";
+export const FIXTURE_BANNER = OFFLINE_FIXTURE_LABEL;
 export const LOADING_LABEL = "Loading domains";
 export const ERROR_TITLE = "Domains did not load";
 export const ERROR_DETAIL = "The domain list could not be read. Try again.";
@@ -60,11 +62,10 @@ export const NO_ROUTE = "The view did not call caid.";
 
 export interface ViewProps {
   call?: CaidCall;
-  connection?: "probe" | "offline" | "live";
+  connection?: ConnectionMode;
   initialDomainId?: string;
 }
 
-type Source = "fixture" | "live";
 type Panel = "none" | "add" | "move" | "edge" | "hard" | "skill";
 
 function targetStyle(state: NodeState): CSSProperties | undefined {
@@ -79,12 +80,6 @@ function firstId(bundle: DomainBundle, domainId: string): string {
 function shownDomain(domains: readonly DomainInfo[], requested?: string): string {
   if (requested && domains.some((domain) => domain.id === requested)) return requested;
   return domains[0]?.id ?? "";
-}
-
-function fixturePage(requested?: string): { bundle: DomainBundle; domainId: string; selected: string } {
-  const bundle = fixtureBundle();
-  const domainId = shownDomain(bundle.domains, requested);
-  return { bundle, domainId, selected: firstId(bundle, domainId) };
 }
 
 function StateMarks(props: { node: EntityNode }): ReactElement {
@@ -172,7 +167,8 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   const [treeReady, setTreeReady] = useState(connection === "offline");
   const [treeError, setTreeError] = useState("");
   const [treeAttempt, setTreeAttempt] = useState(0);
-  const [sourceOverride, setSourceOverride] = useState<Source | undefined>(undefined);
+  const [detailError, setDetailError] = useState("");
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState("");
   const [panel, setPanel] = useState<Panel>("none");
@@ -184,26 +180,21 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   const [edgeRelation, setEdgeRelation] = useState("");
   const [edgeDomain, setEdgeDomain] = useState("");
   const [edgeTarget, setEdgeTarget] = useState("");
-  const source = sourceOverride ?? loaded.source;
-
-  useEffect(() => {
-    if (loaded.status !== "loading") return;
-    setSourceOverride(undefined);
-  }, [loaded.status]);
+  const source = loaded.source;
 
   useEffect(() => {
     if (loaded.status !== "ready" || loaded.source !== "fixture") return;
     const id = shownDomain(loaded.data.domains, initialDomainId);
-    setSourceOverride(undefined);
     setBundle(loaded.data);
     setDomainId(id);
     setSelected(firstId(loaded.data, id));
+    setTreeError("");
+    setDetailError("");
     setTreeReady(true);
   }, [initialDomainId, loaded.data, loaded.source, loaded.status]);
 
   useEffect(() => {
     if (loaded.status !== "ready" || loaded.source !== "live") return;
-    if (sourceOverride === "fixture") return;
     if (loaded.data.domains.length === 0) return;
     const id = shownDomain(loaded.data.domains, initialDomainId);
     if (id !== domainId) {
@@ -218,6 +209,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       const next = withDomainNodes(loaded.data, id, []);
       setBundle(next);
       setSelected("");
+      setTreeError("");
       setTreeReady(true);
       return () => {
         cancel = true;
@@ -236,27 +228,20 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       })
       .catch((error: unknown) => {
         if (cancel) return;
-        if (isCaidDown(error)) {
-          const next = fixturePage(id);
-          setSourceOverride("fixture");
-          setBundle(next.bundle);
-          setDomainId(next.domainId);
-          setSelected(next.selected);
-          setTreeReady(true);
-          return;
-        }
+        // Never overwrite an already-live page with fixture data on secondary query failure.
         setTreeError(errorText(error));
         setTreeReady(true);
       });
     return () => {
       cancel = true;
     };
-  }, [call, domainId, initialDomainId, loaded.data, loaded.source, loaded.status, sourceOverride, treeAttempt]);
+  }, [call, domainId, initialDomainId, loaded.data, loaded.source, loaded.status, treeAttempt]);
 
   useEffect(() => {
     if (connection === "offline" || source !== "live" || !treeReady || selected === "") return;
     let cancel = false;
     const run = call ?? browserCall;
+    setDetailError("");
     run("GET", `/node/${encodeURIComponent(selected)}?include_target=true`)
       .then((detail) => {
         if (cancel) return;
@@ -264,21 +249,13 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       })
       .catch((error: unknown) => {
         if (cancel) return;
-        if (isCaidDown(error)) {
-          const next = fixturePage(initialDomainId);
-          setSourceOverride("fixture");
-          setBundle(next.bundle);
-          setDomainId(next.domainId);
-          setSelected(next.selected);
-          setTreeReady(true);
-          return;
-        }
-        setNotice(errorText(error));
+        // Keep the live page intact; surface the node detail error inline with retry.
+        setDetailError(errorText(error));
       });
     return () => {
       cancel = true;
     };
-  }, [call, connection, initialDomainId, selected, source, treeReady]);
+  }, [call, connection, detailAttempt, selected, source, treeReady]);
 
   const waiting =
     loaded.status === "ready" &&
@@ -504,11 +481,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   return (
     <div className="cai-shell">
       <div className="cai-page">
-        {source === "fixture" ? (
-          <Notice tone="warn" status={false}>
-            {FIXTURE_BANNER}
-          </Notice>
-        ) : null}
+        {source === "fixture" ? <OfflineFixtureNotice status={false} /> : null}
         <Toolbar>
           <button type="button" className="cai-button" onClick={() => setPanel(panel === "add" ? "none" : "add")}>
             Add entity
@@ -564,6 +537,18 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
             Open in Completeness
           </button>
         </Toolbar>
+        {detailError !== "" ? (
+          <Notice tone="warn">
+            {`Could not load node details: ${detailError} `}
+            <button
+              type="button"
+              className="cai-button"
+              onClick={() => setDetailAttempt((value) => value + 1)}
+            >
+              Retry
+            </button>
+          </Notice>
+        ) : null}
         {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
         {panel === "hard" ? (
           <Card>

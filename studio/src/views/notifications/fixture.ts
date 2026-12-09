@@ -20,8 +20,7 @@ export interface NotificationRow {
 }
 
 /**
- * Example rows for the Notifications list.
- * `engine/api/operations.ts` has no `GET /notifications`, so the list does not call caid.
+ * Example rows for the Notifications list when caid is offline.
  * These rows are not a queue store.
  */
 export const FIXTURE_NOTIFICATIONS: NotificationRow[] = [

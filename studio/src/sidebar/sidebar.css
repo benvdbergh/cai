@@ -1,0 +1,243 @@
+/* CAI Studio sidebar styling — native VS Code theme variables and full-bleed layout. */
+
+.cai-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.45;
+  user-select: none;
+}
+
+.cai-sb-top {
+  padding: 8px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+
+.cai-sb-workspace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  border-radius: 4px;
+  color: var(--vscode-input-foreground, var(--vscode-sideBar-foreground, var(--vscode-foreground)));
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cai-sb-workspace:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.cai-sb-workspace:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
+}
+
+.cai-sb-workspace-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cai-sb-workspace-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cai-sb-workspace-path {
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cai-sb-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.cai-sb-group {
+  margin-top: 6px;
+}
+
+.cai-sb-group-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cai-sb-group-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-descriptionForeground));
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cai-sb-group-btn:hover {
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+}
+
+.cai-sb-group-btn:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: -1px;
+}
+
+.cai-sb-chevron {
+  flex: none;
+  transition: transform 0.14s ease;
+}
+
+.cai-sb-chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+.cai-sb-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cai-sb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font: inherit;
+  font-size: var(--vscode-font-size, 13px);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cai-sb-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.cai-sb-row:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: -1px;
+}
+
+.cai-sb-row--active {
+  border-left-color: var(--cai-highlight, var(--vscode-focusBorder));
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-sideBar-foreground, var(--vscode-foreground)));
+}
+
+.cai-sb-row--disabled,
+.cai-sb-row:disabled {
+  color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+  opacity: 0.72;
+  cursor: default;
+}
+
+.cai-sb-row--disabled:hover,
+.cai-sb-row:disabled:hover {
+  background: transparent;
+}
+
+.cai-sb-icon {
+  flex: none;
+}
+
+.cai-sb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cai-sb-badge {
+  flex: none;
+  font-size: 11px;
+  min-width: 18px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--cai-accent-bg, var(--vscode-badge-background));
+  color: var(--cai-accent-fg, var(--vscode-badge-foreground));
+  font-variant-numeric: tabular-nums;
+}
+
+.cai-sb-pill {
+  flex: none;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-sb-phase {
+  flex: none;
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-sb-vp-cta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 20px);
+  box-sizing: border-box;
+  margin: 4px 10px 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background: var(--cai-accent-bg, var(--vscode-button-background));
+  color: var(--cai-accent-fg, var(--vscode-button-foreground));
+  font: inherit;
+  font-size: var(--vscode-font-size, 13px);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cai-sb-vp-cta:hover {
+  background: var(--cai-accent-bg, var(--vscode-button-hoverBackground, var(--vscode-button-background)));
+  filter: brightness(1.06);
+}
+
+.cai-sb-vp-cta:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
+}

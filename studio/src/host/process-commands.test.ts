@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const execState = vi.hoisted(() => ({
   fail: false,
   stdout: "",
+  calls: 0,
 }));
 
 vi.mock("node:child_process", () => ({
@@ -12,6 +13,7 @@ vi.mock("node:child_process", () => ({
     _options: unknown,
     callback: (error: Error | null, stdout: string) => void,
   ) => {
+    execState.calls += 1;
     if (execState.fail) {
       callback(new Error("The process list failed."), "");
       return;
@@ -20,7 +22,7 @@ vi.mock("node:child_process", () => ({
   },
 }));
 
-import { listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
+import { clearProcessCommandsCache, listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
 
 describe("workspaceFromServeCommand", () => {
   it("reads a positional serve path", () => {
@@ -51,13 +53,21 @@ describe("workspaceFromServeCommand", () => {
 });
 
 describe("listProcessCommands", () => {
-  it("returns trimmed command lines", async () => {
+  beforeEach(() => {
+    clearProcessCommandsCache();
+    execState.calls = 0;
+  });
+
+  it("returns trimmed command lines and caches results within the TTL window", async () => {
     execState.fail = false;
     execState.stdout = " node cli/main.ts serve C:\\vault \r\n\r\n node other.js \r\n";
-    await expect(listProcessCommands()).resolves.toEqual([
-      "node cli/main.ts serve C:\\vault",
-      "node other.js",
-    ]);
+    const expected = ["node cli/main.ts serve C:\\vault", "node other.js"];
+    await expect(listProcessCommands()).resolves.toEqual(expected);
+    await expect(listProcessCommands()).resolves.toEqual(expected);
+    expect(execState.calls).toBe(1);
+    clearProcessCommandsCache();
+    await expect(listProcessCommands()).resolves.toEqual(expected);
+    expect(execState.calls).toBe(2);
   });
 
   it("returns an empty list when the read fails", async () => {

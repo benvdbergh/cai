@@ -61,17 +61,35 @@ export interface StopHooks {
   killWaitMs?: number;
 }
 
+const LOCATE_CACHE_TTL_MS = 10_000;
+const locateCache = new Map<string, { value: string | undefined; expiresAt: number }>();
+
+/** Clear cached filesystem and PATH lookups. Intended for tests. */
+export function clearLifecycleCaches(): void {
+  locateCache.clear();
+  cachedNodePath = null;
+}
+
 /** The workspace folder, or undefined when workspace.yaml is not in range. */
 export function locateWorkspace(start: string | undefined): string | undefined {
   if (!start) return undefined;
-  let dir = resolve(start);
+  const resolved = resolve(start);
+  const now = Date.now();
+  const hit = locateCache.get(resolved);
+  if (hit && now < hit.expiresAt) return hit.value;
+  let dir = resolved;
+  let found: string | undefined;
   for (let i = 0; i <= PARENT_LIMIT; i++) {
-    if (existsSync(join(dir, "workspace.yaml"))) return dir;
+    if (existsSync(join(dir, "workspace.yaml"))) {
+      found = dir;
+      break;
+    }
     const parent = resolve(dir, "..");
-    if (parent === dir) return undefined;
+    if (parent === dir) break;
     dir = parent;
   }
-  return undefined;
+  locateCache.set(resolved, { value: found, expiresAt: now + LOCATE_CACHE_TTL_MS });
+  return found;
 }
 
 /** True when both paths name the same folder. */
@@ -211,13 +229,18 @@ export function hostRuntime(input: { electron: boolean; execPath: string; nodeOn
   return input.nodeOnPath && input.nodeOnPath.length > 0 ? input.nodeOnPath : "node";
 }
 
+let cachedNodePath: string | undefined | null = null;
+
 /** The first `node` binary on PATH, when the host can see one. */
 export function nodeOnPath(): string | undefined {
+  if (cachedNodePath !== null) return cachedNodePath;
   try {
     const finder = process.platform === "win32" ? "where.exe" : "which";
     const out = execFileSync(finder, ["node"], { encoding: "utf8", windowsHide: true });
-    return out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+    cachedNodePath = out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+    return cachedNodePath;
   } catch {
+    cachedNodePath = undefined;
     return undefined;
   }
 }

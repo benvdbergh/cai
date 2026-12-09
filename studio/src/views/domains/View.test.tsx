@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import type { CaidCall } from "./caid.ts";
 import { fixtureBundle } from "./fixture.ts";
 import { CORE_ID, linksFromDetail, nodesFromTree } from "./model.ts";
@@ -247,12 +247,38 @@ describe("Domains view", () => {
     const calls: string[] = [];
     const call: CaidCall = (method, path) => {
       calls.push(`${method} ${path}`);
-      return Promise.reject(new TypeError("Failed to fetch"));
+      return Promise.reject(new CaidUnreachableError("caid is down"));
     };
     render(<View connection="probe" call={call} />);
     expect(await screen.findByRole("region", { name: "Org chart" })).toBeTruthy();
     expect(screen.getByText("caid is down. The rows are fixture data.")).toBeTruthy();
     expect(calls).toEqual(["GET /model"]);
+  });
+
+  it("never overwrites a live page with fixtures when GET /node fails or times out", async () => {
+    const { call } = liveCall((method, path) => {
+      if (method === "GET" && path.startsWith("/node/")) {
+        throw new CaidTimeoutError("caid did not respond to GET /node/OU-a1b2c3d4-e5f6 within 15s.");
+      }
+      return undefined;
+    });
+    render(<View connection="probe" call={call} />);
+    expect(await screen.findByRole("button", { name: /Payments/ })).toBeTruthy();
+    expect(await screen.findByText(/Could not load node details/)).toBeTruthy();
+    expect(screen.queryByText(FIXTURE_BANNER)).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("never overwrites a live page with fixtures when domain-tree fails with unreachable in probe mode", async () => {
+    const { call } = liveCall((method, path) => {
+      if (method === "POST" && path === "/graph/query") {
+        throw new CaidUnreachableError("caid is down");
+      }
+      return undefined;
+    });
+    render(<View connection="probe" call={call} />);
+    expect(await screen.findByRole("heading", { name: "Domains did not load" })).toBeTruthy();
+    expect(screen.queryByText(FIXTURE_BANNER)).toBeNull();
   });
 
   it("shows ErrorState when the load fails", async () => {

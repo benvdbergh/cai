@@ -11,6 +11,7 @@ import {
   Id,
   Meter,
   Notice,
+  OfflineFixtureNotice,
   Page as StudioPage,
   Pill,
   SectionLabel,
@@ -19,6 +20,7 @@ import {
   Toolbar,
 } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import {
   APPLY_LEVEL,
   COVERAGE_TARGET,
@@ -65,7 +67,7 @@ export interface ViewProps {
   /** A caller for tests. The extension host forwards the call when this is omitted. */
   call?: CaidCall;
   /** `offline` skips the probe. Tests use `live` with a caller. */
-  connection?: "probe" | "offline" | "live";
+  connection?: ConnectionMode;
 }
 
 type Source = "fixture" | "live";
@@ -76,6 +78,8 @@ interface Page {
   status: "loading" | "ready" | "error";
   /** The error text of a failed first load. */
   detail?: string;
+  /** Non-fatal warnings from secondary endpoints on a live load. */
+  warnings?: string[];
   source: Source;
   items: InboxFile[];
   batches: IngestBatch[];
@@ -148,7 +152,7 @@ function goesToReview(file: InboxFile): boolean {
   return !isTrusted(file.confidence);
 }
 
-async function loadLive(run: CaidCall): Promise<Page> {
+async function loadLive(run: CaidCall, connection: ConnectionMode): Promise<Page> {
   const [itemsR, batchesR, modelR, scanR, planR] = await Promise.allSettled([
     run("GET", "/ingest/items"),
     run("GET", "/ingest/batches"),
@@ -157,16 +161,22 @@ async function loadLive(run: CaidCall): Promise<Page> {
     run("POST", "/ingest/plan", {}),
   ]);
   if (itemsR.status === "rejected") {
-    // A network failure means caid is down. An HTTP error means caid answered (FEAT-035 behaviour 2).
-    if (isCaidDown(itemsR.reason)) return fixturePage();
+    // Fixture fallback only when probing an unreachable caid; live mode and non-network errors surface ErrorState.
+    if (connection === "probe" && isCaidDown(itemsR.reason)) return fixturePage();
     return { ...loadingPage(), status: "error", detail: errorText(itemsR.reason) };
   }
-  const parsedDomains = modelR.status === "fulfilled" ? parseDomains(modelR.value) : [];
-  const domains = parsedDomains.length > 0 ? parsedDomains : FIXTURE_DOMAINS;
+  const warnings: string[] = [];
+  if (modelR.status === "rejected") warnings.push(`Could not load model domains: ${errorText(modelR.reason)}`);
+  if (batchesR.status === "rejected") warnings.push(`Could not load batch history: ${errorText(batchesR.reason)}`);
+  if (scanR.status === "rejected") warnings.push(`Could not run scan: ${errorText(scanR.reason)}`);
+  if (planR.status === "rejected") warnings.push(`Could not build plan: ${errorText(planR.reason)}`);
+
+  const domains = modelR.status === "fulfilled" ? parseDomains(modelR.value) : [];
   const plan = planR.status === "fulfilled" ? parsePlan(planR.value) : { notes: [], byFolder: {} };
   return {
     status: "ready",
     source: "live",
+    warnings,
     items: parseItems(itemsR.value, domains, plan.notes),
     batches: batchesR.status === "fulfilled" ? parseBatches(batchesR.value) : [],
     domains,
@@ -229,7 +239,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
     if (connection === "offline") return;
     let cancel = false;
     setPage((current) => ({ ...current, status: "loading" }));
-    loadLive(run).then((next) => {
+    loadLive(run, connection).then((next) => {
       if (!cancel) setPage(next);
     });
     return () => {
@@ -477,7 +487,12 @@ export function View({ call, connection = "probe" }: ViewProps) {
 
       {page.status === "ready" ? (
         <>
-          {page.source === "fixture" ? <Notice tone="warn">caid is down. This screen shows fixture data.</Notice> : null}
+          {page.source === "fixture" ? <OfflineFixtureNotice /> : null}
+          {page.warnings?.map((warning) => (
+            <Notice key={warning} tone="warn">
+              {warning}
+            </Notice>
+          ))}
           {actionError !== "" ? (
             <ErrorState title="The call failed" detail={actionError} onRetry={() => setActionError("")} />
           ) : null}

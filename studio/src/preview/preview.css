@@ -13,8 +13,13 @@
   --vscode-editor-background: #1e1e1e;
   --vscode-sideBar-background: #252526;
   --vscode-sideBar-foreground: #cccccc;
+  --vscode-sideBarSectionHeader-foreground: #bbbbbb;
   --vscode-focusBorder: #007fd4;
   --vscode-contrastBorder: #6fc3df;
+  --vscode-badge-background: #4d4d4d;
+  --vscode-badge-foreground: #ffffff;
+  --vscode-button-background: #0e639c;
+  --vscode-button-hoverBackground: #1177bb;
   --vscode-button-foreground: #ffffff;
   --vscode-button-secondaryForeground: #cccccc;
   --vscode-button-secondaryBackground: #3a3d41;
@@ -22,6 +27,12 @@
   --vscode-input-foreground: #cccccc;
   --vscode-input-border: #6b6b6b;
   --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-list-activeSelectionBackground: #04395e;
+  --vscode-list-activeSelectionForeground: #ffffff;
+  --vscode-disabledForeground: #8a8a8a;
+  --vscode-scrollbarSlider-background: rgba(121, 121, 121, 0.4);
+  --vscode-scrollbarSlider-hoverBackground: rgba(100, 100, 100, 0.7);
+  --vscode-scrollbarSlider-activeBackground: rgba(191, 191, 191, 0.4);
   --vscode-editorError-foreground: #f14c4c;
   --vscode-editorWarning-foreground: #cca700;
   --vscode-testing-iconPassed: #73c991;
@@ -29,7 +40,6 @@
   --vscode-textLink-foreground: #3794ff;
   --vscode-panel-border: #2b2b2b;
   --vscode-widget-border: #333333;
-  --vscode-list-activeSelectionBackground: #2a2d2e;
   --vscode-editor-font-family: ui-monospace, "Cascadia Mono", monospace;
   --vscode-editorWidget-background: #252526;
   --vscode-textCodeBlock-background: #1e1e1e;
@@ -47,21 +57,14 @@ body,
 
 .cai-preview {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   min-height: 100%;
 }
 
 .cai-preview-nav {
   background: var(--vscode-sideBar-background);
   color: var(--vscode-sideBar-foreground);
-}
-
-.cai-preview-nav h2 {
-  margin: 12px 12px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  border-right: 1px solid var(--vscode-panel-border, #1a1a1a);
 }
 
 .cai-preview-main {

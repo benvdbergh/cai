@@ -1,181 +1,304 @@
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
-import { SHELL_GROUPS, TREE_VIEW_ID, type ViewId } from "../catalog.ts";
+import { accentColor, COMMANDS, CREATE_VIEWPOINT_FILTER, TREE_VIEW_ID } from "../catalog.ts";
+import { defaultBadges, defaultDomains, defaultSidebarState, defaultWorkspace } from "../sidebar/model.ts";
+import { isSidebarToHostMessage, type SidebarBadges, type SidebarDomain, type SidebarState } from "../sidebar/types.ts";
 import { parseBundle } from "../views/domains/model.ts";
-import { forwardCaidCall } from "./caid-call.ts";
 import { activeEditorPath } from "./active-file.ts";
-import { connectedCaid } from "./live-workspace.ts";
-import { openViewArguments } from "./route.ts";
+import { forwardCaidCall } from "./caid-call.ts";
+import { bindHost } from "./diagnostics.ts";
+import { viewErrorDocument, webviewDocument } from "./html.ts";
+import { connectedCaid, locateOpenWorkspace } from "./live-workspace.ts";
+import { getActivePanelId, onActivePanelChange, openStudioView } from "./panels.ts";
 
-export interface GroupNode {
-  kind: "group";
-  id: string;
-  label: string;
-}
+const REFRESH_COOLDOWN_MS = 2_000;
 
-export interface EntryNode {
-  kind: "entry";
-  id: string;
-  label: string;
-  viewId?: ViewId;
-  enabled: boolean;
-}
-
-export type ShellNode = GroupNode | EntryNode;
-
-export function groupNodes(): GroupNode[] {
-  return SHELL_GROUPS.map((group) => ({
-    kind: "group",
-    id: group.id,
-    label: group.label,
-  }));
-}
-
-export function entryNodes(groupId: string): EntryNode[] {
-  const group = SHELL_GROUPS.find((item) => item.id === groupId);
-  if (!group) {
-    return [];
+function readGitBranch(workspacePath: string): string | undefined {
+  try {
+    const head = readFileSync(join(workspacePath, ".git", "HEAD"), "utf8").trim();
+    const prefix = "ref: refs/heads/";
+    if (head.startsWith(prefix)) return head.slice(prefix.length);
+    return head.length >= 7 ? head.slice(0, 7) : undefined;
+  } catch {
+    return undefined;
   }
-  return group.entries.map((entry) => ({
-    kind: "entry",
-    id: entry.id,
-    label: entry.label,
-    viewId: entry.viewId,
-    enabled: entry.enabled,
-  }));
 }
 
-/** Tree item ids must be unique. A group and an entry can share a catalog id. */
-export function treeItemId(node: ShellNode): string {
-  return `${node.kind}:${node.id}`;
+function listCount(body: unknown): number | undefined {
+  if (Array.isArray(body)) return body.length;
+  if (typeof body === "object" && body !== null && Array.isArray((body as { items?: unknown }).items)) {
+    return (body as { items: unknown[] }).items.length;
+  }
+  return undefined;
 }
 
-const PANEL_ERROR: EntryNode = {
-  kind: "entry",
-  id: "panel-error",
-  label: "The side panel could not load.",
-  enabled: false,
-};
-
-function sameEntries(left: readonly EntryNode[], right: readonly EntryNode[]): boolean {
-  if (left.length !== right.length) return false;
-  return left.every((item, index) => item.id === right[index]?.id && item.label === right[index]?.label);
+function workspaceField(body: unknown, key: "name" | "path"): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const value = (body as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
-function liveDomainEntries(domains: readonly { id: string; title: string }[]): EntryNode[] {
-  const vocabulary = entryNodes("domains").filter((entry) => entry.viewId !== "domains");
-  const items: EntryNode[] = domains.map((domain) => ({
-    kind: "entry",
-    id: domain.id,
-    label: domain.title || domain.id,
-    viewId: "domains",
-    enabled: true,
-  }));
-  return [...items, ...vocabulary];
-}
-
-export class StudioTreeProvider implements vscode.TreeDataProvider<ShellNode> {
-  private entries: EntryNode[] = entryNodes("domains");
+export class StudioSidebarProvider implements vscode.WebviewViewProvider {
+  private view: vscode.WebviewView | undefined;
+  private state: SidebarState;
   private generation = 0;
-  private pending: Promise<void>;
-  private readonly listeners = new Set<() => void>();
-  readonly onDidChangeTreeData: vscode.Event<void> = (listener) => {
-    const run = () => listener();
-    this.listeners.add(run);
-    return {
-      dispose: () => {
-        this.listeners.delete(run);
-      },
+  private inFlight: Promise<void> | undefined;
+  private lastRefreshAt = 0;
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly starts: readonly string[],
+  ) {
+    const openPath = this.findOpenWorkspace();
+    this.state = {
+      ...defaultSidebarState(),
+      workspace: openPath
+        ? { name: basename(openPath), path: openPath, branch: readGitBranch(openPath) }
+        : defaultWorkspace(),
+      activeId: getActivePanelId(),
     };
-  };
-
-  constructor(private readonly starts: readonly string[]) {
-    this.pending = this.load(++this.generation);
+    const timer = setTimeout(() => {
+      void this.refresh();
+    }, 0);
+    if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
   }
 
-  /** Read GET /model once. A later domain tab reads it again. */
+  getState(): SidebarState {
+    return this.state;
+  }
+
+  setActive(activeId: string | undefined): void {
+    if (this.state.activeId === activeId) return;
+    this.state = { ...this.state, activeId };
+    this.postState();
+  }
+
   refreshDomains(): void {
-    this.pending = this.load(++this.generation);
+    void this.refresh();
   }
 
-  private fire(): void {
-    for (const listener of this.listeners) listener();
+  repaint(): void {
+    if (this.view) this.paint(this.view);
   }
 
-  private async load(generation: number): Promise<void> {
-    let next: EntryNode[] | undefined;
+  updateAccent(accent: string | undefined): void {
+    if (!this.view) return;
+    try {
+      void this.view.webview.postMessage({ type: "cai-accent", accent });
+    } catch {
+      // Webview disposed.
+    }
+  }
+
+  refresh(): Promise<void> {
+    if (this.inFlight) return this.inFlight;
+    const run = this.runRefresh().finally(() => {
+      if (this.inFlight === run) this.inFlight = undefined;
+      this.lastRefreshAt = Date.now();
+    });
+    this.inFlight = run;
+    return run;
+  }
+
+  private async runRefresh(): Promise<void> {
+    const generation = ++this.generation;
     try {
       const session = await connectedCaid(this.starts, activeEditorPath());
       if (generation !== this.generation) return;
-      if (!session) return;
-      const result = await forwardCaidCall(session, "GET", "/model", undefined);
-      if (generation !== this.generation) return;
-      if (result.down || result.status !== 200) return;
-      next = liveDomainEntries(parseBundle(result.body).domains);
-    } catch {
-      return;
-    }
-    if (!next || generation !== this.generation || sameEntries(this.entries, next)) return;
-    this.entries = next;
-    queueMicrotask(() => this.fire());
-  }
-
-  async getChildren(element?: ShellNode): Promise<ShellNode[]> {
-    try {
-      if (!element) {
-        return groupNodes();
+      if (!session) {
+        const openPath = this.findOpenWorkspace();
+        const workspace = openPath
+          ? { name: basename(openPath), path: openPath, branch: readGitBranch(openPath) }
+          : defaultWorkspace();
+        this.state = {
+          ...this.state,
+          workspace,
+          domains: defaultDomains(),
+          badges: defaultBadges(),
+        };
+        this.postState();
+        return;
       }
-      if (element.kind === "group") {
-        if (element.id === "domains") {
-          await this.pending;
-          return this.entries;
-        }
-        return entryNodes(element.id);
-      }
-      return [];
+
+      // Clear fixture badges as soon as caid is connected; only live endpoints populate badges.
+      this.state = {
+        ...this.state,
+        workspace: {
+          name: session.name,
+          path: session.path,
+          branch: readGitBranch(session.path),
+        },
+        badges: {},
+      };
+      this.postState();
+
+      const updateBadge = (key: keyof SidebarBadges, count: number | undefined): void => {
+        if (generation !== this.generation || count === undefined) return;
+        this.state = {
+          ...this.state,
+          badges: { ...this.state.badges, [key]: count },
+        };
+        this.postState();
+      };
+
+      const workspaceTask = forwardCaidCall(session, "GET", "/workspace", undefined).then((res) => {
+        if (generation !== this.generation || res.kind !== "ok") return;
+        const wsName = workspaceField(res.body, "name") ?? session.name;
+        const wsPath = workspaceField(res.body, "path") ?? session.path;
+        this.state = {
+          ...this.state,
+          workspace: {
+            name: wsName,
+            path: wsPath,
+            branch: readGitBranch(wsPath),
+          },
+        };
+        this.postState();
+      });
+
+      const modelTask = forwardCaidCall(session, "GET", "/model", undefined).then((res) => {
+        if (generation !== this.generation || res.kind !== "ok") return;
+        const parsed = parseBundle(res.body).domains;
+        const domains: readonly SidebarDomain[] = parsed.map((domain) => ({
+          id: domain.id,
+          title: domain.title || domain.id,
+        }));
+        this.state = { ...this.state, domains };
+        this.postState();
+      });
+
+      const ingestTask = forwardCaidCall(session, "GET", "/ingest/items", undefined).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("ingest", listCount(res.body));
+      });
+
+      const notificationsTask = forwardCaidCall(session, "GET", "/notifications", undefined).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("notifications", listCount(res.body));
+      });
+
+      const reviewTask = forwardCaidCall(session, "GET", "/review", undefined).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("review", listCount(res.body));
+      });
+
+      await Promise.allSettled([workspaceTask, modelTask, ingestTask, notificationsTask, reviewTask]);
     } catch {
-      return [PANEL_ERROR];
+      // Keep the last valid state when a probe fails.
     }
   }
 
-  getTreeItem(node: ShellNode): vscode.TreeItem {
-    try {
-      return treeItem(node);
-    } catch {
-      return treeItem(PANEL_ERROR);
-    }
-  }
-}
-
-function treeItem(node: ShellNode): vscode.TreeItem {
-  if (node.kind === "group") {
-    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
-    item.contextValue = "cai.group";
-    item.id = treeItemId(node);
-    return item;
-  }
-  const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-  item.id = treeItemId(node);
-  if (node.enabled && node.viewId) {
-    item.contextValue = "cai.view";
-    item.command = {
-      command: "cai.openView",
-      title: node.label,
-      arguments: openViewArguments(
-        node.viewId,
-        node.viewId === "domains" ? node.id : undefined,
-        node.viewId === "domains" ? node.label : undefined,
-      ),
+  resolveWebviewView(webviewView: vscode.WebviewView): void {
+    this.view = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [this.context.extensionUri],
     };
-  } else {
-    item.contextValue = "cai.disabled";
-    item.description = "Phase 4";
+    this.paint(webviewView);
+
+    const listener = webviewView.webview.onDidReceiveMessage((message: unknown) => {
+      if (!isSidebarToHostMessage(message)) return;
+      if (message.type === "cai-sidebar-ready") {
+        this.postState();
+        if (!this.inFlight && Date.now() - this.lastRefreshAt > REFRESH_COOLDOWN_MS) {
+          void this.refresh();
+        }
+        return;
+      }
+      if (message.type === "cai-sidebar-switch-workspace") {
+        void vscode.commands.executeCommand(COMMANDS.switchWorkspace);
+        return;
+      }
+      if (message.type === "cai-sidebar-create-viewpoint") {
+        openStudioView(this.context, "viewpoints", undefined, undefined, CREATE_VIEWPOINT_FILTER);
+        return;
+      }
+      if (message.type === "cai-sidebar-open") {
+        openStudioView(
+          this.context,
+          message.viewId,
+          message.domainId,
+          message.domainTitle,
+          message.filter,
+        );
+        if (message.viewId === "domains") this.refreshDomains();
+      }
+    });
+    this.context.subscriptions.push(listener);
+    webviewView.onDidDispose?.(() => {
+      if (this.view === webviewView) this.view = undefined;
+      listener.dispose();
+    });
+    this.postState();
   }
-  return item;
+
+  private findOpenWorkspace(): string | undefined {
+    try {
+      return locateOpenWorkspace(this.starts, activeEditorPath());
+    } catch {
+      return undefined;
+    }
+  }
+
+  private paint(webviewView: vscode.WebviewView): void {
+    try {
+      const css = webviewView.webview.asWebviewUri(
+        vscode.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.css"),
+      );
+      const script = webviewView.webview.asWebviewUri(
+        vscode.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.js"),
+      );
+      const setting = vscode.workspace.getConfiguration().get<string>("studio.highlight_color");
+      webviewView.webview.html = webviewDocument({
+        title: "Studio",
+        viewId: "sidebar",
+        body: "",
+        cssHref: css.toString(),
+        scriptHref: script.toString(),
+        cspSource: webviewView.webview.cspSource,
+        accent: accentColor(setting),
+        initialState: this.state,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The side panel could not load.";
+      webviewView.webview.html = viewErrorDocument({
+        title: "Studio",
+        message,
+        cspSource: webviewView.webview.cspSource,
+      });
+    }
+  }
+
+  private postState(): void {
+    if (!this.view) return;
+    try {
+      void this.view.webview.postMessage({ type: "cai-sidebar-state", state: this.state });
+    } catch {
+      // Webview disposed.
+    }
+  }
 }
 
-export function registerTree(context: vscode.ExtensionContext): StudioTreeProvider {
+export function registerSidebar(context: vscode.ExtensionContext): StudioSidebarProvider {
   const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-  const provider = new StudioTreeProvider(starts);
-  context.subscriptions.push(vscode.window.registerTreeDataProvider(TREE_VIEW_ID, provider));
+  const provider = new StudioSidebarProvider(context, starts);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(TREE_VIEW_ID, provider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+  );
+  const stopListening = onActivePanelChange((activeId) => provider.setActive(activeId));
+  context.subscriptions.push({ dispose: stopListening });
+  let wasRunning = false;
+  if (typeof bindHost === "function") {
+    bindHost(context, (report) => {
+      const running = report.caidState === "running";
+      if (running && !wasRunning) {
+        void provider.refresh();
+      }
+      wasRunning = running;
+    });
+  }
   return provider;
 }

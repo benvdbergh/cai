@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CaidUnreachableError } from "../../caid/browser.ts";
 import { View, type CaidCall } from "./View.tsx";
 
 const BRITISH = [
@@ -68,7 +69,7 @@ function responder(options: {
       throw new Error(options.itemsError);
     }
     if (options.failItems && method === "GET" && path === "/ingest/items") {
-      throw new TypeError("Failed to fetch");
+      throw new CaidUnreachableError("caid is down");
     }
     if (method === "GET" && path === "/ingest/items") return { items: options.items ?? [] };
     if (method === "GET" && path === "/ingest/batches") return { batches: options.batches ?? [] };
@@ -99,9 +100,10 @@ async function openBulk() {
 afterEach(() => cleanup());
 
 describe("Ingest view", () => {
-  it("shows the fixture file when the item request fails", async () => {
+  it("shows the fixture file when the item request fails in probe mode", async () => {
     // covers: AC-035.1
-    renderLive({ failItems: true });
+    const call = vi.fn(responder({ failItems: true }));
+    render(<View connection="probe" call={call} />);
     const proposal = await screen.findByRole("region", { name: "Proposal" });
     expect(proposal.textContent).toContain("Systems and applications");
     expect(proposal.textContent).toContain("Application");
@@ -111,6 +113,12 @@ describe("Ingest view", () => {
     expect(screen.getByRole("region", { name: "Front matter" }).textContent).toContain("title: Session note");
     expect(screen.getByRole("region", { name: "Extracted items" }).textContent).toContain("Use gRPC for new ledger APIs");
     expect(screen.getByRole("region", { name: "Evidence" }).textContent).toContain("Agreed: all new ledger calls go over gRPC.");
+  });
+
+  it("shows ErrorState when unreachable in live mode and never falls back to fixtures", async () => {
+    renderLive({ failItems: true });
+    expect(await screen.findByRole("heading", { name: "Ingest did not load" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Proposal" })).toBeNull();
   });
 
   it("shows the error text when caid answers the item request with an error", async () => {

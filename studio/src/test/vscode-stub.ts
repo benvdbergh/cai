@@ -30,8 +30,12 @@ export const Uri = {
   joinPath: (...parts: unknown[]) => parts,
 };
 
-export const window = {};
+export const window = {
+  registerWebviewViewProvider: () => ({ dispose() {} }),
+};
 export const commands = {};
 export const languages = {};
-export const workspace = {};
+export const workspace = {
+  onDidChangeConfiguration: () => ({ dispose() {} }),
+};
 export const lm = {};

@@ -10,12 +10,34 @@ export interface CaidCallMessage {
   body?: unknown;
 }
 
+export type CaidResultKind =
+  | "ok"
+  | "http_error"
+  | "timeout"
+  | "unreachable"
+  | "no_session"
+  | "blocked_path"
+  | "host_error";
+
+const RESULT_KINDS = new Set<string>([
+  "ok",
+  "http_error",
+  "timeout",
+  "unreachable",
+  "no_session",
+  "blocked_path",
+  "host_error",
+]);
+
 export interface CaidResultMessage {
   type: "cai-result";
   id: number;
+  kind?: CaidResultKind;
   down: boolean;
   status: number;
   body: unknown;
+  message?: string;
+  elapsedMs?: number;
 }
 
 /**
@@ -73,5 +95,8 @@ export function isCaidCall(value: unknown): value is CaidCallMessage {
 export function isCaidResult(value: unknown): value is CaidResultMessage {
   if (typeof value !== "object" || value === null) return false;
   const message = value as Partial<CaidResultMessage>;
-  return message.type === "cai-result" && typeof message.id === "number" && typeof message.down === "boolean";
+  if (message.type !== "cai-result" || typeof message.id !== "number" || typeof message.down !== "boolean") {
+    return false;
+  }
+  return message.kind === undefined || (typeof message.kind === "string" && RESULT_KINDS.has(message.kind));
 }

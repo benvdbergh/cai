@@ -23,11 +23,11 @@ function _interopNamespaceDefault(e) {
   return Object.freeze(n);
 }
 const vscode__namespace = /* @__PURE__ */ _interopNamespaceDefault(vscode);
-function node(partial) {
+function node$1(partial) {
   return partial;
 }
 const nodes = [
-  node({
+  node$1({
     id: "OU-a1b2c3d4-e5f6",
     domain: "organization",
     title: "Payments",
@@ -40,7 +40,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "OU-b2c3d4e5-f6a7",
     domain: "organization",
     title: "Core Payments",
@@ -53,7 +53,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "TM-c3d4e5f6-a7b8",
     domain: "organization",
     title: "Digital Channels",
@@ -66,7 +66,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "OU-d4e5f6a7-b8c9",
     domain: "organization",
     title: "Planned Risk",
@@ -79,7 +79,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "GL-e5f6a7b8-c9d0",
     domain: "strategy",
     title: "Grow merchant volume",
@@ -92,7 +92,7 @@ const nodes = [
     body: ["Grow merchant volume is the enterprise goal for 2027."],
     retired: false
   }),
-  node({
+  node$1({
     id: "TH-f6a7b8c9-d0e1",
     domain: "strategy",
     title: "Self-service onboarding",
@@ -105,7 +105,7 @@ const nodes = [
     body: ["Self-service onboarding lets a merchant go live."],
     retired: false
   }),
-  node({
+  node$1({
     id: "EP-a7b8c9d0-e1f2",
     domain: "strategy",
     title: "Merchant onboarding",
@@ -118,7 +118,7 @@ const nodes = [
     body: ["Merchant onboarding covers the signup flow."],
     retired: false
   }),
-  node({
+  node$1({
     id: "EP-b8c9d0e1-f2a3",
     domain: "strategy",
     title: "Strong customer auth",
@@ -131,7 +131,7 @@ const nodes = [
     body: ["Strong customer auth refresh is a planned epic."],
     retired: false
   }),
-  node({
+  node$1({
     id: "RG-c9d0e1f2-a3b4",
     domain: "strategy",
     title: "PSD2",
@@ -144,7 +144,7 @@ const nodes = [
     body: ["PSD2 requires strong customer authentication."],
     retired: false
   }),
-  node({
+  node$1({
     id: "PC-aa11bb22-cc33",
     domain: "processes",
     title: "Order to cash",
@@ -157,7 +157,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "PC-b3c4d5e6-f7a8",
     domain: "processes",
     title: "Finance ops",
@@ -170,7 +170,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "PC-d0e1f2a3-b4c5",
     domain: "processes",
     title: "Settlement run",
@@ -183,7 +183,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "PS-e1f2a3b4-c5d6",
     domain: "processes",
     title: "Capture payment",
@@ -196,7 +196,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "PS-a2b3c4d5-e6f7",
     domain: "processes",
     title: "Planned step",
@@ -209,7 +209,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "CA-f1a2b3c4-d5e6",
     domain: "portfolio",
     title: "Fraud screening",
@@ -222,7 +222,7 @@ const nodes = [
     body: [],
     retired: false
   }),
-  node({
+  node$1({
     id: "APP-a1b2c3d4-e5f6",
     domain: "systems",
     title: "Ledger Service",
@@ -273,7 +273,7 @@ const links = [
     state: "baseline"
   }
 ];
-function fixtureBundle() {
+function fixtureBundle$1() {
   return structuredClone({
     domains: [
       {
@@ -345,11 +345,13 @@ function fixtureBundle() {
   });
 }
 const TREE_VIEW_ID = "cai.views";
+const CREATE_VIEWPOINT_FILTER = "__new__";
 const COMMANDS = {
   openView: "cai.openView",
   runCheck: "cai.runCheck",
   switchWorkspace: "cai.switchWorkspace",
-  openDomain: "cai.openDomain"
+  openDomain: "cai.openDomain",
+  openSettings: "cai.openSettings"
 };
 const VIEW_IDS = [
   "ingest",
@@ -359,18 +361,16 @@ const VIEW_IDS = [
   "review",
   "notifications",
   "working-memory",
-  "settings",
   "health",
   "front-matter",
   "completeness",
-  "graph-explorer",
-  "workspace"
+  "graph-explorer"
 ];
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 function isViewId(value) {
   return VIEW_IDS.includes(value);
 }
-const DOMAIN_PANEL_ENTRIES = fixtureBundle().domains.map((domain2) => ({
+const DOMAIN_PANEL_ENTRIES = fixtureBundle$1().domains.map((domain2) => ({
   id: domain2.id,
   label: domain2.title,
   viewId: "domains",
@@ -424,14 +424,6 @@ const SHELL_GROUPS = [
       { id: "health", label: "Health overview", viewId: "health", enabled: true },
       { id: "automations", label: "Automations", enabled: false }
     ]
-  },
-  {
-    id: "configure",
-    label: "Configure",
-    entries: [
-      { id: "settings", label: "Settings", viewId: "settings", enabled: true },
-      { id: "workspace", label: "Workspace", viewId: "workspace", enabled: true }
-    ]
   }
 ];
 function viewTitle(viewId) {
@@ -453,130 +445,19 @@ function accentColor(setting) {
   }
   return void 0;
 }
+function activeEditorPath() {
+  const editor = vscode__namespace.window.activeTextEditor;
+  if (!editor || editor.document.uri.scheme !== "file") return void 0;
+  return editor.document.uri.fsPath;
+}
 function commandView(command) {
   if (command === COMMANDS.runCheck) {
     return "health";
-  }
-  if (command === COMMANDS.switchWorkspace) {
-    return "workspace";
   }
   if (command === COMMANDS.openDomain) {
     return "domains";
   }
   return void 0;
-}
-function filled$1(value) {
-  return typeof value === "string" && value !== "";
-}
-function isOpenNote(value) {
-  if (typeof value !== "object" || value === null) return false;
-  const message = value;
-  return message.type === "cai-open-note" && filled$1(message.path) !== filled$1(message.node);
-}
-function isOpenView(value) {
-  if (typeof value !== "object" || value === null) return false;
-  const message = value;
-  return message.type === "cai-open-view" && filled$1(message.view) && (message.filter === void 0 || filled$1(message.filter));
-}
-function isShowProblems(value) {
-  if (typeof value !== "object" || value === null) return false;
-  const message = value;
-  return message.type === "cai-show-problems" && filled$1(message.check);
-}
-function isCaidCall(value) {
-  if (typeof value !== "object" || value === null) return false;
-  const message = value;
-  if (message.type !== "cai-call" || typeof message.id !== "number") return false;
-  if (message.method !== "GET" && message.method !== "POST" && message.method !== "PUT") return false;
-  return typeof message.path === "string";
-}
-const CALL_MS = 15e3;
-async function forwardCaidCall(session, method, path, body) {
-  if (!session || !safePath(path)) return { down: true, status: 0, body: {} };
-  try {
-    const response = await fetch(`${session.baseUrl}${path}`, {
-      method,
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${session.token}`,
-        "cai-api-version": "1",
-        ...body === void 0 ? {} : { "content-type": "application/json" }
-      },
-      body: body === void 0 ? void 0 : JSON.stringify(body),
-      signal: AbortSignal.timeout(CALL_MS)
-    });
-    const text2 = await response.text();
-    let parsed = {};
-    if (text2 !== "") {
-      try {
-        parsed = JSON.parse(text2);
-      } catch {
-        parsed = {};
-      }
-    }
-    return { down: false, status: response.status, body: parsed };
-  } catch {
-    return { down: true, status: 0, body: {} };
-  }
-}
-function safePath(path) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    return false;
-  }
-  for (const text2 of [path, decoded]) {
-    if (!text2.startsWith("/") || text2.startsWith("//")) return false;
-    if (text2.includes("://") || text2.includes("\\") || text2.includes("..")) return false;
-    if (/^\/control(?:[/?#]|$)/i.test(text2)) return false;
-  }
-  return true;
-}
-function escapeHtml(value) {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
-function webviewDocument(input) {
-  const style = input.accent ? `--cai-highlight:${escapeHtml(input.accent)}` : "";
-  const csp = escapeHtml(input.cspSource);
-  const domain2 = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
-  const filter = input.filter ? ` data-filter="${escapeHtml(input.filter)}"` : "";
-  const live = input.live ? ` data-workspace-name="${escapeHtml(input.live.name)}" data-workspace-path="${escapeHtml(input.live.path)}"` : "";
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp};">
-<link rel="stylesheet" href="${escapeHtml(input.cssHref)}">
-<title>${escapeHtml(input.title)}</title>
-</head>
-<body class="cai-shell" style="${style}">
-<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain2}${filter}${live}>${input.body ?? ""}</div>
-<script src="${escapeHtml(input.scriptHref)}"><\/script>
-</body>
-</html>`;
-}
-function viewErrorDocument(input) {
-  const message = input.message.trim() === "" ? "The view could not open." : input.message;
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${escapeHtml(input.cspSource)} 'unsafe-inline';">
-<title>${escapeHtml(input.title)}</title>
-</head>
-<body class="cai-shell">
-<section class="cai-state" aria-live="polite">
-<h1>${escapeHtml(input.title)}</h1>
-<p class="cai-muted">${escapeHtml(message)}</p>
-</section>
-</body>
-</html>`;
-}
-function activeEditorPath() {
-  const editor = vscode__namespace.window.activeTextEditor;
-  if (!editor || editor.document.uri.scheme !== "file") return void 0;
-  return editor.document.uri.fsPath;
 }
 var dist = {};
 var composer = {};
@@ -8189,16 +8070,27 @@ const PROBLEMS_COMMAND = "workbench.action.problems.focus";
 const CONTROL_STOP_PATH = "/control/stop";
 const STOP_GRACE_MS = 5e3;
 const STOP_KILL_WAIT_MS = 2e3;
+const LOCATE_CACHE_TTL_MS = 1e4;
+const locateCache = /* @__PURE__ */ new Map();
 function locateWorkspace(start) {
   if (!start) return void 0;
-  let dir = node_path.resolve(start);
+  const resolved = node_path.resolve(start);
+  const now = Date.now();
+  const hit = locateCache.get(resolved);
+  if (hit && now < hit.expiresAt) return hit.value;
+  let dir = resolved;
+  let found;
   for (let i = 0; i <= PARENT_LIMIT; i++) {
-    if (node_fs.existsSync(node_path.join(dir, "workspace.yaml"))) return dir;
+    if (node_fs.existsSync(node_path.join(dir, "workspace.yaml"))) {
+      found = dir;
+      break;
+    }
     const parent = node_path.resolve(dir, "..");
-    if (parent === dir) return void 0;
+    if (parent === dir) break;
     dir = parent;
   }
-  return void 0;
+  locateCache.set(resolved, { value: found, expiresAt: now + LOCATE_CACHE_TTL_MS });
+  return found;
 }
 function samePath(left, right) {
   const a = node_path.resolve(left);
@@ -8311,12 +8203,16 @@ function hostRuntime(input) {
   if (!input.electron) return input.execPath;
   return input.nodeOnPath && input.nodeOnPath.length > 0 ? input.nodeOnPath : "node";
 }
+let cachedNodePath = null;
 function nodeOnPath() {
+  if (cachedNodePath !== null) return cachedNodePath;
   try {
     const finder = process.platform === "win32" ? "where.exe" : "which";
     const out = node_child_process.execFileSync(finder, ["node"], { encoding: "utf8", windowsHide: true });
-    return out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+    cachedNodePath = out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+    return cachedNodePath;
   } catch {
+    cachedNodePath = void 0;
     return void 0;
   }
 }
@@ -8427,8 +8323,14 @@ async function defaultRequestStop(record2) {
     signal: AbortSignal.timeout(STOP_GRACE_MS)
   });
 }
-const LIST_MS = 4e3;
+const LIST_MS = 2500;
+const CACHE_TTL_MS = 2e4;
 let listing;
+let cached;
+function clearProcessCommandsCache() {
+  cached = void 0;
+  listing = void 0;
+}
 function workspaceFromServeCommand(command) {
   if (!hasServeWord(command)) return void 0;
   const flagged = readFlag(command);
@@ -8436,11 +8338,18 @@ function workspaceFromServeCommand(command) {
   return readPositional(command);
 }
 function listProcessCommands() {
+  if (cached && Date.now() < cached.expiresAt) {
+    return Promise.resolve(cached.commands);
+  }
   if (listing) return listing;
-  listing = readCommands().finally(() => {
-    listing = void 0;
+  const run = readCommands().then((commands) => {
+    cached = { commands, expiresAt: Date.now() + CACHE_TTL_MS };
+    return commands;
+  }).finally(() => {
+    if (listing === run) listing = void 0;
   });
-  return listing;
+  listing = run;
+  return run;
 }
 function hasServeWord(command) {
   return /(?:^|\s)serve(?:\s|$)/.test(command);
@@ -8486,23 +8395,26 @@ function execText(file, args) {
     );
   });
 }
-const PROBE_MS$1 = 1500;
+const PROBE_MS$1 = 2e3;
 const POLL_MS = 5e3;
+const FOREIGN_POLL_MS = 3e4;
 const slots = /* @__PURE__ */ new WeakMap();
-async function inspectOpenFolders(starts, activeFile) {
+async function inspectOpenFolders(starts, activeFile, options = {}) {
   const root = selectWorkspaceRoot(starts, activeFile);
-  if (root) return inspectKnown(root);
+  if (root) return inspectKnown(root, options);
+  if (options.scanServed === false) return emptyReport();
   const served = await findServedWorkspace();
-  if (served) return inspectKnown(served);
+  if (served) return inspectKnown(served, options);
   return emptyReport();
 }
-async function inspectKnown(root) {
+async function inspectKnown(root, options = {}) {
   try {
-    return await inspectRoot(root);
+    return await inspectRoot(root, options);
   } catch {
     return {
       text: `CAI: ${statusName(node_path.basename(root))} · caid unreachable`,
       tooltip: "The status check failed.",
+      caidState: "unreachable",
       diagnostics: [],
       workspace: root
     };
@@ -8558,13 +8470,27 @@ function bindHost(context, listener) {
   if (current.started) return;
   current.started = true;
   let ticket = 0;
-  const refresh = () => {
+  const refresh = (full = true) => {
     const mine = ++ticket;
+    const now = Date.now();
+    const allowForeignScan = full || now - current.lastForeignScanAt >= FOREIGN_POLL_MS;
     const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
-    void inspectOpenFolders(starts, activeEditorPath()).then(
+    const options = {
+      validateModel: full,
+      scanServed: full,
+      modelCache: current.modelCache,
+      cachedForeign: current.lastForeign,
+      allowForeignScan
+    };
+    void inspectOpenFolders(starts, activeEditorPath(), options).then(
       (report) => {
         if (mine !== ticket) return;
         current.latest = report;
+        if (options.modelCache) current.modelCache = options.modelCache;
+        if (allowForeignScan) {
+          current.lastForeignScanAt = Date.now();
+          current.lastForeign = options.cachedForeign;
+        }
         for (const listen of [...current.listeners]) {
           try {
             listen(report);
@@ -8577,22 +8503,24 @@ function bindHost(context, listener) {
     );
   };
   context.subscriptions.push({ dispose: () => current.listeners.clear() });
-  context.subscriptions.push(vscode__namespace.workspace.onDidChangeWorkspaceFolders(refresh));
+  context.subscriptions.push(vscode__namespace.workspace.onDidChangeWorkspaceFolders(() => refresh(true)));
   context.subscriptions.push(
     vscode__namespace.workspace.onDidSaveTextDocument((document) => {
-      if (watchedPath(document.uri.fsPath)) refresh();
+      if (watchedPath(document.uri.fsPath)) refresh(true);
     })
   );
-  const timer = setInterval(refresh, POLL_MS);
+  const timer = setInterval(() => refresh(false), POLL_MS);
   if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
-  current.refresh = refresh;
-  refresh();
+  current.refresh = () => refresh(true);
+  const initial = setTimeout(() => refresh(true), 0);
+  if (typeof initial === "object" && initial !== null && "unref" in initial) initial.unref();
+  context.subscriptions.push({ dispose: () => clearTimeout(initial) });
 }
 function slot(context) {
   let current = slots.get(context);
   if (!current) {
-    current = { listeners: /* @__PURE__ */ new Set(), started: false, diagnostics: false };
+    current = { listeners: /* @__PURE__ */ new Set(), started: false, diagnostics: false, lastForeignScanAt: 0 };
     slots.set(context, current);
   }
   return current;
@@ -8624,21 +8552,38 @@ function emptyReport() {
   return {
     text: "CAI: no workspace",
     tooltip: "Open a folder with a workspace.yaml file.",
+    caidState: "no_workspace",
     diagnostics: []
   };
 }
-async function inspectRoot(root) {
-  const workspace = readWorkspaceFile(root, node_path.join(root, "workspace.yaml"));
-  const findings = loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
+async function inspectRoot(root, options = {}) {
+  const reuseModel = options.validateModel === false && options.modelCache?.root === root;
+  const workspace = reuseModel ? options.modelCache.workspace : readWorkspaceFile(root, node_path.join(root, "workspace.yaml"));
+  const findings = reuseModel ? options.modelCache.findings : loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
+  if (!reuseModel) {
+    options.modelCache = { root, workspace, findings };
+  }
   const reachable = await caidReachable(root);
-  const port = readCaidPort(root);
-  const foreign = !reachable && port !== void 0 ? await foreignWorkspace(root, port) : void 0;
+  const port = workspace.port;
+  let foreign;
+  if (!reachable && port !== void 0) {
+    if (options.allowForeignScan !== false) {
+      foreign = await foreignWorkspace(root, port);
+      options.cachedForeign = foreign;
+    } else {
+      foreign = options.cachedForeign;
+    }
+  } else {
+    options.cachedForeign = void 0;
+  }
+  const caidState = reachable ? "running" : foreign ? "foreign" : "unreachable";
   const state2 = reachable ? "caid running" : foreign ? `caid serves ${foreign.name}` : "caid unreachable";
   const hostedText = workspace.hosted ? " · hosted provider" : "";
   const name = statusName(workspace.name ?? node_path.basename(root));
   return {
     text: `CAI: ${name} · ${state2}${hostedText}`,
     tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error"), foreign, port),
+    caidState,
     diagnostics: [...workspace.problems, ...findings],
     workspace: root,
     foreignWorkspace: foreign?.path
@@ -8679,6 +8624,7 @@ function readWorkspaceFile(root, file) {
     return {
       name: node_path.basename(root),
       hosted: false,
+      port: void 0,
       problems: parsed.errors.slice(0, 20).map((err) => ({
         file,
         line: linePos(lineCounter2, err.pos[0]),
@@ -8693,6 +8639,7 @@ function readWorkspaceFile(root, file) {
     return {
       name: node_path.basename(root),
       hosted: false,
+      port: void 0,
       problems: [
         {
           file,
@@ -8708,9 +8655,9 @@ function readWorkspaceFile(root, file) {
   const problems = [];
   const hostedEmbedding = providerProblem(cfg.embedding, "embedding.provider", file, problems);
   const hostedAgent = providerProblem(cfg.agent, "agent.provider", file, problems);
-  portProblem(cfg.ports, file, problems);
+  const port = portProblem(cfg.ports, file, problems);
   const name = typeof cfg.name === "string" && cfg.name.trim() !== "" ? cfg.name : node_path.basename(root);
-  return { name, hosted: hostedEmbedding || hostedAgent, problems };
+  return { name, hosted: hostedEmbedding || hostedAgent, port, problems };
 }
 function providerProblem(section, key, file, problems) {
   if (typeof section !== "object" || section === null || Array.isArray(section)) return false;
@@ -8730,11 +8677,11 @@ function providerProblem(section, key, file, problems) {
   return hosted;
 }
 function portProblem(section, file, problems) {
-  if (typeof section !== "object" || section === null || Array.isArray(section)) return;
+  if (typeof section !== "object" || section === null || Array.isArray(section)) return DEFAULT_CAID_PORT;
   const record2 = section;
-  if (!Object.prototype.hasOwnProperty.call(record2, "caid")) return;
+  if (!Object.prototype.hasOwnProperty.call(record2, "caid")) return DEFAULT_CAID_PORT;
   const port = record2.caid;
-  if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return;
+  if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return port;
   problems.push({
     file,
     line: 1,
@@ -8742,6 +8689,7 @@ function portProblem(section, file, problems) {
     message: "ports.caid must be a whole number from 1 to 65535.",
     rule: "ports.caid"
   });
+  return void 0;
 }
 function linePos(counter, index) {
   if (index === void 0) return 1;
@@ -8788,7 +8736,27 @@ async function caidReachable(workspace) {
     return false;
   }
 }
-const PROBE_MS = 1500;
+const PROBE_MS = 2e3;
+const SESSION_CACHE_TTL_MS = 2e3;
+const sessionCache = /* @__PURE__ */ new Map();
+const inFlightProbes = /* @__PURE__ */ new Map();
+const clearListeners = /* @__PURE__ */ new Set();
+function onLiveWorkspaceCacheClear(listener) {
+  clearListeners.add(listener);
+  return () => {
+    clearListeners.delete(listener);
+  };
+}
+function clearLiveWorkspaceCache() {
+  sessionCache.clear();
+  inFlightProbes.clear();
+  for (const listener of clearListeners) {
+    try {
+      listener();
+    } catch {
+    }
+  }
+}
 function locateOpenWorkspace(starts, activeFile) {
   return selectWorkspaceRoot(starts, activeFile);
 }
@@ -8798,31 +8766,62 @@ async function connectedWorkspace(starts, activeFile) {
   return { name: live.name, path: live.path };
 }
 async function connectedCaid(starts, activeFile) {
+  const key = `${starts.join("\0")}|${activeFile ?? ""}`;
+  const hit = sessionCache.get(key);
+  if (hit && Date.now() < hit.expiresAt) return hit.value;
+  const existing = inFlightProbes.get(key);
+  if (existing) return existing;
+  const probe = probeConnectedCaid(starts, activeFile).then((result) => {
+    if (result.live !== void 0 || !result.timedOut) {
+      sessionCache.set(key, { value: result.live, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+    }
+    return result.live;
+  }).finally(() => {
+    if (inFlightProbes.get(key) === probe) inFlightProbes.delete(key);
+  });
+  inFlightProbes.set(key, probe);
+  return probe;
+}
+async function probeConnectedCaid(starts, activeFile) {
   const open = locateOpenWorkspace(starts, activeFile);
   const seen = /* @__PURE__ */ new Set();
+  let timedOut = false;
   if (open) {
     seen.add(open);
-    const live = await sessionThatAnswers(open);
-    if (live) return live;
+    const probe = await sessionThatAnswers(open);
+    if (probe.live) return probe;
+    if (probe.timedOut) timedOut = true;
   }
   const commands = await listProcessCommands();
+  const candidates = [];
   for (const command of commands) {
     const start = workspaceFromServeCommand(command);
     if (!start) continue;
     const root = locateWorkspace(start);
     if (!root || seen.has(root)) continue;
     seen.add(root);
-    const live = await sessionThatAnswers(root);
-    if (live) return live;
+    candidates.push(root);
   }
-  return void 0;
+  if (candidates.length === 0) return { live: void 0, timedOut };
+  const results = await Promise.all(candidates.map(sessionThatAnswers));
+  const found = results.find((entry) => entry.live !== void 0);
+  if (found) return found;
+  return { live: void 0, timedOut: timedOut || results.some((entry) => entry.timedOut) };
 }
 async function sessionThatAnswers(root) {
   const session = readSession$1(root);
-  if (!session) return void 0;
+  if (!session) return { live: void 0, timedOut: false };
   const baseUrl = `http://127.0.0.1:${session.port}`;
-  if (!await caidAnswers(baseUrl, session.token)) return void 0;
-  return { name: node_path.basename(root), path: root, baseUrl, token: session.token };
+  const outcome = await caidAnswers(baseUrl, session.token);
+  if (outcome === "ok") {
+    return { live: { name: node_path.basename(root), path: root, baseUrl, token: session.token }, timedOut: false };
+  }
+  return { live: void 0, timedOut: outcome === "timeout" };
+}
+function isTimeoutError$1(error) {
+  if (typeof error !== "object" || error === null) return false;
+  const name = error.name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 async function caidAnswers(baseUrl, token) {
   try {
@@ -8835,10 +8834,185 @@ async function caidAnswers(baseUrl, token) {
       signal: AbortSignal.timeout(PROBE_MS)
     });
     await response.body?.cancel();
-    return response.status === 200;
+    return response.status === 200 ? "ok" : "unreachable";
+  } catch (error) {
+    return isTimeoutError$1(error) ? "timeout" : "unreachable";
+  }
+}
+function filled$1(value) {
+  return typeof value === "string" && value !== "";
+}
+function isOpenNote(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-open-note" && filled$1(message.path) !== filled$1(message.node);
+}
+function isOpenView(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-open-view" && filled$1(message.view) && (message.filter === void 0 || filled$1(message.filter));
+}
+function isShowProblems(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  return message.type === "cai-show-problems" && filled$1(message.check);
+}
+function isCaidCall(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const message = value;
+  if (message.type !== "cai-call" || typeof message.id !== "number") return false;
+  if (message.method !== "GET" && message.method !== "POST" && message.method !== "PUT") return false;
+  return typeof message.path === "string";
+}
+const CALL_MS = 15e3;
+function isTimeoutError(error) {
+  if (typeof error !== "object" || error === null) return false;
+  const name = error.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+async function forwardCaidCall(session, method, path, body) {
+  if (!safePath(path)) {
+    return {
+      kind: "blocked_path",
+      down: false,
+      status: 0,
+      body: {},
+      message: "The requested caid path is not allowed."
+    };
+  }
+  if (!session) {
+    return {
+      kind: "no_session",
+      down: true,
+      status: 0,
+      body: {},
+      message: "No running caid session was found."
+    };
+  }
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(`${session.baseUrl}${path}`, {
+      method,
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${session.token}`,
+        "cai-api-version": "1",
+        ...body === void 0 ? {} : { "content-type": "application/json" }
+      },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal: AbortSignal.timeout(CALL_MS)
+    });
+    const text2 = await response.text();
+    let parsed = {};
+    if (text2 !== "") {
+      try {
+        parsed = JSON.parse(text2);
+      } catch {
+        parsed = {};
+      }
+    }
+    const elapsedMs = Date.now() - startedAt;
+    const ok = response.status >= 200 && response.status < 300;
+    return {
+      kind: ok ? "ok" : "http_error",
+      down: false,
+      status: response.status,
+      body: parsed,
+      elapsedMs
+    };
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt;
+    if (isTimeoutError(error)) {
+      return {
+        kind: "timeout",
+        down: false,
+        status: 0,
+        body: {},
+        message: `caid did not respond to ${method} ${path} within ${Math.round(CALL_MS / 1e3)}s.`,
+        elapsedMs
+      };
+    }
+    return {
+      kind: "unreachable",
+      down: true,
+      status: 0,
+      body: {},
+      message: "caid is unreachable.",
+      elapsedMs
+    };
+  }
+}
+function safePath(path) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
   } catch {
     return false;
   }
+  for (const text2 of [path, decoded]) {
+    if (!text2.startsWith("/") || text2.startsWith("//")) return false;
+    if (text2.includes("://") || text2.includes("\\") || text2.includes("..")) return false;
+    if (/^\/control(?:[/?#]|$)/i.test(text2)) return false;
+  }
+  return true;
+}
+function escapeHtml(value) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+function contrastForeground(hex) {
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
+  const full = clean.length === 3 ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}` : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#ffffff";
+  const r = Number.parseInt(full.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(full.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(full.slice(4, 6), 16) / 255;
+  const linear = (c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminance > 0.36 ? "#000000" : "#ffffff";
+}
+function safeJsonScript(data) {
+  return JSON.stringify(data).replaceAll("<", "\\u003c");
+}
+function webviewDocument(input) {
+  const accent = input.accent ? escapeHtml(input.accent) : "";
+  const fg = accent ? contrastForeground(accent) : "";
+  const styleAttr = accent ? ` style="--cai-highlight:${accent};--cai-highlight-strong:${accent};--cai-highlight-foreground:${fg};--cai-accent-bg:${accent};--cai-accent-fg:${fg}"` : "";
+  const csp = escapeHtml(input.cspSource);
+  const domain2 = input.domainId ? ` data-domain-id="${escapeHtml(input.domainId)}"` : "";
+  const filter = input.filter ? ` data-filter="${escapeHtml(input.filter)}"` : "";
+  const bodyClass = input.viewId === "sidebar" ? "cai-shell cai-shell--sidebar" : "cai-shell";
+  const stateTag = input.initialState !== void 0 ? `
+<script id="cai-initial-state" type="application/json">${safeJsonScript(input.initialState)}<\/script>` : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp};">
+<link rel="stylesheet" href="${escapeHtml(input.cssHref)}">
+<title>${escapeHtml(input.title)}</title>
+</head>
+<body class="${bodyClass}"${styleAttr}>
+<div id="cai-view" data-view-id="${escapeHtml(input.viewId)}"${domain2}${filter}>${input.body ?? ""}</div>${stateTag}
+<script type="module" src="${escapeHtml(input.scriptHref)}"><\/script>
+</body>
+</html>`;
+}
+function viewErrorDocument(input) {
+  const message = input.message.trim() === "" ? "The view could not open." : input.message;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${escapeHtml(input.cspSource)} 'unsafe-inline';">
+<title>${escapeHtml(input.title)}</title>
+</head>
+<body class="cai-shell">
+<section class="cai-state" aria-live="polite">
+<h1>${escapeHtml(input.title)}</h1>
+<p class="cai-muted">${escapeHtml(message)}</p>
+</section>
+</body>
+</html>`;
 }
 const DEFAULT_VAULT_ROOT = "vault/";
 class VaultError extends Error {
@@ -8941,15 +9115,47 @@ function studioPanelKey(viewId, domainId) {
   if (viewId === "domains" && domainId !== void 0 && domainId !== "") return `domains:${domainId}`;
   return viewId;
 }
-function openViewArguments(viewId, entryId, label) {
-  if (viewId === "domains" && entryId !== void 0 && entryId !== "") {
-    if (label !== void 0 && label !== "") return [viewId, entryId, label];
-    return [viewId, entryId];
-  }
-  return [viewId];
-}
-const CAID_VIEWS = /* @__PURE__ */ new Set(["ingest", "domains", "relation-vocabulary", "review", "working-memory"]);
+const CAID_VIEWS = /* @__PURE__ */ new Set(["ingest", "domains", "relation-vocabulary", "review", "notifications", "working-memory"]);
 const openPanels = /* @__PURE__ */ new Map();
+const panelSessions = /* @__PURE__ */ new Set();
+const panelActiveIds = /* @__PURE__ */ new Map();
+const activeListeners = /* @__PURE__ */ new Set();
+let currentActiveId;
+function resetPanelSessions() {
+  for (const session of panelSessions) session.reset();
+}
+if (typeof onLiveWorkspaceCacheClear === "function") {
+  onLiveWorkspaceCacheClear(resetPanelSessions);
+}
+function setActivePanelId(next) {
+  if (currentActiveId === next) return;
+  currentActiveId = next;
+  for (const listener of activeListeners) listener(next);
+}
+function getActivePanelId() {
+  return currentActiveId;
+}
+function onActivePanelChange(listener) {
+  activeListeners.add(listener);
+  return () => {
+    activeListeners.delete(listener);
+  };
+}
+function broadcastAccent(accent) {
+  for (const panel of openPanels.values()) {
+    try {
+      void panel.webview.postMessage({ type: "cai-accent", accent });
+    } catch {
+    }
+  }
+}
+function sidebarActiveId(viewId, domainId, filter) {
+  if (viewId === "domains" && domainId) return `domains:${domainId}`;
+  if (viewId === "viewpoints" && filter && filter !== CREATE_VIEWPOINT_FILTER) {
+    return `viewpoints:${filter}`;
+  }
+  return viewId;
+}
 const FILTER_VIEWS = /* @__PURE__ */ new Set(["completeness", "viewpoints"]);
 function openStudioView(context, viewId, domainId, domainTitle, filter) {
   if (!isViewId(viewId)) {
@@ -8958,10 +9164,15 @@ function openStudioView(context, viewId, domainId, domainTitle, filter) {
   const routedDomain = viewId === "domains" && domainId ? domainId : void 0;
   const routedFilter = FILTER_VIEWS.has(viewId) && filter ? filter : void 0;
   const key = studioPanelKey(viewId, routedDomain);
+  const activeId = sidebarActiveId(viewId, routedDomain, routedFilter);
   try {
     const existing = openPanels.get(key);
     if (existing) {
-      if (routedFilter) paint(existing, context, viewId, existing.title, { filter: routedFilter });
+      if (routedFilter) {
+        panelActiveIds.set(key, activeId);
+        paint(existing, context, viewId, existing.title, { filter: routedFilter });
+      }
+      setActivePanelId(panelActiveIds.get(key) ?? activeId);
       existing.reveal(vscode__namespace.ViewColumn.Active);
       return;
     }
@@ -8972,11 +9183,14 @@ function openStudioView(context, viewId, domainId, domainTitle, filter) {
       localResourceRoots: [context.extensionUri]
     });
     openPanels.set(key, panel);
+    panelActiveIds.set(key, activeId);
+    setActivePanelId(activeId);
     context.subscriptions.push(panel);
     const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
     const session = openSession(starts);
+    panelSessions.add(session);
     const reads = CAID_VIEWS.has(viewId);
-    if (reads) void session();
+    if (reads) void session.get();
     const listener = panel.webview.onDidReceiveMessage((message) => {
       if (isOpenNote(message)) return openNote(session, starts, message);
       if (isOpenView(message)) return openFromView(context, message.view, message.filter);
@@ -8984,14 +9198,23 @@ function openStudioView(context, viewId, domainId, domainTitle, filter) {
       return answerCaid(panel, reads ? session : void 0, message);
     });
     context.subscriptions.push(listener);
-    panel.onDidDispose(() => {
-      openPanels.delete(key);
-      listener.dispose();
+    const viewStateListener = panel.onDidChangeViewState?.((event) => {
+      if (event.webviewPanel.active) {
+        setActivePanelId(panelActiveIds.get(key));
+      }
     });
-    if (viewId === "workspace") {
-      openWorkspace(panel, context, title);
-      return;
-    }
+    if (viewStateListener) context.subscriptions.push(viewStateListener);
+    panel.onDidDispose(() => {
+      const disposedActive = panelActiveIds.get(key);
+      openPanels.delete(key);
+      panelSessions.delete(session);
+      panelActiveIds.delete(key);
+      listener.dispose();
+      viewStateListener?.dispose();
+      if (currentActiveId === disposedActive) {
+        setActivePanelId(void 0);
+      }
+    });
     paint(panel, context, viewId, title, { domainId: routedDomain, filter: routedFilter });
   } catch {
   }
@@ -9014,52 +9237,36 @@ function studioTabTitle(viewId, domainId, domainTitle) {
   }
   return viewTitle(viewId);
 }
-function openWorkspace(panel, context, title) {
-  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
-  let known;
-  try {
-    known = locateOpenWorkspace(starts, activeEditorPath());
-  } catch {
-    known = void 0;
-  }
-  if (!known) paint(panel, context, "workspace", title);
-  void connectedWorkspace(starts, activeEditorPath()).then(
-    (live) => {
-      if (!openPanels.has("workspace")) return;
-      if (!live && !known) return;
-      paint(panel, context, "workspace", title, { live });
-    },
-    () => {
-      if (!openPanels.has("workspace") || !known) return;
-      paint(panel, context, "workspace", title);
-    }
-  );
-}
 function openSession(starts) {
   let pending;
-  return () => {
-    if (pending) return pending;
-    let run;
-    run = connectedCaid(starts, activeEditorPath()).catch(() => void 0).then((live) => {
-      if (pending === run && !live) pending = void 0;
-      return live;
-    });
-    pending = run;
-    return run;
+  return {
+    get() {
+      if (pending) return pending;
+      let run;
+      run = connectedCaid(starts, activeEditorPath()).catch(() => void 0).then((live) => {
+        if (pending === run && !live) pending = void 0;
+        return live;
+      });
+      pending = run;
+      return run;
+    },
+    reset() {
+      pending = void 0;
+    }
   };
 }
 async function openNote(session, starts, message) {
   try {
-    const live = await session();
+    const live = await session.get();
     let path;
     if ("path" in message) {
       path = message.path;
     } else {
       const answer = await forwardCaidCall(live, "GET", `/node/${encodeURIComponent(message.node)}`, void 0);
-      path = !answer.down && answer.status === 200 ? notePathOf(answer.body) : void 0;
+      path = answer.kind === "ok" ? notePathOf(answer.body) : void 0;
       if (!path) {
         void vscode__namespace.window.showWarningMessage(
-          answer.down ? `caid is down. The note of ${message.node} did not open.` : `${message.node} has no note in the vault.`
+          answer.kind === "timeout" ? `caid did not respond in time. The note of ${message.node} did not open.` : answer.down ? `caid is down. The note of ${message.node} did not open.` : `${message.node} has no note in the vault.`
         );
         return;
       }
@@ -9087,19 +9294,36 @@ async function openReadOnly(path) {
 async function answerCaid(panel, session, message) {
   if (!isCaidCall(message)) return;
   try {
-    let live = session ? await session() : void 0;
-    if (session && !live) live = await session();
-    const result = await forwardCaidCall(live, message.method, message.path, message.body);
+    const live = session ? await session.get() : void 0;
+    let result = await forwardCaidCall(live, message.method, message.path, message.body);
+    if (session && live && result.kind === "unreachable") {
+      session.reset();
+      const refreshed = await session.get();
+      if (refreshed && refreshed.baseUrl !== live.baseUrl) {
+        result = await forwardCaidCall(refreshed, message.method, message.path, message.body);
+      }
+    }
     await panel.webview.postMessage({
       type: "cai-result",
       id: message.id,
+      kind: result.kind,
       down: result.down,
       status: result.status,
-      body: result.body
+      body: result.body,
+      ...result.message !== void 0 ? { message: result.message } : {},
+      ...result.elapsedMs !== void 0 ? { elapsedMs: result.elapsedMs } : {}
     });
-  } catch {
+  } catch (error) {
     try {
-      await panel.webview.postMessage({ type: "cai-result", id: message.id, down: true, status: 0, body: {} });
+      await panel.webview.postMessage({
+        type: "cai-result",
+        id: message.id,
+        kind: "host_error",
+        down: false,
+        status: 0,
+        body: {},
+        message: error instanceof Error ? error.message : "The extension host failed to forward the call."
+      });
     } catch {
     }
   }
@@ -9122,8 +9346,7 @@ function paint(panel, context, viewId, title, options) {
       cssHref: css.toString(),
       scriptHref: script.toString(),
       cspSource: panel.webview.cspSource,
-      accent: accentColor(setting),
-      live: options?.live
+      accent: accentColor(setting)
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The view could not open.";
@@ -9134,22 +9357,107 @@ function paint(panel, context, viewId, title, options) {
     });
   }
 }
-function registerCommands(context, tree) {
+const EXTENSION_SETTINGS_QUERY = "@ext:cai.cai-studio";
+async function switchWorkspace() {
+  const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
+  const activeFile = activeEditorPath();
+  let openRoot;
+  try {
+    openRoot = locateOpenWorkspace(starts, activeFile);
+  } catch {
+    openRoot = void 0;
+  }
+  let live;
+  try {
+    live = await connectedWorkspace(starts, activeFile);
+  } catch {
+    live = void 0;
+  }
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  const addWorkspace = (name, path, active) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    items.push({
+      label: `$(folder) ${name}`,
+      description: active ? "active" : void 0,
+      detail: path,
+      action: "workspace",
+      workspacePath: path
+    });
+  };
+  if (live) addWorkspace(live.name, live.path, true);
+  if (openRoot) addWorkspace(node_path.basename(openRoot), openRoot, !live);
+  for (const start of starts) {
+    let root;
+    try {
+      root = locateOpenWorkspace([start]);
+    } catch {
+      root = void 0;
+    }
+    if (root) addWorkspace(node_path.basename(root), root, false);
+  }
+  const activeRoot = live?.path ?? openRoot;
+  items.push({
+    label: "$(folder-opened) Open folder...",
+    description: "Open a workspace folder in VS Code",
+    action: "openFolder"
+  });
+  if (activeRoot) {
+    items.push({
+      label: "$(file-code) Open workspace.yaml",
+      description: activeRoot,
+      action: "openConfig",
+      workspacePath: activeRoot
+    });
+  }
+  items.push({
+    label: "$(settings-gear) Open CAI settings",
+    description: "Configure CAI Studio in VS Code settings",
+    action: "openSettings"
+  });
+  const picked = await vscode__namespace.window.showQuickPick(items, {
+    placeHolder: "Switch CAI workspace or open settings",
+    matchOnDescription: true,
+    matchOnDetail: true
+  });
+  if (!picked) return;
+  if (picked.action === "openFolder") {
+    await vscode__namespace.commands.executeCommand("vscode.openFolder");
+    return;
+  }
+  if (picked.action === "openConfig" && picked.workspacePath) {
+    await vscode__namespace.window.showTextDocument(vscode__namespace.Uri.file(node_path.join(picked.workspacePath, "workspace.yaml")), {
+      preview: false
+    });
+    return;
+  }
+  if (picked.action === "openSettings") {
+    await vscode__namespace.commands.executeCommand(COMMANDS.openSettings);
+    return;
+  }
+  if (picked.action === "workspace" && picked.workspacePath && picked.workspacePath !== openRoot) {
+    await vscode__namespace.commands.executeCommand("vscode.openFolder", vscode__namespace.Uri.file(picked.workspacePath));
+  }
+}
+function registerCommands(context, sidebar) {
   context.subscriptions.push(
     vscode__namespace.commands.registerCommand(COMMANDS.openView, (viewId, domainId, domainTitle) => {
       openStudioView(context, viewId, domainId, domainTitle);
-      if (viewId === "domains") tree.refreshDomains();
+      if (viewId === "domains") sidebar.refreshDomains();
     }),
     vscode__namespace.commands.registerCommand(COMMANDS.runCheck, () => {
       openStudioView(context, commandView(COMMANDS.runCheck) ?? "health");
     }),
-    vscode__namespace.commands.registerCommand(COMMANDS.switchWorkspace, () => {
-      openStudioView(context, commandView(COMMANDS.switchWorkspace) ?? "workspace");
-    }),
+    vscode__namespace.commands.registerCommand(COMMANDS.switchWorkspace, () => switchWorkspace()),
     vscode__namespace.commands.registerCommand(COMMANDS.openDomain, () => {
       openStudioView(context, commandView(COMMANDS.openDomain) ?? "domains");
-      tree.refreshDomains();
-    })
+      sidebar.refreshDomains();
+    }),
+    vscode__namespace.commands.registerCommand(
+      COMMANDS.openSettings,
+      () => vscode__namespace.commands.executeCommand("workbench.action.openSettings", EXTENSION_SETTINGS_QUERY)
+    )
   );
 }
 const str$5 = { type: "string" };
@@ -9724,6 +10032,22 @@ const EDGE_RESULT = object(
   },
   []
 );
+const NOTIFICATION_TARGET = object(
+  {
+    kind: { type: "string", enum: ["node", "note", "file"] },
+    id: str,
+    path: str
+  },
+  ["kind"]
+);
+const NOTIFICATION_ITEM = object({
+  id: str,
+  title: str,
+  detail: str,
+  kind: { type: "string", enum: ["notify", "result"] },
+  at: str,
+  targets: list(NOTIFICATION_TARGET)
+});
 [
   {
     id: "workspace.get",
@@ -9964,6 +10288,13 @@ const EDGE_RESULT = object(
     actionClass: "review.decide",
     agentHold: "An agent ignore waits until 01 names a class for it."
   },
+  {
+    id: "notifications.list",
+    method: "GET",
+    path: "/notifications",
+    summary: "List notifications: results of work done after a decision and notify-level actions.",
+    response: object({ items: list(NOTIFICATION_ITEM) })
+  },
   ...feat022Operations,
   ...feat023Operations,
   ...feat026Operations,
@@ -10044,42 +10375,49 @@ async function startDetachedCaid(workspace, launch, timeoutMs = START_TIMEOUT_MS
     await new Promise((ok) => setTimeout(ok, 200));
   }
 }
-function registerLifecycle(context) {
+function registerLifecycle(context, onStarted) {
   context.subscriptions.push(
     vscode__namespace.commands.registerCommand(SERVICE_COMMAND, () => {
-      void openActions(context);
+      void openActions(context, onStarted);
     })
   );
   if (vscode__namespace.workspace.isTrusted) {
-    void runAutoStart(context);
+    const timer = setTimeout(() => {
+      void runAutoStart(context, onStarted);
+    }, 0);
+    if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
+    context.subscriptions.push({ dispose: () => clearTimeout(timer) });
     return;
   }
   const grant = vscode__namespace.workspace.onDidGrantWorkspaceTrust;
   if (grant) {
     context.subscriptions.push(
       grant(() => {
-        void runAutoStart(context);
+        void runAutoStart(context, onStarted);
       })
     );
   }
 }
-async function runAutoStart(context) {
+async function runAutoStart(context, onStarted) {
   try {
     if (!vscode__namespace.workspace.isTrusted) return;
     const autoStart = autoStartEnabled(vscode__namespace.workspace.getConfiguration("cai").get("autoStart"));
+    if (!autoStart) return;
     const workspace = currentWorkspace(context);
     if (!workspace) return;
     const livePid = readSession$1(workspace) !== void 0;
+    if (livePid) return;
     const foreign = await foreignPath(workspace);
     if (autoStartDecision({ trusted: true, autoStart, workspace, livePid, foreign: foreign !== void 0 }) === "skip") {
       return;
     }
     await startWorkspace(context, workspace);
     refreshHost(context);
+    onStarted?.();
   } catch {
   }
 }
-async function openActions(context) {
+async function openActions(context, onStarted) {
   const workspace = currentWorkspace(context);
   const foreign = latestHostReport(context)?.foreignWorkspace ?? (workspace ? await foreignPath(workspace) : void 0);
   const items = serviceActionItems(Boolean(foreign)).map((action) => ({
@@ -10095,7 +10433,10 @@ async function openActions(context) {
       foreignWorkspace: foreign,
       livePid: workspace ? readSession$1(workspace) !== void 0 : false,
       stop: stopWorkspace,
-      start: (folder2) => startWorkspace(context, folder2),
+      start: async (folder2) => {
+        await startWorkspace(context, folder2);
+        onStarted?.();
+      },
       problems: async () => {
         await vscode__namespace.commands.executeCommand(PROBLEMS_COMMAND);
       },
@@ -10123,12 +10464,18 @@ async function foreignPath(workspace) {
 async function startWorkspace(context, workspace) {
   try {
     await startDetachedCaid(workspace, serveLaunch(context.extensionUri.fsPath, workspace));
+    clearLiveWorkspaceCache();
+    resetPanelSessions();
+    clearProcessCommandsCache();
   } catch {
     void vscode__namespace.window.showInformationMessage("caid did not start. Read .state/logs/caid.log in the workspace.");
   }
 }
 async function stopWorkspace(workspace) {
   const result = await stopManagedCaid(workspace);
+  clearLiveWorkspaceCache();
+  resetPanelSessions();
+  clearProcessCommandsCache();
   return result !== "alive";
 }
 function mcpApi(host) {
@@ -10181,6 +10528,908 @@ function applyStatus(item, report) {
   item.text = report.text;
   item.tooltip = report.tooltip;
   item.accessibilityInformation = { label: report.text };
+}
+const cardAcquirer = {
+  title: "Card acquirer",
+  note_kind: "application",
+  status: "active",
+  summary: "Card acquirer for checkout payments",
+  entity_id: "XYZ-a1b2c3d4-e5f6",
+  related_entity_ids: ["ABC-b2c3d4e5-f6a7"],
+  source_refs: ["https://example.test/notes/card-acquirer"]
+};
+const billingEngine = {
+  title: "Billing engine",
+  note_kind: "application",
+  status: "active",
+  summary: "Ledger for card and bank-transfer payments",
+  entity_id: "BIL-0233a1b2-e5f6",
+  related_entity_ids: [],
+  source_refs: []
+};
+const refundHandling = {
+  title: "Refund handling",
+  note_kind: "capability",
+  status: "active",
+  summary: "",
+  entity_id: "CA-abcdef01-2345",
+  related_entity_ids: [],
+  source_refs: []
+};
+const epicNote = {
+  title: "Epic 0391",
+  note_kind: "epic",
+  status: "active",
+  summary: "Planned checkout epic",
+  entity_id: "EP-c3d4e5f6-a7b8",
+  related_entity_ids: [],
+  source_refs: []
+};
+const settlement = {
+  title: "Settlement run",
+  note_kind: "process",
+  status: "active",
+  summary: "Nightly settlement run",
+  entity_id: "PC-d4e5f6a7-b8c9",
+  related_entity_ids: [],
+  source_refs: []
+};
+const ledgerEntry = {
+  title: "Ledger entry",
+  note_kind: "note",
+  status: "active",
+  summary: "One ledger posting",
+  entity_id: "AP-11111111-2222",
+  related_entity_ids: [],
+  source_refs: []
+};
+const fixtureReport = {
+  problems: [
+    {
+      id: "prefix",
+      level: "error",
+      path: "vault/systems/billing-engine.md",
+      field: "entity_id",
+      rule: "prefix must match the type: BIL-0233a1b2-e5f6 is not a Record id (XYZ)",
+      fixLabel: "Fix prefix",
+      diff: [
+        { sign: "-", text: "entity_id: BIL-0233a1b2-e5f6" },
+        { sign: "+", text: "entity_id: XYZ-f6e5d4c3-b2a1" },
+        { sign: "+", text: "aliases: [BIL-0233a1b2-e5f6]" }
+      ],
+      note: billingEngine
+    },
+    {
+      id: "summary",
+      level: "error",
+      path: "vault/portfolio/refund-handling.md",
+      field: "summary",
+      rule: "required field missing",
+      fixLabel: "Add missing field",
+      diff: [{ sign: "+", text: "summary: Refunds for card and bank-transfer payments" }],
+      note: refundHandling
+    },
+    {
+      id: "duplicate",
+      level: "error",
+      path: "vault/strategy/epic-0391.md",
+      field: "entity_id",
+      rule: "duplicate id: EP-c3d4e5f6-a7b8 is also declared by vault/strategy/epic-0391-copy.md",
+      note: epicNote
+    },
+    {
+      id: "dangling",
+      level: "error",
+      path: "vault/processes/settlement-run.md",
+      field: "entity_id",
+      rule: "dangling entity_id: the id names no entity",
+      note: settlement
+    },
+    {
+      id: "legacy",
+      level: "warning",
+      path: "vault/data/ledger-entry.md",
+      field: "graph_table",
+      rule: "legacy key: the next ingest apply reads it once and removes it",
+      note: ledgerEntry
+    },
+    {
+      id: "unknown",
+      level: "warning",
+      path: "vault/markets/card-acquirer.md",
+      field: "owner",
+      rule: "unknown key: ownership is a graph relation, not a front matter field",
+      note: cardAcquirer
+    }
+  ]
+};
+const node = (id) => ({ kind: "node", id });
+const viewpoint = (id) => ({ kind: "viewpoint", id });
+const healthFixture = {
+  checks: [
+    {
+      id: "note-coverage",
+      title: "Note coverage",
+      detail: "Share of in-scope notes linked to an entity.",
+      score: 88,
+      band: "warn",
+      count: 2,
+      problems: [
+        {
+          text: "NOTE-c1d2e3f4-a5b1 is not linked, not queued, and not ignored.",
+          target: node("NOTE-c1d2e3f4-a5b1")
+        },
+        {
+          text: "NOTE-c1d2e3f4-a5b2 is not linked, not queued, and not ignored.",
+          target: node("NOTE-c1d2e3f4-a5b2")
+        }
+      ]
+    },
+    {
+      id: "front-matter-validity",
+      title: "Front matter validity",
+      detail: "Share of Tier 1 notes that pass validation.",
+      score: 93,
+      band: "warn",
+      count: 2,
+      problems: [
+        {
+          text: "NOTE-d1e2f3a4-b5c1 fails Tier 1 validation.",
+          target: node("NOTE-d1e2f3a4-b5c1")
+        },
+        {
+          text: "NOTE-d1e2f3a4-b5c2 fails Tier 1 validation.",
+          target: node("NOTE-d1e2f3a4-b5c2")
+        }
+      ]
+    },
+    {
+      id: "expectations",
+      title: "Expectations",
+      detail: "Share of nodes that satisfy one expectation.",
+      score: 74,
+      band: "ok",
+      count: 0,
+      problems: []
+    },
+    {
+      id: "question-readiness",
+      title: "Question readiness",
+      detail: "Share of in-scope nodes that satisfy the covering expectations.",
+      score: 62,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "capability-heatmap is below the warn line.",
+          target: viewpoint("capability-heatmap")
+        }
+      ]
+    },
+    {
+      id: "viewpoint-validity",
+      title: "Viewpoint validity",
+      detail: "Saved viewpoints that name a missing part.",
+      score: 80,
+      band: "warn",
+      count: 2,
+      problems: [
+        {
+          text: "orphan-processes names a missing domain.",
+          target: viewpoint("orphan-processes")
+        },
+        {
+          text: "applications-without-capability names a missing measure.",
+          target: viewpoint("applications-without-capability")
+        }
+      ]
+    },
+    {
+      id: "domain-placement",
+      title: "Domain placement",
+      detail: "Share of notes placed in the matching domain.",
+      score: 91,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "NOTE-e1f2a3b4-c5d1 sits under the wrong domain root.",
+          target: node("NOTE-e1f2a3b4-c5d1")
+        }
+      ]
+    },
+    {
+      id: "hierarchy-drift",
+      title: "Hierarchy drift",
+      detail: "Folders whose nesting differs from the hierarchy.",
+      score: 96,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "TM-e1f2a3b4-c5d2 has a folder that differs from the hierarchy.",
+          target: node("TM-e1f2a3b4-c5d2")
+        }
+      ]
+    },
+    {
+      id: "orphan-nodes",
+      title: "Orphan nodes",
+      detail: "Core entity nodes with no edge to another entity.",
+      score: 96,
+      band: "ok",
+      count: 0,
+      problems: []
+    },
+    {
+      id: "dangling-references",
+      title: "Dangling references",
+      detail: "References that point at nothing.",
+      score: 70,
+      band: "fail",
+      count: 4,
+      problems: [
+        {
+          text: "AP-a1b2c3d4-e5f1 points at a missing entity.",
+          target: node("AP-a1b2c3d4-e5f1")
+        },
+        {
+          text: "AP-a1b2c3d4-e5f2 has a connector key that points at nothing.",
+          target: node("AP-a1b2c3d4-e5f2")
+        },
+        {
+          text: "NOTE-a1b2c3d4-e5f3 has a related entity that points at nothing.",
+          target: node("NOTE-a1b2c3d4-e5f3")
+        },
+        {
+          text: "AP-a1b2c3d4-e5f4 has an entity id that points at nothing.",
+          target: node("AP-a1b2c3d4-e5f4")
+        }
+      ]
+    },
+    {
+      id: "edges-missing-evidence",
+      title: "Edges missing evidence",
+      detail: "Core edges with an empty evidence list.",
+      score: 62,
+      band: "fail",
+      count: 4,
+      problems: [
+        {
+          text: "AP-b1c2d3e4-f5a1 has an edge with an empty evidence list.",
+          target: node("AP-b1c2d3e4-f5a1")
+        },
+        {
+          text: "AP-b1c2d3e4-f5a2 has an edge with an empty evidence list.",
+          target: node("AP-b1c2d3e4-f5a2")
+        },
+        {
+          text: "CA-b1c2d3e4-f5a3 has an edge with an empty evidence list.",
+          target: node("CA-b1c2d3e4-f5a3")
+        },
+        {
+          text: "PC-b1c2d3e4-f5a4 has an edge with an empty evidence list.",
+          target: node("PC-b1c2d3e4-f5a4")
+        }
+      ]
+    },
+    {
+      id: "unmapped-relations",
+      title: "Unmapped relations",
+      detail: "Catalog relations with no vocabulary term.",
+      score: 90,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "AP-a2b3c4d5-e6f4 has a relation with no vocabulary term.",
+          target: node("AP-a2b3c4d5-e6f4")
+        }
+      ]
+    },
+    {
+      id: "low-confidence-edges",
+      title: "Low-confidence edges",
+      detail: "Share of core edges below the trusted score.",
+      score: 82,
+      band: "ok",
+      count: 0,
+      problems: []
+    },
+    {
+      id: "cardinality-conflicts",
+      title: "Cardinality conflicts",
+      detail: "Nodes with two current edges where cardinality is one.",
+      score: 88,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "AP-a2b3c4d5-e6f3 has two current edges of a one-cardinality relation.",
+          target: node("AP-a2b3c4d5-e6f3")
+        }
+      ]
+    },
+    {
+      id: "staleness",
+      title: "Staleness",
+      detail: "Core notes not modified within the limit.",
+      score: 88,
+      band: "warn",
+      count: 2,
+      label: "not modified",
+      problems: [
+        {
+          text: "NOTE-f1a2b3c4-d5e1 not modified since 2026-08-01.",
+          target: node("NOTE-f1a2b3c4-d5e1")
+        },
+        {
+          text: "NOTE-f1a2b3c4-d5e2 not modified since 2026-07-12.",
+          target: node("NOTE-f1a2b3c4-d5e2")
+        }
+      ]
+    },
+    {
+      id: "source-freshness",
+      title: "Source freshness",
+      detail: "Time since the last successful sync.",
+      score: 70,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "SRC-f1a2b3c4-d5e3 last synced 2 days ago.",
+          target: node("SRC-f1a2b3c4-d5e3")
+        }
+      ]
+    },
+    {
+      id: "source-link-integrity",
+      title: "Source link integrity",
+      detail: "Linked sources that disappeared.",
+      score: 94,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "SRC-a2b3c4d5-e6f1 disappeared.",
+          target: node("SRC-a2b3c4d5-e6f1")
+        }
+      ]
+    },
+    {
+      id: "duplicate-detection",
+      title: "Duplicate detection",
+      detail: "Core entity pairs with high similarity.",
+      score: 94,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "AP-a2b3c4d5-e6f2 matches another node of the same type.",
+          target: node("AP-a2b3c4d5-e6f2")
+        }
+      ]
+    },
+    {
+      id: "working-duplicates",
+      title: "Working duplicates",
+      detail: "Working nodes that match a core node.",
+      score: 92,
+      band: "ok",
+      count: 0,
+      problems: []
+    },
+    {
+      id: "promotion-backlog",
+      title: "Promotion backlog",
+      detail: "Candidates that wait in the review queue.",
+      score: 85,
+      band: "ok",
+      count: 0,
+      problems: []
+    },
+    {
+      id: "inbox-age",
+      title: "Inbox age",
+      detail: "Files in a watched folder with no decision.",
+      score: 80,
+      band: "warn",
+      count: 1,
+      problems: [
+        {
+          text: "NOTE-a2b3c4d5-e6f5 has no decision and is older than 7 days.",
+          target: node("NOTE-a2b3c4d5-e6f5")
+        }
+      ]
+    },
+    {
+      id: "projection-in-sync",
+      title: "Projection in sync",
+      detail: "Generic rows that match the typed tables.",
+      score: 100,
+      band: "ok",
+      count: 0,
+      problems: []
+    }
+  ]
+};
+function overallScore(checks) {
+  if (checks.length === 0) return 0;
+  const sum = checks.reduce((total, check) => total + check.score, 0);
+  return Math.round(sum / checks.length);
+}
+const CORE_ID = "XYZ-a1b2c3d4-e5f6";
+const FIXTURE_FILES = [
+  {
+    id: "TO BE SORTED/touched-session.md",
+    name: "touched-session.md",
+    path: "TO BE SORTED/touched-session.md",
+    sourceLabel: "Meeting note",
+    domain: "systems",
+    domainTitle: "Systems and applications",
+    type: "Application",
+    folder: "vault/systems/ledger-service/meetings/",
+    link: CORE_ID,
+    method: "content",
+    confidence: 0.55,
+    touched: true,
+    noteId: null,
+    frontMatter: ["title: Session note", `entity_id: ${CORE_ID}`],
+    extracted: [
+      {
+        kind: "Decision",
+        text: "Use gRPC for new ledger APIs",
+        confidence: 0.78,
+        destination: "review queue"
+      }
+    ],
+    evidence: [{ ref: "line 4", text: "Agreed: all new ledger calls go over gRPC." }]
+  },
+  {
+    id: "TO BE SORTED/payments-sync.md",
+    name: "payments-sync.md",
+    path: "TO BE SORTED/payments-sync.md",
+    sourceLabel: "Meeting note",
+    domain: "systems",
+    domainTitle: "Systems and applications",
+    type: "Application",
+    folder: "vault/systems/applications/",
+    link: "APP-b2c3d4e5-f6a7",
+    method: "content",
+    confidence: 0.88,
+    touched: false,
+    noteId: null,
+    frontMatter: ["title: Payments sync", "entity_id: APP-b2c3d4e5-f6a7"],
+    extracted: [
+      {
+        kind: "Edge",
+        text: "Payments Gateway DEPENDS_ON Ledger Service",
+        confidence: 0.82,
+        destination: "review queue"
+      }
+    ],
+    evidence: [{ ref: "line 9", text: "Gateway keeps the synchronous reserve call." }]
+  },
+  {
+    id: "TO BE SORTED/acquirer-renewal.md",
+    name: "acquirer-renewal.md",
+    path: "TO BE SORTED/acquirer-renewal.md",
+    sourceLabel: "Email",
+    domain: "markets",
+    domainTitle: "Customers and markets",
+    type: "Customer",
+    folder: "vault/markets/correspondence/",
+    link: "MEM-c3d4e5f6-a7b8",
+    method: "content",
+    confidence: 0.7,
+    touched: false,
+    noteId: null,
+    frontMatter: ["title: Acquirer renewal", "entity_id: MEM-c3d4e5f6-a7b8"],
+    extracted: [
+      {
+        kind: "Update",
+        text: "Renewal date moved to 15 March",
+        confidence: 0.7,
+        destination: "working memory"
+      }
+    ],
+    evidence: [{ ref: "subject", text: "Acquirer contract renewal" }]
+  },
+  {
+    id: "TO BE SORTED/q1-roadmap-ideas.md",
+    name: "q1-roadmap-ideas.md",
+    path: "TO BE SORTED/q1-roadmap-ideas.md",
+    sourceLabel: "Idea",
+    domain: "strategy",
+    domainTitle: "Strategy and governance",
+    type: "Goal",
+    folder: "vault/TO BE SORTED/",
+    link: "PRC-d4e5f6a7-b8c9",
+    method: "content",
+    confidence: 0.35,
+    touched: false,
+    noteId: null,
+    frontMatter: ["title: Roadmap ideas"],
+    extracted: [
+      {
+        kind: "Idea",
+        text: "Merge the notification services",
+        confidence: 0.43,
+        destination: "working memory"
+      }
+    ],
+    evidence: [{ ref: "content", text: "The note lists ideas and names no entity." }]
+  }
+];
+const FIXTURE_NOTIFICATIONS = [
+  {
+    id: "NT-0142",
+    title: "Inbox classification reported",
+    detail: "Classification reported vault/TO BE SORTED/digital-channels-team-page.md as Team. The action ran at notify. No review item was opened.",
+    kind: "notify",
+    when: "today 09:41",
+    at: "2026-11-25T09:41:00",
+    targets: [{ kind: "file", path: "vault/TO BE SORTED/digital-channels-team-page.md" }]
+  },
+  {
+    id: "NT-0141",
+    title: "Edge written after accept",
+    detail: "The graph stored DEPENDS_ON from AP-0017a1b2-c3d4 to AP-0021e5f6-a7b8. The confidence is 0.82. Note NOTE-9f0e1d2c-3b4a records the gateway. File vault/systems/payments-gateway.md was not edited.",
+    kind: "result",
+    when: "today 09:12",
+    at: "2026-11-25T09:12:00",
+    targets: [
+      { kind: "node", id: "AP-0017a1b2-c3d4" },
+      { kind: "node", id: "AP-0021e5f6-a7b8" },
+      { kind: "note", id: "NOTE-9f0e1d2c-3b4a" }
+    ]
+  },
+  {
+    id: "NT-0138",
+    title: "Session sync finished",
+    detail: "Session sync updated MEM-0142c3d4-e5f6. Session sync updated MEM-0151a2b3-c4d5. The run reported the result. Revert uses the Git commit from that run.",
+    kind: "notify",
+    when: "yesterday 18:02",
+    at: "2026-11-24T18:02:00",
+    targets: [
+      { kind: "node", id: "MEM-0142c3d4-e5f6" },
+      { kind: "node", id: "MEM-0151a2b3-c4d5" }
+    ]
+  },
+  {
+    id: "NT-0133",
+    title: "Viewpoint saved by an agent",
+    detail: "An agent saved model/viewpoints/capability-heatmap.yaml. The depth changed from 1 to 2. The file is already written.",
+    kind: "notify",
+    when: "yesterday 17:22",
+    at: "2026-11-24T17:22:00",
+    targets: [{ kind: "file", path: "model/viewpoints/capability-heatmap.yaml" }]
+  },
+  {
+    id: "NT-0128",
+    title: "Batch batch-0409 applied",
+    detail: "The platform applied batch batch-0409. The batch moved 4 files under vault/systems. Items that still wait stay in the review queue.",
+    kind: "result",
+    when: "9 Nov 08:06",
+    at: "2026-11-09T08:06:00",
+    targets: [{ kind: "file", path: "vault/systems" }]
+  }
+];
+const FIXTURE_ITEMS$1 = [
+  {
+    id: "edge:EDG-a1b2c3d4-e5f6",
+    kind: "edge",
+    target_id: "EDG-a1b2c3d4-e5f6",
+    confidence: 0.58,
+    evidence: ["vault/systems/payments-gateway.md: The gateway calls the ledger."],
+    cross_domain: true,
+    title: "XYZ-a1b2c3d4-e5f6 DEPENDS_ON SRV-b2c3d4e5-f6a7",
+    path: null,
+    proposal: {
+      type: "DEPENDS_ON",
+      from: "XYZ-a1b2c3d4-e5f6",
+      to: "SRV-b2c3d4e5-f6a7",
+      domain: "systems"
+    }
+  },
+  {
+    id: "edge:EDG-c3d4e5f6-a7b8",
+    kind: "edge",
+    target_id: "EDG-c3d4e5f6-a7b8",
+    confidence: 0.66,
+    evidence: ["vault/systems/billing-engine.md: The host is the new cluster."],
+    cross_domain: false,
+    title: "Billing engine HOSTED_ON APP-c3d4e5f6-a7b8",
+    path: null,
+    proposal: {
+      type: "HOSTED_ON",
+      from: "APP-d4e5f6a7-b8c9",
+      to: "APP-c3d4e5f6-a7b8",
+      supersedes: "EDG-d4e5f6a7-b8c9",
+      domain: "systems"
+    }
+  },
+  {
+    id: "note:NOTE-e5f6a7b8-c9d0",
+    kind: "unlinked_note",
+    target_id: "NOTE-e5f6a7b8-c9d0",
+    confidence: null,
+    evidence: ["inbox/loose-note.md: The note names no entity."],
+    cross_domain: false,
+    title: "Loose note",
+    path: "inbox/loose-note.md",
+    proposal: { domain: "systems" }
+  },
+  {
+    id: "unclassified:NOTE-f6a7b8c9-d0e1",
+    kind: "unclassified",
+    target_id: "NOTE-f6a7b8c9-d0e1",
+    confidence: 0.35,
+    evidence: ["inbox/q1-roadmap-ideas.md: The note has no domain above the floor."],
+    cross_domain: false,
+    title: "Roadmap ideas",
+    path: "inbox/q1-roadmap-ideas.md",
+    proposal: { domain: "strategy" }
+  },
+  {
+    id: "ambiguous:NOTE-a7b8c9d0-e1f2",
+    kind: "ambiguous",
+    target_id: "NOTE-a7b8c9d0-e1f2",
+    confidence: 0.62,
+    evidence: ["inbox/chargeback.md: The text fits a process and a capability."],
+    cross_domain: false,
+    title: "Chargeback workflow",
+    path: "inbox/chargeback.md",
+    proposal: {
+      domain: "processes",
+      type: "Process",
+      confidence: 0.62,
+      candidates: [
+        { domain: "processes", confidence: 0.62 },
+        { domain: "portfolio", confidence: 0.38 }
+      ]
+    }
+  },
+  {
+    id: "promotion:MEM-b8c9d0e1-f2a3",
+    kind: "promotion",
+    target_id: "MEM-b8c9d0e1-f2a3",
+    confidence: 0.71,
+    evidence: ["vault/processes/settlement-run.md: Settlement runs at 02:00."],
+    cross_domain: false,
+    title: "Settlement runs nightly",
+    path: null,
+    proposal: { type: "ProcessStep", confidence: 0.71, domain: "processes", by: "session recorder" }
+  },
+  {
+    id: "merge:MEM-c9d0e1f2-a3b4",
+    kind: "merge",
+    target_id: "MEM-c9d0e1f2-a3b4",
+    confidence: 0.93,
+    evidence: ["APP-d0e1f2a3-b4c5: Customer portal already exists."],
+    cross_domain: false,
+    title: "Client portal matches APP-d0e1f2a3-b4c5",
+    path: null,
+    proposal: { into: "APP-d0e1f2a3-b4c5", similarity: 0.93, domain: "systems", by: "resolver" }
+  },
+  {
+    id: "model:MEM-e1f2a3b4-c5d6",
+    kind: "model_proposal",
+    target_id: "MEM-e1f2a3b4-c5d6",
+    confidence: 0.72,
+    evidence: ["vault/markets/acquirer-onboarding.md: Four notes fit no type."],
+    cross_domain: false,
+    title: "New type Partner",
+    path: null,
+    proposal: {
+      id: "proposal-partner",
+      domain: "markets",
+      by: "classifier",
+      types: [{ action: "add", name: "Partner", prefix: "PTN", domain: "markets", label: "Partner" }],
+      relations: [{ action: "add", type: "WORKS_WITH", vocabulary: "association" }]
+    }
+  },
+  {
+    id: "realization:APP-f2a3b4c5-d6e7",
+    kind: "realization",
+    target_id: "APP-f2a3b4c5-d6e7",
+    confidence: 0.9,
+    evidence: ["APP-f2a3b4c5-d6e7: The target element is live."],
+    cross_domain: false,
+    title: "Fraud scoring APP-f2a3b4c5-d6e7 is live",
+    path: null,
+    proposal: { domain: "systems", type: "Application", by: "connector" }
+  }
+];
+const heatmap = {
+  id: "capability-heatmap",
+  title: "Capability heatmap",
+  question: "Which capabilities are thinly supported?",
+  domains: ["portfolio", "systems"],
+  types: ["Capability"],
+  relations: ["SUPPORTED_BY"],
+  depth: 2,
+  state: "baseline",
+  layer: "core",
+  where: "status: active",
+  layout: "heatmap",
+  groupBy: "parent",
+  measure: "count(SUPPORTED_BY)",
+  origin: "user",
+  draft: false,
+  positions: {}
+};
+const apps = {
+  id: "apps-without-capability",
+  title: "Applications without a capability",
+  question: "Which applications support no capability?",
+  domains: ["systems", "portfolio"],
+  types: ["Application"],
+  relations: ["SUPPORTED_BY"],
+  depth: 1,
+  state: "baseline",
+  layer: "core",
+  where: "measure: 0",
+  layout: "list",
+  groupBy: "none",
+  measure: "count(SUPPORTED_BY)",
+  origin: "agent",
+  draft: false,
+  positions: {}
+};
+const payments = {
+  id: "payments-dependency-graph",
+  title: "Payments dependency graph",
+  question: "What does the payments stack depend on, today and planned?",
+  domains: ["systems"],
+  types: ["Application"],
+  relations: ["DEPENDS_ON"],
+  depth: 1,
+  state: "both",
+  layer: "core",
+  where: "status: active",
+  layout: "diagram",
+  groupBy: "none",
+  measure: "count(DEPENDS_ON)",
+  origin: "user",
+  draft: false,
+  positions: { "AP-4040": [12, 12] }
+};
+const dashboard = {
+  id: "portfolio-dashboard",
+  title: "Portfolio dashboard",
+  question: "",
+  domains: ["portfolio"],
+  types: ["Capability"],
+  relations: ["PART_OF_PORTFOLIO"],
+  depth: 2,
+  state: "baseline",
+  layer: "core",
+  where: "",
+  layout: "tree",
+  groupBy: "none",
+  measure: "count(PART_OF_PORTFOLIO)",
+  origin: "default",
+  draft: false,
+  positions: {}
+};
+const fixtureBundle = {
+  viewpoints: [heatmap, apps, payments, dashboard]
+};
+const FIXTURE_ITEMS = [
+  {
+    id: "MEM-a15f0c01-e5f6",
+    title: "Settlement batch fails when FX rates are stale",
+    label: "fact",
+    priority: 0.92,
+    useCount: 9,
+    lastSeen: "2026-11-23",
+    evidence: ["vault/processes/settlement-run.md", "session/2026-11-09", "confluence/OPS/runbook-settlement"],
+    proposed: false
+  },
+  {
+    id: "MEM-b14a0200-e5f6",
+    title: "Settlement runs nightly at 02:00",
+    label: "fact",
+    priority: 0.88,
+    useCount: 7,
+    lastSeen: "2026-11-25",
+    evidence: ["session/2026-11-09", "confluence/OPS/runbook-settlement", "vault/processes/settlement-run.md"],
+    proposed: false
+  },
+  {
+    id: "MEM-c1390002-e5f6",
+    title: "Ledger team prefers gRPC for new internal APIs",
+    label: "preference",
+    priority: 0.74,
+    useCount: 5,
+    lastSeen: "2026-11-19",
+    evidence: ["vault/meetings/ledger-team.md", "session/2026-11-12"],
+    proposed: false
+  },
+  {
+    id: "MEM-d1330001-e5f6",
+    title: "Vendor contract renewal for the card acquirer in Q2",
+    label: "fact",
+    priority: 0.61,
+    useCount: 3,
+    lastSeen: "2026-11-04",
+    evidence: ["session/2026-11-12"],
+    proposed: false
+  },
+  {
+    id: "MEM-e1270003-e5f6",
+    title: "Idea: merge the Notifications service and the Alerts service",
+    label: "idea",
+    priority: 0.43,
+    useCount: 2,
+    lastSeen: "2026-10-21",
+    evidence: ["session/2026-10-21"],
+    proposed: false
+  },
+  {
+    id: "MEM-f1180004-e5f6",
+    title: "Who owns the payments pager rotation?",
+    label: "question",
+    priority: 0.31,
+    useCount: 1,
+    lastSeen: "2026-09-23",
+    evidence: [],
+    proposed: false
+  },
+  {
+    id: "MEM-010200aa-e5f6",
+    title: "Old Jenkins pipeline naming scheme",
+    label: "preference",
+    priority: 0.14,
+    useCount: 0,
+    lastSeen: "2026-06-25",
+    evidence: [],
+    proposed: false
+  }
+];
+function defaultWorkspace() {
+  return {
+    name: "payments-platform",
+    path: "~/work/payments-platform",
+    branch: "main"
+  };
+}
+function defaultDomains() {
+  return fixtureBundle$1().domains.map((domain2) => ({
+    id: domain2.id,
+    title: domain2.title
+  }));
+}
+function defaultViewpoints() {
+  return fixtureBundle.viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent").map((vp) => {
+    const tag = vp.draft ? "draft" : vp.origin === "agent" ? "agent" : vp.state === "target" ? "target" : void 0;
+    return tag ? { id: vp.id, title: vp.title, tag } : { id: vp.id, title: vp.title };
+  });
+}
+function defaultBadges() {
+  return {
+    ingest: FIXTURE_FILES.length,
+    review: FIXTURE_ITEMS$1.length,
+    notifications: FIXTURE_NOTIFICATIONS.length,
+    workingMemory: FIXTURE_ITEMS.length,
+    frontMatter: fixtureReport.problems.length,
+    health: overallScore(healthFixture.checks)
+  };
+}
+function defaultSidebarState() {
+  return {
+    workspace: defaultWorkspace(),
+    domains: defaultDomains(),
+    viewpoints: defaultViewpoints(),
+    badges: defaultBadges()
+  };
+}
+function isSidebarToHostMessage(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const type = value.type;
+  return type === "cai-sidebar-ready" || type === "cai-sidebar-open" || type === "cai-sidebar-switch-workspace" || type === "cai-sidebar-create-viewpoint";
 }
 function asRecord(value) {
   return typeof value === "object" && value !== null ? value : void 0;
@@ -10237,157 +11486,280 @@ function parseBundle(value) {
   }
   return { domains, types, relations, nodes: [], links: [] };
 }
-function groupNodes() {
-  return SHELL_GROUPS.map((group) => ({
-    kind: "group",
-    id: group.id,
-    label: group.label
-  }));
-}
-function entryNodes(groupId) {
-  const group = SHELL_GROUPS.find((item) => item.id === groupId);
-  if (!group) {
-    return [];
+const REFRESH_COOLDOWN_MS = 2e3;
+function readGitBranch(workspacePath) {
+  try {
+    const head = node_fs.readFileSync(node_path.join(workspacePath, ".git", "HEAD"), "utf8").trim();
+    const prefix = "ref: refs/heads/";
+    if (head.startsWith(prefix)) return head.slice(prefix.length);
+    return head.length >= 7 ? head.slice(0, 7) : void 0;
+  } catch {
+    return void 0;
   }
-  return group.entries.map((entry) => ({
-    kind: "entry",
-    id: entry.id,
-    label: entry.label,
-    viewId: entry.viewId,
-    enabled: entry.enabled
-  }));
 }
-function treeItemId(node2) {
-  return `${node2.kind}:${node2.id}`;
+function listCount(body) {
+  if (Array.isArray(body)) return body.length;
+  if (typeof body === "object" && body !== null && Array.isArray(body.items)) {
+    return body.items.length;
+  }
+  return void 0;
 }
-const PANEL_ERROR = {
-  kind: "entry",
-  id: "panel-error",
-  label: "The side panel could not load.",
-  enabled: false
-};
-function sameEntries(left, right) {
-  if (left.length !== right.length) return false;
-  return left.every((item, index) => item.id === right[index]?.id && item.label === right[index]?.label);
+function workspaceField(body, key) {
+  if (typeof body !== "object" || body === null) return void 0;
+  const value = body[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 }
-function liveDomainEntries(domains) {
-  const vocabulary2 = entryNodes("domains").filter((entry) => entry.viewId !== "domains");
-  const items = domains.map((domain2) => ({
-    kind: "entry",
-    id: domain2.id,
-    label: domain2.title || domain2.id,
-    viewId: "domains",
-    enabled: true
-  }));
-  return [...items, ...vocabulary2];
-}
-class StudioTreeProvider {
-  constructor(starts) {
+class StudioSidebarProvider {
+  constructor(context, starts) {
+    this.context = context;
     this.starts = starts;
-    this.pending = this.load(++this.generation);
-  }
-  starts;
-  entries = entryNodes("domains");
-  generation = 0;
-  pending;
-  listeners = /* @__PURE__ */ new Set();
-  onDidChangeTreeData = (listener) => {
-    const run = () => listener();
-    this.listeners.add(run);
-    return {
-      dispose: () => {
-        this.listeners.delete(run);
-      }
+    const openPath = this.findOpenWorkspace();
+    this.state = {
+      ...defaultSidebarState(),
+      workspace: openPath ? { name: node_path.basename(openPath), path: openPath, branch: readGitBranch(openPath) } : defaultWorkspace(),
+      activeId: getActivePanelId()
     };
-  };
-  /** Read GET /model once. A later domain tab reads it again. */
+    const timer = setTimeout(() => {
+      void this.refresh();
+    }, 0);
+    if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
+  }
+  context;
+  starts;
+  view;
+  state;
+  generation = 0;
+  inFlight;
+  lastRefreshAt = 0;
+  getState() {
+    return this.state;
+  }
+  setActive(activeId) {
+    if (this.state.activeId === activeId) return;
+    this.state = { ...this.state, activeId };
+    this.postState();
+  }
   refreshDomains() {
-    this.pending = this.load(++this.generation);
+    void this.refresh();
   }
-  fire() {
-    for (const listener of this.listeners) listener();
+  repaint() {
+    if (this.view) this.paint(this.view);
   }
-  async load(generation) {
-    let next;
+  updateAccent(accent) {
+    if (!this.view) return;
+    try {
+      void this.view.webview.postMessage({ type: "cai-accent", accent });
+    } catch {
+    }
+  }
+  refresh() {
+    if (this.inFlight) return this.inFlight;
+    const run = this.runRefresh().finally(() => {
+      if (this.inFlight === run) this.inFlight = void 0;
+      this.lastRefreshAt = Date.now();
+    });
+    this.inFlight = run;
+    return run;
+  }
+  async runRefresh() {
+    const generation = ++this.generation;
     try {
       const session = await connectedCaid(this.starts, activeEditorPath());
       if (generation !== this.generation) return;
-      if (!session) return;
-      const result = await forwardCaidCall(session, "GET", "/model", void 0);
-      if (generation !== this.generation) return;
-      if (result.down || result.status !== 200) return;
-      next = liveDomainEntries(parseBundle(result.body).domains);
-    } catch {
-      return;
-    }
-    if (!next || generation !== this.generation || sameEntries(this.entries, next)) return;
-    this.entries = next;
-    queueMicrotask(() => this.fire());
-  }
-  async getChildren(element) {
-    try {
-      if (!element) {
-        return groupNodes();
+      if (!session) {
+        const openPath = this.findOpenWorkspace();
+        const workspace = openPath ? { name: node_path.basename(openPath), path: openPath, branch: readGitBranch(openPath) } : defaultWorkspace();
+        this.state = {
+          ...this.state,
+          workspace,
+          domains: defaultDomains(),
+          badges: defaultBadges()
+        };
+        this.postState();
+        return;
       }
-      if (element.kind === "group") {
-        if (element.id === "domains") {
-          await this.pending;
-          return this.entries;
-        }
-        return entryNodes(element.id);
-      }
-      return [];
+      this.state = {
+        ...this.state,
+        workspace: {
+          name: session.name,
+          path: session.path,
+          branch: readGitBranch(session.path)
+        },
+        badges: {}
+      };
+      this.postState();
+      const updateBadge = (key, count) => {
+        if (generation !== this.generation || count === void 0) return;
+        this.state = {
+          ...this.state,
+          badges: { ...this.state.badges, [key]: count }
+        };
+        this.postState();
+      };
+      const workspaceTask = forwardCaidCall(session, "GET", "/workspace", void 0).then((res) => {
+        if (generation !== this.generation || res.kind !== "ok") return;
+        const wsName = workspaceField(res.body, "name") ?? session.name;
+        const wsPath = workspaceField(res.body, "path") ?? session.path;
+        this.state = {
+          ...this.state,
+          workspace: {
+            name: wsName,
+            path: wsPath,
+            branch: readGitBranch(wsPath)
+          }
+        };
+        this.postState();
+      });
+      const modelTask = forwardCaidCall(session, "GET", "/model", void 0).then((res) => {
+        if (generation !== this.generation || res.kind !== "ok") return;
+        const parsed = parseBundle(res.body).domains;
+        const domains = parsed.map((domain2) => ({
+          id: domain2.id,
+          title: domain2.title || domain2.id
+        }));
+        this.state = { ...this.state, domains };
+        this.postState();
+      });
+      const ingestTask = forwardCaidCall(session, "GET", "/ingest/items", void 0).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("ingest", listCount(res.body));
+      });
+      const notificationsTask = forwardCaidCall(session, "GET", "/notifications", void 0).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("notifications", listCount(res.body));
+      });
+      const reviewTask = forwardCaidCall(session, "GET", "/review", void 0).then((res) => {
+        if (res.kind !== "ok") return;
+        updateBadge("review", listCount(res.body));
+      });
+      await Promise.allSettled([workspaceTask, modelTask, ingestTask, notificationsTask, reviewTask]);
     } catch {
-      return [PANEL_ERROR];
     }
   }
-  getTreeItem(node2) {
-    try {
-      return treeItem(node2);
-    } catch {
-      return treeItem(PANEL_ERROR);
-    }
-  }
-}
-function treeItem(node2) {
-  if (node2.kind === "group") {
-    const item2 = new vscode__namespace.TreeItem(node2.label, vscode__namespace.TreeItemCollapsibleState.Expanded);
-    item2.contextValue = "cai.group";
-    item2.id = treeItemId(node2);
-    return item2;
-  }
-  const item = new vscode__namespace.TreeItem(node2.label, vscode__namespace.TreeItemCollapsibleState.None);
-  item.id = treeItemId(node2);
-  if (node2.enabled && node2.viewId) {
-    item.contextValue = "cai.view";
-    item.command = {
-      command: "cai.openView",
-      title: node2.label,
-      arguments: openViewArguments(
-        node2.viewId,
-        node2.viewId === "domains" ? node2.id : void 0,
-        node2.viewId === "domains" ? node2.label : void 0
-      )
+  resolveWebviewView(webviewView) {
+    this.view = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [this.context.extensionUri]
     };
-  } else {
-    item.contextValue = "cai.disabled";
-    item.description = "Phase 4";
+    this.paint(webviewView);
+    const listener = webviewView.webview.onDidReceiveMessage((message) => {
+      if (!isSidebarToHostMessage(message)) return;
+      if (message.type === "cai-sidebar-ready") {
+        this.postState();
+        if (!this.inFlight && Date.now() - this.lastRefreshAt > REFRESH_COOLDOWN_MS) {
+          void this.refresh();
+        }
+        return;
+      }
+      if (message.type === "cai-sidebar-switch-workspace") {
+        void vscode__namespace.commands.executeCommand(COMMANDS.switchWorkspace);
+        return;
+      }
+      if (message.type === "cai-sidebar-create-viewpoint") {
+        openStudioView(this.context, "viewpoints", void 0, void 0, CREATE_VIEWPOINT_FILTER);
+        return;
+      }
+      if (message.type === "cai-sidebar-open") {
+        openStudioView(
+          this.context,
+          message.viewId,
+          message.domainId,
+          message.domainTitle,
+          message.filter
+        );
+        if (message.viewId === "domains") this.refreshDomains();
+      }
+    });
+    this.context.subscriptions.push(listener);
+    webviewView.onDidDispose?.(() => {
+      if (this.view === webviewView) this.view = void 0;
+      listener.dispose();
+    });
+    this.postState();
   }
-  return item;
+  findOpenWorkspace() {
+    try {
+      return locateOpenWorkspace(this.starts, activeEditorPath());
+    } catch {
+      return void 0;
+    }
+  }
+  paint(webviewView) {
+    try {
+      const css = webviewView.webview.asWebviewUri(
+        vscode__namespace.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.css")
+      );
+      const script = webviewView.webview.asWebviewUri(
+        vscode__namespace.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.js")
+      );
+      const setting = vscode__namespace.workspace.getConfiguration().get("studio.highlight_color");
+      webviewView.webview.html = webviewDocument({
+        title: "Studio",
+        viewId: "sidebar",
+        body: "",
+        cssHref: css.toString(),
+        scriptHref: script.toString(),
+        cspSource: webviewView.webview.cspSource,
+        accent: accentColor(setting),
+        initialState: this.state
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The side panel could not load.";
+      webviewView.webview.html = viewErrorDocument({
+        title: "Studio",
+        message,
+        cspSource: webviewView.webview.cspSource
+      });
+    }
+  }
+  postState() {
+    if (!this.view) return;
+    try {
+      void this.view.webview.postMessage({ type: "cai-sidebar-state", state: this.state });
+    } catch {
+    }
+  }
 }
-function registerTree(context) {
+function registerSidebar(context) {
   const starts = (vscode__namespace.workspace.workspaceFolders ?? []).map((folder2) => folder2.uri.fsPath);
-  const provider = new StudioTreeProvider(starts);
-  context.subscriptions.push(vscode__namespace.window.registerTreeDataProvider(TREE_VIEW_ID, provider));
+  const provider = new StudioSidebarProvider(context, starts);
+  context.subscriptions.push(
+    vscode__namespace.window.registerWebviewViewProvider(TREE_VIEW_ID, provider, {
+      webviewOptions: { retainContextWhenHidden: true }
+    })
+  );
+  const stopListening = onActivePanelChange((activeId) => provider.setActive(activeId));
+  context.subscriptions.push({ dispose: stopListening });
+  let wasRunning = false;
+  if (typeof bindHost === "function") {
+    bindHost(context, (report) => {
+      const running = report.caidState === "running";
+      if (running && !wasRunning) {
+        void provider.refresh();
+      }
+      wasRunning = running;
+    });
+  }
   return provider;
 }
 function activate(context) {
-  const tree = registerTree(context);
-  registerCommands(context, tree);
+  const sidebar = registerSidebar(context);
+  registerCommands(context, sidebar);
+  if (typeof vscode__namespace.workspace.onDidChangeConfiguration === "function") {
+    context.subscriptions.push(
+      vscode__namespace.workspace.onDidChangeConfiguration((event) => {
+        if (!event.affectsConfiguration("studio.highlight_color")) return;
+        const setting = vscode__namespace.workspace.getConfiguration().get("studio.highlight_color");
+        const accent = accentColor(setting);
+        sidebar.updateAccent(accent);
+        broadcastAccent(accent);
+      })
+    );
+  }
   safeRegister(() => registerStatusBar(context));
-  safeRegister(() => registerDiagnostics(context));
   safeRegister(() => registerMcp(context));
-  safeRegister(() => registerLifecycle(context));
+  safeRegister(() => registerLifecycle(context, () => void sidebar.refresh()));
 }
 function safeRegister(register) {
   try {

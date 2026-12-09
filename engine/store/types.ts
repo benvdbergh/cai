@@ -131,15 +131,26 @@ export interface EdgeFilter {
   state?: State;
   /** True: only edges with an empty `valid_to`. */
   current?: boolean;
+  /** Leave out edges with these statuses. */
+  excludeStatus?: string[];
+  /** Only edges with null confidence or confidence strictly below this value. */
+  belowConfidence?: number;
+  /** Only edges with numeric confidence at or above this value. */
+  minConfidence?: number;
 }
 
 export interface NodeFilter {
   layer?: Layer;
   kind?: NodeKind;
+  state?: State;
   /** Case-insensitive exact match on the title or one of the aliases. */
   name?: string;
   /** Leave out nodes with these statuses. */
   excludeStatus?: string[];
+  /** True: only nodes with no current non-rejected outgoing DESCRIBES edge in core. */
+  unlinked?: boolean;
+  /** Fast substring pre-filter on serialized `props`: keep rows containing at least one token. */
+  propsContainsAny?: string[];
 }
 
 export interface ChunkInput {

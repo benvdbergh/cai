@@ -387,4 +387,10 @@ describe("Viewpoints view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Payments dependency graph" }));
     expect(document.querySelector('[data-id="AP-4040"]')).toBeNull();
   });
+
+  it("opens directly in create mode when initialId is __new__", async () => {
+    render(<View initialId="__new__" />);
+    expect(await screen.findByRole("region", { name: "Query" })).toBeTruthy();
+    expect(screen.getByRole("article", { name: "New viewpoint" }).getAttribute("data-draft")).toBe("true");
+  });
 });

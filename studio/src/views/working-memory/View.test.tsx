@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { CaidUnreachableError } from "../../caid/browser.ts";
 import type { CaidCall } from "./caid.ts";
 import { UNUSED_PREFERENCE } from "./fixture.ts";
 import { View } from "./View.tsx";
@@ -40,7 +41,7 @@ describe("Working memory view", () => {
 
   it("shows the fixture when the probe cannot reach caid", async () => {
     // covers: AC-040.1
-    const call: CaidCall = () => Promise.reject(new TypeError("Failed to fetch"));
+    const call: CaidCall = () => Promise.reject(new CaidUnreachableError("caid is down"));
     render(<View connection="probe" call={call} />);
     expect(await screen.findByText(TOP_ITEM)).toBeTruthy();
     expect(screen.getByText("caid is down. The rows are fixture data.")).toBeTruthy();

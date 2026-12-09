@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { openNodeNote, openVaultNote } from "../../caid/browser.ts";
-import { Card, DiffBlock, Notice, Page, Segmented, Toolbar } from "../../ui/kit/index.tsx";
+import { Card, DiffBlock, Notice, Page, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { FIXTURE } from "./fixture.ts";
 import "./completeness.css";
@@ -144,7 +144,7 @@ export function View({
       />
     );
   }
-  return <Screen report={data} domainId={domainId} onJump={onJump} />;
+  return <Screen report={data} domainId={domainId} onJump={onJump} isSample={report === undefined} />;
 }
 
 export default View;
@@ -153,6 +153,7 @@ function Screen(props: {
   report: CompletenessReport;
   domainId?: string;
   onJump?: (target: JumpTarget) => void;
+  isSample: boolean;
 }): ReactElement {
   const { report, onJump } = props;
   const counts = headlines(report);
@@ -185,6 +186,7 @@ function Screen(props: {
           />
         }
       >
+      {props.isSample ? <SampleNotice>No route computes completeness.</SampleNotice> : null}
       <div className="completeness-kpis">
         <div className="completeness-kpi" role="group" aria-label="Expectations met">
           <Card>
@@ -220,7 +222,6 @@ function Screen(props: {
         <span>Layer: core</span>
         <span>State: baseline</span>
         <span>Proposed edges: not counted</span>
-        <span>Sample workspace</span>
         <YamlLink file={report.expectationsFile} onJump={onJump} />
         {domainFilter !== "all" ? <span>Domain: {domains.get(domainFilter)?.title}</span> : null}
       </div>

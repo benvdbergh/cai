@@ -164,6 +164,7 @@ describe("FEAT-016 on caid", () => {
       ["ingest.items.paste", { text: "Sort this note.\n" }],
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
+      ["notifications.list", {}],
       ["model.propose", {}],
       ["model.apply", { id: proposalId }],
     ];

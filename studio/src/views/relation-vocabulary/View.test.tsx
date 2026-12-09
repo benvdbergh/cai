@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { CaidUnreachableError } from "../../caid/browser.ts";
 import type { CaidCall } from "./caid.ts";
 import { DEFAULT_NODE } from "./fixture.ts";
 import { View } from "./View.tsx";
@@ -75,13 +76,27 @@ describe("Relation vocabulary view", () => {
 
   it("shows fixture impact and a dashed target when caid is down", async () => {
     // covers: AC-036.25
-    const call: CaidCall = () => Promise.reject(new TypeError("Failed to fetch"));
+    const call: CaidCall = () => Promise.reject(new CaidUnreachableError("caid is down"));
     render(<View connection="probe" call={call} />);
     expect(await screen.findByText("Realtime Rails")).toBeTruthy();
     expect(screen.getByText("caid is down. The rows are fixture data.")).toBeTruthy();
     const row = screen.getByText("Realtime Rails").closest("li");
     expect(row?.getAttribute("data-state")).toBe("target");
     expect((row as HTMLElement).style.outline).toContain("dashed");
+  });
+
+  it("keeps live catalog intact when impact query fails", async () => {
+    const call: CaidCall = async (method, path) => {
+      if (method === "GET" && path === "/model") return TERM_MODEL;
+      throw new CaidUnreachableError("impact call failed");
+    };
+    render(<View connection="probe" call={call} />);
+    expect((await screen.findAllByText("composition")).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Impact node"), { target: { value: DEFAULT_NODE } });
+    fireEvent.click(screen.getByRole("button", { name: "Run impact" }));
+    expect(await screen.findByText("impact call failed")).toBeTruthy();
+    expect(screen.queryByText("caid is down. The rows are fixture data.")).toBeNull();
+    expect(screen.queryByText("Realtime Rails")).toBeNull();
   });
 
   it("says when no relation is unmapped", async () => {

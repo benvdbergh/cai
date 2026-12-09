@@ -5,6 +5,7 @@ export {
   type DecideResult,
   checkReviewDecision,
   decideReviewItem,
+  kindFromReviewId,
   listReviewItems,
   REVIEW_DECISIONS,
   REVIEW_KINDS,

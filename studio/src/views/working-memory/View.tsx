@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { Meter, Notice, Page as StudioPage, Pill, Toolbar } from "../../ui/kit/index.tsx";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Meter, Notice, OfflineFixtureNotice, Page as StudioPage, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import "./view.css";
 import {
   browserCall,
   edgesFromNode,
   errorText,
-  isCaidDown,
   readPromote,
   readRemember,
   type CaidCall,
@@ -32,19 +32,14 @@ export interface ViewProps {
   /** A caller for tests. The extension host forwards the call when this is omitted. */
   call?: CaidCall;
   /** `offline` skips the probe. Tests use `live` with a caller. */
-  connection?: "probe" | "offline" | "live";
+  connection?: ConnectionMode;
   /** Configured level for promotion. The default is propose. */
   promoteLevel?: string;
 }
 
-type Source = "fixture" | "live";
-
-interface Page {
-  status: "loading" | "ready" | "error";
-  source: Source;
+interface WorkingData {
   items: WorkingItem[];
   edges: WorkingEdge[];
-  detail: string;
 }
 
 interface Draft {
@@ -54,13 +49,6 @@ interface Draft {
 
 function autonomyLevel(value: string | undefined): AutonomyLevel {
   return AUTONOMY_LEVELS.includes(value as AutonomyLevel) ? (value as AutonomyLevel) : "propose";
-}
-
-function initialPage(connection: ViewProps["connection"]): Page {
-  if (connection === "offline") {
-    return { status: "ready", source: "fixture", items: fixtureItems(), edges: fixtureEdges(), detail: "" };
-  }
-  return { status: "loading", source: "live", items: [], edges: [], detail: "" };
 }
 
 function priorityText(priority: number | null): string {
@@ -73,8 +61,20 @@ function priorityTone(priority: number | null): "ok" | "warn" {
 
 export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
   const level = autonomyLevel(promoteLevel);
-  const [retry, setRetry] = useState(0);
-  const [page, setPage] = useState<Page>(() => initialPage(connection));
+  const fixture = useMemo<WorkingData>(() => ({ items: fixtureItems(), edges: fixtureEdges() }), []);
+  const loadWorkspace = useCallback(async (run: CaidCall): Promise<WorkingData> => {
+    await run("GET", "/workspace");
+    return { items: [], edges: [] };
+  }, []);
+  const loaded = useCaidLoad<WorkingData>({
+    connection,
+    call,
+    load: loadWorkspace,
+    fixture,
+  });
+
+  const [items, setItems] = useState<WorkingItem[]>(() => (connection === "offline" ? fixture.items : []));
+  const [edges, setEdges] = useState<WorkingEdge[]>(() => (connection === "offline" ? fixture.edges : []));
   const [title, setTitle] = useState("");
   const [label, setLabel] = useState("");
   const [relation, setRelation] = useState("");
@@ -86,29 +86,12 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (connection === "offline") return;
-    let cancel = false;
-    const run = call ?? browserCall;
-    setPage((current) => ({ ...current, status: "loading", detail: "" }));
-    run("GET", "/workspace")
-      .then(() => {
-        if (cancel) return;
-        setPage({ status: "ready", source: "live", items: [], edges: [], detail: "" });
-      })
-      .catch((error: unknown) => {
-        if (cancel) return;
-        if (isCaidDown(error)) {
-          setPage({ status: "ready", source: "fixture", items: fixtureItems(), edges: fixtureEdges(), detail: "" });
-          return;
-        }
-        setPage({ status: "error", source: "live", items: [], edges: [], detail: errorText(error) });
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [call, connection, retry]);
+    if (loaded.status !== "ready") return;
+    setItems(loaded.data.items);
+    setEdges(loaded.data.edges);
+  }, [loaded.data, loaded.source, loaded.status]);
 
-  const ranked = rankItems(page.items);
+  const ranked = rankItems(items);
 
   async function onAdd() {
     const nextTitle = title.trim();
@@ -123,8 +106,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
       setNotice("Enter a relation and a target node.");
       return;
     }
-    if (page.source === "fixture") {
-      const seq = page.items.length + 1;
+    if (loaded.source === "fixture") {
+      const seq = items.length + 1;
       const id = localId("MEM", seq);
       const item: WorkingItem = {
         id,
@@ -136,9 +119,9 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
         evidence: [],
         proposed: false,
       };
-      const edges = [...page.edges];
+      const nextEdges = [...edges];
       if (nextRelation !== "" && nextTarget !== "") {
-        edges.push({
+        nextEdges.push({
           id: localId("EDG", seq),
           fromId: id,
           fromTitle: nextTitle,
@@ -148,7 +131,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
           evidence: "",
         });
       }
-      setPage({ ...page, items: [...page.items, item], edges });
+      setItems([...items, item]);
+      setEdges(nextEdges);
       setTitle("");
       setLabel("");
       setRelation("");
@@ -178,11 +162,11 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
         setLabel("");
         return;
       }
-      let edges = page.edges;
+      let nextEdges = edges;
       try {
         const detail = await run("GET", `/node/${encodeURIComponent(result.node_id)}?include_working=true`);
         const mapped = edgesFromNode(result.node_id, nextTitle, detail);
-        if (mapped.length > 0) edges = [...page.edges, ...mapped];
+        if (mapped.length > 0) nextEdges = [...edges, ...mapped];
       } catch {
         // The item still shows. GET /node did not return edges.
       }
@@ -196,7 +180,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
         evidence: [],
         proposed: false,
       };
-      setPage({ ...page, items: [...page.items, item], edges });
+      setItems([...items, item]);
+      setEdges(nextEdges);
       setTitle("");
       setLabel("");
       setRelation("");
@@ -218,11 +203,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
       setNotice("Enter a confidence from 0 to 1.");
       return;
     }
-    if (page.source === "fixture") {
-      setPage({
-        ...page,
-        items: page.items.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)),
-      });
+    if (loaded.source === "fixture") {
+      setItems((current) => current.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)));
       setDraft(null);
       setNotice("Promotion proposed.");
       return;
@@ -233,15 +215,12 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
         await run("POST", `/working/${encodeURIComponent(item.id)}/promote`, { type, confidence: value }),
       );
       if (result.status === "queued") {
-        setPage({
-          ...page,
-          items: page.items.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)),
-        });
+        setItems((current) => current.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)));
         setDraft(null);
         setNotice("Promotion proposed.");
         return;
       }
-      setPage({ ...page, items: page.items.filter((row) => row.id !== item.id) });
+      setItems((current) => current.filter((row) => row.id !== item.id));
       setDraft(null);
       setNotice(result.node_id ? `Promoted to ${result.node_id}.` : "Promoted the item.");
     } catch (error) {
@@ -255,8 +234,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
       setNotice("Enter a core ID, for example APP-a1b2c3d4-e5f6.");
       return;
     }
-    if (page.source === "fixture") {
-      setPage({ ...page, items: page.items.filter((row) => row.id !== item.id) });
+    if (loaded.source === "fixture") {
+      setItems((current) => current.filter((row) => row.id !== item.id));
       setDraft(null);
       setNotice(`Merged into ${into}.`);
       return;
@@ -267,15 +246,12 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
         await run("POST", `/working/${encodeURIComponent(item.id)}/promote`, { merge_into: into }),
       );
       if (result.status === "queued") {
-        setPage({
-          ...page,
-          items: page.items.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)),
-        });
+        setItems((current) => current.map((row) => (row.id === item.id ? { ...row, proposed: true } : row)));
         setDraft(null);
         setNotice("Promotion proposed.");
         return;
       }
-      setPage({ ...page, items: page.items.filter((row) => row.id !== item.id) });
+      setItems((current) => current.filter((row) => row.id !== item.id));
       setDraft(null);
       setNotice(`Merged into ${result.node_id ?? into}.`);
     } catch (error) {
@@ -284,11 +260,11 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
   }
 
   function onArchive(item: WorkingItem) {
-    if (page.source === "live") {
+    if (loaded.source === "live") {
       setNotice("Archive has no route in the operation registry. This item stays in the list.");
       return;
     }
-    setPage({ ...page, items: page.items.filter((row) => row.id !== item.id) });
+    setItems((current) => current.filter((row) => row.id !== item.id));
     setNotice("Archived the item on the fixture list.");
   }
 
@@ -298,19 +274,19 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
       title="Working memory"
       actions={<p className="cai-muted">Autonomy, promote to core: <span>{level}</span>. Ranked by priority.</p>}
     >
-      {page.status === "loading" ? <LoadingState label="Loading working memory" /> : null}
-      {page.status === "error" ? (
-        <ErrorState title="The call failed." detail={page.detail} onRetry={() => setRetry((n) => n + 1)} />
+      {loaded.status === "loading" ? <LoadingState label="Loading working memory" /> : null}
+      {loaded.status === "error" ? (
+        <ErrorState title="The call failed." detail={loaded.detail} onRetry={loaded.reload} />
       ) : null}
-      {page.status === "ready" ? (
+      {loaded.status === "ready" ? (
         <>
           <p className="cai-muted">
             Free-form notes and links sit beside the typed core. Priority falls with age and rises with use. Nothing expires. A low-priority item ranks last.
           </p>
-          {page.source === "fixture" ? <Notice tone="warn">caid is down. The rows are fixture data.</Notice> : null}
+          {loaded.source === "fixture" ? <OfflineFixtureNotice /> : null}
           {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
-          {page.source === "live" && page.items.length > 0 ? <p className="cai-muted">{SESSION_ONLY}</p> : null}
-          {page.source === "live" && page.items.length === 0 ? (
+          {loaded.source === "live" && items.length > 0 ? <p className="cai-muted">{SESSION_ONLY}</p> : null}
+          {loaded.source === "live" && items.length === 0 ? (
             <EmptyState title="No working items." detail={`${SESSION_ONLY} Add an item to record free-form knowledge.`} />
           ) : (
             <div className="work-scroll">
@@ -389,7 +365,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                const item = page.items.find((row) => row.id === draft.id);
+                const item = items.find((row) => row.id === draft.id);
                 if (!item) return;
                 if (draft.mode === "promote") void onPromote(item);
                 else void onMerge(item);
@@ -472,8 +448,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
             </button>
           </form>
           <h2>Working edges</h2>
-          {page.edges.length === 0 ? <p className="cai-muted">No working edges.</p> : null}
-          {page.edges.length > 0 ? (
+          {edges.length === 0 ? <p className="cai-muted">No working edges.</p> : null}
+          {edges.length > 0 ? (
             <div className="work-scroll">
               <table className="cai-list">
                 <caption className="cai-muted">Working edges</caption>
@@ -486,7 +462,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {page.edges.map((edge) => (
+                  {edges.map((edge) => (
                     <tr key={edge.id}>
                       <td>
                         {edge.fromTitle} {edge.fromId}

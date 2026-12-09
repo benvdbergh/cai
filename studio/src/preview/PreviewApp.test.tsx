@@ -12,7 +12,6 @@ describe("preview", () => {
       "Explore",
       "Viewpoints",
       "Operate",
-      "Configure",
     ]);
     expect(within(nav).getByRole("link", { name: "Organization" }).getAttribute("href")).toBe(
       "?view=domains&domain=organization",

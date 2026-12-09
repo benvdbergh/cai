@@ -114,9 +114,20 @@ describe("FEAT-048 auto-start", () => {
   it("defaults cai.autoStart to true", () => {
     // covers: AC-048.19
     const manifest = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
-      contributes: { configuration: { properties: Record<string, { default: unknown }> } };
+      contributes: {
+        configuration:
+          | { properties: Record<string, { default: unknown }> }
+          | { properties: Record<string, { default: unknown }> }[];
+      };
     };
-    expect(manifest.contributes.configuration.properties["cai.autoStart"]?.default).toBe(true);
+    const sections = Array.isArray(manifest.contributes.configuration)
+      ? manifest.contributes.configuration
+      : [manifest.contributes.configuration];
+    const properties = Object.assign({}, ...sections.map((section) => section.properties)) as Record<
+      string,
+      { default: unknown }
+    >;
+    expect(properties["cai.autoStart"]?.default).toBe(true);
   });
 });
 

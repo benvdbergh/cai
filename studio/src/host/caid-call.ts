@@ -1,23 +1,50 @@
 // The extension host calls caid. The webview does not read the session token.
+import type { CaidMethod, CaidResultKind } from "../caid/protocol.ts";
 import type { ConnectedCaid } from "./live-workspace.ts";
-import type { CaidMethod } from "../caid/protocol.ts";
 
 const CALL_MS = 15_000;
 
 export interface CaidForward {
+  kind: CaidResultKind;
   down: boolean;
   status: number;
   body: unknown;
+  message?: string;
+  elapsedMs?: number;
 }
 
-/** Forward one view call to the connected caid. A refused path counts as down. */
+function isTimeoutError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const name = (error as { name?: unknown }).name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+/** Forward one view call to the connected caid. */
 export async function forwardCaidCall(
   session: ConnectedCaid | undefined,
   method: CaidMethod,
   path: string,
   body: unknown,
 ): Promise<CaidForward> {
-  if (!session || !safePath(path)) return { down: true, status: 0, body: {} };
+  if (!safePath(path)) {
+    return {
+      kind: "blocked_path",
+      down: false,
+      status: 0,
+      body: {},
+      message: "The requested caid path is not allowed.",
+    };
+  }
+  if (!session) {
+    return {
+      kind: "no_session",
+      down: true,
+      status: 0,
+      body: {},
+      message: "No running caid session was found.",
+    };
+  }
+  const startedAt = Date.now();
   try {
     const response = await fetch(`${session.baseUrl}${path}`, {
       method,
@@ -39,9 +66,35 @@ export async function forwardCaidCall(
         parsed = {};
       }
     }
-    return { down: false, status: response.status, body: parsed };
-  } catch {
-    return { down: true, status: 0, body: {} };
+    const elapsedMs = Date.now() - startedAt;
+    const ok = response.status >= 200 && response.status < 300;
+    return {
+      kind: ok ? "ok" : "http_error",
+      down: false,
+      status: response.status,
+      body: parsed,
+      elapsedMs,
+    };
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt;
+    if (isTimeoutError(error)) {
+      return {
+        kind: "timeout",
+        down: false,
+        status: 0,
+        body: {},
+        message: `caid did not respond to ${method} ${path} within ${Math.round(CALL_MS / 1000)}s.`,
+        elapsedMs,
+      };
+    }
+    return {
+      kind: "unreachable",
+      down: true,
+      status: 0,
+      body: {},
+      message: "caid is unreachable.",
+      elapsedMs,
+    };
   }
 }
 

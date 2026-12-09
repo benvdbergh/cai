@@ -10,6 +10,7 @@ import {
   BULK_REVIEW_ID,
   checkReviewDecision,
   decideReviewItem,
+  kindFromReviewId,
   listReviewItems,
   REVIEW_DECISIONS,
   REVIEW_KINDS,
@@ -143,6 +144,7 @@ function firstQueue(autonomy: AutonomyGate, ctx: RequestContext, actions: Omit<A
 /** Handlers keyed by feat027Operations ids. caid serves them when the integrator registers both. */
 export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
   const { store, model, settings, autonomy } = c;
+  const inFlightList = new Map<string, Promise<ReviewItem[]>>();
   return {
     "review.list": async (ctx) => {
       try {
@@ -151,10 +153,17 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
         if (kind !== undefined && (typeof kind !== "string" || !(REVIEW_KINDS as readonly string[]).includes(kind))) {
           throw new ReviewError("bad-param", `kind must be one of ${REVIEW_KINDS.join(", ")}.`);
         }
-        const items = await listReviewItems(store, settings, {
-          ...(kind !== undefined ? { kind: kind as ReviewKind } : {}),
-          ...(ctx.query.min_confidence !== undefined ? { minConfidence: confidenceOf(ctx.query.min_confidence, "min_confidence") } : {}),
-        });
+        const minConfidence = ctx.query.min_confidence !== undefined ? confidenceOf(ctx.query.min_confidence, "min_confidence") : undefined;
+        const key = `${kind ?? ""}:${minConfidence ?? ""}`;
+        let pending = inFlightList.get(key);
+        if (!pending) {
+          pending = listReviewItems(store, settings, {
+            ...(kind !== undefined ? { kind: kind as ReviewKind } : {}),
+            ...(minConfidence !== undefined ? { minConfidence } : {}),
+          }).finally(() => inFlightList.delete(key));
+          inFlightList.set(key, pending);
+        }
+        const items = await pending;
         return { items };
       } catch (e) {
         asApi(e);
@@ -189,7 +198,8 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           return await decideReviewItem(store, model, settings, { id, decision, minConfidence });
         }
 
-        const item = (await listReviewItems(store, settings)).find((entry) => entry.id === id);
+        const itemKind = kindFromReviewId(id);
+        const item = itemKind ? (await listReviewItems(store, settings, { kind: itemKind })).find((entry) => entry.id === id) : undefined;
         if (!item) throw new ReviewError("not-found", `Review item "${id}" is not in the queue.`);
         checkReviewDecision(item, decision);
         if (decision === "reassign" && domainName === undefined) throw new ReviewError("bad-param", "Reassign needs a domain.");

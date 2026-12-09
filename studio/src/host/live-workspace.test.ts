@@ -12,11 +12,14 @@ vi.mock("./process-commands.ts", async () => {
   return { ...actual, listProcessCommands: commands.list };
 });
 
-import { connectedCaid, connectedWorkspace } from "./live-workspace.ts";
+import { clearLifecycleCaches } from "./lifecycle-core.ts";
+import { clearLiveWorkspaceCache, connectedCaid, connectedWorkspace } from "./live-workspace.ts";
 
 const temps: string[] = [];
 
 afterEach(() => {
+  clearLiveWorkspaceCache();
+  clearLifecycleCaches();
   vi.unstubAllGlobals();
   commands.list.mockReset();
   commands.list.mockImplementation(async () => []);
@@ -57,6 +60,9 @@ describe("connectedCaid", () => {
     const row = await connectedWorkspace([dir]);
     expect(row).toEqual({ name: basename(dir), path: resolve(dir) });
     expect(row).not.toHaveProperty("token");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    clearLiveWorkspaceCache();
+    expect(await connectedWorkspace([dir])).toEqual({ name: basename(dir), path: resolve(dir) });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

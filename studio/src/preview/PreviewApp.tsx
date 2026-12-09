@@ -1,5 +1,7 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { entryHref, isViewId, SHELL_GROUPS } from "../catalog.ts";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { CREATE_VIEWPOINT_FILTER, isViewId, type ViewId } from "../catalog.ts";
+import { defaultSidebarState } from "../sidebar/model.ts";
+import { Sidebar, type SidebarOpenOptions } from "../sidebar/Sidebar.tsx";
 import { ErrorState, EmptyState, LoadingState } from "../ui/states.tsx";
 import { loadView, viewComponent, type ViewModule } from "./load-view.ts";
 
@@ -9,6 +11,25 @@ type Phase =
   | { status: "ready"; View: NonNullable<ViewModule["default"]> }
   | { status: "missing"; title: string; detail: string }
   | { status: "unknown"; detail: string };
+
+function previewHref(viewId: ViewId, options?: SidebarOpenOptions): string {
+  if (viewId === "domains" && options?.domainId) {
+    return `?view=domains&domain=${encodeURIComponent(options.domainId)}`;
+  }
+  if (options?.filter) {
+    return `?view=${viewId}&filter=${encodeURIComponent(options.filter)}`;
+  }
+  return `?view=${viewId}`;
+}
+
+function previewActiveId(requested: string | null, domain?: string, filter?: string): string | undefined {
+  if (!requested || !isViewId(requested)) return undefined;
+  if (requested === "domains" && domain) return `domains:${domain}`;
+  if (requested === "viewpoints" && filter && filter !== CREATE_VIEWPOINT_FILTER) {
+    return `viewpoints:${filter}`;
+  }
+  return requested;
+}
 
 export function PreviewApp(props: {
   search?: string;
@@ -22,6 +43,14 @@ export function PreviewApp(props: {
   const load = props.loadView ?? loadView;
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>({ status: "idle" });
+
+  const sidebarState = useMemo(
+    () => ({
+      ...defaultSidebarState(),
+      activeId: previewActiveId(requested, domain, filter),
+    }),
+    [requested, domain, filter],
+  );
 
   useEffect(() => {
     if (!requested) {
@@ -58,6 +87,10 @@ export function PreviewApp(props: {
     };
   }, [attempt, load, requested]);
 
+  function navigateTo(href: string): void {
+    window.location.search = href;
+  }
+
   let body: ReactNode;
   if (phase.status === "loading") {
     body = <LoadingState label="Loading the view." />;
@@ -89,28 +122,15 @@ export function PreviewApp(props: {
 
   return (
     <div className="cai-shell cai-preview">
-      <nav className="cai-preview-nav" aria-label="Studio">
-        {SHELL_GROUPS.map((group) => (
-          <section key={group.id}>
-            <h2>{group.label}</h2>
-            <ul className="cai-list">
-              {group.entries.map((entry) => (
-                <li key={entry.id}>
-                  {entry.enabled && entry.viewId ? (
-                    <a className="cai-row" href={entryHref(entry)}>
-                      {entry.label}
-                    </a>
-                  ) : (
-                    <button type="button" className="cai-row cai-muted" disabled>
-                      {entry.label}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </nav>
+      <div className="cai-preview-nav">
+        <Sidebar
+          state={sidebarState}
+          hrefFor={previewHref}
+          onOpenView={(viewId, options) => navigateTo(previewHref(viewId, options))}
+          onSwitchWorkspace={() => navigateTo(previewHref("health"))}
+          onCreateViewpoint={() => navigateTo(previewHref("viewpoints", { filter: CREATE_VIEWPOINT_FILTER }))}
+        />
+      </div>
       <main className="cai-preview-main">{body}</main>
     </div>
   );

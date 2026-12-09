@@ -4,12 +4,14 @@ import { fixtureBundle } from "./views/domains/fixture.ts";
 
 export const ACTIVITY_CONTAINER_ID = "cai";
 export const TREE_VIEW_ID = "cai.views";
+export const CREATE_VIEWPOINT_FILTER = "__new__";
 
 export const COMMANDS = {
   openView: "cai.openView",
   runCheck: "cai.runCheck",
   switchWorkspace: "cai.switchWorkspace",
   openDomain: "cai.openDomain",
+  openSettings: "cai.openSettings",
 } as const;
 
 export const VIEW_IDS = [
@@ -20,12 +22,10 @@ export const VIEW_IDS = [
   "review",
   "notifications",
   "working-memory",
-  "settings",
   "health",
   "front-matter",
   "completeness",
   "graph-explorer",
-  "workspace",
 ] as const;
 
 export type ViewId = (typeof VIEW_IDS)[number];
@@ -114,14 +114,6 @@ export const SHELL_GROUPS: readonly ShellGroup[] = [
     entries: [
       { id: "health", label: "Health overview", viewId: "health", enabled: true },
       { id: "automations", label: "Automations", enabled: false },
-    ],
-  },
-  {
-    id: "configure",
-    label: "Configure",
-    entries: [
-      { id: "settings", label: "Settings", viewId: "settings", enabled: true },
-      { id: "workspace", label: "Workspace", viewId: "workspace", enabled: true },
     ],
   },
 ];

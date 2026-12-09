@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, webviewDocument } from "./html.ts";
+import { contrastForeground, escapeHtml, webviewDocument } from "./html.ts";
 
 describe("webview html", () => {
-  it("escapes the title and applies a hex accent", () => {
+  it("escapes the title and applies a hex accent with contrast foreground", () => {
     const html = webviewDocument({
       title: "Health <overview>",
       viewId: "health",
@@ -17,10 +17,35 @@ describe("webview html", () => {
     expect(html).not.toContain("opens in this tab");
     expect(html).toContain("Health &lt;overview&gt;");
     expect(html).toContain("--cai-highlight:#336699");
-    expect(html).toContain("vscode-webview://out/webview/webview.js");
+    expect(html).toContain("--cai-accent-bg:#336699");
+    expect(html).toContain("--cai-accent-fg:#ffffff");
+    expect(html).toContain('<script type="module" src="vscode-webview://out/webview/webview.js"></script>');
     expect(html).not.toContain("5190");
     expect(html).not.toContain("connect-src");
     expect(escapeHtml(`"&"`)).toBe("&quot;&amp;&quot;");
+  });
+
+  it("omits inline accent variables when following the VS Code theme", () => {
+    const html = webviewDocument({
+      title: "Studio",
+      viewId: "sidebar",
+      cssHref: "vscode-webview://out/webview/sidebar.css",
+      scriptHref: "vscode-webview://out/webview/sidebar.js",
+      cspSource: "vscode-webview:",
+      initialState: { workspace: { name: "a</script>b", path: "/p" } },
+    });
+    expect(html).toContain('class="cai-shell cai-shell--sidebar"');
+    expect(html).not.toContain("--cai-highlight:");
+    expect(html).not.toContain("--cai-accent-bg:");
+    expect(html).toContain('id="cai-initial-state" type="application/json"');
+    expect(html).toContain("a\\u003c/script>b");
+  });
+
+  it("computes readable contrast foreground for light and dark hex accents", () => {
+    expect(contrastForeground("#336699")).toBe("#ffffff");
+    expect(contrastForeground("#111")).toBe("#ffffff");
+    expect(contrastForeground("#ffd166")).toBe("#000000");
+    expect(contrastForeground("#fff")).toBe("#000000");
   });
 
   it("passes an escaped filter into the webview", () => {
@@ -32,20 +57,5 @@ describe("webview html", () => {
     };
     expect(webviewDocument({ ...base, viewId: "completeness", filter: 'a"b' })).toContain('data-filter="a&quot;b"');
     expect(webviewDocument({ ...base, viewId: "completeness" })).not.toContain("data-filter");
-  });
-
-  it("passes the live workspace name and path into the webview", () => {
-    const html = webviewDocument({
-      title: "Workspace",
-      viewId: "workspace",
-      body: "<p>cai-vault</p>",
-      cssHref: "vscode-webview://out/webview/webview.css",
-      scriptHref: "vscode-webview://out/webview/webview.js",
-      cspSource: "vscode-webview:",
-      live: { name: "cai-vault", path: "C:\\Users\\vandenbb\\cai-vault" },
-    });
-    expect(html).toContain('data-workspace-name="cai-vault"');
-    expect(html).toContain('data-workspace-path="C:\\Users\\vandenbb\\cai-vault"');
-    expect(html).not.toContain("payments-platform");
   });
 });

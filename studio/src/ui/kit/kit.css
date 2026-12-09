@@ -44,7 +44,7 @@
 .cai-card {
   background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
   border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .cai-card-pad {
@@ -143,6 +143,7 @@
 
 .cai-data-row[data-selected="true"] {
   background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-list-activeSelectionForeground);
 }
 
 .cai-meter-track {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { browserCall, errorText, isCaidDown, type CaidCall } from "../caid/browser.ts";
 
+export type ConnectionMode = "offline" | "probe" | "live";
 export type CaidLoadStatus = "loading" | "ready" | "error";
 export type CaidLoadSource = "fixture" | "live";
 
@@ -10,9 +11,13 @@ type LoadState<T> =
 
 export type CaidLoadResult<T> = LoadState<T> & { reload: () => void };
 
-/** Load one caid call. Offline and a down probe use the fixture. Live keeps the error and no data. */
+/**
+ * Load one caid view payload.
+ * Fixture fallback is limited to `offline` mode or a verified unreachable error in `probe` mode.
+ * Timeouts, HTTP errors, and parse errors always enter `error` state.
+ */
 export function useCaidLoad<T>(input: {
-  connection: "offline" | "probe" | "live";
+  connection: ConnectionMode;
   call?: CaidCall;
   load: (call: CaidCall) => Promise<T>;
   fixture: T;
@@ -43,7 +48,7 @@ export function useCaidLoad<T>(input: {
       current.status === "loading" ? current : { status: "loading", source: "live", data: undefined, detail: "" },
     );
     const run = call ?? browserCall;
-    // caid is down only when a call failed on the network and no call got an answer.
+    // caid is down only when a call threw CaidUnreachableError and no call got an answer.
     const seen = { answered: false, down: false };
     const tracked: CaidCall = async (method, path, body) => {
       try {
@@ -69,7 +74,7 @@ export function useCaidLoad<T>(input: {
       },
       (error: unknown) => {
         if (cancel) return;
-        if (connection === "probe" && seen.down && !seen.answered) {
+        if (connection === "probe" && !seen.answered && isCaidDown(error)) {
           setState({ status: "ready", source: "fixture", data: fixture, detail: "" });
           return;
         }

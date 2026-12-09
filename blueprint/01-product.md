@@ -1,16 +1,21 @@
 ---
-id: "01"
+
+## id: "01"
+
 title: Product
 status: approved
 owner: Product management
 last_reviewed: 2026-11-28
----
 
 # 01 — Product
 
-CAI Platform Specification · Revision 4.1 (modular) · Nov 19, 2026 · Ben
+This document defines what the product does and what users need to accomplish with it: capabilities, workflows, business rules and acceptance criteria. 
 
-This document defines what the product does and what users need to accomplish with it: capabilities, workflows, business rules and acceptance criteria. It does not prescribe how anything is implemented (→ 04), how it looks (→ 02), or how data is shaped (→ 03).
+It does not:
+
+- prescribe how anything is implemented → 04
+- how it looks → 02
+- how data is shaped → 03
 
 ## 1. Scope of this document
 
@@ -33,8 +38,6 @@ Points elsewhere for: data structures and thresholds on confidence (→ 03), scr
 | C9 | Automations, including question-driven ingestion | Ingest, Keep quality visible | Section 11 |
 | C10 | Agent work: domain skills, contract, autonomy | Understand, Remember, Ingest | Section 12 |
 | C11 | Workspace lifecycle | Move | Section 13 |
-
-Feature specs (`blueprint/features/`): C4 → FEAT-002 Model loader and validation (implemented), FEAT-003 Storage adapters and generated tables (implemented), FEAT-010 Generic edge model with confidence and reconciliation (implemented), FEAT-011 Baseline and target state, the relation vocabulary and the impact query (implemented), FEAT-022 Model proposal (proposed); C1, C8 → FEAT-004 Named query catalog with vocabulary expansion (implemented); C1 → FEAT-008 Hybrid search with ranking and domain filter (implemented), FEAT-014 Benchmark runner for caid search (implemented), FEAT-032 Email replay scoring harness (proposed); C2 → FEAT-012 Working layer with remember, resolution and promotion (implemented); C3, C5 → FEAT-007 Vault connector with change detection (implemented); C5 → FEAT-013 Ingestion of vault changes, with chunking (implemented), FEAT-021 Ignore one ingest item (proposed), FEAT-023 Scan, plan and apply (proposed), FEAT-024 Domain-first classifier (proposed), FEAT-025 Meeting and email extraction (proposed), FEAT-026 Ingest batches and revert (proposed), FEAT-029 Inbox classification (proposed), FEAT-030 Per-folder enforcement (proposed); C6 → FEAT-027 Review queue (proposed); C10 → FEAT-005 caid service skeleton (implemented), FEAT-006 Autonomy-level enforcement and the action log (implemented), FEAT-028 Session recorder (proposed), FEAT-031 Domain methods and generated skills (proposed); not tied to one capability: FEAT-009 Graph backups and restore (implemented), FEAT-016 API contract (implemented), FEAT-017 MCP server (implemented), FEAT-018 Operational CLI (implemented), FEAT-019 Local embedding provider (implemented), FEAT-020 `cai ingest run` (implemented), FEAT-048 Studio caid lifecycle (implemented).
 
 ## 3. Understand: search and grounded answers
 
@@ -368,7 +371,7 @@ Every domain skill ends with: for any link to another domain, follow the cross-r
 
 An **intent-router skill** picks the domain first (or asks `where_does_this_belong` when it is unclear), loads that domain's skill, and for a stakeholder question first looks for a viewpoint that answers it. Custom domains get a skill from the same template; no engine change is needed. Skills are data, not authority: overlays and headers guide agents but grant no permissions.
 
-**The existing `cai` skill** shrinks to an intent router. What it carries about the company's model (types, templates, rubrics) moves into the workspace `model/` and notes; what it says about how the company works per area moves into the domain overlays; the generic method moves into the engine's methods; everything it loads from scripts moves into the engine. Where each kind of capability lives (native or skill) → 04 · Native versus skill.
+**The existing** `cai` **skill** shrinks to an intent router. What it carries about the company's model (types, templates, rubrics) moves into the workspace `model/` and notes; what it says about how the company works per area moves into the domain overlays; the generic method moves into the engine's methods; everything it loads from scripts moves into the engine. Where each kind of capability lives (native or skill) → 04 · Native versus skill.
 
 ### 12.3 Cross-reference procedure
 

@@ -24,13 +24,36 @@ export class CaidError extends Error {
   }
 }
 
-/** A network failure means caid is down. An HTTP error means caid answered. */
+export class CaidTimeoutError extends Error {
+  readonly elapsedMs?: number;
+
+  constructor(message = "caid did not respond in time.", elapsedMs?: number) {
+    super(message);
+    this.name = "CaidTimeoutError";
+    this.elapsedMs = elapsedMs;
+  }
+}
+
+export class CaidUnreachableError extends Error {
+  constructor(message = "caid is down") {
+    super(message);
+    this.name = "CaidUnreachableError";
+  }
+}
+
+/** Only a verified unreachable error means caid is down. Timeouts, HTTP errors, and JS TypeErrors do not. */
 export function isCaidDown(error: unknown): boolean {
-  return error instanceof TypeError;
+  return error instanceof CaidUnreachableError;
 }
 
 export function errorText(error: unknown): string {
   return error instanceof Error && error.message !== "" ? error.message : "The call failed.";
+}
+
+function isTimeoutError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const name = (error as { name?: unknown }).name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 interface Waiter {
@@ -54,7 +77,7 @@ export function installCaidBridge(next: VsCodeApi): void {
 /** Drop the bridge. Tests call this between cases. */
 export function resetCaidBridge(): void {
   api = undefined;
-  for (const waiter of pending.values()) waiter.reject(new TypeError("caid is down"));
+  for (const waiter of pending.values()) waiter.reject(new CaidUnreachableError("caid is down"));
   pending.clear();
 }
 
@@ -103,7 +126,12 @@ function bridgeCall(method: CaidMethod, path: string, body?: unknown): Promise<u
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new TypeError("caid is down"));
+      reject(
+        new CaidTimeoutError(
+          `caid did not respond to ${method} ${path} within ${Math.round(BRIDGE_MS / 1000)}s.`,
+          BRIDGE_MS,
+        ),
+      );
     }, BRIDGE_MS);
     pending.set(id, {
       resolve: (value) => {
@@ -117,10 +145,10 @@ function bridgeCall(method: CaidMethod, path: string, body?: unknown): Promise<u
     });
     try {
       current.postMessage({ type: "cai-call", id, method, path, body });
-    } catch (error) {
+    } catch {
       pending.delete(id);
       clearTimeout(timer);
-      reject(error instanceof TypeError ? error : new TypeError("caid is down"));
+      reject(new CaidUnreachableError("The extension host bridge is unavailable."));
     }
   });
 }
@@ -138,7 +166,29 @@ function onBridgeMessage(event: MessageEvent): void {
 }
 
 function settle(message: CaidResultMessage): unknown {
-  if (message.down) throw new TypeError("caid is down");
+  if (message.kind === "timeout") {
+    throw new CaidTimeoutError(message.message ?? "caid did not respond in time.", message.elapsedMs);
+  }
+  if (message.kind === "unreachable" || message.kind === "no_session") {
+    throw new CaidUnreachableError(message.message ?? "caid is down");
+  }
+  if (message.kind === "blocked_path" || message.kind === "host_error") {
+    throw new CaidError(
+      message.status,
+      message.message ?? "The extension host could not complete the request.",
+    );
+  }
+  if (message.kind === "http_error") {
+    throw new CaidError(
+      message.status,
+      message.message ?? messageFromBody(message.body) ?? `caid answered ${message.status}.`,
+    );
+  }
+  if (message.kind === "ok") {
+    if (message.status >= 200 && message.status < 300) return message.body;
+    throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`);
+  }
+  if (message.down) throw new CaidUnreachableError(message.message ?? "caid is down");
   if (message.status < 200 || message.status >= 300) {
     throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`);
   }
@@ -159,11 +209,19 @@ async function directCall(method: CaidMethod, path: string, body?: unknown): Pro
   };
   if (host.__CAI_TOKEN__) headers.authorization = `Bearer ${host.__CAI_TOKEN__}`;
   if (body !== undefined) headers["content-type"] = "application/json";
-  const response = await fetch(`${origin}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${origin}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (isTimeoutError(error)) {
+      throw new CaidTimeoutError(`caid did not respond to ${method} ${path} in time.`);
+    }
+    throw new CaidUnreachableError(error instanceof Error && error.message !== "" ? error.message : "caid is down");
+  }
   const text = await response.text();
   let parsed: unknown = {};
   if (text !== "") {

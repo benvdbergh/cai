@@ -1,9 +1,12 @@
-import { openNodeNote, openVaultNote } from "../../caid/browser.ts";
-import { Id, Page, Pill, SampleNotice, Toolbar } from "../../ui/kit/index.tsx";
+import { useCallback } from "react";
+import { openNodeNote, openVaultNote, type CaidCall } from "../../caid/browser.ts";
+import { Id, OfflineFixtureNotice, Page, Pill, Toolbar } from "../../ui/kit/index.tsx";
 import { ViewFrame } from "../../ui/kit/ViewFrame.tsx";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import {
   FIXTURE_NOTIFICATIONS,
   type JumpTarget,
+  type NotificationKind,
   type NotificationRow,
 } from "./fixture.ts";
 import "./view.css";
@@ -28,6 +31,8 @@ export interface NotificationsModel {
 
 export interface ViewProps {
   model?: NotificationsModel;
+  call?: CaidCall;
+  connection?: ConnectionMode;
   onRetry?: () => void;
   onJump?: (target: JumpTarget) => void;
 }
@@ -35,6 +40,69 @@ export interface ViewProps {
 const LEDE =
   "The list shows work that the agent or the platform already did. The list shows a notify-level action. " +
   SEPARATION_TEXT;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** Format an ISO-8601 timestamp into a concise relative/calendar label. */
+export function formatWhen(at: string, now: Date = new Date()): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return at;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const time = `${hh}:${mm}`;
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((startOfToday - startOfDate) / 86_400_000);
+  if (dayDiff === 0) return `today ${time}`;
+  if (dayDiff === 1) return `yesterday ${time}`;
+  return `${date.getDate()} ${MONTHS[date.getMonth()] ?? ""} ${time}`;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function parseTarget(raw: unknown): JumpTarget | undefined {
+  const row = asRecord(raw);
+  if (!row) return undefined;
+  if (row.kind === "file" && typeof row.path === "string" && row.path !== "") {
+    return { kind: "file", path: row.path };
+  }
+  if ((row.kind === "node" || row.kind === "note") && typeof row.id === "string" && row.id !== "") {
+    return { kind: row.kind, id: row.id };
+  }
+  return undefined;
+}
+
+export function parseNotifications(body: unknown): NotificationRow[] {
+  const record = asRecord(body);
+  if (!record || !Array.isArray(record.items)) {
+    throw new Error("The notifications response has no items array.");
+  }
+  const rows: NotificationRow[] = [];
+  for (const entry of record.items) {
+    const item = asRecord(entry);
+    if (!item || typeof item.id !== "string" || typeof item.title !== "string") continue;
+    const kind: NotificationKind = item.kind === "result" ? "result" : "notify";
+    const detail = typeof item.detail === "string" ? item.detail : "";
+    const at = typeof item.at === "string" ? item.at : "";
+    const targets = Array.isArray(item.targets)
+      ? item.targets.map(parseTarget).filter((target): target is JumpTarget => target !== undefined)
+      : [];
+    rows.push({
+      id: item.id,
+      title: item.title,
+      detail,
+      kind,
+      at,
+      when: formatWhen(at),
+      targets,
+    });
+  }
+  return rows;
+}
 
 /** Visible name for a jump link. The target is a node, a note, or a file. */
 export function jumpLabel(target: JumpTarget): string {
@@ -86,22 +154,40 @@ function NotificationRowView({
 }
 
 /** Notifications list for work that already ran. */
-export function View({ model, onRetry, onJump }: ViewProps = {}) {
-  const current: NotificationsModel = model ?? {
-    status: "ready",
-    items: FIXTURE_NOTIFICATIONS,
-  };
+export function View({ model, call, connection = "probe", onRetry, onJump }: ViewProps = {}) {
+  const loadNotifications = useCallback(
+    async (run: CaidCall) => parseNotifications(await run("GET", "/notifications")),
+    [],
+  );
+  const loaded = useCaidLoad<NotificationRow[]>({
+    connection: model !== undefined ? "offline" : connection,
+    call,
+    load: loadNotifications,
+    fixture: FIXTURE_NOTIFICATIONS,
+  });
+
+  const current: NotificationsModel =
+    model !== undefined
+      ? model
+      : loaded.status === "ready"
+        ? { status: "ready", items: loaded.data }
+        : { status: loaded.status, items: [], detail: loaded.detail || undefined };
+
   const ready = current.status === "ready";
+  const showOfflineNotice = model === undefined && loaded.status === "ready" && loaded.source === "fixture";
 
   return (
     <Page title={LIST_TITLE} lede={LEDE}>
-      {model === undefined ? <SampleNotice>No route lists notifications.</SampleNotice> : null}
+      {showOfflineNotice ? <OfflineFixtureNotice /> : null}
       <ViewFrame
         status={current.status}
         loading={LOADING_LABEL}
         errorTitle={ERROR_TITLE}
         errorDetail={current.detail ?? ERROR_DETAIL}
-        onRetry={() => onRetry?.()}
+        onRetry={() => {
+          if (onRetry) onRetry();
+          else loaded.reload();
+        }}
         empty={ready && current.items.length === 0}
         emptyTitle={EMPTY_TITLE}
         emptyDetail={EMPTY_DETAIL}

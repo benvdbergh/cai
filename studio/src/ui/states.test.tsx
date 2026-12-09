@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonName, statusRole } from "./a11y.ts";
@@ -11,6 +13,8 @@ import {
   longRunningContent,
   retryLabel,
 } from "./states.tsx";
+
+const themeCss = readFileSync(resolve(process.cwd(), "src/ui/theme.css"), "utf8");
 
 afterEach(() => {
   cleanup();
@@ -128,22 +132,21 @@ describe("shared states", () => {
   it("keeps a highlight outline on a focused button", () => {
     // covers: AC-047.8
     const empty = emptyViewContent();
-    const view = render(
+    render(
       <EmptyState title={empty.title} detail={empty.detail} actionLabel="Run scan" onAction={() => {}} />,
     );
-    const css = view.container.querySelector("style")?.textContent ?? "";
     const button = screen.getByRole("button");
 
     expect(button.tagName).toBe("BUTTON");
     expect(button.getAttribute("type")).toBe("button");
     expect(button.getAttribute("tabindex")).toBeNull();
     expect(button.className).toContain("cai-state-action");
-    expect(css).toContain(".cai-state-action:focus");
-    expect(css).toContain(".cai-state-action:focus-visible");
-    expect(css).toContain("outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder))");
-    expect(css).toContain("border: 1px solid var(--cai-highlight, var(--vscode-focusBorder))");
-    expect(css).not.toMatch(/outline\s*:\s*none/);
-    expect(css).not.toMatch(/outline\s*:\s*0(\s|;|$)/);
+    expect(themeCss).toContain(".cai-state-action:focus");
+    expect(themeCss).toContain(".cai-state-action:focus-visible");
+    expect(themeCss).toContain("outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder))");
+    expect(themeCss).toContain("border: 1px solid var(--cai-highlight, var(--vscode-focusBorder))");
+    expect(themeCss).not.toMatch(/outline\s*:\s*none/);
+    expect(themeCss).not.toMatch(/outline\s*:\s*0(\s|;|$)/);
   });
 
   it("uses theme variables and sets no hex color", () => {
@@ -171,12 +174,13 @@ describe("shared states", () => {
     expect(markup[2]).toContain("var(--vscode-foreground)");
     expect(markup[0]).toContain("var(--vscode-editor-background)");
     expect(markup[0]).toContain("var(--vscode-descriptionForeground)");
-    expect(markup[0]).toContain("var(--vscode-button-background)");
-    expect(markup[0]).toContain("var(--vscode-button-foreground)");
+    expect(themeCss).toContain("var(--vscode-button-background)");
+    expect(themeCss).toContain("var(--vscode-button-foreground)");
     expect(markup[1]).toContain("var(--vscode-errorForeground)");
     expect(markup[0]).not.toMatch(/#[0-9a-fA-F]{3,8}/);
     expect(markup[1]).not.toMatch(/#[0-9a-fA-F]{3,8}/);
     expect(markup[2]).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    expect(themeCss).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 
   it("shows no button for a blank action", () => {

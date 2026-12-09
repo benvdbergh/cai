@@ -27,6 +27,15 @@ describe("theme", () => {
     expect(theme).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 
+  it("enforces full-bleed transparent sidebar layout and native VS Code scrollbars", () => {
+    expect(theme).toContain("padding: 0;");
+    expect(theme).toContain("body.cai-shell--sidebar");
+    expect(theme).toContain("background: transparent;");
+    expect(theme).toContain("--vscode-scrollbarSlider-background");
+    expect(theme).toContain("::-webkit-scrollbar-button");
+    expect(theme).toContain("display: none;");
+  });
+
   it("documents the preview stand-in", () => {
     expect(standIn).toContain("This stand-in is not the product palette.");
   });

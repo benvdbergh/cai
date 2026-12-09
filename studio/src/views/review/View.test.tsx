@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { OFFLINE_FIXTURE_LABEL } from "../../ui/kit/index.tsx";
 import { BULK_WHY, CaidDown, CaidHttpError, EDIT_WHY, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
 
 afterEach(() => {
@@ -54,7 +55,7 @@ describe("Review queue view", () => {
     expect(screen.getByText("9 open · sorted by confidence")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept all above confidence 0.85 (2)" })).toBeTruthy();
     expect(screen.getByText("Cross-domain")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("caid is down. This list is fixture data.");
+    expect(screen.getByRole("status").textContent).toContain(OFFLINE_FIXTURE_LABEL);
   });
 
   it("shows a model-file diff and the Apply label", async () => {
@@ -407,6 +408,51 @@ describe("Review queue view", () => {
     expect(screen.getByText("The list was refused.")).toBeTruthy();
     expect(screen.queryByText(/XYZ-a1b2c3d4-e5f6/)).toBeNull();
     expect(screen.queryByText(/fixture data/)).toBeNull();
+  });
+
+  it("shows the error state on CaidTimeoutError and never falls back to fixtures", async () => {
+    render(
+      <View
+        connection="probe"
+        call={async () => {
+          throw new CaidTimeoutError("caid did not respond to GET /review within 15s.", 15_000);
+        }}
+      />,
+    );
+    expect(await screen.findByText("The review queue did not load.")).toBeTruthy();
+    expect(screen.getByText(/did not respond to GET \/review/)).toBeTruthy();
+    expect(screen.queryByText(/fixture data/)).toBeNull();
+  });
+
+  it("shows the error state on CaidUnreachableError when connection is live", async () => {
+    render(
+      <View
+        connection="live"
+        call={async () => {
+          throw new CaidUnreachableError("caid is down");
+        }}
+      />,
+    );
+    expect(await screen.findByText("The review queue did not load.")).toBeTruthy();
+    expect(screen.queryByText(/fixture data/)).toBeNull();
+  });
+
+  it("surfaces a /model error notice while keeping live review items visible", async () => {
+    render(
+      <View
+        connection="live"
+        call={async (_method, path) => {
+          if (path === "/review") {
+            return {
+              items: [item({ id: "edge:EDG-1", kind: "edge", title: "Live edge", confidence: 0.8 })],
+            };
+          }
+          throw new Error("model unavailable");
+        }}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Live edge" })).toBeTruthy();
+    expect(screen.getByText(/Could not load domains: model unavailable/)).toBeTruthy();
   });
 
   it("shows the loading state before the list returns", async () => {

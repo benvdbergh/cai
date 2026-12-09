@@ -15,14 +15,13 @@ import { commandView } from "./host/command-view.ts";
 import { mcpLaunchArgs } from "./host/mcp-launch.ts";
 
 describe("studio catalog", () => {
-  it("lists the six side panel groups in order", () => {
+  it("lists the five side panel groups in order", () => {
     expect(SHELL_GROUPS.map((group) => group.label)).toEqual([
       "Workflow",
       "Domains",
       "Explore",
       "Viewpoints",
       "Operate",
-      "Configure",
     ]);
   });
 
@@ -53,7 +52,7 @@ describe("studio catalog", () => {
 
   it("maps the command palette to views", () => {
     expect(commandView("cai.runCheck")).toBe("health");
-    expect(commandView("cai.switchWorkspace")).toBe("workspace");
+    expect(commandView("cai.switchWorkspace")).toBeUndefined();
     expect(commandView("cai.openDomain")).toBe("domains");
   });
 
@@ -69,14 +68,15 @@ describe("studio catalog", () => {
     expect(accentColor("red")).toBeUndefined();
   });
 
-  it("matches the extension manifest", () => {
+  it("matches the extension manifest and exposes centralized VS Code settings", () => {
     const manifest = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
       name: string;
       contributes: {
         viewsContainers: { activitybar: { id: string }[] };
         views: Record<string, { id: string }[]>;
-        commands: { title: string }[];
-        configuration: { properties: Record<string, { default: string }> };
+        commands: { command: string; title: string; icon?: string }[];
+        menus: { "view/title"?: { command: string; when?: string }[] };
+        configuration: { title: string; properties: Record<string, { default: unknown; enum?: string[] }> }[];
       };
     };
     expect(manifest.name).toBe("cai-studio");
@@ -87,10 +87,32 @@ describe("studio catalog", () => {
       TREE_VIEW_ID,
     ]);
     expect(manifest.contributes.commands.map((command) => command.title)).toEqual(
-      expect.arrayContaining(["CAI: Run check", "CAI: Switch workspace", "CAI: Open domain"]),
+      expect.arrayContaining([
+        "CAI: Run check",
+        "CAI: Switch workspace",
+        "CAI: Open domain",
+        "CAI: Open settings",
+      ]),
     );
-    expect(manifest.contributes.configuration.properties["studio.highlight_color"]?.default).toBe(
-      "theme",
+    expect(manifest.contributes.menus["view/title"]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ command: "cai.openSettings", when: "view == cai.views" }),
+      ]),
     );
+    const properties = Object.assign(
+      {},
+      ...manifest.contributes.configuration.map((section) => section.properties),
+    ) as Record<string, { default: unknown; enum?: string[] }>;
+    expect(properties["studio.highlight_color"]?.default).toBe("theme");
+    expect(properties["cai.autoStart"]?.default).toBe(true);
+    expect(properties["cai.workspace.path"]?.default).toBe("");
+    expect(properties["cai.connectors.vault.root"]?.default).toBe("vault/");
+    expect(properties["cai.confidence.trusted"]?.default).toBe(0.7);
+    expect(properties["cai.ranking.core.halfLifeDays"]?.default).toBe(180);
+    expect(properties["cai.autonomy.working.merge"]?.enum).not.toContain("auto");
+    expect(properties["cai.autonomy.external.write"]?.enum).toEqual(["blocked"]);
+    expect(properties["cai.ingest.bulkLimit"]?.default).toBe(25);
+    expect(properties["cai.embedding.provider"]?.default).toBe("local");
+    expect(properties["cai.ports.caid"]?.default).toBe(7421);
   });
 });

@@ -39,10 +39,16 @@ import {
 } from "./types.ts";
 import "./viewpoints.css";
 
+import { CREATE_VIEWPOINT_FILTER } from "../../catalog.ts";
+
+export { CREATE_VIEWPOINT_FILTER };
+
 export interface ViewProps {
   load?: () => Promise<ViewpointBundle>;
-  /** Select this viewpoint first when it is listed. */
+  /** Select this viewpoint first when it is listed, or pass CREATE_VIEWPOINT_FILTER to open in create mode. */
   initialId?: string;
+  /** Start with a fresh draft viewpoint in edit mode. */
+  initialCreate?: boolean;
 }
 
 type Phase =
@@ -58,7 +64,7 @@ type PendingWrite = {
 
 const LAYOUTS: Layout[] = ["tree", "list", "graph", "diagram", "matrix", "heatmap"];
 
-export function View({ load = loadViewpointBundle, initialId }: ViewProps = {}): ReactElement {
+export function View({ load = loadViewpointBundle, initialId, initialCreate }: ViewProps = {}): ReactElement {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -90,11 +96,51 @@ export function View({ load = loadViewpointBundle, initialId }: ViewProps = {}):
       />
     );
   }
-  return <Ready initial={phase.bundle} initialId={initialId} />;
+  return <Ready initial={phase.bundle} initialId={initialId} initialCreate={initialCreate || initialId === CREATE_VIEWPOINT_FILTER} />;
 }
 
-function Ready({ initial, initialId }: { initial: ViewpointBundle; initialId?: string }): ReactElement {
-  const [viewpoints, setViewpoints] = useState(initial.viewpoints);
+function makeDraftViewpoint(existingIds: string[], seed?: Viewpoint): Viewpoint {
+  const id = uniqueId(seed ? `${seed.id}-copy` : "new-viewpoint", existingIds);
+  return seed
+    ? { ...structuredClone(seed), id, title: `${seed.title} (copy)`, origin: "user", draft: true }
+    : {
+        id,
+        title: "New viewpoint",
+        question: "",
+        domains: ["portfolio"],
+        types: ["Capability"],
+        relations: ["SUPPORTED_BY"],
+        depth: 1,
+        state: "baseline",
+        layer: "core",
+        where: "",
+        layout: "list",
+        groupBy: "none",
+        measure: "count(SUPPORTED_BY)",
+        origin: "user",
+        draft: true,
+        positions: {},
+      };
+}
+
+function Ready({ initial, initialId, initialCreate }: { initial: ViewpointBundle; initialId?: string; initialCreate?: boolean }): ReactElement {
+  const [initialSetup] = useState(() => {
+    if (initialCreate) {
+      const draft = makeDraftViewpoint(initial.viewpoints.map((vp) => vp.id));
+      return {
+        viewpoints: [...initial.viewpoints, draft],
+        selectedId: draft.id,
+        editOpen: true,
+      };
+    }
+    const listedFirst = initial.viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent");
+    return {
+      viewpoints: initial.viewpoints,
+      selectedId: listedFirst.find((vp) => vp.id === initialId)?.id ?? listedFirst[0]?.id ?? "",
+      editOpen: false,
+    };
+  });
+  const [viewpoints, setViewpoints] = useState(initialSetup.viewpoints);
   const [saved, setSaved] = useState<Record<string, Viewpoint>>(() => {
     const map: Record<string, Viewpoint> = {};
     for (const vp of initial.viewpoints) {
@@ -102,11 +148,8 @@ function Ready({ initial, initialId }: { initial: ViewpointBundle; initialId?: s
     }
     return map;
   });
-  const [selectedId, setSelectedId] = useState(() => {
-    const listedFirst = initial.viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent");
-    return listedFirst.find((vp) => vp.id === initialId)?.id ?? listedFirst[0]?.id ?? "";
-  });
-  const [editOpen, setEditOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState(initialSetup.selectedId);
+  const [editOpen, setEditOpen] = useState(initialSetup.editOpen);
   const [yamlOpen, setYamlOpen] = useState(false);
   const [ask, setAsk] = useState("");
   const [message, setMessage] = useState("");
@@ -138,29 +181,9 @@ function Ready({ initial, initialId }: { initial: ViewpointBundle; initialId?: s
   const nodeIds = useMemo(() => new Set(initial.nodes.map((node) => node.id)), [initial.nodes]);
 
   function createDraft(seed?: Viewpoint): void {
-    const id = uniqueId(seed ? `${seed.id}-copy` : "new-viewpoint", viewpoints.map((vp) => vp.id));
-    const draft: Viewpoint = seed
-      ? { ...structuredClone(seed), id, title: `${seed.title} (copy)`, origin: "user", draft: true }
-      : {
-          id,
-          title: "New viewpoint",
-          question: "",
-          domains: ["portfolio"],
-          types: ["Capability"],
-          relations: ["SUPPORTED_BY"],
-          depth: 1,
-          state: "baseline",
-          layer: "core",
-          where: "",
-          layout: "list",
-          groupBy: "none",
-          measure: "count(SUPPORTED_BY)",
-          origin: "user",
-          draft: true,
-          positions: {},
-        };
+    const draft = makeDraftViewpoint(viewpoints.map((vp) => vp.id), seed);
     setViewpoints((list) => [...list, draft]);
-    setSelectedId(id);
+    setSelectedId(draft.id);
     setEditOpen(true);
     setYamlOpen(false);
     setPending(null);

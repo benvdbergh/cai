@@ -6,13 +6,16 @@ import * as vscode from "vscode";
 import { LineCounter, parse, parseDocument } from "yaml";
 import { loadModel, type Finding } from "../../../engine/model/load.ts";
 import { activeEditorPath } from "./active-file.ts";
-import { locateWorkspace, matchForeign, readCaidPort, selectWorkspaceRoot, type LiveServe } from "./lifecycle-core.ts";
+import { DEFAULT_CAID_PORT, locateWorkspace, matchForeign, selectWorkspaceRoot, type LiveServe } from "./lifecycle-core.ts";
 import { listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
 
 export { locateWorkspace };
 
-const PROBE_MS = 1500;
+const PROBE_MS = 2_000;
 const POLL_MS = 5000;
+const FOREIGN_POLL_MS = 30_000;
+
+export type CaidState = "running" | "foreign" | "unreachable" | "no_workspace";
 
 export interface HostDiagnostic {
   file: string;
@@ -26,6 +29,7 @@ export interface HostDiagnostic {
 export interface HostReport {
   text: string;
   tooltip: string;
+  caidState: CaidState;
   diagnostics: HostDiagnostic[];
   workspace?: string;
   foreignWorkspace?: string;
@@ -40,7 +44,27 @@ interface SessionFile {
 interface WorkspaceRead {
   name?: string;
   hosted: boolean;
+  port: number | undefined;
   problems: HostDiagnostic[];
+}
+
+interface ModelCache {
+  root: string;
+  workspace: WorkspaceRead;
+  findings: HostDiagnostic[];
+}
+
+interface InspectOptions {
+  /** When false, reuse cached model findings and skip process scans unless stale. */
+  validateModel?: boolean;
+  /** When false, skip scanning for a served workspace when no open folder has workspace.yaml. */
+  scanServed?: boolean;
+  /** Cached model validation from a prior full run for the same workspace root. */
+  modelCache?: ModelCache;
+  /** Previous foreign workspace result to reuse between FOREIGN_POLL_MS intervals. */
+  cachedForeign?: { path: string; name: string };
+  /** True when foreign workspace scan is allowed on this run. */
+  allowForeignScan?: boolean;
 }
 
 type ReportListener = (report: HostReport) => void;
@@ -51,6 +75,9 @@ interface HostSlot {
   diagnostics: boolean;
   refresh?: () => void;
   latest?: HostReport;
+  modelCache?: ModelCache;
+  lastForeignScanAt: number;
+  lastForeign?: { path: string; name: string };
 }
 
 const slots = new WeakMap<vscode.ExtensionContext, HostSlot>();
@@ -63,21 +90,27 @@ export async function inspectWorkspace(start: string | undefined): Promise<HostR
 }
 
 /** Prefer the workspace that contains the active file. A running caid counts when no open folder has workspace.yaml. */
-export async function inspectOpenFolders(starts: readonly string[], activeFile?: string): Promise<HostReport> {
+export async function inspectOpenFolders(
+  starts: readonly string[],
+  activeFile?: string,
+  options: InspectOptions = {},
+): Promise<HostReport> {
   const root = selectWorkspaceRoot(starts, activeFile);
-  if (root) return inspectKnown(root);
+  if (root) return inspectKnown(root, options);
+  if (options.scanServed === false) return emptyReport();
   const served = await findServedWorkspace();
-  if (served) return inspectKnown(served);
+  if (served) return inspectKnown(served, options);
   return emptyReport();
 }
 
-async function inspectKnown(root: string): Promise<HostReport> {
+async function inspectKnown(root: string, options: InspectOptions = {}): Promise<HostReport> {
   try {
-    return await inspectRoot(root);
+    return await inspectRoot(root, options);
   } catch {
     return {
       text: `CAI: ${statusName(basename(root))} · caid unreachable`,
       tooltip: "The status check failed.",
+      caidState: "unreachable",
       diagnostics: [],
       workspace: root,
     };
@@ -145,13 +178,27 @@ export function bindHost(context: vscode.ExtensionContext, listener: ReportListe
   if (current.started) return;
   current.started = true;
   let ticket = 0;
-  const refresh = (): void => {
+  const refresh = (full = true): void => {
     const mine = ++ticket;
+    const now = Date.now();
+    const allowForeignScan = full || now - current.lastForeignScanAt >= FOREIGN_POLL_MS;
     const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    void inspectOpenFolders(starts, activeEditorPath()).then(
+    const options: InspectOptions = {
+      validateModel: full,
+      scanServed: full,
+      modelCache: current.modelCache,
+      cachedForeign: current.lastForeign,
+      allowForeignScan,
+    };
+    void inspectOpenFolders(starts, activeEditorPath(), options).then(
       (report) => {
         if (mine !== ticket) return;
         current.latest = report;
+        if (options.modelCache) current.modelCache = options.modelCache;
+        if (allowForeignScan) {
+          current.lastForeignScanAt = Date.now();
+          current.lastForeign = options.cachedForeign;
+        }
         for (const listen of [...current.listeners]) {
           try {
             listen(report);
@@ -166,23 +213,26 @@ export function bindHost(context: vscode.ExtensionContext, listener: ReportListe
     );
   };
   context.subscriptions.push({ dispose: () => current.listeners.clear() });
-  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refresh));
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => refresh(true)));
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((document) => {
-      if (watchedPath(document.uri.fsPath)) refresh();
+      if (watchedPath(document.uri.fsPath)) refresh(true);
     }),
   );
-  const timer = setInterval(refresh, POLL_MS);
+  const timer = setInterval(() => refresh(false), POLL_MS);
   if (typeof timer === "object" && timer !== null && "unref" in timer) timer.unref();
   context.subscriptions.push({ dispose: () => clearInterval(timer) });
-  current.refresh = refresh;
-  refresh();
+  current.refresh = () => refresh(true);
+  // Defer the initial model validation and probe so activate() returns without blocking.
+  const initial = setTimeout(() => refresh(true), 0);
+  if (typeof initial === "object" && initial !== null && "unref" in initial) initial.unref();
+  context.subscriptions.push({ dispose: () => clearTimeout(initial) });
 }
 
 function slot(context: vscode.ExtensionContext): HostSlot {
   let current = slots.get(context);
   if (!current) {
-    current = { listeners: new Set(), started: false, diagnostics: false };
+    current = { listeners: new Set(), started: false, diagnostics: false, lastForeignScanAt: 0 };
     slots.set(context, current);
   }
   return current;
@@ -218,22 +268,41 @@ function emptyReport(): HostReport {
   return {
     text: "CAI: no workspace",
     tooltip: "Open a folder with a workspace.yaml file.",
+    caidState: "no_workspace",
     diagnostics: [],
   };
 }
 
-async function inspectRoot(root: string): Promise<HostReport> {
-  const workspace = readWorkspaceFile(root, join(root, "workspace.yaml"));
-  const findings = loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
+async function inspectRoot(root: string, options: InspectOptions = {}): Promise<HostReport> {
+  const reuseModel = options.validateModel === false && options.modelCache?.root === root;
+  const workspace = reuseModel ? options.modelCache!.workspace : readWorkspaceFile(root, join(root, "workspace.yaml"));
+  const findings = reuseModel
+    ? options.modelCache!.findings
+    : loadModel(root).findings.map((finding) => toDiagnostic(root, finding));
+  if (!reuseModel) {
+    options.modelCache = { root, workspace, findings };
+  }
   const reachable = await caidReachable(root);
-  const port = readCaidPort(root);
-  const foreign = !reachable && port !== undefined ? await foreignWorkspace(root, port) : undefined;
+  const port = workspace.port;
+  let foreign: { path: string; name: string } | undefined;
+  if (!reachable && port !== undefined) {
+    if (options.allowForeignScan !== false) {
+      foreign = await foreignWorkspace(root, port);
+      options.cachedForeign = foreign;
+    } else {
+      foreign = options.cachedForeign;
+    }
+  } else {
+    options.cachedForeign = undefined;
+  }
+  const caidState: CaidState = reachable ? "running" : foreign ? "foreign" : "unreachable";
   const state = reachable ? "caid running" : foreign ? `caid serves ${foreign.name}` : "caid unreachable";
   const hostedText = workspace.hosted ? " · hosted provider" : "";
   const name = statusName(workspace.name ?? basename(root));
   return {
     text: `CAI: ${name} · ${state}${hostedText}`,
     tooltip: tooltip(reachable, workspace.hosted, findings.some((item) => item.severity === "error"), foreign, port),
+    caidState,
     diagnostics: [...workspace.problems, ...findings],
     workspace: root,
     foreignWorkspace: foreign?.path,
@@ -290,6 +359,7 @@ function readWorkspaceFile(root: string, file: string): WorkspaceRead {
     return {
       name: basename(root),
       hosted: false,
+      port: undefined,
       problems: parsed.errors.slice(0, 20).map((err) => ({
         file,
         line: linePos(lineCounter, err.pos[0]),
@@ -304,6 +374,7 @@ function readWorkspaceFile(root: string, file: string): WorkspaceRead {
     return {
       name: basename(root),
       hosted: false,
+      port: undefined,
       problems: [
         {
           file,
@@ -319,9 +390,9 @@ function readWorkspaceFile(root: string, file: string): WorkspaceRead {
   const problems: HostDiagnostic[] = [];
   const hostedEmbedding = providerProblem(cfg.embedding, "embedding.provider", file, problems);
   const hostedAgent = providerProblem(cfg.agent, "agent.provider", file, problems);
-  portProblem(cfg.ports, file, problems);
+  const port = portProblem(cfg.ports, file, problems);
   const name = typeof cfg.name === "string" && cfg.name.trim() !== "" ? cfg.name : basename(root);
-  return { name, hosted: hostedEmbedding || hostedAgent, problems };
+  return { name, hosted: hostedEmbedding || hostedAgent, port, problems };
 }
 
 function providerProblem(
@@ -352,12 +423,12 @@ function providerProblem(
   return hosted;
 }
 
-function portProblem(section: unknown, file: string, problems: HostDiagnostic[]): void {
-  if (typeof section !== "object" || section === null || Array.isArray(section)) return;
+function portProblem(section: unknown, file: string, problems: HostDiagnostic[]): number | undefined {
+  if (typeof section !== "object" || section === null || Array.isArray(section)) return DEFAULT_CAID_PORT;
   const record = section as Record<string, unknown>;
-  if (!Object.prototype.hasOwnProperty.call(record, "caid")) return;
+  if (!Object.prototype.hasOwnProperty.call(record, "caid")) return DEFAULT_CAID_PORT;
   const port = record.caid;
-  if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return;
+  if (typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535) return port;
   problems.push({
     file,
     line: 1,
@@ -365,6 +436,7 @@ function portProblem(section: unknown, file: string, problems: HostDiagnostic[])
     message: "ports.caid must be a whole number from 1 to 65535.",
     rule: "ports.caid",
   });
+  return undefined;
 }
 
 function linePos(counter: LineCounter, index: number | undefined): number {

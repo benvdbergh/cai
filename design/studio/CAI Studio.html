@@ -16,6 +16,7 @@
       outline-offset: 1px;
     }
     .row-hover:hover { background: #2a2d2e; }
+    .sb-group:hover { background: #2a2d2e; color: #cccccc; }
     .btn:hover { background: #3a3d3e; }
     .btn-primary { background: var(--cai-hl-strong, #b3510a) !important; }
     .btn-primary:hover { filter: brightness(1.15); }
@@ -38,6 +39,7 @@ html,body{margin:0;height:100%;background:#1e1e1e;overflow:hidden}
 button{font-family:inherit;cursor:pointer}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--cai-hl,#e8934a);outline-offset:1px}
 .row-hover:hover{background:#2a2d2e}
+.sb-group:hover{background:#2a2d2e;color:#cccccc}
 .btn:hover{background:#3a3d3e}
 .btn-primary{background:var(--cai-hl-strong,#b3510a)!important}
 .btn-primary:hover{filter:brightness(1.15)}
@@ -106,16 +108,21 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
         <sc-if value="{{ isCaiMode }}" hint-placeholder-val="{{ true }}">
           <sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
             <div style="margin-top:6px">
-              <div style="padding:4px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9d9d9d">{{ g.label }}</div>
-              <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
-                <button class="row-hover" sc-camel-on-click="{{ it.open }}" style="{{ it.style }}">
-                  <svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="{{ it.icon }}"></path></svg>
-                  <span style="flex:1;text-align:left">{{ it.title }}</span>
-                  <sc-if value="{{ it.hasBadge }}" hint-placeholder-val="{{ true }}">
-                    <span style="{{ it.badgeStyle }}">{{ it.badge }}</span>
-                  </sc-if>
-                </button>
-              </sc-for>
+              <button class="sb-group" sc-camel-on-click="{{ g.toggle }}" aria-expanded="{{ g.open }}" style="display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:4px 12px;border:0;background:transparent;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9d9d9d;text-align:left">
+                <svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="{{ g.chevron }}"></path></svg>
+                <span>{{ g.label }}</span>
+              </button>
+              <sc-if value="{{ g.open }}" hint-placeholder-val="{{ true }}">
+                <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+                  <button class="row-hover" sc-camel-on-click="{{ it.open }}" style="{{ it.style }}">
+                    <svg width="16" height="16" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="{{ it.icon }}"></path></svg>
+                    <span style="flex:1;text-align:left">{{ it.title }}</span>
+                    <sc-if value="{{ it.hasBadge }}" hint-placeholder-val="{{ true }}">
+                      <span style="{{ it.badgeStyle }}">{{ it.badge }}</span>
+                    </sc-if>
+                  </button>
+                </sc-for>
+              </sc-if>
             </div>
           </sc-for>
         </sc-if>
@@ -3903,6 +3910,18 @@ class Component extends DCLogic {
     };
     groups.splice(1, 0, { label: 'Domains', items: dmDomains.map(d => ({ title: d.short, icon: ICONS.domains, open: dmOpen(d.id, d.short), style: rowStyle(dmOnId === 'domain:' + d.id), hasBadge: false, badge: '', badgeStyle: '' }))
       .concat([{ title: 'Relation vocabulary', icon: ICONS.sources, open: dmOpen('vocab', 'Relation vocabulary'), style: rowStyle(dmOnId === 'domain:vocab'), hasBadge: false, badge: '', badgeStyle: '' }]) });
+    const sbFold = s.sbFold || {};
+    groups.forEach(g => {
+      const key = g.label.toLowerCase();
+      const open = !sbFold[key];
+      g.open = open;
+      g.chevron = open ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6';
+      g.toggle = () => {
+        const next = Object.assign({}, this.state.sbFold || {});
+        next[key] = !next[key];
+        this.setState({ sbFold: next });
+      };
+    });
     // ---- Organization: org chart explorer ----
     const ocNodes = dmDomainById.organisation.nodes.map(n => { const a = n.split('|'); return { id: a[0], name: a[1], parent: a[2] === '-' ? '' : a[2], type: dmTypeName[a[0].slice(0, 2)] }; });
     const ocKids = {}; ocNodes.forEach(n => { (ocKids[n.parent] = ocKids[n.parent] || []).push(n.id); });

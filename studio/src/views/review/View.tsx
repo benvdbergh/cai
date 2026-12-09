@@ -1,9 +1,20 @@
 // Review queue view (FEAT-038). The layout follows design/studio/CAI Studio.html.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { browserCall, CaidError, openVaultNote, type CaidMethod } from "../../caid/browser.ts";
-import { DiffBlock, Field, Notice } from "../../ui/kit/index.tsx";
+import {
+  browserCall,
+  CaidError,
+  CaidUnreachableError,
+  errorText as caidErrorText,
+  openVaultNote,
+  type CaidCall,
+} from "../../caid/browser.ts";
+import { DiffBlock, Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
+import { FIXTURE_DOMAINS, FIXTURE_ITEMS, type ReviewItem, type ReviewKind } from "./fixture.ts";
 import "./review.css";
+
+export { FIXTURE_DOMAINS, FIXTURE_ITEMS, type ReviewItem, type ReviewKind } from "./fixture.ts";
 
 /** Default for `confidence.trusted` when the workspace payload omits it (03 · Confidence). */
 export const DEFAULT_TRUSTED = 0.7;
@@ -17,28 +28,6 @@ export const BULK_WHY = "Bulk accept counts edges, promotions, merges, and reali
 export const EDIT_WHY = "Edit is not available. No review call stores a new type, folder, or link.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
-
-export type ReviewKind =
-  | "edge"
-  | "unlinked_note"
-  | "unclassified"
-  | "ambiguous"
-  | "promotion"
-  | "merge"
-  | "model_proposal"
-  | "realization";
-
-export interface ReviewItem {
-  id: string;
-  kind: ReviewKind;
-  target_id: string;
-  confidence: number | null;
-  evidence: string[];
-  cross_domain: boolean;
-  title: string | null;
-  path: string | null;
-  proposal: Record<string, unknown> | null;
-}
 
 export interface DecideBody {
   decision: "confirm" | "reject" | "merge" | "reassign";
@@ -60,12 +49,14 @@ export interface ReviewCaller {
 
 export interface ViewProps {
   caller?: ReviewCaller;
+  call?: CaidCall;
+  connection?: ConnectionMode;
   trusted?: number;
   onOpenNote?: (target: { id: string; path: string | null }) => void;
 }
 
-/** caid did not answer. The view shows fixture data. */
-export class CaidDown extends Error {
+/** caid did not answer. The view shows fixture data in probe mode. */
+export class CaidDown extends CaidUnreachableError {
   constructor() {
     super("caid is down");
     this.name = "CaidDown";
@@ -105,134 +96,17 @@ const CHIP_ORDER: { id: KindFilter; label: string }[] = [
   { id: "model_proposal", label: "Model proposal" },
 ];
 
-const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "processes", "systems"];
+interface ReviewBundle {
+  items: ReviewItem[];
+  domains: string[];
+  modelError: string;
+}
 
-const FIXTURE_ITEMS: ReviewItem[] = [
-  {
-    id: "edge:EDG-a1b2c3d4-e5f6",
-    kind: "edge",
-    target_id: "EDG-a1b2c3d4-e5f6",
-    confidence: 0.58,
-    evidence: ["vault/systems/payments-gateway.md: The gateway calls the ledger."],
-    cross_domain: true,
-    title: "XYZ-a1b2c3d4-e5f6 DEPENDS_ON SRV-b2c3d4e5-f6a7",
-    path: null,
-    proposal: {
-      type: "DEPENDS_ON",
-      from: "XYZ-a1b2c3d4-e5f6",
-      to: "SRV-b2c3d4e5-f6a7",
-      domain: "systems",
-    },
-  },
-  {
-    id: "edge:EDG-c3d4e5f6-a7b8",
-    kind: "edge",
-    target_id: "EDG-c3d4e5f6-a7b8",
-    confidence: 0.66,
-    evidence: ["vault/systems/billing-engine.md: The host is the new cluster."],
-    cross_domain: false,
-    title: "Billing engine HOSTED_ON APP-c3d4e5f6-a7b8",
-    path: null,
-    proposal: {
-      type: "HOSTED_ON",
-      from: "APP-d4e5f6a7-b8c9",
-      to: "APP-c3d4e5f6-a7b8",
-      supersedes: "EDG-d4e5f6a7-b8c9",
-      domain: "systems",
-    },
-  },
-  {
-    id: "note:NOTE-e5f6a7b8-c9d0",
-    kind: "unlinked_note",
-    target_id: "NOTE-e5f6a7b8-c9d0",
-    confidence: null,
-    evidence: ["inbox/loose-note.md: The note names no entity."],
-    cross_domain: false,
-    title: "Loose note",
-    path: "inbox/loose-note.md",
-    proposal: { domain: "systems" },
-  },
-  {
-    id: "unclassified:NOTE-f6a7b8c9-d0e1",
-    kind: "unclassified",
-    target_id: "NOTE-f6a7b8c9-d0e1",
-    confidence: 0.35,
-    evidence: ["inbox/q1-roadmap-ideas.md: The note has no domain above the floor."],
-    cross_domain: false,
-    title: "Roadmap ideas",
-    path: "inbox/q1-roadmap-ideas.md",
-    proposal: { domain: "strategy" },
-  },
-  {
-    id: "ambiguous:NOTE-a7b8c9d0-e1f2",
-    kind: "ambiguous",
-    target_id: "NOTE-a7b8c9d0-e1f2",
-    confidence: 0.62,
-    evidence: ["inbox/chargeback.md: The text fits a process and a capability."],
-    cross_domain: false,
-    title: "Chargeback workflow",
-    path: "inbox/chargeback.md",
-    proposal: {
-      domain: "processes",
-      type: "Process",
-      confidence: 0.62,
-      candidates: [
-        { domain: "processes", confidence: 0.62 },
-        { domain: "portfolio", confidence: 0.38 },
-      ],
-    },
-  },
-  {
-    id: "promotion:MEM-b8c9d0e1-f2a3",
-    kind: "promotion",
-    target_id: "MEM-b8c9d0e1-f2a3",
-    confidence: 0.71,
-    evidence: ["vault/processes/settlement-run.md: Settlement runs at 02:00."],
-    cross_domain: false,
-    title: "Settlement runs nightly",
-    path: null,
-    proposal: { type: "ProcessStep", confidence: 0.71, domain: "processes", by: "session recorder" },
-  },
-  {
-    id: "merge:MEM-c9d0e1f2-a3b4",
-    kind: "merge",
-    target_id: "MEM-c9d0e1f2-a3b4",
-    confidence: 0.93,
-    evidence: ["APP-d0e1f2a3-b4c5: Customer portal already exists."],
-    cross_domain: false,
-    title: "Client portal matches APP-d0e1f2a3-b4c5",
-    path: null,
-    proposal: { into: "APP-d0e1f2a3-b4c5", similarity: 0.93, domain: "systems", by: "resolver" },
-  },
-  {
-    id: "model:MEM-e1f2a3b4-c5d6",
-    kind: "model_proposal",
-    target_id: "MEM-e1f2a3b4-c5d6",
-    confidence: 0.72,
-    evidence: ["vault/markets/acquirer-onboarding.md: Four notes fit no type."],
-    cross_domain: false,
-    title: "New type Partner",
-    path: null,
-    proposal: {
-      id: "proposal-partner",
-      domain: "markets",
-      by: "classifier",
-      types: [{ action: "add", name: "Partner", prefix: "PTN", domain: "markets", label: "Partner" }],
-      relations: [{ action: "add", type: "WORKS_WITH", vocabulary: "association" }],
-    },
-  },
-  {
-    id: "realization:APP-f2a3b4c5-d6e7",
-    kind: "realization",
-    target_id: "APP-f2a3b4c5-d6e7",
-    confidence: 0.9,
-    evidence: ["APP-f2a3b4c5-d6e7: The target element is live."],
-    cross_domain: false,
-    title: "Fraud scoring APP-f2a3b4c5-d6e7 is live",
-    path: null,
-    proposal: { domain: "systems", type: "Application", by: "connector" },
-  },
-];
+const FIXTURE_BUNDLE: ReviewBundle = {
+  items: FIXTURE_ITEMS,
+  domains: FIXTURE_DOMAINS,
+  modelError: "",
+};
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
@@ -408,7 +282,7 @@ function layerText(kind: ReviewKind): string {
   return "core";
 }
 
-function errorText(error: unknown): string {
+function reviewErrorText(error: unknown): string {
   if (error instanceof Error && error.message !== "") return error.message;
   return "The review call failed.";
 }
@@ -421,7 +295,7 @@ function parseItems(body: unknown): ReviewItem[] {
 
 function parseDomains(body: unknown): string[] {
   const domains = asRecord(body)?.domains;
-  if (!Array.isArray(domains)) return [];
+  if (!Array.isArray(domains)) throw new CaidError(0, "The model response has no domains array.");
   const ids: string[] = [];
   for (const entry of domains) {
     const id = text(asRecord(entry)?.id);
@@ -430,52 +304,54 @@ function parseDomains(body: unknown): string[] {
   return ids;
 }
 
-function caidMethod(method: string | undefined): CaidMethod {
-  if (method === "POST" || method === "PUT") return method;
-  return "GET";
+function makeCaller(run: CaidCall): ReviewCaller {
+  return {
+    async list() {
+      return parseItems(await run("GET", "/review"));
+    },
+    async decide(id, body) {
+      return (await run("POST", `/review/${encodeURIComponent(id)}/decide`, body)) as DecideResponse;
+    },
+    async domains() {
+      return parseDomains(await run("GET", "/model"));
+    },
+    async applyModel(id) {
+      const body = asRecord(await run("POST", "/model/apply", { id }));
+      return { status: text(body?.status) ?? "applied", version: typeof body?.version === "number" ? body.version : undefined };
+    },
+  };
 }
-
-async function caidFetch(path: string, init?: { method?: string; body?: unknown }): Promise<unknown> {
-  try {
-    return await browserCall(caidMethod(init?.method), path, init?.body);
-  } catch (error) {
-    if (error instanceof CaidError) throw new CaidHttpError(error.message);
-    throw new CaidDown();
-  }
-}
-
-const defaultCaller: ReviewCaller = {
-  async list() {
-    return parseItems(await caidFetch("/review"));
-  },
-  async decide(id, body) {
-    return (await caidFetch(`/review/${encodeURIComponent(id)}/decide`, { method: "POST", body })) as DecideResponse;
-  },
-  async domains() {
-    return parseDomains(await caidFetch("/model"));
-  },
-  async applyModel(id) {
-    const body = asRecord(await caidFetch("/model/apply", { method: "POST", body: { id } }));
-    return { status: text(body?.status) ?? "applied", version: typeof body?.version === "number" ? body.version : undefined };
-  },
-};
-
-type Phase =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "empty" }
-  | { status: "ready"; items: ReviewItem[]; domains: string[]; fixture: boolean };
 
 function pushLog(setLog: (update: (lines: string[]) => string[]) => void, line: string) {
   setLog((lines) => [line, ...lines].slice(0, 4));
 }
 
-export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProps) {
-  const callerRef = useRef(caller ?? defaultCaller);
-  callerRef.current = caller ?? defaultCaller;
-  const [phase, setPhase] = useState<Phase>({ status: "loading" });
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProps) {
+  const callerRef = useRef(caller);
+  callerRef.current = caller;
+
+  const loadReview = useCallback(async (run: CaidCall): Promise<ReviewBundle> => {
+    const active = callerRef.current ?? makeCaller(run);
+    const items = await active.list();
+    if (items.length === 0) {
+      return { items: [], domains: [], modelError: "" };
+    }
+    try {
+      const domains = await active.domains();
+      return { items, domains, modelError: "" };
+    } catch (error) {
+      return { items, domains: [], modelError: `Could not load domains: ${caidErrorText(error)}` };
+    }
+  }, []);
+
+  const loaded = useCaidLoad<ReviewBundle>({
+    connection,
+    call,
+    load: loadReview,
+    fixture: FIXTURE_BUNDLE,
+  });
+
+  const [itemsOverride, setItemsOverride] = useState<ReviewItem[] | null>(null);
   const [kind, setKind] = useState<KindFilter>("all");
   const [threshold, setThreshold] = useState(DEFAULT_BULK_THRESHOLD);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -483,61 +359,34 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setPhase({ status: "loading" });
-    try {
-      const items = await callerRef.current.list();
-      if (items.length === 0) {
-        setPhase({ status: "empty" });
-        return;
-      }
-      let domains: string[] = [];
-      try {
-        domains = await callerRef.current.domains();
-      } catch {
-        domains = [];
-      }
-      setPhase({ status: "ready", items, domains, fixture: false });
-    } catch (error) {
-      if (error instanceof CaidDown) {
-        setPhase({ status: "ready", items: FIXTURE_ITEMS, domains: FIXTURE_DOMAINS, fixture: true });
-        return;
-      }
-      setPhase({ status: "error", message: errorText(error) });
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    setItemsOverride(null);
+  }, [loaded.data, loaded.source, loaded.status]);
+
+  const activeCaller = caller ?? makeCaller(call ?? browserCall);
+  const isFixture = loaded.status === "ready" && loaded.source === "fixture";
+  const currentItems = loaded.status === "ready" ? (itemsOverride ?? loaded.data.items) : [];
+  const currentDomains = loaded.status === "ready" ? loaded.data.domains : [];
+  const modelError = loaded.status === "ready" ? loaded.data.modelError : "";
 
   async function reloadLive() {
-    const items = await callerRef.current.list();
-    if (items.length === 0) {
-      setPhase({ status: "empty" });
-      return;
-    }
-    const domains = phaseRef.current.status === "ready" ? phaseRef.current.domains : [];
-    setPhase({ status: "ready", items, domains, fixture: false });
+    const items = await activeCaller.list();
+    setItemsOverride(items);
   }
 
   function applyFixture(next: (items: ReviewItem[]) => ReviewItem[], line: string) {
-    const current = phaseRef.current;
-    if (current.status !== "ready") return;
-    const items = next(current.items);
-    setPhase(items.length === 0 ? { status: "empty" } : { ...current, items });
+    setItemsOverride((prev) => next(prev ?? currentItems));
     pushLog(setLog, line);
   }
 
   async function commit(id: string, body: DecideBody, fixtureNext: (items: ReviewItem[]) => ReviewItem[], done?: string) {
-    const current = phaseRef.current;
-    if (current.status === "ready" && current.fixture) {
+    if (isFixture) {
       applyFixture(fixtureNext, "caid is down. The graph was not written.");
       return;
     }
     setBusy(true);
     try {
-      const result = await callerRef.current.decide(id, body);
+      const result = await activeCaller.decide(id, body);
       if (result.status === "queued") {
         pushLog(setLog, "The decision is queued. The graph stays unchanged.");
         return;
@@ -545,16 +394,15 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
       await reloadLive();
       if (done) pushLog(setLog, done);
     } catch (error) {
-      pushLog(setLog, errorText(error));
+      pushLog(setLog, reviewErrorText(error));
     } finally {
       setBusy(false);
     }
   }
 
   async function onApply(item: ReviewItem) {
-    const current = phaseRef.current;
     const proposalId = text(item.proposal?.id);
-    if (current.status === "ready" && current.fixture) {
+    if (isFixture) {
       applyFixture(
         (items) => items.filter((row) => row.id !== item.id),
         "caid is down. The model version was not increased.",
@@ -563,8 +411,8 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
     }
     setBusy(true);
     try {
-      if (proposalId && callerRef.current.applyModel) {
-        const applied = await callerRef.current.applyModel(proposalId);
+      if (proposalId && activeCaller.applyModel) {
+        const applied = await activeCaller.applyModel(proposalId);
         if (applied.status === "held") {
           pushLog(setLog, "The proposal stays held. The model files stay unchanged.");
           return;
@@ -574,23 +422,24 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
           return;
         }
       }
-      const result = await callerRef.current.decide(item.id, { decision: "confirm" });
+      const result = await activeCaller.decide(item.id, { decision: "confirm" });
       if (result.status === "queued") {
         pushLog(setLog, "The decision is queued. The graph stays unchanged.");
         return;
       }
       await reloadLive();
     } catch (error) {
-      pushLog(setLog, errorText(error));
+      pushLog(setLog, reviewErrorText(error));
     } finally {
       setBusy(false);
     }
   }
 
-  const ready = phase.status === "ready" ? phase : null;
-  const visible = ready ? ready.items.filter((item) => kind === "all" || item.kind === kind).slice().sort(byConfidence) : [];
+  const isEmpty = loaded.status === "ready" && currentItems.length === 0;
+  const ready = loaded.status === "ready" && currentItems.length > 0;
+  const visible = ready ? currentItems.filter((item) => kind === "all" || item.kind === kind).slice().sort(byConfidence) : [];
   const selected = visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
-  const bulkCount = ready ? ready.items.filter((item) => isBulkEligible(item, threshold)).length : 0;
+  const bulkCount = ready ? currentItems.filter((item) => isBulkEligible(item, threshold)).length : 0;
   const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
   const action = selected ? primaryAction(selected) : null;
   const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected)) : "";
@@ -604,7 +453,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
 
   return (
     <section className="review-queue" aria-label="Review queue">
-      {phase.status === "loading" ? (
+      {loaded.status === "loading" ? (
         <div className="review-state">
           <header className="review-head">
             <h1>Review queue</h1>
@@ -612,7 +461,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
           <LoadingState label="Loading the review queue." />
         </div>
       ) : null}
-      {phase.status === "empty" ? (
+      {isEmpty ? (
         <div className="review-state">
           <header className="review-head">
             <h1>Review queue</h1>
@@ -623,12 +472,12 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
           />
         </div>
       ) : null}
-      {phase.status === "error" ? (
+      {loaded.status === "error" ? (
         <div className="review-state">
           <header className="review-head">
             <h1>Review queue</h1>
           </header>
-          <ErrorState title="The review queue did not load." detail={phase.message} onRetry={() => void load()} />
+          <ErrorState title="The review queue did not load." detail={loaded.detail} onRetry={loaded.reload} />
         </div>
       ) : null}
       {ready ? (
@@ -636,11 +485,11 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
           <div className="review-list">
             <header className="review-head">
               <h1>Review queue</h1>
-              <p className="review-count">{ready.items.length} open · sorted by confidence</p>
+              <p className="review-count">{currentItems.length} open · sorted by confidence</p>
             </header>
             <div className="review-chips" role="group" aria-label="Queue kind">
               {CHIP_ORDER.map((chip) => {
-                const count = chip.id === "all" ? ready.items.length : ready.items.filter((item) => item.kind === chip.id).length;
+                const count = chip.id === "all" ? currentItems.length : currentItems.filter((item) => item.kind === chip.id).length;
                 return (
                   <button
                     key={chip.id}
@@ -683,9 +532,10 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
               </button>
               <p className="review-bulk-hint">{BULK_WHY}</p>
             </div>
-            {ready.fixture || log.length > 0 ? (
+            {isFixture || modelError !== "" || log.length > 0 ? (
               <div className="review-notices">
-                {ready.fixture ? <Notice tone="warn">caid is down. This list is fixture data.</Notice> : null}
+                {isFixture ? <OfflineFixtureNotice /> : null}
+                {modelError !== "" ? <Notice tone="warn">{modelError}</Notice> : null}
                 {log.map((line, index) => (
                   <Notice key={`${index}-${line}`} tone="info">
                     {line}
@@ -696,47 +546,47 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
             {visible.length === 0 ? <p className="review-empty-filter">No items of this kind.</p> : null}
             {visible.length > 0 ? (
               <ul className="review-items" aria-label="Review items">
-              {visible.map((item) => {
-                const on = selected?.id === item.id;
-                const line = sourceLine(item);
-                const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={on ? "review-row is-selected" : "review-row"}
-                      aria-current={on ? "true" : undefined}
-                      onClick={() => setSelectedId(item.id)}
-                    >
-                      <span className="review-row-main">
-                        <span className="review-kicker">
-                          <span className="review-kind">{displayKind(item)}</span>
-                          <span className="review-id">{item.target_id}</span>
-                          {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
+                {visible.map((item) => {
+                  const on = selected?.id === item.id;
+                  const line = sourceLine(item);
+                  const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={on ? "review-row is-selected" : "review-row"}
+                        aria-current={on ? "true" : undefined}
+                        onClick={() => setSelectedId(item.id)}
+                      >
+                        <span className="review-row-main">
+                          <span className="review-kicker">
+                            <span className="review-kind">{displayKind(item)}</span>
+                            <span className="review-id">{item.target_id}</span>
+                            {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
+                          </span>
+                          <span className="review-title">{item.title ?? item.target_id}</span>
+                          {line !== "" ? <span className="review-source">{line}</span> : null}
                         </span>
-                        <span className="review-title">{item.title ?? item.target_id}</span>
-                        {line !== "" ? <span className="review-source">{line}</span> : null}
-                      </span>
-                      <span className="review-score">
-                        <span className="review-conf">{confidenceText(item.confidence)}</span>
-                        <span
-                          className="review-bar"
-                          role="meter"
-                          aria-valuemin={0}
-                          aria-valuemax={1}
-                          aria-valuenow={item.confidence ?? 0}
-                          aria-label={`Confidence ${confidenceText(item.confidence)}`}
-                        >
-                          {item.confidence !== null ? (
-                            <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} />
-                          ) : null}
+                        <span className="review-score">
+                          <span className="review-conf">{confidenceText(item.confidence)}</span>
+                          <span
+                            className="review-bar"
+                            role="meter"
+                            aria-valuemin={0}
+                            aria-valuemax={1}
+                            aria-valuenow={item.confidence ?? 0}
+                            aria-label={`Confidence ${confidenceText(item.confidence)}`}
+                          >
+                            {item.confidence !== null ? (
+                              <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} />
+                            ) : null}
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : null}
           </div>
           <div className="review-detail" aria-label="Review item">
@@ -781,7 +631,7 @@ export function View({ caller, trusted = DEFAULT_TRUSTED, onOpenNote }: ViewProp
                             Choose a domain
                           </option>
                         ) : null}
-                        {domainOptions(selected, ready.domains).map((domain) => (
+                        {domainOptions(selected, currentDomains).map((domain) => (
                           <option key={domain} value={domain}>
                             {domain}
                           </option>

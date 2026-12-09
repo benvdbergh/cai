@@ -65,6 +65,8 @@ type Params = Record<string, unknown>;
 
 const TIMESTAMP_NODE = new Set(NODE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 const TIMESTAMP_EDGE = new Set(EDGE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
+/** Explicit generic Node projection that omits `embedding` and `aliases_text` so reads do not transfer unused vectors. */
+const NODE_PROJECTION = [...NODE_COLUMNS.map((c) => `n.${ident(c.name)} AS ${ident(c.name)}`), "n.props AS props"].join(", ");
 
 function defaultExtensionDir(): string | undefined {
   return process.env.CAI_LBUG_EXTENSION_DIR || undefined;
@@ -391,16 +393,16 @@ class LadybugStore implements Store, GraphStore, VectorStore {
 
   getNode(id: string): Promise<StoredNode | undefined> {
     return this.serial(async () => {
-      const rows = await this.run("MATCH (n:Node {id: $id}) RETURN n", { id });
-      return rows[0] ? this.nodeFromRow(rows[0].n as Row, "json") : undefined;
+      const rows = await this.run(`MATCH (n:Node {id: $id}) RETURN ${NODE_PROJECTION}`, { id });
+      return rows[0] ? this.nodeFromRow(rows[0], "json") : undefined;
     });
   }
 
   getNodes(ids: string[]): Promise<StoredNode[]> {
     return this.serial(async () => {
       if (ids.length === 0) return [];
-      const rows = await this.run("MATCH (n:Node) WHERE n.id IN $ids RETURN n", { ids: [...new Set(ids)] });
-      return rows.map((r) => this.nodeFromRow(r.n as Row, "json"));
+      const rows = await this.run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${NODE_PROJECTION}`, { ids: [...new Set(ids)] });
+      return rows.map((r) => this.nodeFromRow(r, "json"));
     });
   }
 
@@ -638,6 +640,10 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         where.push("n.kind = $kind");
         params.kind = filter.kind;
       }
+      if (filter.state) {
+        where.push("n.state = $state");
+        params.state = filter.state;
+      }
       if (filter.name !== undefined) {
         where.push("(lower(n.title) = $name OR list_contains(list_transform(n.aliases, x -> lower(x)), $name))");
         params.name = filter.name.trim().toLowerCase();
@@ -646,8 +652,21 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         where.push("(n.status IS NULL OR NOT n.status IN $xs)");
         params.xs = filter.excludeStatus;
       }
-      const rows = await this.run(`MATCH (n:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN n ORDER BY n.id`, params);
-      return rows.map((r) => this.nodeFromRow(r.n as Row, "json"));
+      if (filter.unlinked) {
+        where.push(
+          "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') }",
+        );
+      }
+      if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
+        const parts = filter.propsContainsAny.map((token, i) => {
+          const key = `p_${i}`;
+          params[key] = token;
+          return `contains(n.props, $${key})`;
+        });
+        where.push(`(n.props IS NOT NULL AND (${parts.join(" OR ")}))`);
+      }
+      const rows = await this.run(`MATCH (n:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN ${NODE_PROJECTION} ORDER BY n.id`, params);
+      return rows.map((r) => this.nodeFromRow(r, "json"));
     });
   }
 
@@ -669,6 +688,18 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         params[k] = filter[k];
       }
       if (filter.current) where.push("e.valid_to IS NULL");
+      if (filter.excludeStatus && filter.excludeStatus.length > 0) {
+        where.push("(e.status IS NULL OR NOT e.status IN $xs)");
+        params.xs = filter.excludeStatus;
+      }
+      if (filter.belowConfidence !== undefined) {
+        where.push("(e.confidence IS NULL OR e.confidence < $belowConfidence)");
+        params.belowConfidence = filter.belowConfidence;
+      }
+      if (filter.minConfidence !== undefined) {
+        where.push("(e.confidence IS NOT NULL AND e.confidence >= $minConfidence)");
+        params.minConfidence = filter.minConfidence;
+      }
       const rows = await this.run(
         `MATCH (a:Node)-[e:Edge]->(b:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN e, a.id AS f, b.id AS t ORDER BY e.id`,
         params,

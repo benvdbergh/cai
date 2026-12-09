@@ -1,24 +1,6 @@
 import { useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { buttonName, statusRole } from "./a11y.ts";
 
-const highlight = "var(--cai-highlight, var(--vscode-focusBorder))";
-
-const focusCss = [
-  ".cai-state-action {",
-  "  color: var(--vscode-button-foreground);",
-  "  background: var(--cai-highlight, var(--vscode-button-background));",
-  "  border: 1px solid " + highlight + ";",
-  "  font-family: var(--vscode-font-family);",
-  "  font-size: var(--vscode-font-size);",
-  "  padding: 4px 12px;",
-  "}",
-  ".cai-state-action:focus,",
-  ".cai-state-action:focus-visible {",
-  "  outline: 2px solid " + highlight + ";",
-  "  outline-offset: 2px;",
-  "}",
-].join("\n");
-
 const frameStyle: CSSProperties = {
   boxSizing: "border-box",
   margin: 0,
@@ -101,10 +83,6 @@ export function retryLabel(): string {
   return "Try again";
 }
 
-function FocusStyle(): ReactElement {
-  return <style>{focusCss}</style>;
-}
-
 function StateHeading(props: { id: string; title: string; style: CSSProperties }): ReactElement {
   return (
     <h2 id={props.id} style={props.style}>
@@ -131,7 +109,6 @@ function ActionButton(props: { actionLabel: string; title: string; onClick?: () 
 function StateFrame(props: { children: ReactNode; titleId?: string; live?: boolean }): ReactElement {
   return (
     <div className="cai-state">
-      <FocusStyle />
       <section
         aria-labelledby={props.live ? undefined : props.titleId}
         aria-live={props.live ? "polite" : undefined}

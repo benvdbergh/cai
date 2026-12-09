@@ -69,6 +69,23 @@ const mergeId = (id: string) => `merge:${id}`;
 const modelId = (id: string) => `model:${id}`;
 const realizationId = (id: string) => `realization:${id}`;
 
+const PREFIX_KIND: Record<string, ReviewKind> = {
+  edge: "edge",
+  note: "unlinked_note",
+  unclassified: "unclassified",
+  ambiguous: "ambiguous",
+  promotion: "promotion",
+  merge: "merge",
+  model: "model_proposal",
+  realization: "realization",
+};
+
+/** Infer the review kind from a queue item ID prefix, or undefined for an unknown prefix. */
+export function kindFromReviewId(id: string): ReviewKind | undefined {
+  const sep = id.indexOf(":");
+  return sep > 0 ? PREFIX_KIND[id.slice(0, sep)] : undefined;
+}
+
 /** Kinds a bulk confirm can write. A note has no confidence decision. A model proposal is a file apply. */
 const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
 
@@ -116,8 +133,17 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
   const items: ReviewItem[] = [];
 
   if (want === undefined || want === "edge") {
-    const edges = (await store.graph.findEdges({ layer: "core", current: true })).filter((e) => queueEdge(e, settings.trusted));
-    const ends = await store.graph.getNodes([...new Set(edges.flatMap((e) => [e.from, e.to]))]);
+    const edges = (
+      await store.graph.findEdges({
+        layer: "core",
+        current: true,
+        excludeStatus: ["rejected"],
+        belowConfidence: settings.trusted,
+        ...(options.minConfidence !== undefined ? { minConfidence: options.minConfidence } : {}),
+      })
+    ).filter((e) => queueEdge(e, settings.trusted));
+    const endIds = [...new Set(edges.flatMap((e) => [e.from, e.to]))];
+    const ends = endIds.length > 0 ? await store.graph.getNodes(endIds) : [];
     const byId = new Map(ends.map((n) => [n.id, n]));
     for (const edge of edges) {
       const from = byId.get(edge.from);
@@ -139,14 +165,19 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
   }
 
   if (want === undefined || want === "unlinked_note" || want === "unclassified" || want === "ambiguous") {
-    const notes = await store.graph.findNodes({ kind: "note", layer: "core", excludeStatus: ["archived"] });
-    const links = new Set(
-      (await store.graph.findEdges({ type: "DESCRIBES", layer: "core", current: true })).filter((e) => e.status !== "rejected").map((e) => e.from),
-    );
+    const notePropsFilter =
+      want === "ambiguous" ? ['"ambiguous_classification"'] : want === "unclassified" ? ['"unclassified"'] : undefined;
+    const notes = await store.graph.findNodes({
+      kind: "note",
+      layer: "core",
+      excludeStatus: ["archived"],
+      unlinked: true,
+      ...(notePropsFilter ? { propsContainsAny: notePropsFilter } : {}),
+    });
     for (const note of notes) {
       // Same rule as the ingest report: no entity link, not a hub, not ignored.
       // A rejected classification clears both marks, so the note stays as an unlinked note (FEAT-027 behaviour 22).
-      if (links.has(note.id) || note.props.note_kind === "hub" || note.props.ignored === true) continue;
+      if (note.props.note_kind === "hub" || note.props.ignored === true) continue;
       const path = typeof note.props.path === "string" ? note.props.path : null;
       const ambiguous = isObject(note.props.ambiguous_classification);
       const unclassified = note.props.unclassified === true;
@@ -196,7 +227,20 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
   }
 
   if (want === undefined || want === "promotion" || want === "merge" || want === "model_proposal") {
-    const working = await store.graph.findNodes({ layer: "working", kind: "entity", excludeStatus: ["archived"] });
+    const workingPropsFilter =
+      want === "model_proposal"
+        ? ['"model_proposal"']
+        : want === "merge"
+          ? ['"merge_proposal"']
+          : want === "promotion"
+            ? ['"promotion_proposal"']
+            : ['"model_proposal"', '"promotion_proposal"', '"merge_proposal"'];
+    const working = await store.graph.findNodes({
+      layer: "working",
+      kind: "entity",
+      excludeStatus: ["archived"],
+      propsContainsAny: workingPropsFilter,
+    });
     for (const node of working) {
       const model = isObject(node.props.model_proposal) ? node.props.model_proposal : undefined;
       if (model && typeof model.id === "string" && node.props.model_rejected !== true && (want === undefined || want === "model_proposal")) {
@@ -246,7 +290,13 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
   }
 
   if (want === undefined || want === "realization") {
-    const entities = await store.graph.findNodes({ kind: "entity", layer: "core", excludeStatus: ["archived"] });
+    const entities = await store.graph.findNodes({
+      kind: "entity",
+      layer: "core",
+      state: "target",
+      excludeStatus: ["archived"],
+      propsContainsAny: ['"realization_candidate"'],
+    });
     for (const node of entities) {
       if (node.state !== "target" || node.props.realization_rejected === true || !isObject(node.props.realization_candidate)) continue;
       const candidate = node.props.realization_candidate;
@@ -270,7 +320,8 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
 }
 
 async function itemOrThrow(store: Store, settings: GraphSettings, id: string): Promise<ReviewItem> {
-  const found = (await listReviewItems(store, settings)).find((item) => item.id === id);
+  const kind = kindFromReviewId(id);
+  const found = kind ? (await listReviewItems(store, settings, { kind })).find((item) => item.id === id) : undefined;
   if (!found) throw new ReviewError("not-found", `Review item "${id}" is not in the queue.`);
   return found;
 }

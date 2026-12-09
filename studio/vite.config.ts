@@ -86,10 +86,32 @@ export default defineConfig(({ mode }) => {
         rollupOptions: {
           input: resolve(studioDir, "src/host/webview.tsx"),
           output: {
+            format: "es",
+            entryFileNames: "webview.js",
+            chunkFileNames: "chunks/[name]-[hash].js",
+            assetFileNames: "webview.[ext]",
+          },
+        },
+      },
+    };
+  }
+
+  if (mode === "sidebar") {
+    return {
+      plugins: [react()],
+      build: {
+        outDir: "out/webview",
+        emptyOutDir: false,
+        sourcemap: true,
+        cssCodeSplit: false,
+        modulePreload: false,
+        rollupOptions: {
+          input: resolve(studioDir, "src/host/sidebar-webview.tsx"),
+          output: {
             format: "iife",
             inlineDynamicImports: true,
-            entryFileNames: "webview.js",
-            assetFileNames: "webview.[ext]",
+            entryFileNames: "sidebar.js",
+            assetFileNames: "sidebar.[ext]",
           },
         },
       },

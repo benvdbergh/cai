@@ -26,6 +26,7 @@ import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
 import { reviewHandlers } from "./routes-027.ts";
 import { inboxHandlers } from "./routes-029.ts";
+import { notificationHandlers } from "./notifications.ts";
 import { gateOperation, type Route } from "./dispatch.ts";
 
 export const DEFAULT_PORT = 7421;
@@ -512,6 +513,11 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       workspace: workspaceDoc,
       model,
       resolveVaultRoot: () => readVaultConfig(dir).root,
+    }),
+    ...notificationHandlers({
+      workspaceDir: dir,
+      actionLogPath: autonomy.logPath,
+      lastIngest: () => lastIngest,
     }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({

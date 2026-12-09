@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-09
 ---
 
 # 07 — Roadmap & Delivery
@@ -30,7 +30,7 @@ Owns: phases and exit gates, v1 definition, per-phase task checklists, sequencin
 | **Open questions** | 9 open (Q2, Q4, Q7, Q8, Q9, Q11, Q12, Q13, Q14), none blocking Phase 0 |
 | **Open gaps** | G2 to G5 (section 3) |
 | **Revisit before real vault data enters this repository** | A safeguard against company strings in the engine: the Engine hygiene lint (D46) and health check (D47) are both dropped |
-| **Last updated** | Nov 28, 2026 |
+| **Last updated** | Dec 9, 2026 |
 
 Status values used in this document: *Not started*, *In progress*, *Done*, *Blocked*.
 
@@ -159,8 +159,8 @@ Phase 2 is in progress. The exit gate is not met. Q7, Q8 and Q9 stay open.
 - [ ] Domains group with domain dashboards (generic org-chart and wiki-style view kinds) and the Relation vocabulary view with impact query (D35)
 - [x] Shared UI kit and one view route. Domains is the reference view.
 - [ ] Viewpoints (create, edit, agent tools, editable diagram layout)
-- [ ] Review queue view (including model proposals)
-- [ ] Notifications list
+- [ ] Review queue view (including model proposals) *(live `GET /review` and `POST /review/{id}/decide` wired; `GET /review` Cypher-filtered and coalesced; Edit remains inactive pending an edit endpoint)*
+- [x] Notifications list *(`GET /notifications` in `engine/caid/notifications.ts`, live-wired in `studio/src/views/notifications/` and sidebar badge)*
 - [ ] Working memory view
 - [ ] Settings (including the autonomy matrix and highlight color)
 - [ ] Health overview
@@ -285,6 +285,11 @@ The studio files in the repo are `design/studio/README.md`, `design/studio/CAI S
 ## 11. Change log
 
 Newest first. One line per change to delivery status, design artifacts or this tracker; specification revisions are in section 12.
+
+- **Dec 9, 2026.** Engine and Studio live Review queue and Notifications fixes: optimized `GET /review` by omitting unused `embedding` and `aliases_text` columns from generic node projections, pushing edge and node filters into Cypher, coalescing concurrent in-flight `review.list` calls, and scoping single-item `review.decide` lookups by review ID prefix; implemented `GET /notifications` (`notifications.list` in `engine/api/operations.ts` and `engine/caid/notifications.ts`) aggregating action log entries, ingest batches, and last ingest reports sorted newest-first; added typed `CaidResultKind` failure kinds (`timeout`, `unreachable`, `http_error`, `no_session`, `blocked_path`, `host_error`) across `studio/src/caid/` and `studio/src/host/caid-call.ts`, raised `PROBE_MS` to 2000 ms, exposed structured `caidState` on `HostReport`, invalidated panel sessions on `caid` start/stop, and refreshed sidebar badges non-blockingly without leaking fixture counts; wired `Notifications` to `GET /notifications`, added `<OfflineFixtureNotice />`, extracted `views/review/fixture.ts`, and aligned `review`, `domains`, `ingest`, `relation-vocabulary`, `working-memory`, and `completeness` so timeouts and secondary errors show error states instead of overwriting live views with fixtures.
+- **Dec 9, 2026.** Studio native configuration and workspace switching (`DEV-003`, `FEAT-034` updated): removed custom `Settings` and `Workspace` webview views (`studio/src/views/settings/`, `studio/src/views/workspace/`) and the `Configure` sidebar group (leaving 5 groups: `Workflow`, `Domains`, `Explore`, `Viewpoints`, `Operate`); centralized all configurable CAI settings into VS Code's native `contributes.configuration` in `studio/package.json` (keeping `studio.highlight_color` and `cai.autoStart` unchanged); added `cai.openSettings` (`CAI: Open settings`) with a `view/title` gear icon filtering VS Code Settings to `@ext:cai.cai-studio`; and replaced `cai.switchWorkspace` with a native VS Code `QuickPick` listing discovered workspaces, `Open folder...`, `Open workspace.yaml`, and `Open CAI settings`.
+- **Dec 9, 2026.** Studio sidebar and extension polish: removed the embedded `CAI` / `rev 4.0` header row so the sidebar starts directly with the workspace switcher card; switched the sidebar to a full-bleed transparent layout (`margin: 0; padding: 0; background: transparent`) inheriting the native VS Code sidebar background; removed all hard-coded design hex colors and custom font names in favor of VS Code theme variables with `studio.highlight_color` support (native theme tokens when `theme`, computed contrast foreground when hex); added native thin VS Code scrollbar styling across all Studio webviews; split a dedicated lightweight `sidebar.js` / `sidebar.css` webview bundle with embedded `#cai-initial-state` for instant first paint; and deferred startup model validation, `caid` probing, auto-start, and periodic Windows process scans off `activate()` while caching `nodeOnPath()`.
+- **Dec 9, 2026.** Studio side panel upgraded from TreeView to a WebviewView (`StudioSidebarProvider`, `studio/src/sidebar/`), matching the design canvas while keeping the six collapsible section dropdowns (`Workflow`, `Domains`, `Explore`, `Viewpoints`, `Operate`, `Configure`). Includes the workspace switcher card, 16x16 SVG icons, orange count badges with live caid data and fixture fallbacks, `+ Create new viewpoint` opening Viewpoints in create mode, saved viewpoints with outline pills, active editor panel tracking, and disabled Phase 4 entries (`Connectors`, `Automations`). Browser preview reuses the sidebar component. FEAT-034 updated.
 
 - **Nov 30, 2026.** Studio browser preview check. The extension build, the webview build and the preview dev server (`npm --prefix studio run preview`) work, and all 13 views render in a browser on fixture data. Two Studio test files had drifted (`front-matter`, `graph-explorer`) and are fixed: 372 of 372 Studio tests pass and the Studio typecheck is clean. The preview now passes the `filter` query like the webview (`?view=completeness&filter=<domain>`, `?view=viewpoints&filter=<id>`). Open findings: CI does not run the Studio; the preview cannot reach a live caid (no CORS headers, no token source); `vite build` of the preview emits a bundle that cannot load views.
 - **Nov 30, 2026.** Studio Review queue (FEAT-038 behaviour 32): Open the note now works. The webview sends `cai-open-note`, and the host opens the file only when it is inside the vault root. Reassign now shows the new domain. An unlinked note stays in the queue. The view says why Edit and bulk accept are inactive. Reassign preselects only a proposed domain. Without a proposal, Reassign stays inactive until the user chooses a domain. Notifications, Domains, Health, Completeness and Graph explorer now send their open and jump actions to the host. A node id opens the note of the node through `GET /node/{id}`. The owner decided that `model/` is a second trusted folder. One rule in `studio/src/host/open-note.ts` allows a file when its real path is inside the vault root or the `model/` root and the file exists. A `model/` file opens read-only when VS Code allows it. Domains "Open overlay", Completeness "Open expectations.yaml", and Notifications file links use this rule. Another path is refused with a warning. `cai-open-view` opens another Studio view and now carries an optional filter: Domains "Open in Completeness" passes the domain, and a Health viewpoint problem opens Viewpoints at that viewpoint. Health "Show in Problems" now sends `cai-show-problems` and the host shows the Problems panel. The host publishes no diagnostics, because the rows are fixture data (FEAT-042). The `cai-open` window event is removed. FEAT-039 *Jump host* is decided, with a proposal for 05 (approved).

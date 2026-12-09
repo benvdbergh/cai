@@ -209,6 +209,24 @@ const EDGE_RESULT: JsonSchema = object(
   [],
 );
 
+const NOTIFICATION_TARGET: JsonSchema = object(
+  {
+    kind: { type: "string", enum: ["node", "note", "file"] },
+    id: str,
+    path: str,
+  },
+  ["kind"],
+);
+
+const NOTIFICATION_ITEM: JsonSchema = object({
+  id: str,
+  title: str,
+  detail: str,
+  kind: { type: "string", enum: ["notify", "result"] },
+  at: str,
+  targets: list(NOTIFICATION_TARGET),
+});
+
 // ---- The operations ------------------------------------------------------------------------
 
 export const OPERATIONS: Operation[] = [
@@ -457,6 +475,13 @@ export const OPERATIONS: Operation[] = [
     },
     actionClass: "review.decide",
     agentHold: "An agent ignore waits until 01 names a class for it.",
+  },
+  {
+    id: "notifications.list",
+    method: "GET",
+    path: "/notifications",
+    summary: "List notifications: results of work done after a decision and notify-level actions.",
+    response: object({ items: list(NOTIFICATION_ITEM) }),
   },
   ...feat022Operations,
   ...feat023Operations,

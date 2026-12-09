@@ -1,7 +1,7 @@
 // FEAT-027 review queue. Runs on a fixture graph. No vault and no company data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { feat027Operations } from "../api/feat-027.ts";
 import { validate } from "../api/schema.ts";
 import { ApiError } from "../api/index.ts";
@@ -396,6 +396,94 @@ describe("review queue (FEAT-027)", () => {
         handlers["review.decide"]!({ params: { id: `edge:${edge.edge_id}` }, query: {}, body: { decision: "ignore" }, actor: "user" }),
       ).rejects.toBeInstanceOf(ApiError);
       expect((await g.store.graph.getEdge(edge.edge_id!))?.confidence).toBe(0.5);
+    });
+  });
+
+  it("filters every kind accurately on a populated graph with embeddings and coalesces concurrent review.list calls", async () => {
+    await withGraph(async (g) => {
+      await entities(g.store, ["AP-1", "TM-1", "PR-1"], { embedding: [0.1, 0.2, 0.3, 0.4] });
+      // Add linked notes and trusted edges so Cypher pushdown filters out non-review noise.
+      for (let i = 0; i < 10; i++) {
+        const noteId = `NOTE-LINKED-${i}`;
+        await g.store.graph.writeNode({
+          id: noteId,
+          kind: "note",
+          layer: "core",
+          title: `Linked ${i}`,
+          status: "active",
+          embedding: [0.1, 0.2, 0.3, 0.4],
+          note: { path: `systems/linked-${i}.md`, note_kind: "note" },
+        });
+        await g.store.graph.writeEdge({
+          id: `EDG-LINK-${i}`,
+          type: "DESCRIBES",
+          from: noteId,
+          to: "AP-1",
+          layer: "core",
+          confidence: 1,
+          props: { role: "primary" },
+        });
+      }
+      await g.store.graph.writeNode({
+        id: "NOTE-UNLINKED",
+        kind: "note",
+        layer: "core",
+        title: "Unlinked",
+        status: "active",
+        embedding: [0.1, 0.2, 0.3, 0.4],
+        note: { path: "inbox/unlinked.md", note_kind: "note" },
+      });
+      await g.store.graph.writeNode({
+        id: "NOTE-UNCLASS",
+        kind: "note",
+        layer: "core",
+        title: "Unclassified",
+        status: "active",
+        note: { path: "inbox/unclass.md", note_kind: "note" },
+        props: { unclassified: true, review_reasons: ["No domain match."] },
+      });
+      const lowEdge = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.4 });
+      await g.store.graph.writeNode({
+        id: "AP-TARGET",
+        kind: "entity",
+        layer: "core",
+        type: "App",
+        state: "target",
+        title: "Target app",
+        status: "active",
+      });
+      await g.store.graph.updateNode("AP-TARGET", { props: { realization_candidate: { evidence: "systems/target.md" } } });
+
+      const started = performance.now();
+      const all = await listReviewItems(g.store, S);
+      const elapsedMs = performance.now() - started;
+      expect(elapsedMs).toBeLessThan(5_000);
+      expect(all.map((item) => item.id)).toEqual([
+        `edge:${lowEdge.edge_id}`,
+        "note:NOTE-UNLINKED",
+        "realization:AP-TARGET",
+        "unclassified:NOTE-UNCLASS",
+      ]);
+
+      expect((await listReviewItems(g.store, S, { kind: "edge" })).map((i) => i.id)).toEqual([`edge:${lowEdge.edge_id}`]);
+      expect((await listReviewItems(g.store, S, { kind: "unlinked_note" })).map((i) => i.id)).toEqual(["note:NOTE-UNLINKED"]);
+      expect((await listReviewItems(g.store, S, { kind: "unclassified" })).map((i) => i.id)).toEqual(["unclassified:NOTE-UNCLASS"]);
+      expect((await listReviewItems(g.store, S, { kind: "realization" })).map((i) => i.id)).toEqual(["realization:AP-TARGET"]);
+      expect(await listReviewItems(g.store, S, { kind: "ambiguous" })).toEqual([]);
+
+      // Coalesce concurrent identical review.list calls through reviewHandlers.
+      const spy = vi.spyOn(g.store.graph, "findEdges");
+      const handlers = reviewHandlers({
+        store: g.store,
+        model: g.model,
+        settings: S,
+        autonomy: new AutonomyGate(readAutonomySettings({}), join(g.dir, ".state", "logs", "actions.jsonl")),
+      });
+      const req = { params: {}, query: { kind: "edge" }, body: {}, actor: "user" as const };
+      const [first, second] = await Promise.all([handlers["review.list"]!(req), handlers["review.list"]!(req)]);
+      expect(first).toEqual(second);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
     });
   });
 });

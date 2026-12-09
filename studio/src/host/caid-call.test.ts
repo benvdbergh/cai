@@ -21,7 +21,13 @@ describe("forwardCaidCall", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await forwardCaidCall(session, "GET", "/model", undefined);
-    expect(result).toEqual({ down: false, status: 200, body: { domains: [{ id: "organization" }] } });
+    expect(result).toMatchObject({
+      kind: "ok",
+      down: false,
+      status: 200,
+      body: { domains: [{ id: "organization" }] },
+    });
+    expect(typeof result.elapsedMs).toBe("number");
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:7422/model",
       expect.objectContaining({
@@ -34,12 +40,36 @@ describe("forwardCaidCall", () => {
     );
   });
 
-  it("reports down when the session is missing or the network fails", async () => {
-    expect((await forwardCaidCall(undefined, "GET", "/model", undefined)).down).toBe(true);
+  it("distinguishes missing session and network failure as down", async () => {
+    const missing = await forwardCaidCall(undefined, "GET", "/model", undefined);
+    expect(missing.kind).toBe("no_session");
+    expect(missing.down).toBe(true);
+
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new TypeError("Failed to fetch");
     }));
-    expect((await forwardCaidCall(session, "POST", "/graph/query", { name: "domain-tree" })).down).toBe(true);
+    const unreachable = await forwardCaidCall(session, "POST", "/graph/query", { name: "domain-tree" });
+    expect(unreachable.kind).toBe("unreachable");
+    expect(unreachable.down).toBe(true);
+  });
+
+  it("reports TimeoutError and AbortError as timeout and NOT down", async () => {
+    const timeoutErr = new DOMException("The operation timed out.", "TimeoutError");
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw timeoutErr;
+    }));
+    const timedOut = await forwardCaidCall(session, "GET", "/review", undefined);
+    expect(timedOut.kind).toBe("timeout");
+    expect(timedOut.down).toBe(false);
+    expect(timedOut.message).toContain("GET /review");
+
+    const abortErr = new DOMException("The operation was aborted.", "AbortError");
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw abortErr;
+    }));
+    const aborted = await forwardCaidCall(session, "GET", "/review", undefined);
+    expect(aborted.kind).toBe("timeout");
+    expect(aborted.down).toBe(false);
   });
 
   it("keeps an HTTP status when caid answers", async () => {
@@ -48,23 +78,30 @@ describe("forwardCaidCall", () => {
       text: async () => JSON.stringify({ error: { message: "A valid session token is required." } }),
     }));
     const result = await forwardCaidCall(session, "GET", "/model", undefined);
+    expect(result.kind).toBe("http_error");
     expect(result.down).toBe(false);
     expect(result.status).toBe(401);
   });
 
-  it("refuses a path that leaves the caid origin", async () => {
+  it("refuses a path that leaves the caid origin with blocked_path and down false", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    expect((await forwardCaidCall(session, "GET", "http://127.0.0.1:9/workspace", undefined)).down).toBe(true);
-    expect((await forwardCaidCall(session, "GET", "//evil/model", undefined)).down).toBe(true);
+    const external = await forwardCaidCall(session, "GET", "http://127.0.0.1:9/workspace", undefined);
+    expect(external.kind).toBe("blocked_path");
+    expect(external.down).toBe(false);
+    const schemeRelative = await forwardCaidCall(session, "GET", "//evil/model", undefined);
+    expect(schemeRelative.kind).toBe("blocked_path");
+    expect(schemeRelative.down).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("refuses a control path from a view", async () => {
+  it("refuses a control path from a view with blocked_path and down false", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     for (const path of ["/control/stop", "/Control/stop", "/%63ontrol/stop", "/control", "/control?x=1"]) {
-      expect((await forwardCaidCall(session, "POST", path, {})).down).toBe(true);
+      const result = await forwardCaidCall(session, "POST", path, {});
+      expect(result.kind).toBe("blocked_path");
+      expect(result.down).toBe(false);
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });

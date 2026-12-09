@@ -1,19 +1,30 @@
 import * as vscode from "vscode";
+import { accentColor } from "./catalog.ts";
 import { registerCommands } from "./host/commands.ts";
-import { registerDiagnostics } from "./host/diagnostics.ts";
 import { registerLifecycle } from "./host/lifecycle.ts";
 import { registerMcp } from "./host/mcp.ts";
+import { broadcastAccent } from "./host/panels.ts";
 import { registerStatusBar } from "./host/status-bar.ts";
-import { registerTree } from "./host/tree.ts";
+import { registerSidebar } from "./host/tree.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   // Register the side panel before the caid probe.
-  const tree = registerTree(context);
-  registerCommands(context, tree);
+  const sidebar = registerSidebar(context);
+  registerCommands(context, sidebar);
+  if (typeof vscode.workspace.onDidChangeConfiguration === "function") {
+    context.subscriptions.push(
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (!event.affectsConfiguration("studio.highlight_color")) return;
+        const setting = vscode.workspace.getConfiguration().get<string>("studio.highlight_color");
+        const accent = accentColor(setting);
+        sidebar.updateAccent(accent);
+        broadcastAccent(accent);
+      }),
+    );
+  }
   safeRegister(() => registerStatusBar(context));
-  safeRegister(() => registerDiagnostics(context));
   safeRegister(() => registerMcp(context));
-  safeRegister(() => registerLifecycle(context));
+  safeRegister(() => registerLifecycle(context, () => void sidebar.refresh()));
 }
 
 function safeRegister(register: () => void): void {

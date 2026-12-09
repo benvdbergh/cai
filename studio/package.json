@@ -11,7 +11,7 @@
   },
   "main": "./out/extension.cjs",
   "activationEvents": [
-    "onStartupFinished"
+    "workspaceContains:workspace.yaml"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -22,7 +22,7 @@
     "preview": "vite --host 127.0.0.1 --port 5190 --strictPort",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "vite build --mode extension && vite build --mode webview",
+    "build": "vite build --mode extension && vite build --mode webview && vite build --mode sidebar",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --allow-missing-repository --skip-license"
   },
@@ -57,7 +57,7 @@
         {
           "id": "cai.views",
           "name": "Studio",
-          "type": "tree"
+          "type": "webview"
         }
       ]
     },
@@ -81,6 +81,11 @@
       {
         "command": "cai.serviceActions",
         "title": "CAI: Service actions"
+      },
+      {
+        "command": "cai.openSettings",
+        "title": "CAI: Open settings",
+        "icon": "$(settings-gear)"
       }
     ],
     "menus": {
@@ -93,22 +98,383 @@
           "command": "cai.serviceActions",
           "when": "false"
         }
+      ],
+      "view/title": [
+        {
+          "command": "cai.openSettings",
+          "when": "view == cai.views",
+          "group": "navigation"
+        }
       ]
     },
-    "configuration": {
-      "title": "CAI Studio",
-      "properties": {
-        "studio.highlight_color": {
-          "type": "string",
-          "default": "theme",
-          "description": "Accent color for selection, focus and primary buttons. Use theme or a hex value."
-        },
-        "cai.autoStart": {
-          "type": "boolean",
-          "default": true,
-          "description": "Start caid when the Studio activates in a trusted window. Set false to start caid from the status item."
+    "configuration": [
+      {
+        "title": "CAI Studio",
+        "order": 1,
+        "properties": {
+          "studio.highlight_color": {
+            "type": "string",
+            "default": "theme",
+            "description": "Accent color for selection, focus and primary buttons. Use theme or a hex value."
+          },
+          "cai.autoStart": {
+            "type": "boolean",
+            "default": true,
+            "description": "Start caid when the Studio activates in a trusted window. Set false to start caid from the status item."
+          }
+        }
+      },
+      {
+        "title": "CAI: Workspace & Folders",
+        "order": 2,
+        "properties": {
+          "cai.workspace.path": {
+            "type": "string",
+            "default": "",
+            "scope": "resource",
+            "description": "Optional explicit path to the CAI workspace folder containing workspace.yaml."
+          },
+          "cai.connectors.vault.root": {
+            "type": "string",
+            "default": "vault/",
+            "scope": "resource",
+            "description": "Root folder of the vault, relative to the workspace folder or absolute."
+          },
+          "cai.folders.inbox": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": ["TO BE SORTED"],
+            "scope": "resource",
+            "description": "Inbox folder names."
+          },
+          "cai.folders.reviews": {
+            "type": "string",
+            "default": "reviews",
+            "scope": "resource",
+            "description": "Folder for the review notes."
+          },
+          "cai.ingest.watchFolders": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": ["TO BE SORTED"],
+            "scope": "resource",
+            "description": "Folders that the ingest watch reads."
+          },
+          "cai.excludedFolders": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "description": "Folders that ingest skips."
+          }
+        }
+      },
+      {
+        "title": "CAI: Confidence & Ranking",
+        "order": 3,
+        "properties": {
+          "cai.confidence.trusted": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Trust threshold for apply all trusted."
+          },
+          "cai.confidence.floor": {
+            "type": "number",
+            "default": 0.4,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Score below which the engine creates nothing."
+          },
+          "cai.confidence.ambiguityMargin": {
+            "type": "number",
+            "default": 0.1,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Gap that marks two candidates as ambiguous."
+          },
+          "cai.confidence.auto": {
+            "type": "number",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Score that auto ingest applies."
+          },
+          "cai.ranking.core.layerWeight": {
+            "type": "number",
+            "default": 1.0,
+            "minimum": 0,
+            "scope": "resource",
+            "description": "Core layer weight in the rank product."
+          },
+          "cai.ranking.core.halfLifeDays": {
+            "type": "number",
+            "default": 180,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "Core layer half-life in days for priority decay."
+          },
+          "cai.ranking.working.layerWeight": {
+            "type": "number",
+            "default": 0.6,
+            "minimum": 0,
+            "scope": "resource",
+            "description": "Working layer weight in the rank product."
+          },
+          "cai.ranking.working.halfLifeDays": {
+            "type": "number",
+            "default": 30,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "Working layer half-life in days for priority decay."
+          }
+        }
+      },
+      {
+        "title": "CAI: Autonomy",
+        "order": 4,
+        "properties": {
+          "cai.autonomy.notes.edit": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "auto",
+            "scope": "resource",
+            "description": "Edit notes in the vault."
+          },
+          "cai.autonomy.nodes.organize": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "auto",
+            "scope": "resource",
+            "description": "Create, rename, or move nodes and notes (up to 25 files)."
+          },
+          "cai.autonomy.core.write": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "auto",
+            "scope": "resource",
+            "description": "Agent writes to the core through MCP. Edges below the trust threshold wait in the review queue."
+          },
+          "cai.autonomy.working.write": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "auto",
+            "scope": "resource",
+            "description": "Write working-layer nodes and edges."
+          },
+          "cai.autonomy.proposals.queue": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "auto",
+            "scope": "resource",
+            "description": "Classify and queue proposals."
+          },
+          "cai.autonomy.ingest.apply": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Apply ingest items without a person deciding. At level auto, items at or above confidence.auto are applied."
+          },
+          "cai.autonomy.review.decide": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "notify",
+            "scope": "resource",
+            "description": "Decide edges that wait in the review queue."
+          },
+          "cai.autonomy.edge.supersede": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "notify",
+            "scope": "resource",
+            "description": "Supersede a core edge. Notify at confidence 0.7 or above; propose below 0.7."
+          },
+          "cai.autonomy.working.promote": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Promote a working item to the core. At level auto, promote at or above promotion.auto_confidence."
+          },
+          "cai.autonomy.working.merge": {
+            "type": "string",
+            "enum": ["notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Merge a working node into a core node. Do not set this class to auto."
+          },
+          "cai.autonomy.node.retire": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "notify",
+            "scope": "resource",
+            "description": "Retire a node."
+          },
+          "cai.autonomy.bulk.change": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Hard-delete nodes, or change more than 25 files. This limit includes a folder move."
+          },
+          "cai.autonomy.model.change": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Change domains, types, relations, or expectations."
+          },
+          "cai.autonomy.viewpoint.change": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "notify",
+            "scope": "resource",
+            "description": "Create, edit, or delete a saved viewpoint."
+          },
+          "cai.autonomy.target.realize": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Realize a target element."
+          },
+          "cai.autonomy.external.write": {
+            "type": "string",
+            "enum": ["blocked"],
+            "default": "blocked",
+            "scope": "resource",
+            "description": "External writes of any kind. Do not lift this class in v1."
+          }
+        }
+      },
+      {
+        "title": "CAI: Ingest, Promotion & Working Layer",
+        "order": 5,
+        "properties": {
+          "cai.ingest.coverageTarget": {
+            "type": "number",
+            "default": 0.95,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Coverage that lets a folder graduate."
+          },
+          "cai.ingest.extract": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": ["decisions", "entities", "actions"],
+            "scope": "resource",
+            "description": "Items that ingest extracts from notes."
+          },
+          "cai.ingest.bulkLimit": {
+            "type": "integer",
+            "default": 25,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "File count that needs approval."
+          },
+          "cai.promotion.minEvidence": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "Evidence count before creating a promotion candidate."
+          },
+          "cai.promotion.minConfidence": {
+            "type": "number",
+            "default": 0.4,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Score below which no promotion candidate is made."
+          },
+          "cai.promotion.autoConfidence": {
+            "type": "number",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Score that auto promotion uses."
+          },
+          "cai.resolution.mergeThreshold": {
+            "type": "number",
+            "default": 0.9,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Similarity that queues a merge."
+          },
+          "cai.working.extractFromNotes": {
+            "type": "string",
+            "enum": ["off", "on"],
+            "default": "off",
+            "scope": "resource",
+            "description": "Extract working items from weak notes."
+          }
+        }
+      },
+      {
+        "title": "CAI: Providers & Ports",
+        "order": 6,
+        "properties": {
+          "cai.embedding.provider": {
+            "type": "string",
+            "enum": ["local", "none", "hosted"],
+            "default": "local",
+            "scope": "resource",
+            "description": "Provider that embeds text."
+          },
+          "cai.embedding.model": {
+            "type": "string",
+            "default": "nomic-embed-text",
+            "scope": "resource",
+            "description": "Model that the local runtime embeds with."
+          },
+          "cai.embedding.dimensions": {
+            "type": "integer",
+            "default": 768,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "Size of each embedding vector."
+          },
+          "cai.embedding.idleMinutes": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 0,
+            "scope": "resource",
+            "description": "Idle minutes before the local model stops."
+          },
+          "cai.agent.provider": {
+            "type": "string",
+            "enum": ["none", "local", "hosted"],
+            "default": "none",
+            "scope": "resource",
+            "description": "Provider for agent steps in automations."
+          },
+          "cai.ports.caid": {
+            "type": "integer",
+            "default": 7421,
+            "minimum": 1024,
+            "maximum": 65535,
+            "scope": "resource",
+            "description": "Local port for caid."
+          },
+          "cai.ports.embedding": {
+            "type": "integer",
+            "default": 11434,
+            "minimum": 1024,
+            "maximum": 65535,
+            "scope": "resource",
+            "description": "Local port for the embedding runtime."
+          }
         }
       }
-    }
+    ]
   }
 }

@@ -164,12 +164,23 @@ export function Notice(props: {
 
 export const SAMPLE_LABEL = "Sample data. These rows are examples.";
 
-/** Put this label above fixture rows. */
+/** Put this label above fixture rows in views without a backend route. */
 export function SampleNotice(props: { children?: ReactNode }): ReactElement {
   return (
     <Notice tone="info" status={false}>
       {SAMPLE_LABEL}
       {props.children ? <> {props.children}</> : null}
+    </Notice>
+  );
+}
+
+export const OFFLINE_FIXTURE_LABEL = "caid is down. The rows are fixture data.";
+
+/** Put this notice above fixture rows when a live-capable view is offline. */
+export function OfflineFixtureNotice(props: { children?: ReactNode; status?: boolean }): ReactElement {
+  return (
+    <Notice tone="warn" status={props.status}>
+      {props.children ?? OFFLINE_FIXTURE_LABEL}
     </Notice>
   );
 }
