@@ -47,7 +47,7 @@ Each domain and each viewpoint opens as its own editor tab. Domain dashboards ar
 - **Completeness.** Measures the model against its own expectations, through lenses: by type, grouped, a domain-by-domain *Matrix* (breadth), a *Slice* that traces one node or one question through the domains and shows where it breaks, and a baseline-versus-target *Gap*. Cells jump to failing nodes and can create stubs.
 - **Graph explorer, Connectors, Automations.** Browse a node's neighborhood; see connector status and trigger syncs; run and dry-run automations.
 
-Settings and workspace switching are not Studio views. Settings live in VS Code's own Settings editor, and the Studio saves each change to `workspace.yaml`. A QuickPick switches between workspaces (D50).
+Settings and workspace switching are not Studio views. Settings live in VS Code's own Settings editor; the Studio shows each change as a diff and saves it to `workspace.yaml` on confirmation. A QuickPick switches between workspaces (D50).
 
 ## Viewpoint layouts and the diagram editor
 

@@ -1,5 +1,6 @@
 // Native `cai.*` settings reach caid through workspace.yaml (FEAT-041).
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { activeEditorPath } from "./active-file.ts";
@@ -47,18 +48,53 @@ async function writeSettings(changes: SettingChange[]): Promise<void> {
   const workspace = studioWorkspace();
   if (!workspace) return;
   const file = join(workspace, "workspace.yaml");
+  let before: string;
+  let after: string;
   try {
-    const before = readFileSync(file, "utf8");
-    const after = applySettingChanges(before, changes);
-    if (after === before) return;
+    before = readFileSync(file, "utf8");
+    after = applySettingChanges(before, changes);
+  } catch (error) {
+    void vscode.window.showWarningMessage(`CAI could not save the setting to workspace.yaml: ${(error as Error).message}`);
+    return;
+  }
+  if (after === before) return;
+  // 00 principle 9: show the change first; the person confirms before the write.
+  const names = changes.map((change) => change.key).join(", ");
+  for (;;) {
+    const picked = await vscode.window.showInformationMessage(
+      `Save ${names} to workspace.yaml?`,
+      "Save",
+      "Show diff",
+    );
+    if (picked === "Show diff") {
+      await showDiff(file, after);
+      continue;
+    }
+    if (picked !== "Save") return;
+    break;
+  }
+  try {
+    if (readFileSync(file, "utf8") !== before) throw new Error("the file changed since the diff was made. Change the setting again.");
     writeFileSync(file, after);
   } catch (error) {
     void vscode.window.showWarningMessage(`CAI could not save the setting to workspace.yaml: ${(error as Error).message}`);
     return;
   }
-  const picked = await vscode.window.showInformationMessage(
-    "CAI saved the setting to workspace.yaml. Restart caid to apply it.",
+  const next = await vscode.window.showInformationMessage(
+    "CAI saved workspace.yaml. Restart caid to apply it. Reset the setting to undo.",
     "Service actions",
   );
-  if (picked) await vscode.commands.executeCommand(SERVICE_COMMAND);
+  if (next) await vscode.commands.executeCommand(SERVICE_COMMAND);
+}
+
+async function showDiff(file: string, proposed: string): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "cai-settings-"));
+  const preview = join(dir, "workspace.yaml");
+  writeFileSync(preview, proposed);
+  await vscode.commands.executeCommand(
+    "vscode.diff",
+    vscode.Uri.file(file),
+    vscode.Uri.file(preview),
+    "workspace.yaml ↔ proposed",
+  );
 }

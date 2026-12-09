@@ -6,6 +6,7 @@ const node_fs = require("node:fs");
 const require$$0 = require("process");
 const require$$0$1 = require("buffer");
 const node_child_process = require("node:child_process");
+const node_os = require("node:os");
 function _interopNamespaceDefault(e) {
   const n = Object.create(null, { [Symbol.toStringTag]: { value: "Module" } });
   if (e) {
@@ -10445,20 +10446,53 @@ async function writeSettings(changes) {
   const workspace = studioWorkspace();
   if (!workspace) return;
   const file = node_path.join(workspace, "workspace.yaml");
+  let before;
+  let after;
   try {
-    const before = node_fs.readFileSync(file, "utf8");
-    const after = applySettingChanges(before, changes);
-    if (after === before) return;
+    before = node_fs.readFileSync(file, "utf8");
+    after = applySettingChanges(before, changes);
+  } catch (error) {
+    void vscode__namespace.window.showWarningMessage(`CAI could not save the setting to workspace.yaml: ${error.message}`);
+    return;
+  }
+  if (after === before) return;
+  const names = changes.map((change2) => change2.key).join(", ");
+  for (; ; ) {
+    const picked = await vscode__namespace.window.showInformationMessage(
+      `Save ${names} to workspace.yaml?`,
+      "Save",
+      "Show diff"
+    );
+    if (picked === "Show diff") {
+      await showDiff(file, after);
+      continue;
+    }
+    if (picked !== "Save") return;
+    break;
+  }
+  try {
+    if (node_fs.readFileSync(file, "utf8") !== before) throw new Error("the file changed since the diff was made. Change the setting again.");
     node_fs.writeFileSync(file, after);
   } catch (error) {
     void vscode__namespace.window.showWarningMessage(`CAI could not save the setting to workspace.yaml: ${error.message}`);
     return;
   }
-  const picked = await vscode__namespace.window.showInformationMessage(
-    "CAI saved the setting to workspace.yaml. Restart caid to apply it.",
+  const next = await vscode__namespace.window.showInformationMessage(
+    "CAI saved workspace.yaml. Restart caid to apply it. Reset the setting to undo.",
     "Service actions"
   );
-  if (picked) await vscode__namespace.commands.executeCommand(SERVICE_COMMAND);
+  if (next) await vscode__namespace.commands.executeCommand(SERVICE_COMMAND);
+}
+async function showDiff(file, proposed) {
+  const dir = node_fs.mkdtempSync(node_path.join(node_os.tmpdir(), "cai-settings-"));
+  const preview = node_path.join(dir, "workspace.yaml");
+  node_fs.writeFileSync(preview, proposed);
+  await vscode__namespace.commands.executeCommand(
+    "vscode.diff",
+    vscode__namespace.Uri.file(file),
+    vscode__namespace.Uri.file(preview),
+    "workspace.yaml ↔ proposed"
+  );
 }
 function registerLifecycle(context, onStarted) {
   context.subscriptions.push(
