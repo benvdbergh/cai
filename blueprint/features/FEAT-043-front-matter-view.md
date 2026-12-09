@@ -20,30 +20,6 @@ The Studio has no Front matter view. The view shows validity by tier and by node
 
 **Out:** A write to a vault file. An engine route. A domain field. A typed edge edit. The Problems panel. The commit gate.
 
-## Behavior
-
-1. Show Tier 1 as the count of valid entity notes over all entity notes.
-2. Report Tier 0 notes as a separate count. A Tier 0 note is never an error.
-3. Do not list a hub note as an error.
-4. Set each band from the Front matter validity check. A share below 85 percent is fail. A share below 95 percent is warn. Any other share is ok.
-5. List each node type with its prefix, note count, valid count, and band.
-6. List each problem with its level, file, field, and rule.
-7. Name each enforced folder. State that Tier 1 errors block only in those folders.
-8. Offer Add missing field when a required field is absent.
-9. Offer Fix prefix when the entity_id prefix does not match the type.
-10. Show the diff when the user chooses a quick fix. Show Apply fix only with that diff.
-11. Put the old id in aliases on a prefix fix. Do not write a vault file.
-12. Do not offer a quick fix for a duplicate id. Do not offer one for a dangling id.
-13. Do not offer a quick fix for a legacy key. Do not offer one for an unknown key.
-14. Do not offer an edge edit. An unknown key stays a warning.
-15. Open the note in the view. Show title, note_kind, status, summary, entity_id, related_entity_ids, and source_refs.
-16. Do not show a domain field. Do not show a typed edge.
-17. Show a loading state while the report loads.
-18. Show an empty state when the report has no notes.
-19. Show an error state when the load fails. Offer a retry.
-20. Use the fixture when the operation registry has no front matter route.
-21. Show the status "No front matter problems left" when the problem list is empty.
-
 ## Acceptance criteria
 
 - AC-043.1: Given the fixture, when the view opens, then it shows the Tier 1 count, the Tier 0 count, and the words "Never an error".
@@ -66,7 +42,3 @@ The Studio has no Front matter view. The view shows validity by tier and by node
 - Apply fix does not write the vault. A later route must write the file after the diff.
 - The Problems panel is a separate host task. This view does not register diagnostics.
 - The fixture skips a status warning and a stale last_modified warning. The list can show them when a report includes them.
-
-## Implementation notes
-
-Code lives in `studio/src/views/front-matter/`. Tests live in `View.test.tsx`. The spec stays proposed.

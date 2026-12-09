@@ -12,7 +12,7 @@ source: Phase 2 task "Ingest items and batches with revert" (07 · Phase 2 — M
 
 ## Problem & outcome
 
-01 · Items, batches and undo says a person can ignore a note. The mark is `props.ignored` on that note. This slice stores that one mark. Confirm, reject, merge and reassign stay out.
+01 · Ingest says a person can ignore a note. The mark is `props.ignored` on that note. This slice stores that one mark. Confirm, reject, merge and reassign stay out.
 
 A user ignore sets one generic mark. That note stays off the unlinked list. An agent ignore is queued.
 
@@ -21,14 +21,6 @@ A user ignore sets one generic mark. That note stays off the unlinked list. An a
 **In:** `POST /ingest/items/{id}/decide` with decision `ignore`. One generic `props.ignored` value of true. A typed read reports the mark.
 
 **Out:** confirm, reject, merge and reassign. A review queue store. A new autonomy class. An `ignored` column on the Note table. Catalog relations.
-
-## Behaviour
-
-1. A user call sets `ignored` to true on the generic note row. The Note table has no `ignored` column. A typed read reports the mark. A second call keeps that one mark.
-2. The call passes the note domain to the gate with class `review.decide`. That class decides edges. Its default executes.
-3. A blocked domain refuses an agent call. Any other agent result is queued. The mark stays unchanged.
-4. 01 names no class for an agent ignore. The agent call waits until 01 names one.
-5. A later ingest keeps the one mark. An ignored note stays off the unlinked list (FEAT-013, AC-013.7).
 
 ## Acceptance criteria
 

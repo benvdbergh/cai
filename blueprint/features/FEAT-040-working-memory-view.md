@@ -45,39 +45,6 @@ The user can add an item, promote an item, or merge an item.
 - Archive through `PATCH /nodes/{id}`. The registry has no such route.
 - Automatic expiry of a working item.
 
-## Behaviour
-
-1. Open the view.
-2. Call `GET /workspace` to see whether caid answers.
-3. Show the fixture when caid is down.
-4. Sort the items by priority.
-5. Give rank 1 to the highest priority.
-6. Show evidence, last seen, and use count for each item.
-7. Show working edges under the items.
-8. Use a core ID of the form `XYZ-a1b2c3d4-e5f6` on a core endpoint.
-
-Do not show Off, Propose, or Auto as the level name.
-
-9. Show the default level `propose` for promotion.
-10. A user action in the Studio needs no autonomy level.
-11. The header still shows the configured level.
-
-Do not delete an unused item.
-
-12. Keep a working node with use count 0 in the list.
-13. Keep a preference as a working node.
-14. Do not add a pinned file.
-15. The user enters a title and chooses Add item.
-16. Call `POST /working` when caid is up.
-17. Add the item on the fixture when caid is down.
-18. The user enters a type and a confidence and chooses Promote.
-19. Call `POST /working/{id}/promote` with that type and confidence.
-20. The user enters a core node ID and chooses Merge.
-21. Call `POST /working/{id}/promote` with `merge_into`.
-22. Show LoadingState while the view loads.
-23. Show ErrorState when a call fails and caid is not down.
-24. Show EmptyState when caid is up and the view has no working items.
-
 ## Acceptance criteria
 
 - AC-040.1: Given caid is down, when the view opens, then fixture items show rank, priority, evidence, last seen, use count, and level propose.

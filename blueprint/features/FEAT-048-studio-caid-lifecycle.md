@@ -50,30 +50,6 @@ An untrusted window does not start caid.
 - Do not stop another workspace unless the user selects Use this folder.
 - Do not delete `.state/caid.json` while its pid is alive.
 
-## Behavior
-
-1. Read `cai.autoStart` from the IDE settings. Do not store it in `workspace.yaml`.
-2. Treat a missing value as true.
-3. On activation, resolve the workspace. Walk each open folder and at most 8 parent folders for `workspace.yaml`.
-4. Prefer the workspace that contains the active editor. When the active editor is outside every match, use the first match. Leave every other folder open.
-5. Do not select a workspace when the open folder is only a parent of that workspace. Select it when the open folder is the workspace or a folder inside it.
-6. Do not start caid when the window is untrusted. Do not start caid when `cai.autoStart` is false. Do not start caid when `.state/caid.json` has a live pid for this workspace.
-7. Do not start caid when another workspace holds this workspace's caid port. The default port is 7421.
-8. Start caid with the existing detached starter. Wait until the session file is live. The wait is at most 60 seconds. Write the log to `.state/logs/caid.log`.
-9. In a checkout, start `cli/main.ts` with Node. Outside the editor, use the current executable. Inside the editor, use the Node binary on PATH. Do not use the editor executable. The arguments are `serve` and `--workspace`. The parent of the extension folder is a checkout when it contains `cli/main.ts`.
-10. In an installed extension, start `cai serve --workspace <workspace>` when `cai` is on PATH.
-11. Starting `cli/main.ts` from a checkout is temporary. A later public package can replace that command. This feature does not add a package registry.
-12. Show `CAI: <name> · caid running` or `CAI: <name> · caid unreachable`. Say running only when the pid is alive and `GET /workspace` returns 200.
-13. When another workspace holds the port, name that workspace. Do not stop that process.
-14. A click on the status item opens Start, Stop, Restart, and Problems. Problems runs `workbench.action.problems.focus`.
-15. Start does nothing when this workspace already has a live pid. A second caid on the same workspace still refuses through the database lock.
-16. Restart stops caid and starts it again. Use the existing VS Code reload for an extension rebuild. Do not add a Reload Window command.
-17. Stop sends a graceful stop and waits up to 5 seconds. On Windows, send `POST /control/stop` to `127.0.0.1` with the session token. Do not use `SIGTERM` for that stop. On other systems, send `SIGTERM`.
-18. When the pid is still alive, kill the process. Wait up to 2 seconds. When the pid is gone, delete a leftover `.state/caid.json`. Do not delete the file while the pid is alive. Do not delete the database lock. The next start reclaims a dead lock.
-19. Use this folder stops the other caid and starts this workspace. Do not start this workspace when the other pid is still alive.
-20. Register MCP for the resolved workspace. Pass `--workspace` for that path. Do not pass the first open folder when it is not that workspace. Do not pass `--no-start`.
-21. In a checkout outside the editor, register the current executable and `mcp/main.ts`. Inside the editor, register the Node binary on PATH and `mcp/main.ts`. Do not use the editor executable. In an installed extension, register `cai-mcp`. cai-mcp still starts caid on the first tool call when no session exists.
-
 ## Acceptance criteria
 
 - AC-048.1: Given a trusted window, `cai.autoStart` true, and no live pid, when the Studio activates, then it starts caid for the resolved workspace.
@@ -105,21 +81,3 @@ The product owner approved this feature on 2026-11-28.
 `GET /health` does not exist.
 The status item shows reachability.
 02 and 06 record that fact.
-
-## Document changes
-
-These edits are in the blueprint.
-
-**05 · HTTP API and MCP tools.** `POST /control/stop` is a Studio route.
-The caller sends the session token.
-The call runs `caid.stop()`.
-The route has no MCP tool.
-
-**06 · Processes and start-up.** The Studio starts caid on IDE start when the window is trusted and `cai.autoStart` is true.
-On Windows the Studio stops caid with `POST /control/stop`.
-After the pid is gone, the Studio removes a leftover `.state/caid.json`.
-
-**02 · Editor integration.** The status item shows the active workspace and caid reachability.
-A click opens Start, Stop, Restart, and Problems.
-
-**01 · Capability overview.** The feature inventory lists FEAT-048 as implemented.

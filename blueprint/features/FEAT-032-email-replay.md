@@ -47,34 +47,6 @@ The Phase 2 checkbox stays open.
 - Tuning of defaults (A8).
 - The Phase 2 exit gate. The first real replay is not recorded.
 
-## Behaviour
-
-1. Read the directory from the first path argument. When the argument is absent, read `CAI_EMAIL_REPLAY_DIR`.
-2. When neither value is set, print a short message and exit. Do not write a file.
-3. Read `email-replay.json` in that directory. The value is a JSON array. An empty array writes three zero counts.
-4. Require each item to have `id`, `email`, `userResponse`, `draft`, `citedNodeIds`, `expectedNodeIds`, and `conclusionToken`.
-5. Do not send `email`. Do not open a vault. Do not read `email` or `userResponse` for the score.
-6. Apply the score rule below to `draft`, `citedNodeIds`, `expectedNodeIds`, and `conclusionToken`.
-7. Write `email-replay-score.json` in the same directory. Store each `id`, its score, and the three counts. Do not store the email, the draft, or the user response.
-8. When the directory is missing, the input file is missing, or an item is invalid, print a short message and exit. Do not write a file.
-
-### Score rule
-
-Compare each node id as an exact string.
-Ignore an empty string.
-Treat `conclusionToken` as a case-sensitive substring of `draft`.
-An empty `conclusionToken` does not match.
-
-1. The draft cites an expected node when one cited id equals one expected id.
-2. The draft cites a node when `citedNodeIds` has one non-empty id.
-3. The draft has the conclusion when `draft` contains `conclusionToken`.
-4. Set the score to `correct` when step 1 and step 3 are both true.
-5. Set the score to `partly correct` when step 2 is true and step 3 is false.
-6. Set the score to `wrong` in every other case.
-
-A conclusion without an expected node id scores `wrong`.
-A draft that cites only an unexpected node and misses the conclusion scores `partly correct`.
-
 ## Acceptance criteria
 
 - AC-032.1: Given no directory path, when the harness starts, then it prints a short message and writes no file.
@@ -90,13 +62,3 @@ A draft that cites only an unexpected node and misses the conclusion scores `par
 The product owner can change one default. The harness uses that default until then.
 
 - **Any cited node can be partly correct.** The rule scores `partly correct` when any node id is cited and the conclusion token is missing. A stricter rule would require an expected node id. This spec uses the looser rule.
-
-## Delivery note
-
-Do not mark the Phase 2 checkbox done.
-The harness exists.
-The first real replay is not recorded.
-
-Use this sentence in 07:
-
-> The email replay scoring harness exists (FEAT-032, `tools/benchmark/email-replay.ts`); the first real replay is not recorded, so this checkbox stays open.

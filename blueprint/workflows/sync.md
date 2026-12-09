@@ -17,7 +17,7 @@ You are an editor, not an author. Record what the code now does; don't invent in
 3. **Pick the affected documents.** Use the table *Which document covers what* in `blueprint/README.md` as a starting point, then judgement: a schema change usually touches 03, a new screen 02 and 01, a new integration 05, a hosting change 06. Read only those documents, plus the feature specs and ADRs they mention.
 4. **Compare and edit.** For each document, check whether it still says what the code does. Where it doesn't, make the smallest edit that fixes it: a row in a table, a sentence, a status. Keep headings, IDs and the author's wording elsewhere. Set `last_reviewed` to today on every document you checked, changed or not.
    - Feature specs: when the code now implements all acceptance criteria of a feature, set its status to `implemented` and update its row in 07.
-   - Roadmap (07): add a line to the delivery log for each shipped feature or notable change.
+   - Roadmap (07): add one short line to the delivery log for each shipped feature or decision. No commit-level detail; Git has that.
 5. **Check your edits.** Every `FEAT-`, `ADR-` and `DEV-` ID you mention exists; links point to files that exist; terms match the glossary in 03.
 
 ## How to decide

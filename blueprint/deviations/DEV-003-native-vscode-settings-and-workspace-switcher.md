@@ -2,13 +2,13 @@
 id: DEV-003
 title: Studio uses native VS Code Settings and QuickPick instead of custom Settings and Workspace views
 status: open
-blueprint_ref: 02 · Information architecture and navigation; 02 · Settings; 02 · Workspace; 06 · Configuration
+blueprint_ref: 02 · Navigation; 02 · Views; 06 · Configuration
 review_by: Phase 3
 ---
 
 ## What the blueprint says
 
-Document 02 defines a sixth side panel group named `Configure` with two custom Studio webview tabs: `Settings` (FEAT-041) and `Workspace`. Document 06 lists the workspace configuration keys in `workspace.yaml` and maps them to the Settings panel.
+Document 02 defines a sixth side panel group named `Configure` with two custom Studio webview tabs: `Settings` (FEAT-041) and `Workspace`. Document 06 says caid reads `workspace.yaml` and leaves open whether it applies the `cai.*` VS Code values.
 
 ## What the code does
 

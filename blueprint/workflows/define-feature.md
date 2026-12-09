@@ -32,11 +32,12 @@ Before anyone builds something new, write down what it is, why it matters and ho
    ## Problem & outcome
    ## Scope
    **In:** … **Out:** …
-   ## Behaviour
    ## Acceptance criteria
    - AC-nnn.1: Given <context>, when <action>, then <observable result>.
    ## Open questions
    ```
+
+   Keep it short. Say what the user gets and where the boundaries are; leave the how (step lists, function names, exact strings, numbers the code can hold as defaults) to whoever builds it.
 
    Acceptance criteria are observable from outside the code and numbered after the feature (`AC-012.1`, `AC-012.2`). Use the terms from the glossary in 03.
    - Extending an approved feature: add new criteria with the next free numbers; propose changes to existing ones under *Open questions* instead of editing them.

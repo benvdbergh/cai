@@ -39,35 +39,6 @@ The user sees a 30-day trend and the top 10 problems.
 - A score by folder. 02 names type and domain only.
 - Edits to 01, 02, 04, or 07.
 
-## Behavior
-
-1. Show every check from 01 · Health checks.
-2. Show the band ok, warn, or fail on each check.
-3. Use the band class `cai-band-ok`, `cai-band-warn`, or `cai-band-fail`.
-4. Show one score for each node type.
-5. Show one score for each domain.
-6. Show a 30-day trend.
-7. Show the change since the previous day.
-8. Show at most 10 problems.
-9. Do not open a Git view.
-10. Open the viewpoint id or the node id for the selected problem.
-11. Label the Staleness check not modified.
-12. Show the workspace score out of 100.
-13. Show the core node count, the confirmed edge count, and the working item count.
-14. The overall score is the mean of the check scores.
-15. Each check has equal weight.
-16. Read the fixture.
-17. Do not call caid.
-18. Show a loading state, an error state, or an empty state when the snapshot is not ready.
-19. Show the problems for one check when the user chooses Show problems.
-20. Show the Problems control on each check.
-21. The Problems control reports the check id. The host then shows the VS Code Problems panel. The host publishes no diagnostics, because the rows are fixture data.
-22. The Problems control does not open a Git view.
-
-Band rules stay in 01 · Health checks.
-The fixture is an example.
-The fixture is not a live snapshot.
-
 ## Acceptance criteria
 
 - AC-042.1: Given the fixture, when the view loads, then the view lists the 21 checks from 01 and lists no Engine hygiene check.

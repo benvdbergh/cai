@@ -44,25 +44,6 @@ FEAT-048 starts and stops caid.
 - Do not open a webview for this feature.
 - Do not check autonomy, search, graph, or backup keys in `workspace.yaml`.
 
-## Behavior
-
-1. Do not read notes in the vault.
-2. Search the open folder and at most 8 parent folders for `workspace.yaml`.
-3. Do not start caid from a status refresh.
-4. Do not delete the session file from a status refresh.
-5. Treat caid as reachable only when the session process is alive and `GET /workspace` returns 200.
-6. Show the hosted-provider indicator when `embedding.provider` or `agent.provider` is not `local` and not `none`.
-7. Set the status text to the workspace name, the reachability, and the indicator when it applies.
-8. Use these default texts: `CAI: no workspace`, `CAI: <name> · caid unreachable`, `CAI: <name> · caid running`, and append ` · hosted provider` when the indicator applies.
-9. Show each model finding in the Problems panel with its rule.
-10. Show an error when `workspace.yaml` cannot be parsed.
-11. Show an error when `ports.caid` is not a whole number from 1 to 65535.
-12. Show an error when `embedding.provider` is not `local` or `none`.
-13. Show a warning when `agent.provider` names a hosted model provider.
-14. Refresh the status item when the folder changes, when a model file or `workspace.yaml` is saved, and every 5 seconds.
-15. Open the service actions when the user selects the status item. FEAT-048 lists the actions. Problems focuses the Problems panel.
-16. Dispose the status item and the diagnostics with the extension.
-
 ## Acceptance criteria
 
 - AC-046.1: Given an open workspace and no live caid session, when the status item refreshes, then it says that caid is unreachable.
@@ -79,7 +60,7 @@ FEAT-048 starts and stops caid.
 
 Proposed defaults, used by this build unless the product owner decides otherwise:
 
-- The health score stays off the status item until `GET /health` exists. The item shows reachability (02 · Editor integration, 06 · Live status).
+- The health score stays off the status item until `GET /health` exists. The item shows reachability (02 · Editor integration, 06 · Observability).
 - A click opens the service actions from FEAT-048. Problems focuses the Problems panel. The Health overview view is a later Phase 3 task.
 - Front matter diagnostics stay out of this feature. They need note text, and this feature does not read the vault (02 · Editor integration).
 - A hosted `embedding.provider` is an error, because caid refuses it (D40, FEAT-019). A hosted `agent.provider` is a warning.

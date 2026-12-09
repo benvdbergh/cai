@@ -24,18 +24,15 @@ Folders that appear when they're first needed:
 
 ## Which document covers what
 
-Where to look when code changes. Adjust the paths to this repository (onboarding does this).
-
 | Code | Document |
 |---|---|
-| Migrations, schema (`supabase/migrations/`, `prisma/`, `db/`) and domain code (`src/domain/`, `src/types/`) | 03 Domain & Data |
-| Dependencies, framework config, module structure (`package.json`, `vite.config.*`, `tsconfig*.json`) | 04 Architecture |
-| API routes and server functions (`supabase/functions/`, `api/`, `server/`), OpenAPI files | 05 Interfaces |
-| Hosting, CI and infrastructure (`Dockerfile`, `vercel.json`, `infra/`, `.github/workflows/deploy*`) | 06 Deployment |
-| Pages and routes (`src/pages/`, `src/routes/`, `src/app/`) | 01 Product, 02 UX & Design |
-| Components and design tokens (`src/components/`, `tailwind.config.*`, `src/index.css`) | 02 UX & Design |
-| Visual designs (`design/`) | 02 UX & Design, 07 Roadmap § Design status |
-| A feature's behaviour | its spec in `features/`, and 07 Roadmap when it ships |
+| `schema/model/`, `engine/model/`, `engine/store/`, `engine/graph/`, `engine/working/` | 03 Domain & Data |
+| `package.json`, `tsconfig*.json`, module structure, `engine/` mechanisms | 04 Architecture |
+| `engine/api/operations.ts`, `mcp/`, `cli/`, `connectors/` | 05 Interfaces |
+| `.github/workflows/`, install, backup, `.state/` layout | 06 Deployment |
+| `studio/`, `design/` | 02 UX & Design |
+| Ingest, review, health, automations, autonomy behavior | 01 Product |
+| A feature's behavior | its spec in `features/`, and 07 Roadmap when it ships |
 
 ## Conventions
 

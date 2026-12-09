@@ -28,8 +28,8 @@ The function reads no graph.
 
 **In:**
 
-- Step 4 of 04 · Ingestion pipeline for a note with no resolved entity link.
-- The top-down order in 01 · Classification behavior.
+- Step 4 of 04 · Key mechanisms for a note with no resolved entity link.
+- The top-down order in 01 · Ingest.
 - The floor, the trusted threshold and the ambiguity margin in 03 · Confidence.
 - A pure function in `engine/ingest/classify/`.
 
@@ -40,94 +40,6 @@ The function reads no graph.
 - An HTTP route. 05 gives this classifier no endpoint.
 - Domain method files and generated domain skills.
 - A realization candidate. That candidate needs the graph.
-
-## Behaviour
-
-1. Read the path, the text, the front matter and the optional session paths.
-2. Read `confidence.floor`, `confidence.trusted` and `confidence.ambiguity_margin` from a parsed `workspace.yaml` when one is given.
-3. Use 0.4, 0.7 and 0.1 when those keys are absent.
-4. Do not add a new settings key.
-5. Score every domain first.
-6. Score the types of the chosen domain next.
-7. Look for a target entity of the proposed type last.
-8. Do not write a file.
-9. Do not replace a baseline element.
-
-### Domain
-
-1. Add 0.46 when the file sits under the domain root.
-2. Add 0.74 when a template tag matches the domain or a type in that domain.
-3. Add 0.48 when a session path sits under the domain root.
-4. Add the content score.
-5. Add 0.95 when `entity_id` uses a prefix of a type in the domain.
-6. Stop the domain total at 1.
-7. Keep the highest score.
-8. Break a tie with the domain id in alphabetical order.
-9. A score of 0 is not a candidate.
-10. Two domain scores are ambiguous when the gap is at most the ambiguity margin.
-11. Return the leader when its score is at or above the floor.
-12. When the leader is below the floor, return the domain whose root holds the file.
-13. Return no domain when the leader is below the floor and the file sits under no root.
-
-### Type
-
-1. Score only types of the chosen domain.
-2. Add 0.74 when a template tag matches the type name, the type label or the type template.
-3. Add 0.46 when the path sits in the type placement under the domain root.
-4. Add 0.95 when `entity_id` uses that type prefix.
-5. Add the content score of that type.
-6. Stop the type total at 1.
-7. Break a tie with the type name in alphabetical order.
-8. Two type scores are ambiguous when the gap is at most the ambiguity margin.
-9. Propose the leading type when its score is at or above the floor.
-10. Propose no type below the floor.
-11. Set `unclassified` to true when no type is proposed.
-12. Set `confidence` to the type score when a type is proposed.
-13. Set `confidence` to the best type score when a domain is chosen and no type is proposed.
-14. Use 0 when that domain has no type score.
-15. Set `confidence` to the best domain score when no domain is chosen.
-16. Use 0 when nothing scored.
-
-### Content and tags
-
-1. Build a domain phrase from the domain id and the domain title.
-2. Build a type phrase from the type name, the type label and the template file name.
-3. Split a CamelCase type name into words.
-4. Ignore a phrase shorter than 3 letters.
-5. A phrase in the title scores 0.60.
-6. A phrase in the summary scores 0.40.
-7. A phrase in the body scores 0.20.
-8. Add further phrases until the content score reaches 0.72.
-9. The title is front matter `title`, else the first heading, else the file name.
-10. Read tags from front matter `tags` and `template`.
-11. Match a tag with no regard to case, hyphens or underscores.
-
-### Target, support and state
-
-1. Use `entity_id` as the target when its prefix matches the proposed type.
-2. Otherwise use one id of that prefix in the text.
-3. Two such ids in the text are ambiguous.
-4. Return the first of those ids.
-5. A declared `entity_id` is the target.
-6. Another id in the text does not contest a declared `entity_id`.
-7. List another domain as supporting when the domain choice is not ambiguous.
-8. Do this only when that domain has a content score or a template score at or above the floor.
-9. A `related_entity_ids` entry for another domain is supporting in the same case.
-10. Leave supporting domains empty when the domain is ambiguous.
-11. Set `state` to `target` when the text says planned, desired, to-be, intend, propose, roadmap, aspire, target state or future state.
-12. Set `state` to `baseline` for any other proposed type.
-13. Set `state` to null when no type is proposed.
-14. The proposal does not replace a baseline element.
-
-### Method and evidence
-
-1. Set `method` from the signals that fired.
-2. Use this order: folder, template, session, content, placement, entity-id, related-entity.
-3. Join the signals with `+`.
-4. Use `none` when no signal fired.
-5. Put each score, the ambiguity and the state in `evidence`.
-6. When the type score is at or above `confidence.trusted`, say so in `evidence`.
-7. Do not apply the note.
 
 ## Acceptance criteria
 
@@ -153,13 +65,3 @@ Proposed defaults, used by the implementation unless the product owner decides o
 - `confidence` is the type score when a type is proposed. The domain scores stay in `evidence`.
 - A realization candidate needs the graph. This feature does not build one.
 - Domain methods in `methods/domains/` stay a separate task. This classifier does not load them.
-
-## Implementation notes
-
-The code lives in `engine/ingest/classify/` beside this proposal.
-
-- `classifyNote(input, model, settings?)` returns a `Classification`.
-- `readClassifySettings(workspace)` reads the three confidence keys.
-- It uses `readGraphSettings` for `confidence.floor` and `confidence.trusted`.
-- Tests in `engine/ingest/classify/classify.test.ts` name `AC-024.n`.
-- The function is not wired into `ingestVault` or a route.

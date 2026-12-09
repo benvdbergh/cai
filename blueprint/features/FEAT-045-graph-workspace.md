@@ -44,32 +44,6 @@ The wizard does not export the graph.
 5. `POST /graph/traverse` and `POST /workspace/activate`.
 6. A new engine route.
 
-## Behavior
-
-1. Open the Graph explorer on one fixture node.
-2. Show the node, its edges, its notes, and its sources.
-3. State that this view is not a saved viewpoint.
-4. Filter the neighborhood by type, domain, layer, relation, minimum confidence, and as-of date.
-5. Copy the core ID.
-6. Show the note path when the user opens the note.
-7. Show the edges on a path between two nodes.
-8. Say that no path matches when the filters block the path.
-9. Show an empty state when no edge matches.
-10. Show a loading state while the neighborhood waits.
-11. Show an error state with a retry when the load fails.
-12. Do not call caid for this neighborhood. `POST /graph/traverse` does not exist.
-13. Open the Workspace view on the fixture list.
-14. Mark one workspace active.
-15. Offer switch, create, archive, and wipe.
-16. Ask for a name before the wizard advances.
-17. Walk the six setup steps in order.
-18. Do not export the graph.
-19. Do not run a restore.
-20. Show the restore prompt. Name `cai restore`.
-21. Do not write the workspace.
-22. Show a diff before create, switch, archive, or wipe.
-23. Leave the workspace list unchanged after the diff.
-
 ## Acceptance criteria
 
 - AC-045.1: Given the Graph explorer, when the load finishes, then it shows one neighborhood and says it is not a saved viewpoint.

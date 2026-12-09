@@ -12,7 +12,7 @@ source: Phase 3 task "Ingest view (inbox and bulk adoption)" (07 · Phase 3 — 
 
 ## Problem & outcome
 
-Cold start and everyday sorting share one Studio screen (01 · Ingest, 02 · Ingest).
+Cold start and everyday sorting share one Studio screen (01 · Ingest, 02 · Views).
 
 Outcome: a person reviews inbox files and folder plans. The view shows a diff before a write. The view can revert a batch.
 
@@ -21,7 +21,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 **In:**
 
 - Two modes: Inbox, and Bulk adoption.
-- Inbox fields from 02 · Ingest. The fields are domain, type, folder, link, confidence, front matter, extracted items, and evidence.
+- Inbox fields from 02 · Views. The fields are domain, type, folder, link, confidence, front matter, extracted items, and evidence.
 - Inbox actions: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files, and paste text.
 - Bulk steps: scan, plan, apply, review, and graduate.
 - A folder table with notes, linked, planned, in review, and coverage.
@@ -39,35 +39,6 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - A graduate route. FEAT-030 has no HTTP path.
 - An event subscription. The operation list has no event route.
 - Prototype colors. The accent is the highlight variable.
-
-## Behaviour
-
-1. Load `GET /ingest/items`, `GET /ingest/batches`, `POST /ingest/plan`, `POST /ingest/scan`, and `GET /model`.
-2. Show the fixture screen when caid is down. When caid answers with an error, show that error.
-3. Show LoadingState while that first load runs.
-4. Show EmptyState when a live inbox has no files.
-5. Show ErrorState when a later call fails.
-6. Show each inbox file with the proposal fields from 02 · Ingest.
-7. Rank a touched file first. Rank the rest by confidence.
-8. Treat confidence 0.70 as trusted. That default is `confidence.trusted`.
-9. Show the autonomy level of Apply ingest items as propose.
-10. Send pasted text to `POST /ingest/items`.
-11. Send ignore to `POST /ingest/items/{id}/decide` when the file has a note id.
-12. Keep a left file in the list. Leave has no caid call.
-13. Let the person edit the domain, the type, the folder, and the link on screen.
-14. Warning: Do not send that edit to caid. The apply body has no placement fields.
-15. Show the five bulk steps and the folder table.
-16. Send Run scan to `POST /ingest/scan`. The scan writes nothing.
-17. Send Build plan to `POST /ingest/plan`. The plan writes nothing.
-18. Show the folder diff on Preview diff.
-19. Warning: Do not call `POST /ingest/apply` with `dry_run` false before the person confirms the diff.
-20. Send the confirmed write to `POST /ingest/apply` with that folder and `dry_run` false.
-21. Offer Revert when a batch has no `revertedAt`.
-22. Send Revert to `POST /ingest/batches/{id}/revert`.
-23. State that no HTTP path graduates a folder. Do not invent a route.
-24. Use `var(--cai-highlight, var(--vscode-focusBorder))` for the accent.
-25. Close the diff after a successful apply.
-26. Show the files and the graph changes of each batch in batch history.
 
 ## Acceptance criteria
 
@@ -102,12 +73,3 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - Q9 stays open. Revert is offered for every batch with no `revertedAt`.
 - No event route is registered. Refresh uses the load in step 1.
 - 01 and 07 stay unchanged in this change.
-
-## Implementation notes
-
-The screen is `studio/src/views/ingest/View.tsx`. The fixture is `studio/src/views/ingest/fixture.ts`. Tests live in `View.test.tsx` and name `AC-035.n`.
-
-## Review notes
-
-- **Deep C4 review (Nov 28, 2026).** Behaviours 2 and 25 follow point 37 of `architecture/analysis/28112026_deep-C4-analysis.md`. The view still shows the fixture on any failed item request, and it keeps the diff open after a live apply. AC-035.1 still says "a failed item request". Align it with behaviour 2 when the code changes.
-- **Batch history (Nov 28, 2026).** Behaviour 26 follows the product owner's decision on proposal P8 (option B). The batch payload carries `graph` (FEAT-026 behaviour 14). The view and the engine do not show or send it yet.
