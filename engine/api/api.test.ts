@@ -96,7 +96,6 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferry operations" });
   await g.writeNode({ id: "AP-9", kind: "entity", layer: "core", type: "App", title: "Planned booking app", state: "target" });
   await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Ticketing is slow on Mondays" });
-  await g.writeNode({ id: "MEM-2", kind: "entity", layer: "working", title: "Ferry wifi drops at the pier" });
   await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Ticketing portal", note: { path: "vault/systems/ticketing.md" } });
   await g.writeNode({ id: "SRC-1", kind: "source", layer: "core", title: "Wiki page", source: { source_kind: "confluence_page", locator: "https://wiki.example/p/1" } });
   await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5 });
@@ -143,7 +142,9 @@ describe("FEAT-016 on caid", () => {
     const preview = await client.call(operation("model.propose"), {});
     expect([preview.status, validate(operation("model.propose").response, preview.body)]).toEqual([200, []]);
     const proposalId = (preview.body as { id: string }).id;
-    const calls: [string, Record<string, unknown>][] = [
+    // Args may be computed from an earlier answer: working.archive takes the item remember created.
+    let remembered = "";
+    const calls: [string, Record<string, unknown> | (() => Record<string, unknown>)][] = [
       ["workspace.get", {}],
       ["model.get", {}],
       ["search", { text: "ticketing", include_working: true }],
@@ -169,7 +170,7 @@ describe("FEAT-016 on caid", () => {
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
       ["working.list", { include_archived: true }],
-      ["working.archive", { id: "MEM-2" }],
+      ["working.archive", () => ({ id: remembered })],
       ["nodes.create", { type: "App", title: "Stub app" }],
       ["nodes.retire", { id: "AP-9", status: "archived" }],
       ["graph.query", { name: "gap", params: {} }],
@@ -183,9 +184,11 @@ describe("FEAT-016 on caid", () => {
       ["model.apply", { id: proposalId }],
     ];
     expect([...new Set(calls.map((c) => c[0]))].sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
-    for (const [id, args] of calls) {
+    for (const [id, given] of calls) {
       const op = operation(id);
-      const reply = await client.call(op, args);
+      const reply = await client.call(op, typeof given === "function" ? given() : given);
+      const created = (reply.body as { node_id?: unknown; outcome?: unknown } | undefined) ?? {};
+      if (id === "working.remember" && created.outcome === "created" && typeof created.node_id === "string") remembered = created.node_id;
       expect([id, reply.status]).toEqual([id, 200]);
       expect([id, validate(op.response, reply.body)]).toEqual([id, []]);
     }
