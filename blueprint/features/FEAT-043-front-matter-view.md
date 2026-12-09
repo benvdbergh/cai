@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [02, 03]
-source: Phase 3 task "Front matter view" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Front matter view" (07)
 ---
 
 # FEAT-043 · Front matter view

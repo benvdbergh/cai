@@ -5,7 +5,7 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05, 06]
-source: Phase 1 assumption A4 for `ports.embedding` (07 · Assumptions to verify), and the "embedding provider" that FEAT-008 and FEAT-013 wait for
+source: Phase 1 assumption A4 for `ports.embedding` (07), and the "embedding provider" that FEAT-008 and FEAT-013 wait for
 ---
 
 # FEAT-019 · Local embedding provider
@@ -14,7 +14,7 @@ source: Phase 1 assumption A4 for `ports.embedding` (07 · Assumptions to verify
 
 Search (FEAT-008), ingestion (FEAT-013) and `remember` (FEAT-012) all accept an embedding function, but nothing supplies one, so caid search is full-text only and no node or chunk has a vector. Assumption A4 says port 11434 is a default that `workspace.yaml` can change, yet nothing reads `ports.embedding`, so the assumption could not be checked. No roadmap task owned "the embedding provider" that the earlier specs point to.
 
-Outcome: caid embeds through the local Ollama-compatible runtime on `127.0.0.1:ports.embedding` (04 · Key mechanisms, 05 · Providers): notes, entities and chunks get vectors as they are ingested, queries get one when searched, and `remember` gets its similarity check. When the runtime is not running, caid still starts and works on full text, and says so.
+Outcome: caid embeds through the local Ollama-compatible runtime on `127.0.0.1:ports.embedding` (04, 05): notes, entities and chunks get vectors as they are ingested, queries get one when searched, and `remember` gets its similarity check. When the runtime is not running, caid still starts and works on full text, and says so.
 
 ## Scope
 
@@ -28,7 +28,7 @@ Outcome: caid embeds through the local Ollama-compatible runtime on `127.0.0.1:p
 **Out:**
 
 - A hosted provider (D40: v1 is local only). `embedding.provider` refuses any value but `local` and `none`.
-- Starting or installing the runtime itself. caid calls a runtime that is already running; the runtime loads the model on the first request and unloads it after `keep_alive`, which is how "starts on demand, stops after 10 minutes idle" (04 · Key mechanisms) is met. Installing it belongs to `cai setup` (06 · Install and upgrade).
+- Starting or installing the runtime itself. caid calls a runtime that is already running; the runtime loads the model on the first request and unloads it after `keep_alive`, which is how "starts on demand, stops after 10 minutes idle" (04) is met. Installing it belongs to `cai setup` (06).
 - Re-embedding nodes and chunks that were ingested while the runtime was down, other than by a full ingestion.
 - A hybrid score in the benchmark. The runner keeps embedding off, so its record stays comparable with the full-text score of FEAT-014.
 

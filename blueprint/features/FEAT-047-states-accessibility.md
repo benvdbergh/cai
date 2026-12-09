@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [02]
-source: 'Phase 3 task "Design and build empty, error and loading states and accessibility criteria (G4)" (07 · Phase 3 — Studio v1)'
+source: 'Phase 3 task "Design and build empty, error and loading states and accessibility criteria (G4)" (07)'
 ---
 
 # FEAT-047 · States and accessibility
@@ -13,9 +13,9 @@ source: 'Phase 3 task "Design and build empty, error and loading states and acce
 ## Problem & outcome
 
 The Studio has no shared empty state, error state, or loading state.
-02 · States leaves four cases open.
+02 leaves four cases open.
 The four cases are an empty view, an unreachable caid, an invalid model, and a long-running task.
-02 · States asks for a keyboard path, a screen reader name, and tint contrast.
+02 asks for a keyboard path, a screen reader name, and tint contrast.
 Gap G4 tracks these missing states.
 This feature gives every view one empty state, one error state, and one loading state.
 A screen reader can read each button name and each status.
@@ -34,11 +34,11 @@ A screen reader can read each button name and each status.
 
 - Health bands stay in `theme.css`. Do not set a band color here.
 - Do not change a view, except for labeling fixture rows as sample data. Each view task wires these states.
-- Validation diagnostics stay as 02 · States specifies them.
-- Viewpoint errors stay inline on save, as 02 · States specifies.
+- Validation diagnostics stay as 02 specifies them.
+- Viewpoint errors stay inline on save, as 02 specifies.
 - A model with no domains and no types is valid. Do not show an error for that model.
 - Do not close gap G4 in this change.
-- Do not change `studio.highlight_color`. The setting stays in 02 · Views.
+- Do not change `studio.highlight_color`. The setting stays in 02.
 - Other error codes have no Studio copy yet. See Open questions.
 
 ## Acceptance criteria

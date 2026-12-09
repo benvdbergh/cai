@@ -2,7 +2,7 @@
 id: DEV-002
 title: Agents do not run with the vault as the working directory
 status: open
-blueprint_ref: 07 · Assumptions to verify, A5
+blueprint_ref: 07, A5
 review_by: Phase 2
 ---
 

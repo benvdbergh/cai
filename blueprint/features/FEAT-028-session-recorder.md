@@ -5,16 +5,16 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 05, 06]
-source: Phase 2 task "Session recorder" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Session recorder" (07)
 ---
 
 # FEAT-028 · Session recorder
 
 ## Problem & outcome
 
-Ingest lists the notes from a session first (01 · Ingest). Agent hooks call `cai session record` (05 · Agent adapters and hooks). The command stores each touched path and each graph call name. Do not store note text in the log.
+Ingest lists the notes from a session first (01). Agent hooks call `cai session record` (05). The command stores each touched path and each graph call name. Do not store note text in the log.
 
-The outcome is one JSON line per event under `.state/sessions/`. `listSessionTouches` returns those paths for ingest, newest first. That path list is the Session sync touch-list (01 · Automations).
+The outcome is one JSON line per event under `.state/sessions/`. `listSessionTouches` returns those paths for ingest, newest first. That path list is the Session sync touch-list (01).
 
 ## Scope
 

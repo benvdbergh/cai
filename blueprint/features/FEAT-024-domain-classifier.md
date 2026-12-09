@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 03, 04]
-source: Phase 2 task "Domain-first classifier" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Domain-first classifier" (07)
 ---
 
 # FEAT-024 · Domain-first classifier
@@ -28,9 +28,9 @@ The function reads no graph.
 
 **In:**
 
-- Step 4 of 04 · Key mechanisms for a note with no resolved entity link.
-- The top-down order in 01 · Ingest.
-- The floor, the trusted threshold and the ambiguity margin in 03 · Confidence.
+- Step 4 of 04 for a note with no resolved entity link.
+- The top-down order in 01.
+- The floor, the trusted threshold and the ambiguity margin in 03.
 - A pure function in `engine/ingest/classify/`.
 
 **Out:**

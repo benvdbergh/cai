@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05]
-source: Phase 1 task "Baseline or target state, the relation vocabulary and the impact query" (07 · Phase 1 — Engine)
+source: Phase 1 task "Baseline or target state, the relation vocabulary and the impact query" (07)
 ---
 
 # FEAT-011 · Baseline and target state, the relation vocabulary and the impact query
 
 ## Problem & outcome
 
-Nodes and edges already carry a `state` column (FEAT-003) and the query catalog expands vocabulary terms (FEAT-004), but no rule keeps baseline independent of target, nothing realizes a target element, and the `impact` query that 03 · Relations and the relation vocabulary defines does not exist. Agents need `impact` to answer "what is affected if this changes", and the Studio's Relation vocabulary view (Phase 3) needs the catalog by term.
+Nodes and edges already carry a `state` column (FEAT-003) and the query catalog expands vocabulary terms (FEAT-004), but no rule keeps baseline independent of target, nothing realizes a target element, and the `impact` query that 03 defines does not exist. Agents need `impact` to answer "what is affected if this changes", and the Studio's Relation vocabulary view (Phase 3) needs the catalog by term.
 
 Outcome: edge writes keep baseline independent of target and evaluate cardinality within one state; a confirmed realization flips a target element to baseline; the engine lists the catalog by vocabulary term; and `POST /graph/query` answers `impact` for a node, grouped by term.
 
@@ -20,15 +20,15 @@ Outcome: edge writes keep baseline independent of target and evaluate cardinalit
 
 **In:**
 
-- State rules on edge writes (03 · Baseline and target): a baseline edge connects baseline nodes only; a target edge may connect baseline and target nodes; cardinality and supersede evaluate within one state, so a target edge never supersedes a baseline edge.
-- Realization (03 · Baseline and target) as an engine function a confirmed review decision calls: the element becomes baseline, the engine stamps the moment, and a realized edge supersedes the baseline edge it replaces.
+- State rules on edge writes (03): a baseline edge connects baseline nodes only; a target edge may connect baseline and target nodes; cardinality and supersede evaluate within one state, so a target edge never supersedes a baseline edge.
+- Realization (03) as an engine function a confirmed review decision calls: the element becomes baseline, the engine stamps the moment, and a realized edge supersedes the baseline edge it replaces.
 - The relation vocabulary by term: each term's reading, its default impact travel and its catalog relations, plus the unmapped relations; served in `GET /model` as `vocabulary`.
-- The `impact` query with the default travel of 03 · Relations and the relation vocabulary, a `direction` flip, depth, minimum confidence, target elements on request, and assignment for ownership questions on request.
+- The `impact` query with the default travel of 03, a `direction` flip, depth, minimum confidence, target elements on request, and assignment for ownership questions on request.
 
 **Out:**
 
 - Realization candidates in the review queue and the `target.realize` decision (Phase 2, review queue); realization runs only as the result of that decision.
-- The `gap` query and the Gap lens (Phase 3, 02 · Views): 03 does not yet say how a target element is matched to its baseline counterpart.
+- The `gap` query and the Gap lens (Phase 3, 02): 03 does not yet say how a target element is matched to its baseline counterpart.
 - The Relation vocabulary view (Phase 3, D35).
 - Confirming the impact defaults against the benchmark (D21): needs the benchmark runner, which a parallel task builds; the defaults are kept in one table (`IMPACT_TRAVEL`) so the check can change them.
 

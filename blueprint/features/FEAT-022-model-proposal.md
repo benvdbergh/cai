@@ -5,14 +5,14 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 03, 05]
-source: Phase 2 task "Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Model proposal (domains, types, relations with vocabulary terms, expectations) from existing content" (07)
 ---
 
 # FEAT-022 · Model proposal from existing content
 
 ## Problem & outcome
 
-01 · Model says the first model is a proposal from existing content. The order is domains, then types, then relations, then expectations. A person reviews the proposal and applies it. This slice builds that proposal and applies it only for a person.
+01 says the first model is a proposal from existing content. The order is domains, then types, then relations, then expectations. A person reviews the proposal and applies it. This slice builds that proposal and applies it only for a person.
 
 An agent can ask for a proposal. An agent cannot apply a proposal. A remove or a retype that nodes use lists those nodes and stops.
 

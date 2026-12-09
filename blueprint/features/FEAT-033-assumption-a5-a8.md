@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 06, 07]
-source: Phase 2 task "Verify assumption A5 and start tuning defaults (A8)" (07 · Phase 2)
+source: Phase 2 task "Verify assumption A5 and start tuning defaults (A8)" (07)
 ---
 
 # FEAT-033 · Assumption A5 and A8 default wiring

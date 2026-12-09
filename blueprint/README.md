@@ -4,7 +4,7 @@ The product's agreed intent: **what** we build and **why**. The code, tests and 
 
 | # | Document | Authority |
 |---|---|---|
-| 00 | [Product Core](00-product-core.md) | Product owner. Agents never edit it; they propose changes in an issue or PR description. |
+| 00 | [Product Core](00-product-core.md) | Product owner. Agents change it only with the owner's OK. |
 | 01 | [Product](01-product.md) | Product management |
 | 02 | [UX & Design](02-ux-design.md) | UX / Product |
 | 03 | [Domain & Data](03-domain-data.md) | Architecture |
@@ -40,8 +40,8 @@ Folders that appear when they're first needed:
 2. **Status:** `draft → proposed → approved` (`deprecated` when retired). Features also go `in-progress → implemented`. Agents propose; owners approve. A document or feature that is `approved` keeps its requirements until its owner changes them.
 3. **IDs are permanent.** Never renumber or reuse them. Every ID you mention should exist.
 4. **Describe intent, link to the truth.** Don't copy the schema, the OpenAPI spec or token values into prose. Link to the file and explain what it means.
-5. **One term per concept.** Use the glossary in 03. Words in its *Avoid* column are synonyms to stay away from.
-6. **Bump `last_reviewed`** when you've checked that a document still matches the code, even if you changed nothing.
+5. **One term per concept.** Use the terminology in 03.
+6. **Cite documents, not sections.** Refer to another document by its number ("see 03"); section names change.
 
 ADR (`decisions/ADR-nnnn-<name>.md`):
 

@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01, 07]
-source: Phase 2 task "Email replay on the real vault (D43)" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Email replay on the real vault (D43)" (07)
 ---
 
 # FEAT-032 · Email replay scoring harness

@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05, 06]
-source: Phase 1 task "Daily or manual graph backups and restore" (07 · Phase 1 — Engine)
+source: Phase 1 task "Daily or manual graph backups and restore" (07)
 ---
 
 # FEAT-009 · Graph backups and restore
 
 ## Problem & outcome
 
-The live graph is the database (04 · Key mechanisms). Review decisions and working items exist nowhere else, so losing `.state/` loses them. 04 and 06 · Backup and recovery promise daily or manual backups and a restore; the product core's Graph recovery goal asks that a restore bring back 100% of nodes, edges, review decisions and working items, with only usage counters reset.
+The live graph is the database (04). Review decisions and working items exist nowhere else, so losing `.state/` loses them. 04 and 06 promise daily or manual backups and a restore; the product core's Graph recovery goal asks that a restore bring back 100% of nodes, edges, review decisions and working items, with only usage counters reset.
 
 Outcome: a running caid takes a backup of the graph once a day and on request, old daily backups are pruned, and with caid stopped one command restores the graph from a backup, even after `.state/` is deleted.
 
@@ -24,14 +24,14 @@ Outcome: a running caid takes a backup of the graph once a day and on request, o
 - Daily backups while caid runs: at start, and on an hourly check, caid takes one when the newest backup is a day old or there is none.
 - Manual backups: `POST /graph/backup` on a running caid, or `npm run backup -- <workspace>` one-shot when caid is stopped (now `cai backup`, FEAT-018).
 - Restore: `npm run restore -- <workspace> [<backup>]`, the newest backup by default, with caid stopped (now `cai restore`, FEAT-018).
-- Retention of daily backups, and the settings `backup.dir`, `backup.keep` and `backup.daily` (06 · Configuration).
+- Retention of daily backups, and the settings `backup.dir`, `backup.keep` and `backup.daily` (06).
 
 **Out:**
 
-- Restoring a backup taken with a different model (a model migration's job, 04 · Key mechanisms).
+- Restoring a backup taken with a different model (a model migration's job, 04).
 - The `cai` commands (`cai backup`, `cai restore`) and the CLI deferring to a running caid: the operational CLI task. The npm scripts stand in until then.
 - Scheduling backups with the OS scheduler while caid is not running.
-- `cai workspace archive`, which will include a backup (01 · Workspace lifecycle).
+- `cai workspace archive`, which will include a backup (01).
 - Usage counters (`.state/usage.jsonl`): they reset, as the product core allows.
 
 ## Acceptance criteria

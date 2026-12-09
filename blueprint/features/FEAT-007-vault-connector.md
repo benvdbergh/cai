@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05, 06]
-source: Phase 1 task "Vault connector with change detection" (07 · Phase 1 — Engine)
+source: Phase 1 task "Vault connector with change detection" (07)
 ---
 
 # FEAT-007 · Vault connector with change detection
 
 ## Problem & outcome
 
-Ingestion needs to know which vault files changed since it last ran. 04 · Key mechanisms describes a Git-first check with a content-hash fallback, and 05 · Connectors names the vault connector that runs it, but nothing implements either.
+Ingestion needs to know which vault files changed since it last ran. 04 describes a Git-first check with a content-hash fallback, and 05 names the vault connector that runs it, but nothing implements either.
 
 Outcome: a library in `connectors/vault/` that reads the vault settings, lists what changed since the last saved check (added, modified, deleted, renamed, each with a content hash), and reads one vault file. Ingestion (the next Phase 1 task) consumes the list.
 
@@ -20,18 +20,18 @@ Outcome: a library in `connectors/vault/` that reads the vault settings, lists w
 
 **In:**
 
-- Reading `connectors.vault.root` (default `vault/`, relative to the workspace or absolute) and `excluded_folders` (relative to the vault root) from `workspace.yaml` (05 · Providers).
-- Git mode for a vault inside a Git repository, its own or the workspace's (05 · Connectors, D36): the last indexed commit in `.state/last-commit`, `git diff -M <last> HEAD` and `git status` scoped to the vault.
+- Reading `connectors.vault.root` (default `vault/`, relative to the workspace or absolute) and `excluded_folders` (relative to the vault root) from `workspace.yaml` (05).
+- Git mode for a vault inside a Git repository, its own or the workspace's (05, D36): the last indexed commit in `.state/last-commit`, `git diff -M <last> HEAD` and `git status` scoped to the vault.
 - Hash mode for a vault outside any Git repository: a content-hash scan.
-- Rename detection, so a moved note keeps its node (04 · Key mechanisms).
+- Rename detection, so a moved note keeps its node (04).
 - A cursor that advances only when the caller says the changes were handled.
-- Reading one vault file with its content hash ("fetch an item", 05 · Connectors).
+- Reading one vault file with its content hash ("fetch an item", 05).
 
 **Out:**
 
 - Parsing, classifying and writing note nodes: Ingestion.
 - Triggers: the Git hooks calling the CLI, the 5-second poll while the Studio is open, the check on caid start, and the optional file watcher. They call this check and come with the CLI, caid's ingestion wiring and the Studio.
-- The "needs text" split of non-text files: the Parse step of ingestion (04 · Key mechanisms). The connector lists every file.
+- The "needs text" split of non-text files: the Parse step of ingestion (04). The connector lists every file.
 - Remote connectors and the shared connector registry (Phase 4).
 
 ## Acceptance criteria

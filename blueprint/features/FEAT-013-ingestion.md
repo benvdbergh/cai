@@ -5,7 +5,7 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [01, 03, 04, 05, 06]
-source: Phase 1 task "Ingestion" (07 · Phase 1 — Engine); chunk text search deferred to it by FEAT-003, FEAT-004 and FEAT-008
+source: Phase 1 task "Ingestion" (07); chunk text search deferred to it by FEAT-003, FEAT-004 and FEAT-008
 ---
 
 # FEAT-013 · Ingestion of vault changes, with chunking
@@ -18,24 +18,24 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 
 ## Scope
 
-**In:** the deterministic steps of 04 · Key mechanisms for the vault:
+**In:** the deterministic steps of 04 for the vault:
 
 - Step 1, detect: the vault check (FEAT-007), its cursor saved only after a run succeeds.
-- Step 3, parse: front matter, title, summary and the validation tier (03 · Validation tiers); non-text files listed as "needs text"; excluded folders skipped (by the connector).
+- Step 3, parse: front matter, title, summary and the validation tier (03); non-text files listed as "needs text"; excluded folders skipped (by the connector).
 - Step 4, link: a note with `entity_id` is linked to that entity by a primary DESCRIBES edge; `related_entity_ids` become supporting DESCRIBES edges.
-- Step 5, reconcile, for these links: front matter is authoritative for the links it declares (03 · Front matter, D18).
+- Step 5, reconcile, for these links: front matter is authoritative for the links it declares (03, D18).
 - Step 7, embed: notes, entities and chunks, through an `embed` function when one is given.
-- Chunking: one chunk per heading section (03 · Storage structure), the Chunk full-text index, and passages in search (search in 04 · Key mechanisms).
-- `POST /ingest/run` and `GET /ingest/run` in caid, and a catch-up run when caid starts (04 · Key mechanisms).
+- Chunking: one chunk per heading section (03), the Chunk full-text index, and passages in search (search in 04).
+- `POST /ingest/run` and `GET /ingest/run` in caid, and a catch-up run when caid starts (04).
 
 **Out:**
 
 - Step 4's classifier for notes without `entity_id`, ingest items, batches and revert, the review queue, inbox classification and per-folder enforcement: Phase 2. This feature reports unlinked notes and front matter errors. This feature does not decide those notes. A note already marked props.ignored is left out of unlinked.
 - Step 2, normalize, and step 6 for connector keys and `source_refs`, `jira_key`, `confluence` (source nodes, HAS_SOURCE): the connector interface and source link tasks (Phase 4). Typed edges between entities are never in front matter (D3).
 - Step 8, emit: the event stream does not exist yet.
-- The embedding provider itself (05 · Providers): its own task. caid passes no `embed` function, so embeddings stay empty for now.
+- The embedding provider itself (05): its own task. caid passes no `embed` function, so embeddings stay empty for now.
 - Writing back to notes (legacy keys, `entity_id` from a graph link), hub member lists, the hooks and the Studio poll that trigger a check (the CLI and the Studio tasks).
-- Retiring an entity whose primary note is deleted: retiring is a person's decision (03 · Lifecycle).
+- Retiring an entity whose primary note is deleted: retiring is a person's decision (03).
 
 ## Acceptance criteria
 

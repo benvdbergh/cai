@@ -2,7 +2,7 @@
 id: DEV-003
 title: Studio uses native VS Code Settings and QuickPick instead of custom Settings and Workspace views
 status: open
-blueprint_ref: 02 · Navigation; 02 · Views; 06 · Configuration
+blueprint_ref: 02; 02; 06
 review_by: Phase 3
 ---
 

@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [02, 05, 06]
-source: Phase 3 task "Status bar and diagnostics" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Status bar and diagnostics" (07)
 ---
 
 # FEAT-046 · Status bar and diagnostics
@@ -60,8 +60,8 @@ FEAT-048 starts and stops caid.
 
 Proposed defaults, used by this build unless the product owner decides otherwise:
 
-- The health score stays off the status item until `GET /health` exists. The item shows reachability (02 · Editor integration, 06 · Observability).
+- The health score stays off the status item until `GET /health` exists. The item shows reachability (02, 06).
 - A click opens the service actions from FEAT-048. Problems focuses the Problems panel. The Health overview view is a later Phase 3 task.
-- Front matter diagnostics stay out of this feature. They need note text, and this feature does not read the vault (02 · Editor integration).
+- Front matter diagnostics stay out of this feature. They need note text, and this feature does not read the vault (02).
 - A hosted `embedding.provider` is an error, because caid refuses it (D40, FEAT-019). A hosted `agent.provider` is a warning.
 - The extension reads model findings with the model loader. caid does not start on an invalid model, so `GET /model` cannot supply those findings (FEAT-005).

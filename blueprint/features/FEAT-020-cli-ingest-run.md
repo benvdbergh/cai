@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05]
-source: Phase 1 task "caid service, single writer to the graph database" (07 · Phase 1 — Engine); FEAT-018 left `cai ingest run` to the ingestion task, and FEAT-013 did not add it
+source: Phase 1 task "caid service, single writer to the graph database" (07); FEAT-018 left `cai ingest run` to the ingestion task, and FEAT-013 did not add it
 ---
 
 # FEAT-020 · `cai ingest run`
 
 ## Problem & outcome
 
-04 · Key mechanisms has the Git hooks and the OS scheduler call the CLI to ingest vault changes, and 04 · Architectural principles has the CLI use caid when it runs and otherwise run as a short-lived caid holding the database lock. caid serves `POST /ingest/run` (FEAT-013), but `cai ingest run` still answers "not available yet", so nothing outside caid can trigger ingestion. It is the one piece of the caid service task still missing in Phase 1.
+04 has the Git hooks and the OS scheduler call the CLI to ingest vault changes, and 04 has the CLI use caid when it runs and otherwise run as a short-lived caid holding the database lock. caid serves `POST /ingest/run` (FEAT-013), but `cai ingest run` still answers "not available yet", so nothing outside caid can trigger ingestion. It is the one piece of the caid service task still missing in Phase 1.
 
 Outcome: `cai ingest run [--full]` ingests what changed in the vault, through the running caid or one-shot.
 
@@ -20,7 +20,7 @@ Outcome: `cai ingest run [--full]` ingests what changed in the vault, through th
 
 **In:** the `cai ingest run` command, with `--full` and `--workspace`; its output and exit codes.
 
-**Out:** installing the Git hooks that call it (06 · Install and upgrade); the other ingest commands (`scan`, `plan`, `apply`, Phase 2).
+**Out:** installing the Git hooks that call it (06); the other ingest commands (`scan`, `plan`, `apply`, Phase 2).
 
 ## Acceptance criteria
 

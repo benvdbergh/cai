@@ -5,14 +5,14 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-11-22
 docs: [04, 05, 06]
-source: Phase 1 task "Operational CLI" (07 · Phase 1 — Engine)
+source: Phase 1 task "Operational CLI" (07)
 ---
 
 # FEAT-018 · Operational CLI (first commands)
 
 ## Problem & outcome
 
-Hooks, the OS scheduler, install and tests need a command line, since they cannot speak MCP (05 · Operational CLI, D15). Until now caid, backups and restore had npm stand-in scripts (FEAT-005, FEAT-009), and nothing checked a model before a commit.
+Hooks, the OS scheduler, install and tests need a command line, since they cannot speak MCP (05, D15). Until now caid, backups and restore had npm stand-in scripts (FEAT-005, FEAT-009), and nothing checked a model before a commit.
 
 Outcome: a `cai` command with the commands whose engine parts exist: `serve`, `check`, `backup` and `restore`. Each uses a running caid where that matters and otherwise runs one-shot. The other commands of 05 answer that they are not available yet and name the task that brings them.
 

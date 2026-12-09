@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-28
 docs: [02, 05]
-source: Phase 3 task "Review queue view (including model proposals)" (07 · Phase 3 — Studio v1)
+source: Phase 3 task "Review queue view (including model proposals)" (07)
 ---
 
 # FEAT-038 · Review queue view

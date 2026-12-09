@@ -5,16 +5,16 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-24
 docs: [01]
-source: Phase 2 task "Extraction from meeting notes and saved emails (decide Q7, Q8)" (07 · Phase 2 — Model and ingest)
+source: Phase 2 task "Extraction from meeting notes and saved emails (decide Q7, Q8)" (07)
 ---
 
 # FEAT-025 · Extraction from meeting notes and saved emails
 
 ## Problem & outcome
 
-01 · Ingest treats a meeting note as Markdown or text. A saved email is the same kind of file. The ingestion pipeline decides the node kind. This feature only returns extracted items.
+01 treats a meeting note as Markdown or text. A saved email is the same kind of file. The ingestion pipeline decides the node kind. This feature only returns extracted items.
 
-01 · Ingest asks for kind, confidence, destination, and source passage on each item. `ingest.extract` defaults to decisions, entities, and actions. This feature returns those items. It does not write the graph. It does not move a file.
+01 asks for kind, confidence, destination, and source passage on each item. `ingest.extract` defaults to decisions, entities, and actions. This feature returns those items. It does not write the graph. It does not move a file.
 
 ## Scope
 
@@ -24,7 +24,7 @@ source: Phase 2 task "Extraction from meeting notes and saved emails (decide Q7,
 - Decisions, named entities, and follow-ups. A follow-up is an action.
 - The `extract` list. The default is `decisions`, `entities`, and `actions`.
 - Kind, confidence, destination, cue text, heading path, and source passage on each item.
-- Destinations from 01 · Ingest.
+- Destinations from 01.
 - One heading section as one passage.
 - Sender, date, and subject when the text has them.
 - An `excludedFolders` list. A path in one of those folders is not read.

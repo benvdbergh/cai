@@ -5,7 +5,7 @@ status: proposed
 owner: Ben (product owner)
 last_reviewed: 2026-11-25
 docs: [01, 02, 05, 06]
-source: Phase 3 task "Graph explorer and Workspace wizard" (07 · Phase 3)
+source: Phase 3 task "Graph explorer and Workspace wizard" (07)
 ---
 
 # FEAT-045 · Graph explorer and Workspace wizard
