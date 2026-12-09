@@ -18,7 +18,7 @@ import {
   type ReviewKind,
   ReviewError,
 } from "../review/index.ts";
-import type { Store } from "../store/index.ts";
+import type { MigrationReport, Store } from "../store/index.ts";
 import { ProposalError } from "../model/propose/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { gate, queued } from "./dispatch.ts";
@@ -32,6 +32,8 @@ export interface ReviewRouteContext {
   autonomy: AutonomyGate;
   /** Workspace folder. Confirm of a model proposal writes the model files here. */
   workspaceDir?: string;
+  /** Migrates the live database after a confirmed model proposal is written (see ProposalRouteContext). */
+  migrate?: () => Promise<MigrationReport | undefined>;
 }
 
 const API_CODE: Record<string, ErrorCode> = {
@@ -209,7 +211,7 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           const proposalId = typeof item.proposal?.id === "string" ? item.proposal.id : "";
           let applied: { status: string } | undefined;
           try {
-            applied = applyStoredProposal(c.workspaceDir, proposalId);
+            applied = await applyStoredProposal(c.workspaceDir, proposalId, c.migrate);
           } catch (error) {
             if (error instanceof ProposalError) throw new ReviewError("conflict", error.message);
             throw error;
