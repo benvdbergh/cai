@@ -14,6 +14,7 @@ import { readVaultConfig, VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
+import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
@@ -90,6 +91,8 @@ export interface WorkspaceConfig {
   search: ReturnType<typeof searchSettingsFrom>;
   graph: GraphSettings;
   embedding: EmbeddingSettings;
+  /** `health.*` (FEAT-050). */
+  health: HealthSettings;
 }
 
 /** Read and check `workspace.yaml` as caid's first start-up step does; `cai check` runs it too. */
@@ -134,7 +137,13 @@ export function readWorkspace(dir: string): WorkspaceConfig {
   } catch (e) {
     throw new CaidStartError("workspace", (e as Error).message);
   }
-  return { name, port, autonomy, search: searchSettings, graph, embedding };
+  let health: HealthSettings;
+  try {
+    health = readHealthSettings(cfg, CHECK_IDS);
+  } catch (e) {
+    throw new CaidStartError("workspace", (e as Error).message);
+  }
+  return { name, port, autonomy, search: searchSettings, graph, embedding, health };
 }
 
 const QUERY_ERRORS: Record<string, ErrorCode> = {
@@ -530,6 +539,17 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       vocabulary: relationVocabulary(model).terms,
       findings: model.findings,
     }),
+    // FEAT-050: run the health checks; the day's snapshot feeds the trend. Never gated: reading stays open.
+    "health.get": async ({ query }) =>
+      runHealthChecks({
+        store,
+        model,
+        workspaceDir: dir,
+        workspace: workspaceDoc,
+        graph: config.graph,
+        settings: config.health,
+        ...(typeof query.domain === "string" ? { domain: query.domain } : {}),
+      }),
     "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
     "ingest.run": async ({ body }) => {
@@ -591,6 +611,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     } catch (e) {
       if (e instanceof ApiError) return send(res, e.status, e.body());
       if (e instanceof SearchError) return send(res, 400, new ApiError(e.code, e.message).body());
+      if (e instanceof HealthError) return send(res, 400, new ApiError("bad-param", e.message).body());
       if (e instanceof QueryError) {
         const code = QUERY_ERRORS[e.code];
         if (code) return send(res, 400, new ApiError(code, e.message).body());

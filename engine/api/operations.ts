@@ -11,6 +11,7 @@ import { feat026Operations } from "./feat-026.ts";
 import { feat027Operations } from "./feat-027.ts";
 import { feat029Operations } from "./feat-029.ts";
 import { feat049Operations } from "./feat-049.ts";
+import { healthOperations } from "./health.ts";
 import type { JsonSchema } from "./schema.ts";
 
 /** The API's major version. Additive changes (a new endpoint, an optional field) keep it; anything else raises it. */
@@ -490,6 +491,7 @@ export const OPERATIONS: Operation[] = [
   ...feat027Operations,
   ...feat029Operations,
   ...feat049Operations,
+  ...healthOperations,
 ];
 
 /**

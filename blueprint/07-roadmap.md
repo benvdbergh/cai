@@ -42,7 +42,7 @@ Each default applies until the product owner decides.
 | G2 | Versioning scheme and release cadence | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node create, update and delete, note rename and move, the health checks behind `GET /health`, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: graph traversal, node create, update and delete, note rename and move, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
 
 ## Phases
 
@@ -97,6 +97,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
+- [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [ ] Settings and workspace switching (DEV-003)
 - [ ] Graph explorer and workspace wizard (D29)
@@ -147,6 +148,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 9, 2026.** FEAT-050 built: the 21 health checks of 01 run in caid, with `health.thresholds`, `health.weights`, domain cuts and a 30-day trend.
 - **Dec 9, 2026.** FEAT-049 built: extracted items from a meeting note or email are routed to the core, the working layer or the review queue.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.
 - **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (DEV-003); sidebar is a webview; Review queue and Notifications are live.

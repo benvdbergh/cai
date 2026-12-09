@@ -167,6 +167,7 @@ describe("FEAT-016 on caid", () => {
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
+      ["health.get", {}], // covers: AC-050.7
       ["model.propose", {}],
       ["model.apply", { id: proposalId }],
     ];
