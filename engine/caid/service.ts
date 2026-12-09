@@ -606,6 +606,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
           return send(res, err.status, err.body());
         }
       }
+      // The answer never carries the cause, so the operator sees it on stderr.
+      console.error(`caid: ${req.method} ${req.url} failed: ${(e as Error)?.stack ?? String(e)}`);
       send(res, 500, new ApiError("internal", "caid could not complete the request.").body());
     }
   };

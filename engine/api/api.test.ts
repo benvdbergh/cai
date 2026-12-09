@@ -124,7 +124,7 @@ function raw(caid: Caid, method: string, path: string, headers: Record<string, s
 }
 
 describe("FEAT-016 on caid", () => {
-  it("AC-016.4: each operation's answer matches its response schema", async () => {
+  it.each([1, 2, 3, 4, 5, 6])("AC-016.4: each operation's answer matches its response schema (diag %i)", async () => {
     const { dir } = await seeded();
     const client = new CaidClient({ workspace: dir });
     const git = (args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
