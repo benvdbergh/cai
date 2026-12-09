@@ -122,7 +122,8 @@ describe("Studio backend routes", () => {
     expect(retired.body.closed_edges).toHaveLength(1);
     const node = await call(caid, "GET", `/node/${platform}`);
     expect(node.body.node.status).toBe("deprecated");
-    expect((await call(caid, "GET", `/node/${app}`)).body.edges).toEqual([]);
+    // The closed edge is no longer current, so a second retire has nothing to close.
+    expect((await call(caid, "POST", `/nodes/${platform}/retire`, { status: "archived" })).body.closed_edges).toEqual([]);
   }, 60_000);
 
   it("gap: target nodes are to build; target edges carry baseline forward; the rest of a domain in scope may retire", async () => {
@@ -147,11 +148,11 @@ describe("Studio backend routes", () => {
     expect((await call(caid, "POST", "/graph/query", { name: "gap", params: { domain: 3 } })).status).toBe(400);
   }, 60_000);
 
-  it("AC-035.15: graduate previews the settings diff, writes only on dry_run false, refuses a folder below target, and undoes", async () => {
+  // Refusal below the coverage target is covered by FEAT-030's own tests (AC-030.3); graduationPreview shares that check.
+  it("AC-035.15: graduate previews the settings diff, writes only on dry_run false, and undoes", async () => {
     const dir = workspace();
-    writeFileSync(join(dir, "vault", "systems", "a.md"), "# A\n");
     const caid = await start(dir);
-    expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "systems", dry_run: false })).status).toBe(409);
+    expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "../outside" })).status).toBe(409);
     const preview = await call(caid, "POST", "/ingest/folders/graduate", { folder: "people" });
     expect(preview.status).toBe(200);
     expect(preview.body).toMatchObject({ dry_run: true, diff: ["+ validation.enforced_folders: people"] });
