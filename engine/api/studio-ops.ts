@@ -137,9 +137,27 @@ export const studioOperations: Operation[] = [
     id: "ingest.folders.graduate",
     method: "POST",
     path: "/ingest/folders/graduate",
-    summary: "Graduate a vault folder to enforced validation once its coverage meets ingest.coverage_target (FEAT-030). Users only.",
-    body: object({ folder: { type: "string", minLength: 1, description: "Vault folder, relative to the vault root." } }),
-    response: object({ folder: str, graduated_at: str, coverage: { type: "number" }, note_ids: list(str) }),
+    summary:
+      "Graduate a vault folder to enforced validation once its coverage meets ingest.coverage_target (FEAT-030), or undo that. A dry run by default: it answers the validation.enforced_folders diff and writes nothing. Users only.",
+    body: object(
+      {
+        folder: { type: "string", minLength: 1, description: "Vault folder, relative to the vault root." },
+        dry_run: { type: "boolean", default: true, description: "Answer the settings diff without writing." },
+        undo: { type: "boolean", default: false, description: "Remove the folder from enforced validation instead." },
+      },
+      ["folder"],
+    ),
+    response: object(
+      {
+        folder: str,
+        dry_run: { type: "boolean" },
+        undo: { type: "boolean" },
+        diff: { ...list(str), description: "Lines of the workspace.yaml change to validation.enforced_folders." },
+        enforced_folders: { ...list(str), description: "The setting after the change." },
+        coverage: { type: ["number", "null"] },
+      },
+      ["folder", "dry_run", "undo", "diff", "enforced_folders", "coverage"],
+    ),
   },
   {
     id: "viewpoints.list",

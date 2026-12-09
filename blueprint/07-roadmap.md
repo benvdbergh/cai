@@ -42,7 +42,7 @@ Each default applies until the product owner decides.
 | G2 | Versioning scheme and release cadence | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the health checks behind `GET /health`, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
 
 ## Phases
 

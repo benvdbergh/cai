@@ -230,6 +230,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
   const [batchOpen, setBatchOpen] = useState(false);
   const [diff, setDiff] = useState<DiffState | null>(null);
   const [notice, setNotice] = useState("");
+  const [graduation, setGraduation] = useState<{ folder: string; lines: string[]; undo: boolean; done?: boolean } | null>(null);
   const [actionError, setActionError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [reload, setReload] = useState(0);
@@ -415,20 +416,39 @@ export function View({ call, connection = "probe" }: ViewProps) {
     }
   }
 
+  const setFolderStatus = (name: string, status: string) =>
+    setPage((current) => ({ ...current, folders: current.folders.map((f) => (f.name === name ? { ...f, status } : f)) }));
+
+  /** Graduation writes a setting, so it shows the `validation.enforced_folders` diff first (00 · Principle 9). */
   async function onGraduate(row: FolderRow) {
+    setActionError("");
     if (page.source !== "live") {
-      setPage((current) => ({ ...current, folders: current.folders.map((f) => (f.name === row.name ? { ...f, status: "Enforced" } : f)) }));
-      setNotice(`Graduated ${row.name} on the fixture list.`);
+      setGraduation({ folder: row.name, lines: [`+ validation.enforced_folders: ${row.name}`], undo: false });
       return;
     }
-    setActionError("");
     try {
-      await run("POST", "/ingest/folders/graduate", { folder: row.name });
-      setPage((current) => ({ ...current, folders: current.folders.map((f) => (f.name === row.name ? { ...f, status: "Enforced" } : f)) }));
-      setNotice(`Graduated ${row.name}. New unlinked notes there are now errors.`);
+      const body = (await run("POST", "/ingest/folders/graduate", { folder: row.name })) as { diff?: unknown };
+      const lines = Array.isArray(body?.diff) ? body.diff.filter((l): l is string => typeof l === "string") : [];
+      setGraduation({ folder: row.name, lines, undo: false });
     } catch (error) {
       setActionError(errorText(error));
     }
+  }
+
+  async function onConfirmGraduation() {
+    if (!graduation) return;
+    const { folder, undo } = graduation;
+    if (page.source === "live") {
+      try {
+        await run("POST", "/ingest/folders/graduate", { folder, dry_run: false, undo });
+      } catch (error) {
+        setActionError(errorText(error));
+        return;
+      }
+    }
+    setFolderStatus(folder, undo ? "Adoption" : "Enforced");
+    setGraduation(undo ? null : { folder, lines: [`- validation.enforced_folders: ${folder}`], undo: true, done: true });
+    setNotice(undo ? `Undid the graduation of ${folder}.` : `Graduated ${folder}. New unlinked notes there are now errors.`);
   }
 
   async function onRevert(batch: IngestBatch) {
@@ -594,6 +614,27 @@ export function View({ call, connection = "probe" }: ViewProps) {
               onGraduate={onGraduate}
             />
           )}
+
+          {graduation ? (
+            <Card>
+              <div role="region" aria-label="Graduation">
+                <SectionLabel as="h2">{graduation.done ? `${graduation.folder} is enforced` : "Settings diff"}</SectionLabel>
+                {graduation.done ? (
+                  <button type="button" className="cai-button" onClick={() => setGraduation({ ...graduation, done: false })}>
+                    Undo graduation
+                  </button>
+                ) : (
+                  <>
+                    <DiffBlock lines={graduation.lines} />
+                    <p>workspace.yaml changes only when you confirm.</p>
+                    <button type="button" className="cai-button-primary" onClick={() => void onConfirmGraduation()}>
+                      {graduation.undo ? "Confirm undo" : "Confirm graduate"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </Card>
+          ) : null}
 
           {diff ? (
             <Card>

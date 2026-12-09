@@ -54,7 +54,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - AC-035.12: Given mixed confidence, when the person applies all trusted, then the diff lists files at or above 0.70 and omits a file below 0.70.
 - AC-035.13: Given an inbox file, when the person edits placement, then domain, type, folder, and link change on screen before apply.
 - AC-035.14: Given an inbox file, when the person leaves it, then the file stays listed and decide is not called.
-- AC-035.15: Given a folder at the coverage target, when the person graduates it, then the view calls `POST /ingest/folders/graduate` with that folder.
+- AC-035.15: Given a folder at the coverage target, when the person graduates it, then the view shows the `validation.enforced_folders` diff from a dry run of `POST /ingest/folders/graduate`, writes only after Confirm, and offers Undo.
 - AC-035.16: Given the fixture screen, when its text is read, then the copy uses American spelling.
 - AC-035.17: Given live caid, when the person builds a plan, then the view calls `POST /ingest/plan` and reports that the plan wrote nothing.
 - AC-035.18: Given a folder preview, when the person previews the diff, then the view shows that folder diff and does not confirm a write.

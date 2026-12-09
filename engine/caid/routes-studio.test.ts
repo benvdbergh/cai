@@ -147,14 +147,20 @@ describe("Studio backend routes", () => {
     expect((await call(caid, "POST", "/graph/query", { name: "gap", params: { domain: 3 } })).status).toBe(400);
   }, 60_000);
 
-  it("AC-035.15: graduate refuses a folder below the coverage target and graduates an empty folder", async () => {
+  it("AC-035.15: graduate previews the settings diff, writes only on dry_run false, refuses a folder below target, and undoes", async () => {
     const dir = workspace();
     writeFileSync(join(dir, "vault", "systems", "a.md"), "# A\n");
     const caid = await start(dir);
-    expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "systems" })).status).toBe(409);
-    const ok = await call(caid, "POST", "/ingest/folders/graduate", { folder: "people" });
-    expect(ok.status).toBe(200);
-    expect(ok.body.folder).toBe("people");
+    expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "systems", dry_run: false })).status).toBe(409);
+    const preview = await call(caid, "POST", "/ingest/folders/graduate", { folder: "people" });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({ dry_run: true, diff: ["+ validation.enforced_folders: people"] });
+    expect(readFileSync(join(dir, "workspace.yaml"), "utf8")).not.toContain("enforced_folders");
+    expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "people", dry_run: false })).status).toBe(200);
+    expect(readFileSync(join(dir, "workspace.yaml"), "utf8")).toContain("people");
+    const undo = await call(caid, "POST", "/ingest/folders/graduate", { folder: "people", undo: true, dry_run: false });
+    expect(undo.body.diff).toEqual(["- validation.enforced_folders: people"]);
+    expect(readFileSync(join(dir, "workspace.yaml"), "utf8")).not.toContain("- people");
     expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "people" }, { "cai-actor": "agent" })).status).toBe(403);
   }, 60_000);
 

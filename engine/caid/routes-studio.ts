@@ -3,7 +3,7 @@
 import { ApiError } from "../api/index.ts";
 import { type AutonomyGate, DEFAULT_LEVELS } from "../autonomy/index.ts";
 import { createEntity, type GraphSettings, retireNode, type RetireStatus } from "../graph/index.ts";
-import { FolderEnforcementError, graduateFolder } from "../ingest/folders/index.ts";
+import { FolderEnforcementError, graduateFolder, graduationPreview, ungraduateFolder } from "../ingest/folders/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { archiveWorking, listWorking } from "../working/index.ts";
@@ -61,9 +61,19 @@ export function studioHandlers(c: StudioRouteContext): Record<string, Route> {
       },
       run: async ({ params, body }) => retireNode(store, params.id!, (body.status as RetireStatus | undefined) ?? "deprecated"),
     },
+    // 00 · Principle 9: a settings write is shown as a diff first and can be undone (`undo: true`).
     "ingest.folders.graduate": async ({ body }) => {
+      const folder = body.folder as string;
+      const dryRun = body.dry_run !== false;
+      const undo = body.undo === true;
       try {
-        return await graduateFolder(store, c.workspaceDir, body.folder as string);
+        const preview = await graduationPreview(store, c.workspaceDir, folder, undo);
+        const diff = [...preview.before.filter((f) => !preview.after.includes(f)).map((f) => `- validation.enforced_folders: ${f}`), ...preview.after.filter((f) => !preview.before.includes(f)).map((f) => `+ validation.enforced_folders: ${f}`)];
+        if (!dryRun) {
+          if (undo) ungraduateFolder(c.workspaceDir, folder);
+          else await graduateFolder(store, c.workspaceDir, folder);
+        }
+        return { folder: preview.folder, dry_run: dryRun, undo, diff, enforced_folders: preview.after, coverage: preview.coverage };
       } catch (e) {
         if (e instanceof FolderEnforcementError) throw new ApiError("conflict", e.message);
         throw e;
