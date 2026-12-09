@@ -9,3 +9,13 @@ export {
   type Extraction,
   type ItemKind,
 } from "./extract.ts";
+export {
+  EXTRACTED_FROM,
+  type PromotionFacts,
+  type Route,
+  type RoutedItem,
+  routeExtraction,
+  type RouteOptions,
+  type RouteResult,
+  ROUTE_WRITER,
+} from "./route.ts";

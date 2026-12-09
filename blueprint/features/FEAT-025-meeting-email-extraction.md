@@ -31,7 +31,7 @@ source: Phase 2 task "Extraction from meeting notes and saved emails (decide Q7,
 
 **Out:**
 
-- A graph write, a file move, and a node-kind choice.
+- A graph write, a file move, and a node-kind choice. FEAT-049 routes the items into the graph.
 - A sender skip list. Q7 is not decided.
 - A maximum passage length. Q8 is not decided.
 - A match to an existing working item. That match needs the graph.
