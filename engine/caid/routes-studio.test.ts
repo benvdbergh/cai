@@ -77,7 +77,9 @@ describe("Studio backend routes", () => {
     expect(operation("nodes.create").tool?.name).toBe("create_node");
     expect(operation("nodes.retire").tool?.name).toBe("retire_node");
     expect(operation("ingest.folders.graduate").tool).toBeUndefined();
-    expect(listTools().map((t) => t.name)).toEqual(expect.arrayContaining(["list_working", "create_node", "retire_node", "gap"]));
+    expect(listTools().map((t) => t.name)).toEqual(
+      expect.arrayContaining(["list_working", "create_node", "retire_node", "gap", "list_viewpoints", "get_viewpoint", "save_viewpoint", "delete_viewpoint", "run_viewpoint"]),
+    );
   });
 
   it("AC-040.7, AC-040.14: lists working items by priority with their edges and archives one", async () => {
@@ -154,5 +156,34 @@ describe("Studio backend routes", () => {
     expect(ok.status).toBe(200);
     expect(ok.body.folder).toBe("people");
     expect((await call(caid, "POST", "/ingest/folders/graduate", { folder: "people" }, { "cai-actor": "agent" })).status).toBe(403);
+  }, 60_000);
+
+  it("FEAT-037: saves, runs and deletes a viewpoint over HTTP; an agent save is checked as viewpoint.change", async () => {
+    const caid = await start(workspace());
+    const app = await create(caid, "App", "Booking");
+    const platform = await create(caid, "Platform", "Cloud");
+    await create(caid, "Team", "Ops");
+    expect((await call(caid, "PUT", `/nodes/${app}/edges`, { edges: [{ type: "RUNS_ON", to: platform, confidence: 1 }] })).status).toBe(200);
+
+    const viewpoint = { title: "Apps and platforms", question: "What runs where?", scope: { domains: ["systems"], types: ["App"], relations: ["RUNS_ON"], depth: 1 }, layout: "graph" };
+    const saved = await call(caid, "PUT", "/viewpoints/apps-platforms", { viewpoint });
+    expect(saved.status).toBe(200);
+    expect(saved.body.created).toBe(true);
+    expect((await call(caid, "GET", "/viewpoints")).body.viewpoints.map((v: { id: string }) => v.id)).toEqual(["apps-platforms"]);
+    expect((await call(caid, "PUT", "/viewpoints/bad", { viewpoint: { ...viewpoint, title: "" } })).status).toBe(400);
+
+    const run = await call(caid, "POST", "/viewpoints/apps-platforms/run", {});
+    expect(run.status).toBe(200);
+    expect(run.body.nodes.map((n: { id: string; in_scope: boolean }) => [n.id, n.in_scope])).toEqual([
+      [app, true],
+      [platform, false],
+    ]);
+    expect(run.body.edges).toEqual([expect.objectContaining({ type: "RUNS_ON", from: app, to: platform })]);
+
+    const agent = await call(caid, "PUT", "/viewpoints/agent-one", { viewpoint }, { "cai-actor": "agent" });
+    expect(agent.status).toBe(200);
+    expect((await call(caid, "GET", "/viewpoints/agent-one")).body.viewpoint.origin).toBe("agent");
+    expect((await call(caid, "DELETE", "/viewpoints/apps-platforms")).body).toEqual({ id: "apps-platforms", deleted: true });
+    expect((await call(caid, "GET", "/viewpoints/apps-platforms")).status).toBe(404);
   }, 60_000);
 });

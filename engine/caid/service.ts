@@ -21,7 +21,7 @@ import { recomputePriorities, type RankingSettings, search, SearchError, searchS
 import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
-import { studioHandlers } from "./routes-studio.ts";
+import { studioHandlers, viewpointHandlers } from "./routes-studio.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
 import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
@@ -498,6 +498,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store, autonomy }),
     ...studioHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
       autonomy,

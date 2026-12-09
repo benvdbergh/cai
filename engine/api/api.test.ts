@@ -172,6 +172,11 @@ describe("FEAT-016 on caid", () => {
       ["nodes.retire", { id: "AP-9", status: "archived" }],
       ["graph.query", { name: "gap", params: {} }],
       ["ingest.folders.graduate", { folder: "empty-folder" }],
+      ["viewpoints.save", { id: "apps", viewpoint: { title: "Apps", scope: { domains: ["systems"], types: ["App"] }, layout: "list" } }],
+      ["viewpoints.list", {}],
+      ["viewpoints.get", { id: "apps" }],
+      ["viewpoints.run", { id: "apps" }],
+      ["viewpoints.delete", { id: "apps" }],
       ["model.propose", {}],
       ["model.apply", { id: proposalId }],
     ];

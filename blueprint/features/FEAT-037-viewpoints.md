@@ -30,14 +30,14 @@ The Viewpoints view lists user viewpoints and agent viewpoints. The user creates
 - Draft viewpoint hands the question to the IDE agent.
 - The hand-off names `list_viewpoints`, `get_viewpoint`, `save_viewpoint`, `delete_viewpoint`, and `run_viewpoint`.
 - A viewpoint that names a question can start the question pipeline after a dry-run diff.
-- The view uses fixture data when the registry has no viewpoint route.
+- The view reads `GET /model` and `GET /viewpoints`, runs each viewpoint with `POST /viewpoints/{id}/run`, saves with `PUT /viewpoints/{id}` and deletes with `DELETE /viewpoints/{id}`. caid validates a viewpoint on save (03).
+- The view uses fixture data when caid is down.
 - Target state uses a dashed outline.
 - Domain tint is a text label.
 - The view uses LoadingState, EmptyState, and ErrorState.
 
 **Out:**
 
-- A new caid route.
 - A model call from the extension.
 - A domain dashboard in this list.
 - Image export of a diagram.
@@ -66,8 +66,8 @@ The Viewpoints view lists user viewpoints and agent viewpoints. The user creates
 - AC-037.18: Given a staged diagram edit, when the user chooses Apply to model, then the pending diff stays open.
 - AC-037.19: Given one moved element, when the user saves the diagram, then the diff lists only that position.
 - AC-037.20: Given moved positions, when the user chooses Auto layout, then the view clears those positions.
-- AC-037.21: Given no viewpoint route, when the view loads, then the fixture viewpoint shows.
-- AC-037.22: Given no viewpoint route, when the view loads, then the view calls no viewpoint route.
+- AC-037.21: Given caid is down, when the view loads, then the fixture viewpoint shows.
+- AC-037.22: Given the view is offline, when it loads, then it calls no viewpoint route. Given caid is up, a confirmed save calls `PUT /viewpoints/{id}` and a confirmed delete calls `DELETE /viewpoints/{id}`.
 - AC-037.23: Given a load that has not finished, when the view renders, then LoadingState shows.
 - AC-037.24: Given a failed load, when the view renders, then ErrorState shows.
 - AC-037.25: Given no user or agent viewpoint, when the list renders, then EmptyState shows.
@@ -82,7 +82,7 @@ The Viewpoints view lists user viewpoints and agent viewpoints. The user creates
 
 Rename of a saved viewpoint keeps the file id. The product owner decides whether rename also moves the file.
 
-Apply to model does not call `edges.set`. The registry has no `create_node` route. The product owner decides which route applies a diagram later.
+Apply to model stays staged in the view. `create_node`, `retire_node` and `set_edges` now exist; wiring Apply to them is a follow-up the product owner can schedule.
 
 The hand-off dispatches `cai-agent-handoff` in the preview. The shell does not forward that event to the IDE yet.
 
