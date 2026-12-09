@@ -104,7 +104,8 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
   await g.writeEdge({ id: "EDG-5", type: "OWNED_BY", from: "AP-9", to: "TM-1", layer: "core", state: "target" });
   await store.close();
-  const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false });
+  // No ingest on start: a background ingest would write while the calls below write (see PR 49).
+  const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
   running.push(caid);
   return { dir, caid };
 }
