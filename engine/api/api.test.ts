@@ -96,6 +96,7 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferry operations" });
   await g.writeNode({ id: "AP-9", kind: "entity", layer: "core", type: "App", title: "Planned booking app", state: "target" });
   await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Ticketing is slow on Mondays" });
+  await g.writeNode({ id: "MEM-2", kind: "entity", layer: "working", title: "Ferry wifi drops at the pier" });
   await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Ticketing portal", note: { path: "vault/systems/ticketing.md" } });
   await g.writeNode({ id: "SRC-1", kind: "source", layer: "core", title: "Wiki page", source: { source_kind: "confluence_page", locator: "https://wiki.example/p/1" } });
   await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5 });
@@ -165,6 +166,12 @@ describe("FEAT-016 on caid", () => {
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
+      ["working.list", { include_archived: true }],
+      ["working.archive", { id: "MEM-2" }],
+      ["nodes.create", { type: "App", title: "Stub app" }],
+      ["nodes.retire", { id: "AP-9", status: "archived" }],
+      ["graph.query", { name: "gap", params: {} }],
+      ["ingest.folders.graduate", { folder: "empty-folder" }],
       ["model.propose", {}],
       ["model.apply", { id: proposalId }],
     ];

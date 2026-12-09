@@ -334,7 +334,7 @@ describe("Ingest view", () => {
     expect(call.mock.calls.some((entry) => String(entry[1]).includes("/decide"))).toBe(false);
   });
 
-  it("names no HTTP path and calls no graduate route", async () => {
+  it("graduates a folder at the coverage target with POST /ingest/folders/graduate", async () => {
     // covers: AC-035.15
     const { call } = renderLive({
       items: [liveItem()],
@@ -345,9 +345,8 @@ describe("Ingest view", () => {
     });
     await openBulk();
     fireEvent.click(screen.getByRole("button", { name: "Graduate" }));
-    expect(screen.getByText("No HTTP path graduates a folder.")).toBeTruthy();
-    expect(screen.queryByText(/\/ingest\/graduate/)).toBeNull();
-    expect(call.mock.calls.some((entry) => String(entry[1]).toLowerCase().includes("graduate"))).toBe(false);
+    expect(await screen.findByText(/Graduated 03-Intelligence\./)).toBeTruthy();
+    expect(call.mock.calls.some((entry) => entry[0] === "POST" && entry[1] === "/ingest/folders/graduate")).toBe(true);
   });
 
   it("uses American spelling on the fixture screen", async () => {

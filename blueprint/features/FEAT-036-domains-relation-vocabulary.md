@@ -36,7 +36,7 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 - The generic dashboard groups cross-domain links by the other domain.
 - A target entity uses a dashed outline.
 - A core id uses the form `XYZ-a1b2c3d4-e5f6`.
-- The view calls `GET /model`, `POST /graph/query`, `GET /node/{id}`, and `PUT /nodes/{id}/edges`.
+- The view calls `GET /model`, `POST /graph/query`, `GET /node/{id}`, `PUT /nodes/{id}/edges`, `POST /nodes` (create) and `POST /nodes/{id}/retire`. A hierarchy move sets the domain's hierarchy edge with `PUT /nodes/{id}/edges`.
 - Relation vocabulary calls `GET /model` and `POST /graph/query` with name `impact`.
 - The impact call sends `node_id`, `direction`, and `include_target`.
 - The view shows fixture data when caid is down.
@@ -44,7 +44,7 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 
 **Out:**
 
-- A new caid route.
+- A hard delete route and a note move route (07 · G5).
 - A decision that closes Q13.
 - A domain dashboard in the Viewpoints list.
 - A write from Relation vocabulary.
@@ -67,11 +67,11 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 - AC-036.13: Given a model with no domain, when the view renders, then EmptyState shows.
 - AC-036.14: Given a live caid, when the view loads, then it calls `GET /model` and `POST /graph/query` for `domain-tree`.
 - AC-036.15: Given fixture data, when the user retires an entity and confirms hard delete, then the entity leaves the chart.
-- AC-036.16: Given a live model, when the user retires or hard-deletes an entity, then the view calls no delete route.
+- AC-036.16: Given a live model, when the user retires an entity, then the view calls `POST /nodes/{id}/retire`; a hard delete calls no route.
 - AC-036.17: Given a hierarchy move, when Move the folder is offered, then the folder path changes only after confirm.
 - AC-036.18: Given Organization, when the user opens the overlay, the hub, and the skill, then those three names show.
 - AC-036.19: Given fixture data, when the user creates an entity, then the new core id is shown.
-- AC-036.20: Given a live model, when the user creates an entity, then the view calls no create route.
+- AC-036.20: Given a live model, when the user creates an entity, then the view calls `POST /nodes` and shows the returned core id.
 - AC-036.21: Given a live process, when the user adds a cross-domain edge, then the view calls `PUT /nodes/{id}/edges`.
 - AC-036.22: Given the fixture, when Relation vocabulary opens, then the view groups relations by term and by domain pair.
 - AC-036.23: Given an unmapped relation, when the catalog renders, then the view lists that relation.
@@ -89,7 +89,7 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 
 Q13 stays open. This spec does not decide which other domains get a specific dashboard.
 
-Add, move, retire, and hard delete have no operation in `engine/api/operations.ts`. The view applies them on fixture data. The view does not call a missing route.
+Add, move and retire call caid. Hard delete and moving a note's folder have no route yet (07 · G5); on live data the view says so and calls nothing.
 
 `domain-tree` does not return `state` or the folder path. A live target outline waits for `GET /node`. Drift in the fixture is stored on the entity.
 

@@ -1,5 +1,9 @@
 // The working layer (FEAT-012): remember, resolution, promotion candidates, promotion and merge.
 export {
+  archiveWorking,
+  listWorking,
+  type WorkingEdgeRow,
+  type WorkingList,
   type Classify,
   liveCoreEntity,
   type MapRelation,

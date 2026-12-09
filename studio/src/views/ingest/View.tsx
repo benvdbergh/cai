@@ -415,8 +415,20 @@ export function View({ call, connection = "probe" }: ViewProps) {
     }
   }
 
-  function onGraduate() {
-    setNotice("No HTTP path graduates a folder.");
+  async function onGraduate(row: FolderRow) {
+    if (page.source !== "live") {
+      setPage((current) => ({ ...current, folders: current.folders.map((f) => (f.name === row.name ? { ...f, status: "Enforced" } : f)) }));
+      setNotice(`Graduated ${row.name} on the fixture list.`);
+      return;
+    }
+    setActionError("");
+    try {
+      await run("POST", "/ingest/folders/graduate", { folder: row.name });
+      setPage((current) => ({ ...current, folders: current.folders.map((f) => (f.name === row.name ? { ...f, status: "Enforced" } : f)) }));
+      setNotice(`Graduated ${row.name}. New unlinked notes there are now errors.`);
+    } catch (error) {
+      setActionError(errorText(error));
+    }
   }
 
   async function onRevert(batch: IngestBatch) {
@@ -885,7 +897,7 @@ function BulkPane(props: {
   onPlan: () => void;
   onPreview: (row: FolderRow) => void;
   onApplyPlan: (row: FolderRow) => void;
-  onGraduate: (row: FolderRow) => void;
+  onGraduate: (row: FolderRow) => Promise<void>;
 }) {
   const entries = tableEntries(props.folders, props.group);
   return (
@@ -975,7 +987,7 @@ function BulkPane(props: {
                       </>
                     ) : null}
                     {canGraduateFolder(entry.row) ? (
-                      <button type="button" className="cai-button" onClick={() => props.onGraduate(entry.row)}>
+                      <button type="button" className="cai-button" onClick={() => void props.onGraduate(entry.row)}>
                         Graduate
                       </button>
                     ) : null}
@@ -987,7 +999,7 @@ function BulkPane(props: {
         </tbody>
       </table>
       </Card>
-      <p className="cai-muted">A folder can graduate at the coverage target. No HTTP path graduates a folder.</p>
+      <p className="cai-muted">A folder can graduate at the coverage target. Graduation turns on enforced validation there.</p>
     </>
   );
 }

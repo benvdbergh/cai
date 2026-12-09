@@ -1,0 +1,71 @@
+// caid handlers for the Studio operations in engine/api/studio-ops.ts (FEAT-035, FEAT-036, FEAT-040):
+// `working.list`, `working.archive`, `nodes.create`, `nodes.retire` and `ingest.folders.graduate`.
+import { ApiError } from "../api/index.ts";
+import { type AutonomyGate, DEFAULT_LEVELS } from "../autonomy/index.ts";
+import { createEntity, type GraphSettings, retireNode, type RetireStatus } from "../graph/index.ts";
+import { FolderEnforcementError, graduateFolder } from "../ingest/folders/index.ts";
+import type { ModelLoadResult } from "../model/load.ts";
+import type { Store } from "../store/index.ts";
+import { archiveWorking, listWorking } from "../working/index.ts";
+import type { Route } from "./dispatch.ts";
+
+export interface StudioRouteContext {
+  store: Store;
+  model: ModelLoadResult;
+  settings: GraphSettings;
+  autonomy: AutonomyGate;
+  workspaceDir: string;
+}
+
+export function studioHandlers(c: StudioRouteContext): Record<string, Route> {
+  const { store, model, settings, autonomy } = c;
+  return {
+    "working.list": async ({ query }) => ({
+      ...(await listWorking(store, {
+        limit: typeof query.limit === "number" ? query.limit : undefined,
+        include_archived: query.include_archived === true,
+      })),
+      promotion_level: autonomy.settings.levels["working.promote"] ?? DEFAULT_LEVELS["working.promote"],
+    }),
+    "working.archive": async ({ params }) => archiveWorking(store, params.id!),
+    "nodes.create": {
+      facts: (ctx) => {
+        const type = model.types.find((t) => t.name === ctx.body.type);
+        return {
+          domain: type?.domain,
+          target_type: typeof ctx.body.type === "string" ? ctx.body.type : undefined,
+          confidence: typeof ctx.body.confidence === "number" ? ctx.body.confidence : 1,
+          targets: [],
+          summary: `create ${String(ctx.body.type)} ${String(ctx.body.title)}`,
+        };
+      },
+      run: async ({ body, actor }) =>
+        createEntity(store, model, settings, {
+          type: body.type as string,
+          title: body.title as string,
+          summary: body.summary as string | undefined,
+          state: body.state as "baseline" | "target" | undefined,
+          confidence: body.confidence as number | undefined,
+          evidence: body.evidence as string[] | undefined,
+          props: body.props as Record<string, unknown> | undefined,
+          created_by: typeof body.created_by === "string" ? body.created_by : actor,
+        }),
+    },
+    "nodes.retire": {
+      facts: async ({ params }) => {
+        const node = await store.graph.getNode(params.id!);
+        if (!node) throw new ApiError("not-found", `Node "${params.id}" does not exist.`);
+        return { domain: node.domain ?? undefined, target_type: node.type, targets: [node.id], summary: `retire ${node.id}` };
+      },
+      run: async ({ params, body }) => retireNode(store, params.id!, (body.status as RetireStatus | undefined) ?? "deprecated"),
+    },
+    "ingest.folders.graduate": async ({ body }) => {
+      try {
+        return await graduateFolder(store, c.workspaceDir, body.folder as string);
+      } catch (e) {
+        if (e instanceof FolderEnforcementError) throw new ApiError("conflict", e.message);
+        throw e;
+      }
+    },
+  };
+}
