@@ -235,6 +235,8 @@ export interface PromoteRequest {
   /** Typed properties of the new node. */
   props?: Record<string, unknown>;
   created_by?: string;
+  /** `target` makes the new node a planned element (01 · Where extracted content goes). Default `baseline`. */
+  state?: "baseline" | "target";
 }
 
 export interface PromoteOptions {
@@ -304,6 +306,7 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
   if (typeof request.confidence !== "number" || !(request.confidence >= 0 && request.confidence <= 1)) throw new WorkingError("bad-request", "promote needs a confidence from 0 to 1.");
   // 03 · Confidence: below the floor a core item is not created.
   if (request.confidence < settings.floor) throw new WorkingError("bad-request", `Confidence ${request.confidence} is below confidence.floor (${settings.floor}); no core node is created.`);
+  if (request.state !== undefined && request.state !== "baseline" && request.state !== "target") throw new WorkingError("bad-request", "state must be baseline or target.");
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
   // Same document text as other entity writes. A missing or failing embedder does not block promotion.
@@ -315,7 +318,7 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
       kind: "entity",
       layer: "core",
       type: type.name,
-      state: "baseline",
+      state: request.state ?? "baseline",
       title: n.title,
       summary: n.summary ?? undefined,
       aliases: union(n.aliases, [n.id]),

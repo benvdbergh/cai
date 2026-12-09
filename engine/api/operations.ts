@@ -10,6 +10,7 @@ import { feat023Operations } from "./feat-023.ts";
 import { feat026Operations } from "./feat-026.ts";
 import { feat027Operations } from "./feat-027.ts";
 import { feat029Operations } from "./feat-029.ts";
+import { feat049Operations } from "./feat-049.ts";
 import type { JsonSchema } from "./schema.ts";
 import { studioOperations } from "./studio-ops.ts";
 
@@ -489,6 +490,7 @@ export const OPERATIONS: Operation[] = [
   ...feat026Operations,
   ...feat027Operations,
   ...feat029Operations,
+  ...feat049Operations,
   ...studioOperations,
 ];
 

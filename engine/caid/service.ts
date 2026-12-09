@@ -27,6 +27,7 @@ import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
 import { reviewHandlers } from "./routes-027.ts";
 import { inboxHandlers } from "./routes-029.ts";
+import { extractHandlers } from "./routes-049.ts";
 import { notificationHandlers } from "./notifications.ts";
 import { gateOperation, type Route } from "./dispatch.ts";
 
@@ -517,6 +518,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       model,
       resolveVaultRoot: () => readVaultConfig(dir).root,
     }),
+    ...extractHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, workspace: workspaceDoc, ...(embedText ? { embedText } : {}) }),
     ...notificationHandlers({
       workspaceDir: dir,
       actionLogPath: autonomy.logPath,
