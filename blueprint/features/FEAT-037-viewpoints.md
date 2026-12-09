@@ -44,27 +44,6 @@ The Viewpoints view lists user viewpoints and agent viewpoints. The user creates
 - A draw action for an agent.
 - Edits to blueprint documents 00, 01, 02, 04, and 07.
 
-## Behavior
-
-1. The view loads the viewpoint list. It keeps each user viewpoint and each agent viewpoint. It drops each default viewpoint.
-2. Create new viewpoint adds a draft. The edit panel opens above the layout. The preview uses the draft fields.
-3. An edit changes one field. The open layout updates before save.
-4. Save validates the viewpoint. The view reports a validation error inline. A valid save shows the YAML diff. Confirm stores the viewpoint in the view. Cancel writes nothing.
-5. The file path is `model/viewpoints/<id>.yaml`. Confirm gives a draft an id from the title. A saved viewpoint keeps its id when the title changes.
-6. Revert restores the last confirmed fields. Open as YAML shows the file text.
-7. Duplicate adds a user draft with a new id. Delete shows the removal diff. Confirm removes that viewpoint from the list.
-8. Draft viewpoint sends the question to the IDE agent. The hand-off names the five viewpoint tools. The view calls no model.
-9. Run question pipeline is shown when the question is set. The view shows a dry-run diff for `ingest-for-question`. Confirm sends the run to the IDE agent. The view calls no caid route.
-10. The user can select each of the six layouts. The graph layout is read-only. Heatmap cells use the ok, warn, and fail bands.
-11. A diagram box shows the type, the name, and the domain label. The domain label is text. The view sets no domain color.
-12. A target element uses a dashed outline. A target relation uses a dashed line. A pending element uses a dashed outline.
-13. Auto layout puts one domain in each column. A column sorts by type, then by name. The file stores a position only after a move. Auto layout clears moved positions.
-14. Connect offers each catalog relation for the two types. The offer shows the vocabulary term. No catalog relation offers Propose model change. That hand-off names `propose_model_change`.
-15. Add, rename, connect, and retire stay pending. Apply to model shows the diff. Confirm applies the edits in the view. Do not call caid from that confirm.
-16. Save diagram shows the position diff. Confirm stores only a position the user moved. The view ignores a position for a missing node. The view lists that node id.
-17. The operation registry has no viewpoint route. The view renders the fixture. The view requests no viewpoint path.
-18. The view shows LoadingState during the load. The view shows ErrorState when the load fails. The view shows EmptyState when no user or agent viewpoint remains. The view shows EmptyState when the scope matches no node.
-
 ## Acceptance criteria
 
 - AC-037.1: Given user, agent, and default viewpoints, when the list opens, then only the user and agent rows show.

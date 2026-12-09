@@ -22,28 +22,6 @@ An agent can ask for a proposal. An agent cannot apply a proposal. A remove or a
 
 **Out:** Ingest scan, plan and apply. The classifier. The review queue. Graph traversal, node create, note rename and note move (G5). A change to the live database file. The store still refuses a fingerprint change on open.
 
-## Behaviour
-
-1. Read text notes under the vault root. Skip an excluded folder. Skip the inbox folder (`folders.inbox`, default `TO BE SORTED`).
-2. Build one proposal. Keep this order: domains, types, relations, expectations.
-3. Keep each domain, type and relation that the current model lists.
-4. Add a domain when two or more entity notes share one folder outside every domain root and their ID prefix matches no type.
-5. Add a type when two or more entity notes in one domain share an ID prefix that no type uses.
-6. Do not add a type for a single note.
-7. Mark each domain hierarchy relation in the relations list. List each cross-domain relation in that same list.
-8. Use vocabulary term `composition` for a new hierarchy relation. Use vocabulary term `association` for a new cross-domain relation. Pick the term before the relation name.
-9. Read a hierarchy name from a domain hub note when the domain names none. The note contains `drill down through <name>`.
-10. Add one expectation for each new cross-domain relation. The path is that relation. The minimum is 1.
-11. Store the proposal in `.state/model-proposals/`. Do not write the model files in this step.
-12. Check an agent propose call with action class `proposals.queue`. The default level runs the call and returns the proposal.
-13. Check `POST /model/apply` with action class `model.change`.
-14. Do not apply a proposal for an agent. Queue that call. Leave the model files unchanged. Do not return a schema plan.
-15. A person apply writes `domains.yaml`, `types.yaml`, `relations.yaml` and `expectations.yaml`. The call writes the next model version in `model/version.yaml`. The answer includes the typed schema plan (fingerprint and statements).
-16. A second apply of an applied proposal returns the same version. It does not write a new version.
-17. A remove or a retype names a type. When nodes use that type, put those node ids first in the answer. Do not write the model. Do not return a schema plan.
-18. When no node uses that type, put the remove or the retype in the proposal. A person can apply that proposal.
-19. Refuse an explicit relation that has no vocabulary term. Leave the model files unchanged.
-
 ## Acceptance criteria
 
 - AC-022.1: Given notes and a model, when a person proposes, then the answer order is domains, types, relations, expectations, and the model files stay unchanged.

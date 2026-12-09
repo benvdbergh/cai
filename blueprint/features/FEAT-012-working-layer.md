@@ -12,7 +12,7 @@ source: Phase 1 task "Working layer with remember, resolution and promotion sett
 
 ## Problem & outcome
 
-Job 2 (Remember) puts free-form knowledge in a working layer that agents write with `remember` and that is promoted into the core when it proves to be an entity (00 · Customer needs, 01 · Remember). The store holds working nodes and edges (FEAT-003), but nothing resolves a new item against the core, gathers evidence, or promotes or merges an item.
+Job 2 (Remember) puts free-form knowledge in a working layer that agents write with `remember` and that is promoted into the core when it proves to be an entity (00 · Jobs to be done, 01 · Remember: working memory). The store holds working nodes and edges (FEAT-003), but nothing resolves a new item against the core, gathers evidence, or promotes or merges an item.
 
 Outcome: `POST /working` remembers an item, reusing a core node on an exact match and proposing a merge on a close one. The engine lists promotion candidates by the promotion settings, and `POST /working/{id}/promote` promotes an item to a new core node or merges it into an existing one, with its working edges following, under the autonomy levels of `working.promote` and `working.merge`.
 
@@ -21,9 +21,9 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 **In:**
 
 - `remember` with a title, optional label, summary, evidence, writer, domain hint and free-text relations to other nodes; preferences are working nodes with the label `preference` (D38).
-- Resolution against the core (01 · Remember): exact title or alias match (case-insensitive) reuses the core node; similarity at or above `resolution.merge_threshold` creates the working node with a merge proposal; otherwise a new working node.
+- Resolution against the core (01 · Remember: working memory): exact title or alias match (case-insensitive) reuses the core node; similarity at or above `resolution.merge_threshold` creates the working node with a merge proposal; otherwise a new working node.
 - Promotion candidates by `promotion.min_evidence` and `promotion.min_confidence`, with a rejected candidate held back until its evidence grows by `min_evidence`.
-- Promotion (create) and merge as 03 · Promotion describes, with working edges following the item.
+- Promotion (create) and merge as 03 · Lifecycle describes, with working edges following the item.
 - `POST /working` and `POST /working/{id}/promote` in caid, behind the autonomy gate; `resolution.*` and `promotion.*` read from `workspace.yaml`.
 
 **Out:**
@@ -33,21 +33,6 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 - Query embeddings (no embedding provider yet, 05 · Providers): caid's `remember` resolves by exact match only until one exists.
 - Extraction of working items from notes (`working.extract_from_notes`, Ingestion).
 - The MCP tools beyond the registry entries: `remember` and `promote` come from the operation registry (FEAT-016, FEAT-017).
-
-## Behaviour
-
-1. A `remember` request needs a non-empty title; unknown fields, non-string fields, empty evidence references and relations without a phrase or target are refused (`400 bad-param`).
-2. **Exact match on the core.** A live core entity whose title or one of whose aliases equals the title, ignoring case, is reused: no working node is created, its `last_seen` and `use_count` are updated, and the relations attach to it as working edges.
-3. **Exact match on a working node.** Otherwise a live working node with that title or alias is reused the same way, and the request's evidence is added to its evidence, so evidence for promotion grows.
-4. **Similar to the core.** Otherwise, when an embedding function is available, the nearest core entity by cosine similarity is looked up; at or above `resolution.merge_threshold` the new working node records `props.merge_proposal` with the core node and the similarity.
-5. **New item.** Otherwise a working node is created with a `MEM-` ID, the label as its type and type label, no domain and no state, status active, its evidence and writer, and the domain hint in `props`.
-6. Relations become working edges (FEAT-010) from the item to the named nodes, at confidence 1 unless given.
-7. **Candidates.** A live working entity is a candidate when it has at least `promotion.min_evidence` distinct evidence references and the classifier gives it a type with confidence at least `promotion.min_confidence`. After a rejection it returns only when its evidence has reached the count at rejection plus `min_evidence`.
-8. **Promote.** A promotion below `confidence.floor` is refused: no core node is created (03 · Confidence). Otherwise a new core node of the given type is written with its type's prefix, state baseline, the item's title, summary, evidence and usage, and the working ID in `aliases`. The working node is archived with `props.promoted_to`. When an embedder is available, the new core node stores an embedding of its title and summary joined by a newline, with the document prefix. If embedding fails, the node is still created and stays full-text searchable.
-9. **Merge.** The working ID is added to the core node's aliases and the item's evidence to its evidence; the working node is archived with `props.merged_into`.
-10. **Edges follow.** Each current working edge of the item is closed (`valid_to`, `props.promoted_to`). When both ends are now core entities and the relation mapping names a catalog relation the catalog allows, a core edge is proposed at the mapped confidence (queued below `confidence.trusted`); otherwise the edge is re-pointed as a working edge to the new node.
-11. **caid.** `POST /working` checks `working.write` for the caller the `cai-actor` header names (a user action needs no level) and answers the result. `POST /working/{id}/promote` takes `{type, confidence, props?}` or `{merge_into}` and checks `working.promote` (with the type's domain and `promotion.auto_confidence`) or `working.merge`. At the default `propose`, or below the auto threshold, it answers `queued` and records the proposal on the working node; merges always wait for a person. Queued or not, the node must be a live working node (`404` when unknown, `409 conflict` otherwise) and a merge target a live core entity (`409`).
-12. Invalid `resolution.merge_threshold`, `promotion.min_confidence` (not 0 to 1) or `promotion.min_evidence` (not a whole number of 1 or more) stop caid at the workspace step.
 
 ## Acceptance criteria
 
@@ -66,18 +51,6 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 - AC-012.13: Given invalid `promotion.min_evidence` or `resolution.merge_threshold`, when caid starts, then it stops at the workspace step.
 - AC-012.14: Given a promotion below `confidence.floor`, or one that fails part-way, when it runs, then no core node exists and the working item and its edges are unchanged; a queued promote or merge of a node that is not a live working item is refused.
 
-## Open questions
-
-Proposed defaults, used by the implementation unless the product owner decides otherwise:
-
-- **An exact match on a working node reuses it.** 01 · Remember only names exact matches on the core; without this, the same item remembered twice would be two nodes and evidence could not grow toward `promotion.min_evidence`.
-- **A reused core node gains no evidence.** Remembering touches usage only; the core node's evidence changes with ingestion and merges.
-- **Edges that cannot be mapped stay working.** 03 · Promotion covers the case where the other end is still working; when both ends are core but no allowed relation fits, the edge is re-pointed as a working edge too, rather than dropped.
-
 ## Decisions
 
 Decided by the product owner on Nov 22, 2026, after the Phase 1 review (D49): `remember`, promotion and merge each run as one store transaction (`GraphStore.atomic`), so a failure part-way leaves the item, the new core node and the edges as they were; a promotion below `confidence.floor` is refused; a queued promote or merge is refused for a node that is not a live working item.
-
-## Implementation notes
-
-Built in `engine/working/` and `engine/caid/graph-routes.ts` alongside this proposal, for review together (Nov 21, 2026); tests in `engine/working/working.test.ts` and `engine/caid/graph-routes.test.ts` name their `AC-012.n`. AC-012.4 needs the vector extension.

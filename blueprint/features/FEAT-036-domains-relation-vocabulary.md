@@ -50,39 +50,6 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 - A write from Relation vocabulary.
 - Edits to blueprint documents 00, 01, 02, 04, and 07.
 
-## Behavior
-
-1. Load `GET /model`. Keep each domain from that payload.
-2. Open Organization as an org chart.
-3. Open Strategy as a wiki.
-4. Open every other domain as the generic dashboard.
-5. Call `POST /graph/query` with name `domain-tree` when the domain has a hierarchy relation.
-6. Call `GET /node/{id}` when the user selects an entity.
-7. Draw a target entity with a dashed outline.
-8. Show each core id in the form `XYZ-a1b2c3d4-e5f6`.
-9. Show the org chart as boxes. Select a box for the unit and for assignments from other domains.
-10. Collapse a branch to hide the child boxes. Expand the branch to show the boxes.
-11. Show wiki search, a page list by type, breadcrumbs, child pages, and cross-domain links.
-12. Show the graph hierarchy beside the folder tree. Mark drift when the two paths disagree.
-13. Group entities by type. Show the type label. Group cross-domain links by the other domain.
-14. Apply add, move, retire, and hard delete on fixture data.
-15. Do not call a route for those four actions. The operation list has no such route.
-16. Call `PUT /nodes/{id}/edges` when the user adds a cross-domain edge and caid is up.
-17. Name the overlay file, the hub note, and the hierarchy relation in the skill.
-18. Name the domain when the user opens Completeness.
-19. Show the fixture when the network call fails.
-20. Show LoadingState during the load. Show ErrorState when the load fails. Show EmptyState when no domain remains.
-21. Load Relation vocabulary with `GET /model`.
-22. Group the catalog by vocabulary term and by domain pair.
-23. List each unmapped relation. Say that none are unmapped when the list is empty.
-24. Call `POST /graph/query` with name `impact` for the chosen node.
-25. Send `direction` as `dependents` or `dependencies`. Set `include_target` to true.
-26. Do not call the query when the id is not a core id.
-27. Draw a target impact row with a dashed outline.
-28. Do not show a write control on Relation vocabulary.
-29. Show the fixture catalog and the fixture impact when the network call fails.
-30. Show LoadingState, ErrorState, and EmptyState for the vocabulary view.
-
 ## Acceptance criteria
 
 - AC-036.1: Given the fixture, when the view opens, then Organization shows the org chart.

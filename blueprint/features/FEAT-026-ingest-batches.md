@@ -12,7 +12,7 @@ source: Phase 2 task "Ingest items and batches with revert (decide Q9)" (07 · P
 
 ## Problem & outcome
 
-01 · Items, batches and undo says an applied batch is one Git commit. The commit holds the file moves and the front matter changes. The trailer is `CAI-Batch: <id>`. A revert undoes that commit. The vault change check ingests the difference later.
+01 · Ingest says an applied batch is one Git commit. The commit holds the file moves and the front matter changes. The trailer is `CAI-Batch: <id>`. A revert undoes that commit. The vault change check ingests the difference later.
 
 This feature records each applied batch and reverts one batch. Confirm, reject, merge, reassign and ignore stay out.
 
@@ -29,27 +29,9 @@ This feature records each applied batch and reverts one batch. Confirm, reject, 
 **Out:**
 
 - Confirm, reject, merge, reassign and ignore. Ignore stays FEAT-021.
-- A new database table. Items stay derived (01 · Items, batches and undo).
+- A new database table. Items stay derived (01 · Ingest).
 - A call to the ingest pipeline during revert.
 - A decision on Q9. Q9 stays open.
-
-## Behaviour
-
-1. Commit the given file paths as one Git commit. The caller has already moved those files and changed the front matter. The commit message trailer is `CAI-Batch: <id>`.
-2. Append `{ id, files, commit, graph, createdAt }` to `.state/ingest-batches.json`. Read that file when it exists. No file means an empty list.
-3. `GET /ingest/batches` returns `{ batches }` in file order.
-4. Do not revert a batch when a later record lists the same file. Return `conflict`. Change nothing. A reverted later record still blocks the revert.
-5. `POST /ingest/batches/{id}/revert` reverts that commit when no later record lists the same file. Rename detection stays off for that revert. Set `revertedAt` on that record. Leave the other records in place.
-6. Do not run the ingest pipeline. The vault change check ingests the difference later (01 · Items, batches and undo).
-7. Do not run these Git commands in the CAI platform repository. Do not revert when a vault file has uncommitted changes. Return `conflict`. Change nothing.
-8. An unknown id returns `not-found`. A second revert returns `conflict`.
-9. The tool `revert_ingest_batch` calls `POST /ingest/batches/{id}/revert`.
-10. Check an agent revert as `nodes.organize`, with the number of files in the batch. When the batch has more files than `ingest.bulk_limit`, the revert is `bulk.change`.
-11. When the commit or the record write fails, append the record with `commit: null`. Keep the moved files. Report the failure.
-12. `graph` lists each node and each edge that the apply created or changed. Each entry holds the id, the kind (`node` or `edge`) and the change (`created` or `updated`).
-13. Apply writes `graph` in the same record as `files`. A record with `commit: null` also holds `graph`. A record without `graph` has an empty list.
-14. `GET /ingest/batches` returns `graph` with each record. The batch history shows the files and the graph changes of each batch.
-15. Revert does not write the graph. Revert keeps `graph` in the record. The vault change check updates the graph later (behaviour 6).
 
 ## Acceptance criteria
 
@@ -68,8 +50,3 @@ This feature records each applied batch and reverts one batch. Confirm, reject, 
 ## Open questions
 
 - **Q9 stays open.** The default in 07 is: any past batch can be reverted when later changes do not conflict. This feature follows that default. It does not move Q9 to the decision log.
-
-## Review notes
-
-- **Deep C4 review (Nov 28, 2026).** Behaviours 10 and 11 follow points 9 and 22 of `architecture/analysis/28112026_deep-C4-analysis.md`. The code does not gate an agent revert yet. Apply still resets on a failed record write.
-- **Batch history (Nov 28, 2026).** Behaviours 12 to 15 follow the product owner's decision on proposal P8 (option B) in that report. 01 § 7.2 and 02 § 4 list the graph changes in the batch history. The code does not record `graph` yet.
