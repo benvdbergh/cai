@@ -150,7 +150,9 @@ describe("ingest batches (FEAT-026)", () => {
     const stored = listIngestBatches(repo);
     expect(stored[0]?.revertedAt).toBe(result.batch.revertedAt);
     expect(stored[1]).toEqual(second);
-    expect(readdirSync(join(repo, ".state"))).toEqual(["ingest-batches.json"]);
+    // Revert writes only the batch file, plus the autonomy action log of the gated call (FEAT-006).
+    expect(readdirSync(join(repo, ".state")).sort()).toEqual(["ingest-batches.json", "logs"]);
+    expect(readdirSync(join(repo, ".state", "logs"))).toEqual(["actions.jsonl"]);
     expect(git(repo, "cat-file", "-t", first.commit)).toBe("commit");
     expect(git(repo, "rev-parse", "HEAD")).not.toBe(first.commit);
     const revertOp = feat026Operations.find((op) => op.id === INGEST_BATCHES_REVERT)!;

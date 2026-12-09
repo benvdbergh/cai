@@ -10,6 +10,7 @@ import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { help, PLANNED, run } from "../../cli/commands.ts";
 import { listTools } from "../../mcp/server.ts";
+import type { Route } from "./dispatch.ts";
 import type { Caid } from "./index.ts";
 import { startCaid } from "./index.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
@@ -92,7 +93,11 @@ describe("Phase 2 operation registration", () => {
         classify: () => ({ domain: "", type: "", folder: "", entity: "", confidence: 0, evidence: [] }),
       }),
     };
-    for (const id of IDS) expect(typeof handlers[id]).toBe("function");
+    // A route is a handler, or a gated handler whose `run` the dispatcher calls after the autonomy gate.
+    for (const id of IDS) {
+      const route = handlers[id] as Route;
+      expect(typeof route === "function" ? route : route.run).toBeTypeOf("function");
+    }
 
     const caid = await startCaid(workspace(), {
       port: 0,
