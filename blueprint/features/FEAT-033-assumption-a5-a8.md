@@ -21,7 +21,7 @@ Outcome: the record says whether A5 holds. A one-shot ingest applies `ranking.*`
 **In:**
 
 - The record of how `cai`, `cai-mcp` and caid choose a folder.
-- The deviation for A5 (DEV-002). DEV-001 already records the Windows stop.
+- A5 restated to match how the tools choose a folder.
 - One wiring fix. One-shot `cai ingest run` passes `ranking.*` into ingest.
 - Tests AC-033.1 and AC-033.2.
 

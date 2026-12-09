@@ -195,7 +195,7 @@ const COMMANDS: Record<string, Command> = {
         await new Promise<void>((done) => {
           // Exit even if a library leaves a handle open, as the old start script did.
           // On Windows, Ctrl+C is SIGINT and Ctrl+Break is SIGBREAK. process.kill is
-          // TerminateProcess and never enters this handler (DEV-001).
+          // TerminateProcess and never enters this handler (FEAT-005).
           let stopping = false;
           const stop = () => {
             if (stopping) return;

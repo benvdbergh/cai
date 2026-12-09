@@ -82,7 +82,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Entry: first model reviewed (D48)
 - [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
-- [ ] Verify A5 and tune defaults on the real vault (A8)
+- [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43, FEAT-032)
 - [ ] Exit gate
 
@@ -123,7 +123,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 | # | Assumption | Status |
 | --- | --- | --- |
 | A1 | The first model comes from the CAI skill and/or an agent reading the vault, reviewed before applying | Open |
-| A5 | Agents run with the vault as their working directory | Does not hold (DEV-002) |
+| A5 | `cai`, `cai-mcp` and caid select the workspace folder (`--workspace`, `CAI_WORKSPACE`, or the nearest folder with `workspace.yaml`); the vault is `connectors.vault.root` inside it by default | Holds (FEAT-033) |
 | A7 | All Jira work items in configured projects become nodes, scoped by JQL | Open |
 | A8 | Thresholds, ranking, autonomy and promotion defaults are tuned on the real vault | Open |
 | A9 | The database extensions download at runtime; local builds via `CAI_LBUG_EXTENSION_DIR` are the fallback | Accepted |
@@ -148,7 +148,7 @@ Newest first. One line per milestone.
 
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.
-- **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (DEV-003); sidebar is a webview; Review queue and Notifications are live.
+- **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (D50); sidebar is a webview; Review queue and Notifications are live.
 - **Nov 28, 2026.** FEAT-048 approved: a trusted window starts caid.
 - **Nov 25, 2026.** First model review confirmed; Phase 2 in progress with FEAT-021 to FEAT-031 built.
 - **Nov 22, 2026.** Phase 1 reviews done; multi-write graph operations are transactional (D49).

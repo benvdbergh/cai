@@ -5,7 +5,7 @@ status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-09
 docs: [02, 06]
-source: D50, which replaced the Settings and Workspace views (formerly DEV-003)
+source: D50, which replaced the Settings and Workspace views
 ---
 
 # FEAT-041 · Native CAI settings
