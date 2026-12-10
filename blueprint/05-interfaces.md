@@ -15,8 +15,8 @@ How CAI talks to agents, the Studio, the command line, company platforms and mod
 | Surface | Used by | Why |
 | --- | --- | --- |
 | MCP (`cai-mcp`, stdio) | Agents | The one contract agents use; a faithful mirror of the API |
-| HTTP API and server-sent events | The Studio, and cai-mcp as a proxy | Views and live updates |
-| Operational CLI (`cai`) | Git hooks, the OS scheduler, install, tests, session hooks | Callers that cannot speak MCP |
+| HTTP API | The Studio, and cai-mcp as a proxy | Views; live updates through server-sent events come later |
+| Operational CLI (`cai`) | The OS scheduler, install, tests, session hooks (Git hooks later) | Callers that cannot speak MCP |
 
 ## HTTP API and MCP tools
 
@@ -59,9 +59,9 @@ v1 runs local only: no hosted provider is configured until the employer approves
 
 ## Agent adapters and hooks
 
-The platform ships agent-neutral instructions (`methods/`, `automations/`, and the workspace's `model/`). `cai sync-agents` generates each agent's native format from them (skills and commands for Claude Code and Cursor, one skill per domain, plus MCP registration). Generated adapters are build output, never edited by hand.
+The platform ships agent-neutral instructions (`methods/`, `automations/`, and the workspace's `model/`). `cai sync-agents` assembles one skill per domain and an intent-router skill from them. Generating each agent's native format (skills and commands for Claude Code and Cursor) comes later. Generated files are build output, never edited by hand.
 
-- Git hooks trigger the change check after commits, merges and checkouts; the pre-commit hook validates staged notes.
+- Git hooks that trigger the change check after commits, merges and checkouts, and a pre-commit hook that validates staged notes (`cai check --staged`), come later.
 - caid's own batch commits and reverts run without the workspace hooks.
 - Session recorder hooks append touched paths and graph calls to `.state/sessions/`; never file contents.
 - The OS scheduler runs automations and ingest one-shot.
