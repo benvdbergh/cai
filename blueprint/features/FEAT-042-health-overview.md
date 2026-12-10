@@ -26,14 +26,13 @@ The user sees a 30-day trend and the top 10 problems.
 **In:**
 
 - The Health overview in the Studio.
-- One fixture that lists the 21 checks in 01.
+- The live report from `GET /health` (FEAT-050), with the workspace score caid computes.
+- One fixture that lists the 21 checks in 01, shown as sample data when caid is down.
 - A problem jump to a viewpoint id or a node id.
 - The workspace score and the three counts from the design.
 
 **Out:**
 
-- A new caid route.
-- A call to caid. The operation registry has no health endpoint.
 - The Phase 3 exit gate. This view does not claim that gate.
 - An Engine hygiene check.
 - A score by folder. 02 names type and domain only.
@@ -59,16 +58,13 @@ The design also has a folder lens.
 02 does not name a folder lens.
 This view omits that lens.
 
-`GET /health` is in 05.
-The operation registry does not list it.
-The view waits for that entry.
+The view reads `GET /health` (FEAT-050). A problem without a node or viewpoint has no jump.
 
 D35 in 01 says 22 checks.
 Section 9 lists 21 checks.
 This view follows section 9.
 
-The type score band and the domain score band come from the fixture.
-01 does not set a threshold for those rows.
+On live data, the type and domain score bands come from caid.
 
 Live refresh needs `GET /events`.
 This task does not add that call.
