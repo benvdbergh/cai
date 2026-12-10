@@ -151,6 +151,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 10, 2026.** The Health overview reads `GET /health` instead of its fixture.
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
 - **Dec 9, 2026.** FEAT-050 built: the 21 health checks of 01 run in caid, with `health.thresholds`, `health.weights`, domain cuts and a 30-day trend.
 - **Dec 9, 2026.** Studio backend routes: working list and archive, node create and retire, folder graduation, saved viewpoints and the gap query (D51) are live in caid and wired to their views.

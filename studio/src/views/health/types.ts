@@ -1,3 +1,6 @@
+import type { CaidCall } from "../../caid/browser.ts";
+import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
+
 export type HealthBand = "ok" | "warn" | "fail";
 
 export type OpenTarget = {
@@ -7,7 +10,8 @@ export type OpenTarget = {
 
 export type HealthProblem = {
   text: string;
-  target: OpenTarget;
+  /** Null when the problem names no node or viewpoint to open. */
+  target: OpenTarget | null;
 };
 
 export type HealthCheck = {
@@ -29,6 +33,8 @@ export type ScoreRow = {
 
 export type HealthSnapshot = {
   lastCheck: string;
+  /** The weighted workspace score caid computed; the view computes one from the checks when absent. */
+  score?: number;
   coreNodes: number;
   confirmedEdges: number;
   workingItems: number;
@@ -40,6 +46,10 @@ export type HealthSnapshot = {
 
 export type ViewProps = {
   snapshot?: HealthSnapshot | null;
+  /** A caller for tests. The extension host forwards the call when this is omitted. */
+  call?: CaidCall;
+  /** Used when no snapshot is given: `offline` shows the sample; the default reads `GET /health` and falls back when caid is down. */
+  connection?: ConnectionMode;
   status?: "loading" | "error" | "ready";
   errorDetail?: string;
   onRetry?: () => void;

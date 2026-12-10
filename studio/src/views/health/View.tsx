@@ -1,9 +1,12 @@
-import { useState, type ReactElement } from "react";
+import { useCallback, useState, type ReactElement } from "react";
 import { openNodeNote, openStudioView, showProblems } from "../../caid/browser.ts";
 import { Card, Meter, Page, Pill, SampleNotice, Segmented } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { useCaidLoad } from "../../ui/useCaidLoad.ts";
+import type { CaidCall } from "../../caid/browser.ts";
 import { healthFixture } from "./fixture.ts";
 import { changeSincePreviousDay, overallScore, topProblems } from "./score.ts";
+import { snapshotFromReport } from "./live.ts";
 import type { HealthSnapshot, OpenTarget, ViewProps } from "./types.ts";
 import "./health.css";
 
@@ -11,13 +14,28 @@ function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }
 
-function openTarget(onOpen: ViewProps["onOpen"], target: OpenTarget): void {
+function openTarget(onOpen: ViewProps["onOpen"], target: OpenTarget | null): void {
+  if (!target) return;
   if (onOpen) onOpen(target);
   else if (target.kind === "viewpoint") openStudioView("viewpoints", target.id);
   else openNodeNote(target.id);
 }
 
-export function View({
+/** With no snapshot given, the view reads `GET /health` (FEAT-050) and shows the sample when caid is down. */
+export function View(props: ViewProps = {}): ReactElement {
+  if (props.snapshot !== undefined || props.status !== undefined) return <SnapshotView {...props} />;
+  return <LiveView {...props} />;
+}
+
+function LiveView(props: ViewProps): ReactElement {
+  const load = useCallback(async (run: CaidCall) => snapshotFromReport(await run("GET", "/health")), []);
+  const loaded = useCaidLoad<HealthSnapshot | undefined>({ connection: props.connection ?? "probe", call: props.call, load, fixture: undefined });
+  if (loaded.status === "loading") return <SnapshotView {...props} status="loading" />;
+  if (loaded.status === "error") return <SnapshotView {...props} status="error" errorDetail={loaded.detail} onRetry={loaded.reload} />;
+  return <SnapshotView {...props} snapshot={loaded.source === "live" ? loaded.data : undefined} status="ready" />;
+}
+
+function SnapshotView({
   snapshot,
   status = "ready",
   errorDetail,
@@ -57,7 +75,7 @@ function HealthOverview({
 }): ReactElement {
   const [lens, setLens] = useState<"type" | "domain">("domain");
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
-  const score = overallScore(snapshot.checks);
+  const score = snapshot.score ?? overallScore(snapshot.checks);
   const rows = lens === "type" ? snapshot.byType : snapshot.byDomain;
   const problems = topProblems(snapshot.checks, 10);
 
@@ -143,7 +161,7 @@ function HealthOverview({
           <ul className="cai-list" aria-label="Top problems">
             {problems.map((problem) => (
               <li key={problem.text}>
-                <button type="button" className="cai-row health-jump" onClick={() => openTarget(onOpen, problem.target)}>
+                <button type="button" className="cai-row health-jump" disabled={problem.target === null} onClick={() => openTarget(onOpen, problem.target)}>
                   <Pill tone={problem.band}>{problem.band}</Pill>
                   <span>{problem.text}</span>
                 </button>
@@ -193,7 +211,7 @@ function HealthOverview({
                 <ul className="health-problems" id={`problems-${check.id}`} aria-label={`Problems for ${check.title}`}>
                   {check.problems.map((problem) => (
                     <li key={problem.text}>
-                      <button type="button" className="cai-row health-problem" onClick={() => openTarget(onOpen, problem.target)}>
+                      <button type="button" className="cai-row health-problem" disabled={problem.target === null} onClick={() => openTarget(onOpen, problem.target)}>
                         {problem.text}
                       </button>
                     </li>
