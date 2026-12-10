@@ -1,13 +1,13 @@
 // caid handlers for model proposal (FEAT-022): `model.propose` and `model.apply`.
 // The integrator spreads these into the caid handler map. caid checks both against the autonomy
 // levels before they run, and it queues an agent apply (`agentHold` on the operation).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "../api/errors.ts";
 import type { AutonomyGate } from "../autonomy/index.ts";
 import { mintId } from "../graph/ids.ts";
 import { applyProposal, parseProposalRequest, proposeFromContent, ProposalError, type ModelProposal } from "../model/propose/index.ts";
-import type { Store } from "../store/index.ts";
+import { type MigrationReport, type Store, StoreError } from "../store/index.ts";
 import type { Route } from "./dispatch.ts";
 
 export interface ProposalRouteContext {
@@ -18,6 +18,30 @@ export interface ProposalRouteContext {
   nodesOfType(type: string): Promise<readonly string[]>;
   /** When set, a proposal is also stored in the graph so the review queue can list it. */
   store?: Store;
+  /**
+   * Migrate the live database to the model files as they are now (04 · Schema follows the model).
+   * caid backs up, rebuilds and reloads its model. When it throws, apply puts the model files back.
+   */
+  migrate?: () => Promise<MigrationReport | undefined>;
+}
+
+const MODEL_FILES = ["domains.yaml", "types.yaml", "relations.yaml", "expectations.yaml", "version.yaml"];
+
+/** The model files as they are, so a refused migration can put them back. Undefined for a missing file. */
+function readModelFiles(workspaceDir: string): Map<string, string | undefined> {
+  const dir = join(workspaceDir, "model");
+  return new Map(MODEL_FILES.map((name) => [name, existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : undefined]));
+}
+
+function restoreModelFiles(workspaceDir: string, files: Map<string, string | undefined>): void {
+  const dir = join(workspaceDir, "model");
+  for (const [name, text] of files) {
+    if (text === undefined) rmSync(join(dir, name), { force: true });
+    else writeFileSync(join(dir, `${name}.next`), text);
+  }
+  // The version goes back last, like apply writes it last.
+  for (const [name, text] of files) if (text !== undefined && name !== "version.yaml") renameSync(join(dir, `${name}.next`), join(dir, name));
+  if (files.get("version.yaml") !== undefined) renameSync(join(dir, "version.yaml.next"), join(dir, "version.yaml"));
 }
 
 function asApi(error: unknown): never {
@@ -43,12 +67,31 @@ export function loadStoredProposal(workspaceDir: string, id: string): ModelPropo
   }
 }
 
-/** Apply the stored proposal `id` and mark it applied. A second apply keeps the version (behaviour 16). */
-export function applyStoredProposal(workspaceDir: string, id: string): ReturnType<typeof applyProposal> | undefined {
+/**
+ * Apply the stored proposal `id`, migrate the live database when `migrate` is given, and mark the
+ * proposal applied. A second apply keeps the version (behaviour 16) and retries the migration.
+ * When the migration fails, the model files go back to what they were and the proposal stays unapplied.
+ */
+export async function applyStoredProposal(
+  workspaceDir: string,
+  id: string,
+  migrate?: () => Promise<MigrationReport | undefined>,
+): Promise<(ReturnType<typeof applyProposal> & { migration?: MigrationReport | null }) | undefined> {
   const proposal = loadStoredProposal(workspaceDir, id);
   if (!proposal) return undefined;
-  const result = applyProposal(workspaceDir, proposal);
-  if (result.status === "applied" && proposal.status !== "applied") saveStoredProposal(workspaceDir, { ...proposal, status: "applied" });
+  const before = readModelFiles(workspaceDir);
+  const result: ReturnType<typeof applyProposal> & { migration?: MigrationReport | null } = applyProposal(workspaceDir, proposal);
+  if (result.status !== "applied") return result;
+  if (migrate) {
+    try {
+      result.migration = (await migrate()) ?? null;
+    } catch (e) {
+      if (proposal.status !== "applied") restoreModelFiles(workspaceDir, before);
+      const refused = e instanceof StoreError && (e.code === "migration-refused" || e.code === "model-changed" || e.code === "schema-clash");
+      throw new ProposalError("conflict", `${(e as Error).message}${refused ? "" : " The database was not migrated."} The model files are unchanged.`);
+    }
+  }
+  if (proposal.status !== "applied") saveStoredProposal(workspaceDir, { ...proposal, status: "applied" });
   return result;
 }
 
@@ -96,7 +139,7 @@ export function modelProposalHandlers(c: ProposalRouteContext): Record<string, R
         if (typeof id !== "string" || id.trim() === "") throw new ApiError("bad-param", "Apply needs a proposal id.");
         let result;
         try {
-          result = applyStoredProposal(c.workspaceDir, id);
+          result = await applyStoredProposal(c.workspaceDir, id, c.migrate);
         } catch (e) {
           asApi(e);
         }

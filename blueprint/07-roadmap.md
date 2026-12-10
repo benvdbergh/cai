@@ -81,6 +81,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [x] Entry: first model reviewed (D48)
 - [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
+- [x] Applying a model change migrates the live database (FEAT-022)
 - [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [ ] Verify A5 and tune defaults on the real vault (A8)

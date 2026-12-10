@@ -11,6 +11,7 @@ import type { RequestContext } from "./service.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
 import { gateOperation } from "./dispatch.ts";
 import { operation } from "../api/index.ts";
+import { type MigrationReport, StoreError } from "../store/index.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -41,9 +42,9 @@ function ctx(actor: "agent" | "user", body: Record<string, unknown> = {}): Reque
   return { params: {}, query: {}, body, actor };
 }
 
-function handlers(dir: string, nodes: Record<string, string[]> = {}, levels: Record<string, string> = {}) {
+function handlers(dir: string, nodes: Record<string, string[]> = {}, levels: Record<string, string> = {}, migrate?: () => Promise<MigrationReport | undefined>) {
   const autonomy = new AutonomyGate(readAutonomySettings({ autonomy: levels }), join(dir, "actions.jsonl"));
-  const routes = modelProposalHandlers({ workspaceDir: dir, nodesOfType: async (type) => nodes[type] ?? [] });
+  const routes = modelProposalHandlers({ workspaceDir: dir, nodesOfType: async (type) => nodes[type] ?? [], ...(migrate ? { migrate } : {}) });
   // caid runs the autonomy gate before the handler, so the test calls the gated handler.
   return Object.fromEntries(Object.entries(routes).map(([id, route]) => [id, gateOperation(operation(id), route, autonomy)]));
 }
@@ -123,5 +124,59 @@ describe("model proposal handlers (FEAT-022)", () => {
     const retypeHeld = await open["model.apply"]!(ctx("user", { id: retyped.id }));
     expect(retypeHeld).toMatchObject({ status: "held" });
     expect(readFileSync(join(dir, "model", "types.yaml"), "utf8")).toBe(before);
+  });
+
+  it("AC-022.11: a person apply migrates the live database and answers what changed", async () => {
+    // covers: AC-022.11
+    const dir = workspace();
+    seed(dir);
+    const report: MigrationReport = {
+      from_fingerprint: "a",
+      to_fingerprint: "b",
+      backup: "backups/graph-20261209T000000Z-migration",
+      added_tables: ["Units"],
+      removed_tables: [],
+      added_columns: [],
+      removed_columns: [],
+      added_pairs: [],
+      removed_pairs: [],
+      nodes: 0,
+      edges: 0,
+      chunks: 0,
+    };
+    const seen: string[] = [];
+    const open = handlers(dir, {}, {}, async () => {
+      // The model files are written before the database migrates.
+      seen.push(...loadModel(dir).types.map((type) => type.name));
+      return report;
+    });
+    const proposed = (await open["model.propose"]!(ctx("user"))) as { id: string };
+    const applied = await open["model.apply"]!(ctx("user", { id: proposed.id }));
+    expect(validate(applyOp.response, applied)).toEqual([]);
+    expect(applied).toMatchObject({ status: "applied", version: 1, migration: report });
+    expect(seen).toEqual(["Units"]);
+  });
+
+  it("AC-022.12: a refused migration puts the model files back and leaves the proposal unapplied", async () => {
+    // covers: AC-022.12
+    const dir = workspace();
+    mkdirSync(join(dir, "model"), { recursive: true });
+    writeFileSync(join(dir, "model", "domains.yaml"), "- id: units\n  title: Units\n  root: vault/units\n");
+    seed(dir);
+    const before = Object.fromEntries(["domains.yaml", "types.yaml", "version.yaml"].map((name) => [name, existsSync(join(dir, "model", name)) ? readFileSync(join(dir, "model", name), "utf8") : undefined]));
+    let refuse = true;
+    const open = handlers(dir, {}, {}, async () => {
+      if (refuse) throw new StoreError("migration-refused", "The database was not migrated. Type Old still holds 2 nodes; retire them before removing it.");
+      return undefined;
+    });
+    const proposed = (await open["model.propose"]!(ctx("user"))) as { id: string };
+    await expect(open["model.apply"]!(ctx("user", { id: proposed.id }))).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("Type Old still holds 2 nodes") });
+    for (const [name, text] of Object.entries(before)) {
+      expect(existsSync(join(dir, "model", name)) ? readFileSync(join(dir, "model", name), "utf8") : undefined).toBe(text);
+    }
+    expect(existsSync(join(dir, "model", "types.yaml.next"))).toBe(false);
+    // Once the data is retired, the same proposal applies as a first apply.
+    refuse = false;
+    await expect(open["model.apply"]!(ctx("user", { id: proposed.id }))).resolves.toMatchObject({ status: "applied", version: 1, migration: null });
   });
 });
