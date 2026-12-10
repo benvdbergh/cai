@@ -60,11 +60,12 @@ Everything lives in `.state/`: dated health snapshots (for trends), an append-on
 
 ## Backup and recovery
 
-A running caid backs up the graph daily and on request; a restore runs with caid stopped and keeps the replaced database aside.
+A running caid backs up the graph daily, on request and before a schema migration; a restore or migration keeps the replaced database aside as `.state/db.replaced`, and a restore runs with caid stopped.
 
 | Situation | Recovery |
 | --- | --- |
 | `.state/` lost or corrupted | Restore the graph from a backup; usage counters reset and derived data rebuilds |
+| A model change migrated badly | Revert the model files in Git, then restore the `-migration` backup taken before it |
 | A bad ingest batch | Revert the batch's commit; the change check ingests the difference |
 | Leaving a company | Archive the workspace with a graph backup, or wipe it with its keychain entries |
 

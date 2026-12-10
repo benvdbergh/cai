@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { exportGraph } from "./backup.ts";
+import { JSON_KEY, jsonColumns, migrateDatabase, type MigrationReport } from "./migrate.ts";
 import { acquireLock } from "./lock.ts";
 import {
   type Column,
@@ -58,6 +59,12 @@ export interface OpenOptions {
   installTimeoutMs?: number;
   /** Buffer pool size in bytes; the database's default when omitted. */
   bufferPoolBytes?: number;
+  /**
+   * When the database was built from a different model, migrate it to this model's schema
+   * instead of refusing (04 · Schema follows the model). `backupDir` is a new folder for the
+   * backup taken first. `onMigrated` receives what changed.
+   */
+  migrate?: { backupDir?: () => string; onMigrated?: (report: MigrationReport) => void };
 }
 
 type Row = Record<string, unknown>;
@@ -148,14 +155,17 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private readonly inAtomic = new AsyncLocalStorage<true>();
   private closed = false;
   private projected = 0;
-  private readonly types: Map<string, EntityType>;
+  // The model's tables and the connection change only when `migrate` swaps the database in.
+  private types!: Map<string, EntityType>;
   /** Domain id to its hierarchy relation (child to parent), for `label_by.hierarchy_level`. */
-  private readonly hierarchyRelation: Map<string, string>;
-  private readonly hierarchyRelations: Set<string>;
-  private readonly db: InstanceType<typeof lbug.Database>;
-  private readonly conn: InstanceType<typeof lbug.Connection>;
-  private readonly plan: SchemaPlan;
+  private hierarchyRelation!: Map<string, string>;
+  private hierarchyRelations!: Set<string>;
+  private db: InstanceType<typeof lbug.Database>;
+  private conn: InstanceType<typeof lbug.Connection>;
+  private plan: SchemaPlan;
   private readonly release: () => void;
+  private readonly stateDir: string;
+  private readonly options: OpenOptions;
 
   constructor(
     db: InstanceType<typeof lbug.Database>,
@@ -163,11 +173,19 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     plan: SchemaPlan,
     model: ModelLoadResult,
     release: () => void,
+    stateDir: string,
+    options: OpenOptions,
   ) {
     this.db = db;
     this.conn = conn;
     this.plan = plan;
     this.release = release;
+    this.stateDir = stateDir;
+    this.options = options;
+    this.useModel(model);
+  }
+
+  private useModel(model: ModelLoadResult): void {
     this.types = new Map(model.types.map((t) => [t.name, t]));
     this.hierarchyRelation = new Map(model.domains.filter((d) => d.hierarchy_relation).map((d) => [d.id, d.hierarchy_relation!]));
     this.hierarchyRelations = new Set(this.hierarchyRelation.values());
@@ -919,6 +937,52 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     return this.serial(() => exportGraph((cypher) => this.run(cypher), dir, trigger));
   }
 
+  async migrate(model: ModelLoadResult, options: { backupDir?: string } = {}): Promise<MigrationReport | undefined> {
+    if (!model.valid) {
+      const first = model.findings.find((f) => f.severity === "error");
+      throw new StoreError("invalid-model", `The model is invalid${first ? `: ${first.message}` : "."}`);
+    }
+    let plan: SchemaPlan;
+    try {
+      plan = planSchema(model, this.plan.dimensions);
+    } catch (e) {
+      if (e instanceof SchemaError) throw new StoreError("schema-clash", e.message);
+      throw e;
+    }
+    const report = await this.serial(async () => {
+      if (plan.fingerprint === this.plan.fingerprint) {
+        this.useModel(model);
+        return undefined;
+      }
+      // The database closes for the rebuild; every other store call waits in the queue.
+      await this.conn.close();
+      await this.db.close();
+      let migrated: MigrationReport | undefined;
+      try {
+        migrated = await migrateDatabase(this.stateDir, plan, { ...this.options, ...options });
+      } finally {
+        // Reopen what is live now: the new database, or the old one when the migration failed.
+        const db = this.options.bufferPoolBytes ? new lbug.Database(join(this.stateDir, "db"), this.options.bufferPoolBytes) : new lbug.Database(join(this.stateDir, "db"));
+        const conn = new lbug.Connection(db);
+        try {
+          await loadExtensions(conn, this.options);
+        } catch (e) {
+          await closeAll(conn, db);
+          this.closed = true;
+          this.release();
+          throw e;
+        }
+        this.db = db;
+        this.conn = conn;
+      }
+      this.plan = plan;
+      this.useModel(model);
+      return migrated;
+    });
+    await this.refreshLabelsFor(labelsKey(model));
+    return report;
+  }
+
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();
     const done = this.queue.then(async () => {
@@ -1051,23 +1115,33 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
       await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "fingerprint", v: plan.fingerprint });
       await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: "dimensions", v: String(plan.dimensions) });
       await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: LABELS_KEY, v: labelsKey(model) });
+      await runRaw(c, "CREATE (:CaiSchema {key: $k, value: $v})", { k: JSON_KEY, v: JSON.stringify([...jsonColumns(plan)].sort()) });
     } else {
       if (!tables.has("CaiSchema")) throw new StoreError("not-a-cai-database", `${dbPath} holds a database that cai did not create.`);
       const rows = await runRaw(c, "MATCH (s:CaiSchema) RETURN s.key AS key, s.value AS value");
       const meta = new Map(rows.map((r) => [r.key as string, r.value as string]));
       if (meta.get("fingerprint") !== plan.fingerprint) {
         const stored = meta.get("dimensions");
-        const why = stored && stored !== String(plan.dimensions) ? `embedding.dimensions changed from ${stored} to ${plan.dimensions}` : "the model's types, relations or properties changed";
-        throw new StoreError(
-          "model-changed",
-          `The database was built from a different model: ${why}. Applying a model change to a live database is not supported yet.`,
-        );
+        const dims = stored && stored !== String(plan.dimensions);
+        if (!options.migrate || dims) {
+          const why = dims ? `embedding.dimensions changed from ${stored} to ${plan.dimensions}` : "the model's types, relations or properties changed";
+          throw new StoreError("model-changed", `The database was built from a different model: ${why}.${dims ? "" : " Apply the model change to migrate it."}`);
+        }
+        await closeAll(conn, db);
+        conn = undefined;
+        db = undefined;
+        const backupDir = options.migrate.backupDir?.();
+        const report = await migrateDatabase(stateDir, plan, { ...options, ...(backupDir ? { backupDir } : {}) });
+        db = options.bufferPoolBytes ? new lbug.Database(dbPath, options.bufferPoolBytes) : new lbug.Database(dbPath);
+        conn = new lbug.Connection(db);
+        await loadExtensions(conn, options);
+        if (report) options.migrate.onMigrated?.(report);
       }
     }
-    const store = new LadybugStore(db, c, plan, model, release);
+    const store = new LadybugStore(db, conn, plan, model, release, stateDir, options);
     if (!isNew && tables.size > 0) {
       const key = labelsKey(model);
-      const stored = (await runRaw(c, "MATCH (s:CaiSchema {key: $k}) RETURN s.value AS value", { k: LABELS_KEY }))[0]?.value;
+      const stored = (await runRaw(conn!, "MATCH (s:CaiSchema {key: $k}) RETURN s.value AS value", { k: LABELS_KEY }))[0]?.value;
       if (stored !== key) await store.refreshLabelsFor(key);
     }
     return store;

@@ -2,12 +2,13 @@
 // A backup is a folder of Parquet files, one per node table and one per endpoint pair of each
 // relationship table, plus `manifest.json`. LadybugDB's EXPORT DATABASE refuses relationship
 // tables with several endpoint pairs (DESCRIBES, HAS_SOURCE), so the engine copies table by table.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
 import type { ModelLoadResult } from "../model/load.ts";
 import { loadExtensions, type OpenOptions, runRaw } from "./ladybug.ts";
 import { acquireLock } from "./lock.ts";
+import { swapDatabase } from "./migrate.ts";
 import { ident, planSchema, SchemaError } from "./schema.ts";
 import { type BackupFile, type BackupManifest, type BackupTrigger, StoreError } from "./types.ts";
 
@@ -174,27 +175,7 @@ export async function restoreGraph(workspaceDir: string, model: ModelLoadResult,
     }
     await conn.close();
     await db.close();
-    for (const f of files(old)) rmSync(f, { recursive: true, force: true });
-    const moved: [string, string][] = [];
-    const placed: string[] = [];
-    try {
-      files(live).forEach((f, i) => {
-        if (!existsSync(f)) return;
-        renameSync(f, files(old)[i]!);
-        moved.push([files(old)[i]!, f]);
-      });
-      files(fresh).forEach((f, i) => {
-        if (!existsSync(f)) return;
-        renameSync(f, files(live)[i]!);
-        placed.push(files(live)[i]!);
-      });
-    } catch (e) {
-      // Put the live database back, so a failed swap leaves it as it was.
-      for (const f of placed) rmSync(f, { recursive: true, force: true });
-      for (const [from, back] of moved) renameSync(from, back);
-      for (const f of files(fresh)) rmSync(f, { recursive: true, force: true });
-      throw e;
-    }
+    swapDatabase(live, fresh, old);
     return manifest;
   } finally {
     release();

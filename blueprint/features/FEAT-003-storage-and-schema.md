@@ -33,7 +33,7 @@ Outcome: from a valid loaded model, the engine creates the full database schema 
 
 **Out:**
 
-- Applying a model change to a live database: migrations, rebuilds, regenerating projections (a later task; 04). This feature builds a schema for a new, empty database, and refuses to open a database whose schema was built from a different model.
+- Applying a model change to a live database: migrations, rebuilds, regenerating projections (built in FEAT-022; 04). This feature builds a schema for a new, empty database, and on its own refuses to open a database whose schema was built from a different model.
 - Search and ranking, named queries, the vocabulary expansion, the `impact` query.
 - Ingestion, reconciliation, embedding, chunking of notes.
 - Graph backups and restore.
