@@ -67,7 +67,8 @@ describe("FEAT-016 schemas and registry", () => {
 // ---- On LadybugDB ----------------------------------------------------------------------------
 
 const DIM = 4;
-const STORE = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+// Ingest, extract and a bulk review decision run out of a 64 MB pool, the same limit the backup tests hit.
+const STORE = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
 const temps: string[] = [];
 const running: Caid[] = [];
 afterEach(async () => {
@@ -104,8 +105,7 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
   await g.writeEdge({ id: "EDG-5", type: "OWNED_BY", from: "AP-9", to: "TM-1", layer: "core", state: "target" });
   await store.close();
-  // No ingest on start: a background ingest would write while the calls below write (see PR 49).
-  const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false, ingestOnStart: false });
+  const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false });
   running.push(caid);
   return { dir, caid };
 }
