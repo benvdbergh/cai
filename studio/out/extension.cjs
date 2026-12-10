@@ -2876,10 +2876,10 @@ function requireFloat$1() {
   float$1.floatNaN = floatNaN;
   return float$1;
 }
-var int$2 = {};
+var int$3 = {};
 var hasRequiredInt$1;
 function requireInt$1() {
-  if (hasRequiredInt$1) return int$2;
+  if (hasRequiredInt$1) return int$3;
   hasRequiredInt$1 = 1;
   var stringifyNumber2 = requireStringifyNumber();
   const intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2916,10 +2916,10 @@ function requireInt$1() {
     resolve: (str2, _onError, opt) => intResolve(str2, 2, 16, opt),
     stringify: (node2) => intStringify(node2, 16, "0x")
   };
-  int$2.int = int2;
-  int$2.intHex = intHex;
-  int$2.intOct = intOct;
-  return int$2;
+  int$3.int = int2;
+  int$3.intHex = intHex;
+  int$3.intOct = intOct;
+  return int$3;
 }
 var schema$2 = {};
 var hasRequiredSchema$3;
@@ -3320,10 +3320,10 @@ function requireFloat() {
   float.floatNaN = floatNaN;
   return float;
 }
-var int$1 = {};
+var int$2 = {};
 var hasRequiredInt;
 function requireInt() {
-  if (hasRequiredInt) return int$1;
+  if (hasRequiredInt) return int$2;
   hasRequiredInt = 1;
   var stringifyNumber2 = requireStringifyNumber();
   const intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -3393,11 +3393,11 @@ function requireInt() {
     resolve: (str2, _onError, opt) => intResolve(str2, 2, 16, opt),
     stringify: (node2) => intStringify(node2, 16, "0x")
   };
-  int$1.int = int2;
-  int$1.intBin = intBin;
-  int$1.intHex = intHex;
-  int$1.intOct = intOct;
-  return int$1;
+  int$2.int = int2;
+  int$2.intBin = intBin;
+  int$2.intHex = intHex;
+  int$2.intOct = intOct;
+  return int$2;
 }
 var set = {};
 var hasRequiredSet;
@@ -7855,7 +7855,7 @@ function readModelFile(modelDir, file, out) {
   });
   return { entries, ok: true };
 }
-const str$8 = (v) => typeof v === "string" && v.trim() !== "" ? v.trim() : void 0;
+const str$9 = (v) => typeof v === "string" && v.trim() !== "" ? v.trim() : void 0;
 const strList = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string") ? v : typeof v === "string" ? [v] : void 0;
 function checkUnknownKeys(file, item, entry, out) {
   for (const key of Object.keys(entry.value)) {
@@ -7870,7 +7870,7 @@ function loadDomains(read, out) {
   const seen = /* @__PURE__ */ new Set();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const id = str$8(v.id);
+    const id = str$9(v.id);
     const item = id ?? `#${i + 1}`;
     checkUnknownKeys("domains.yaml", item, entry, out);
     if (!id) {
@@ -7882,14 +7882,14 @@ function loadDomains(read, out) {
       return;
     }
     seen.add(id);
-    const root = str$8(v.root);
+    const root = str$9(v.root);
     if (!root) {
       out.error("domains.yaml", id, "domain.root-missing", `Domain "${id}" needs a folder root.`, entry.line);
       return;
     }
     const domain2 = { id, root: normalizeRoot(root) };
     for (const key of ["title", "description", "hierarchy_relation", "method", "overlay"]) {
-      const s = str$8(v[key]);
+      const s = str$9(v[key]);
       if (s) domain2[key] = s;
     }
     domains.push(domain2);
@@ -7920,7 +7920,7 @@ function loadTypes(read, domainIds, domainsOk, out) {
   const prefixes = /* @__PURE__ */ new Map();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const name = str$8(v.name);
+    const name = str$9(v.name);
     const item = name ?? `#${i + 1}`;
     checkUnknownKeys("types.yaml", item, entry, out);
     if (!name) {
@@ -7932,13 +7932,13 @@ function loadTypes(read, domainIds, domainsOk, out) {
       return;
     }
     names.add(name);
-    const domain2 = str$8(v.domain);
+    const domain2 = str$9(v.domain);
     if (!domain2) {
       out.error("types.yaml", name, "type.domain-missing", `Type "${name}" declares no domain; every type declares exactly one.`, entry.line);
     } else if (domainsOk && !domainIds.has(domain2)) {
       out.error("types.yaml", name, "type.domain-unknown", `Type "${name}" declares domain "${domain2}", which domains.yaml does not list.`, entry.line);
     }
-    const prefix = str$8(v.prefix);
+    const prefix = str$9(v.prefix);
     if (!prefix) {
       out.error("types.yaml", name, "type.prefix-missing", `Type "${name}" needs an ID prefix.`, entry.line);
     } else if (RESERVED_PREFIXES.includes(prefix.toUpperCase())) {
@@ -7948,14 +7948,14 @@ function loadTypes(read, domainIds, domainsOk, out) {
     } else {
       prefixes.set(prefix, name);
     }
-    let label = str$8(v.label);
+    let label = str$9(v.label);
     if (!label) {
       out.warning("types.yaml", name, "type.label-missing", `Type "${name}" declares no label; its name is used instead.`, entry.line);
       label = name;
     }
     const type = { name, prefix: prefix ?? "", domain: domain2 ?? "", label };
     for (const key of ["description", "template", "placement"]) {
-      const s = str$8(v[key]);
+      const s = str$9(v[key]);
       if (s) type[key] = s;
     }
     for (const key of ["label_by", "properties"]) {
@@ -7972,7 +7972,7 @@ function loadRelations(read, typeNames, typesOk, out) {
   const seen = /* @__PURE__ */ new Set();
   read.entries.forEach((entry, i) => {
     const v = entry.value;
-    const type = str$8(v.type);
+    const type = str$9(v.type);
     const item = type ?? `#${i + 1}`;
     checkUnknownKeys("relations.yaml", item, entry, out);
     if (!type) {
@@ -9461,90 +9461,90 @@ function registerCommands(context, sidebar) {
     )
   );
 }
-const str$7 = { type: "string" };
-const list$6 = (items) => ({ type: "array", items });
-const object$7 = (properties, required = []) => ({
+const str$8 = { type: "string" };
+const list$7 = (items) => ({ type: "array", items });
+const object$8 = (properties, required = []) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false
 });
 const vocabulary = { type: "string", enum: VOCABULARY };
-const domain = object$7(
+const domain = object$8(
   {
     action: { type: "string", enum: ["add", "keep"] },
-    id: str$7,
-    title: str$7,
-    root: str$7,
-    description: str$7,
-    hierarchy_relation: str$7,
-    method: str$7,
-    overlay: str$7
+    id: str$8,
+    title: str$8,
+    root: str$8,
+    description: str$8,
+    hierarchy_relation: str$8,
+    method: str$8,
+    overlay: str$8
   },
   ["action", "id", "title", "root"]
 );
-const entityType = object$7(
+const entityType = object$8(
   {
     action: { type: "string", enum: ["add", "keep"] },
-    name: str$7,
-    prefix: str$7,
-    domain: str$7,
-    label: str$7,
+    name: str$8,
+    prefix: str$8,
+    domain: str$8,
+    label: str$8,
     label_by: { type: "object" },
-    description: str$7,
+    description: str$8,
     properties: { type: "object" },
-    template: str$7,
-    placement: str$7
+    template: str$8,
+    placement: str$8
   },
   ["action", "name", "prefix", "domain", "label"]
 );
-const relation = object$7(
+const relation = object$8(
   {
     action: { type: "string", enum: ["add", "keep"] },
-    type: str$7,
-    from: list$6(str$7),
-    to: list$6(str$7),
+    type: str$8,
+    from: list$7(str$8),
+    to: list$7(str$8),
     cardinality: { type: "string", enum: ["one", "many"] },
     vocabulary,
     inverse: { type: "boolean" },
     hierarchy: { type: "boolean" },
-    hierarchy_domain: str$7,
+    hierarchy_domain: str$8,
     cross_domain: { type: "boolean" }
   },
   ["action", "type", "from", "to", "cardinality", "hierarchy", "cross_domain"]
 );
-const expectation = object$7({ id: str$7, for: str$7, path: list$6(str$7), to: str$7, min: { type: "integer" } }, ["id", "for", "path", "to", "min"]);
-const affected = object$7(
-  { change: { type: "string", enum: ["remove", "retype"] }, type: str$7, nodes: list$6(str$7) },
+const expectation = object$8({ id: str$8, for: str$8, path: list$7(str$8), to: str$8, min: { type: "integer" } }, ["id", "for", "path", "to", "min"]);
+const affected = object$8(
+  { change: { type: "string", enum: ["remove", "retype"] }, type: str$8, nodes: list$7(str$8) },
   ["change", "type", "nodes"]
 );
-const held = object$7({ change: { type: "string", enum: ["remove", "retype"] }, type: str$7, name: str$7, domain: str$7 }, ["change", "type"]);
-const proposalResponse = object$7(
+const held = object$8({ change: { type: "string", enum: ["remove", "retype"] }, type: str$8, name: str$8, domain: str$8 }, ["change", "type"]);
+const proposalResponse = object$8(
   {
-    id: str$7,
+    id: str$8,
     status: { type: "string", enum: ["proposed", "applied", "held", "queued"] },
     version: { type: "integer" },
     order: { type: "array", items: { type: "string", enum: ["domains", "types", "relations", "expectations"] } },
-    affected_nodes: list$6(affected),
-    held_changes: list$6(held),
-    domains: list$6(domain),
-    types: list$6(entityType),
-    relations: list$6(relation),
-    expectations: list$6(expectation),
-    decision: object$7({ class: str$7, level: str$7, reason: str$7 }, ["class", "level", "reason"]),
-    schema: object$7({ fingerprint: str$7, statements: list$6(str$7) }, ["fingerprint", "statements"]),
+    affected_nodes: list$7(affected),
+    held_changes: list$7(held),
+    domains: list$7(domain),
+    types: list$7(entityType),
+    relations: list$7(relation),
+    expectations: list$7(expectation),
+    decision: object$8({ class: str$8, level: str$8, reason: str$8 }, ["class", "level", "reason"]),
+    schema: object$8({ fingerprint: str$8, statements: list$7(str$8) }, ["fingerprint", "statements"]),
     migration: {
-      ...object$7(
+      ...object$8(
         {
-          from_fingerprint: str$7,
-          to_fingerprint: str$7,
-          backup: str$7,
-          added_tables: list$6(str$7),
-          removed_tables: list$6(str$7),
-          added_columns: list$6(str$7),
-          removed_columns: list$6(str$7),
-          added_pairs: list$6(str$7),
-          removed_pairs: list$6(str$7),
+          from_fingerprint: str$8,
+          to_fingerprint: str$8,
+          backup: str$8,
+          added_tables: list$7(str$8),
+          removed_tables: list$7(str$8),
+          added_columns: list$7(str$8),
+          removed_columns: list$7(str$8),
+          added_pairs: list$7(str$8),
+          removed_pairs: list$7(str$8),
           nodes: { type: "integer" },
           edges: { type: "integer" },
           chunks: { type: "integer" }
@@ -9557,14 +9557,14 @@ const proposalResponse = object$7(
   },
   ["status"]
 );
-const proposeBody = object$7({
-  remove_types: list$6({ type: "string", minLength: 1 }),
-  retype: list$6(object$7({ type: { type: "string", minLength: 1 }, name: str$7, domain: str$7 }, ["type"])),
-  relation: object$7(
+const proposeBody = object$8({
+  remove_types: list$7({ type: "string", minLength: 1 }),
+  retype: list$7(object$8({ type: { type: "string", minLength: 1 }, name: str$8, domain: str$8 }, ["type"])),
+  relation: object$8(
     {
       type: { type: "string", minLength: 1 },
-      from: list$6({ type: "string", minLength: 1 }),
-      to: list$6({ type: "string", minLength: 1 }),
+      from: list$7({ type: "string", minLength: 1 }),
+      to: list$7({ type: "string", minLength: 1 }),
       cardinality: { type: "string", enum: ["one", "many"] },
       vocabulary,
       inverse: { type: "boolean" }
@@ -9593,89 +9593,89 @@ const feat022Operations = [
     method: "POST",
     path: "/model/apply",
     summary: "Apply a stored model proposal. A person decides. The call writes the model, migrates the live database after a backup, and returns the typed schema plan. A migration that would lose data is refused and the model files stay as they were.",
-    body: object$7({ id: { type: "string", minLength: 1, description: "The proposal id returned by POST /model/propose." } }, ["id"]),
+    body: object$8({ id: { type: "string", minLength: 1, description: "The proposal id returned by POST /model/propose." } }, ["id"]),
     response: proposalResponse,
     actionClass: "model.change",
     agentHold: "A person applies a model change."
   }
 ];
-const str$6 = { type: "string" };
-const nullableStr$3 = { type: ["string", "null"] };
+const str$7 = { type: "string" };
+const nullableStr$4 = { type: ["string", "null"] };
 const bool$2 = { type: "boolean" };
-const int = { type: "integer" };
+const int$1 = { type: "integer" };
 const anyValue = {};
-const object$6 = (properties, required = Object.keys(properties), extra = {}) => ({
+const object$7 = (properties, required = Object.keys(properties), extra = {}) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false,
   ...extra
 });
-const list$5 = (items) => ({ type: "array", items });
+const list$6 = (items) => ({ type: "array", items });
 const confidence$2 = { type: "number", minimum: 0, maximum: 1 };
-const scored = (value) => object$6({ value, confidence: confidence$2, evidence: list$5(str$6), method: str$6 });
-const counts = object$6({ linked: int, planned: int, review: int });
+const scored = (value) => object$7({ value, confidence: confidence$2, evidence: list$6(str$7), method: str$7 });
+const counts = object$7({ linked: int$1, planned: int$1, review: int$1 });
 const countMap = { type: "object", additionalProperties: counts };
-const scanNote = object$6(
+const scanNote = object$7(
   {
-    path: str$6,
-    folder: str$6,
+    path: str$7,
+    folder: str$7,
     parseable: bool$2,
     has_front_matter: bool$2,
-    missing_keys: list$5(str$6),
-    legacy_aliases: list$5(str$6),
-    entity_id: nullableStr$3,
-    template_tags: list$5(str$6),
-    title: str$6,
-    summary: str$6,
+    missing_keys: list$6(str$7),
+    legacy_aliases: list$6(str$7),
+    entity_id: nullableStr$4,
+    template_tags: list$6(str$7),
+    title: str$7,
+    summary: str$7,
     front_matter: { type: ["object", "null"] },
-    front_matter_error: str$6
+    front_matter_error: str$7
   },
   ["path", "folder", "parseable", "has_front_matter", "missing_keys", "legacy_aliases", "entity_id", "template_tags", "title", "front_matter"]
 );
-const change = object$6({ op: { type: "string", enum: ["add", "remove"] }, key: str$6, from: anyValue, to: anyValue }, ["op", "key"]);
-const link = object$6({
+const change = object$7({ op: { type: "string", enum: ["add", "remove"] }, key: str$7, from: anyValue, to: anyValue }, ["op", "key"]);
+const link = object$7({
   role: { type: "string", enum: ["primary", "supporting"] },
-  to: str$6,
+  to: str$7,
   relation: { type: "string", enum: ["DESCRIBES"] },
   cross_domain: bool$2,
   confidence: confidence$2,
-  evidence: list$5(str$6),
-  method: str$6
+  evidence: list$6(str$7),
+  method: str$7
 });
-const planNote = object$6({
-  path: str$6,
-  folder: str$6,
+const planNote = object$7({
+  path: str$7,
+  folder: str$7,
   status: { type: "string", enum: ["linked", "planned", "review", "hub", "ignored"] },
   ambiguous: bool$2,
-  review_reasons: list$5(str$6),
-  domain: scored(nullableStr$3),
-  type: scored(nullableStr$3),
-  placement: scored(str$6),
-  links: list$5(link),
-  diff: list$5(change),
+  review_reasons: list$6(str$7),
+  domain: scored(nullableStr$4),
+  type: scored(nullableStr$4),
+  placement: scored(str$7),
+  links: list$6(link),
+  diff: list$6(change),
   front_matter: { type: "object" },
-  entity_id: nullableStr$3
+  entity_id: nullableStr$4
 });
-const planReport = object$6({
+const planReport = object$7({
   dry_run: { type: "boolean", enum: [true] },
-  notes: list$5(planNote),
-  review: list$5(str$6),
-  counts: object$6({ by_folder: countMap, by_domain: countMap })
+  notes: list$6(planNote),
+  review: list$6(str$7),
+  counts: object$7({ by_folder: countMap, by_domain: countMap })
 });
-const batch = object$6({
-  id: str$6,
-  files: list$5(str$6),
+const batch = object$7({
+  id: str$7,
+  files: list$6(str$7),
   commit: { type: ["string", "null"] },
-  createdAt: str$6
+  createdAt: str$7
 });
 const folder = {
   type: "string",
   description: "A vault folder. The folder includes its subfolders. Omit it for the whole vault."
 };
-const scanBody = object$6({ folder }, []);
-const planBody = object$6({ folder }, []);
-const applyBody = object$6(
+const scanBody = object$7({ folder }, []);
+const planBody = object$7({ folder }, []);
+const applyBody = object$7(
   {
     folder,
     dry_run: {
@@ -9686,19 +9686,19 @@ const applyBody = object$6(
   },
   []
 );
-const applyResponse = object$6(
+const applyResponse = object$7(
   {
     dry_run: bool$2,
     applied: bool$2,
-    held: str$6,
+    held: str$7,
     plan: planReport,
     batch: { type: ["object", "null"], properties: batch.properties, required: batch.required, additionalProperties: false },
-    written: list$5(str$6),
-    notes_created: list$5(str$6),
-    entities_created: list$5(str$6),
-    links_created: int,
-    link_findings: list$5(object$6({ path: str$6, to: str$6, reason: str$6 })),
-    queued: list$5(str$6)
+    written: list$6(str$7),
+    notes_created: list$6(str$7),
+    entities_created: list$6(str$7),
+    links_created: int$1,
+    link_findings: list$6(object$7({ path: str$7, to: str$7, reason: str$7 })),
+    queued: list$6(str$7)
   },
   ["dry_run", "applied", "plan", "batch", "written", "notes_created", "entities_created", "links_created", "link_findings", "queued"]
 );
@@ -9709,7 +9709,7 @@ const feat023Operations = [
     path: "/ingest/scan",
     summary: "Inventory every in-scope note. Excluded folders are skipped. The call writes nothing.",
     body: scanBody,
-    response: object$6({ scan: object$6({ notes: list$5(scanNote), needs_text: list$5(str$6) }) }),
+    response: object$7({ scan: object$7({ notes: list$6(scanNote), needs_text: list$6(str$7) }) }),
     readOnly: true
   },
   {
@@ -9718,7 +9718,7 @@ const feat023Operations = [
     path: "/ingest/plan",
     summary: "Propose a domain, type, placement, front matter and links for each note. The plan is a dry run.",
     body: planBody,
-    response: object$6({ plan: planReport }),
+    response: object$7({ plan: planReport }),
     tool: {
       name: "ingest_plan",
       description: "Plan vault notes. Return a dry-run diff with a domain, type, placement and links. Write nothing.",
@@ -9741,24 +9741,24 @@ const feat023Operations = [
     gatesItems: true
   }
 ];
-const str$5 = { type: "string", minLength: 1 };
-const list$4 = (items) => ({ type: "array", items });
-const object$5 = (properties, required) => ({
+const str$6 = { type: "string", minLength: 1 };
+const list$5 = (items) => ({ type: "array", items });
+const object$6 = (properties, required) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false
 });
-const INGEST_BATCH = object$5(
+const INGEST_BATCH = object$6(
   {
-    id: { ...str$5, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
-    files: list$4({ ...str$5, description: "A workspace path, with forward slashes." }),
+    id: { ...str$6, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
+    files: list$5({ ...str$6, description: "A workspace path, with forward slashes." }),
     commit: {
       type: ["string", "null"],
       description: "The Git commit of that batch. Null when apply stored the batch and did not commit."
     },
-    createdAt: { ...str$5, description: "When the batch was recorded, as an ISO-8601 time." },
-    revertedAt: { ...str$5, description: "When the batch was reverted. Absent until then." }
+    createdAt: { ...str$6, description: "When the batch was recorded, as an ISO-8601 time." },
+    revertedAt: { ...str$6, description: "When the batch was reverted. Absent until then." }
   },
   ["id", "files", "commit", "createdAt"]
 );
@@ -9770,20 +9770,20 @@ const feat026Operations = [
     method: "GET",
     path: "/ingest/batches",
     summary: "List applied ingest batches from .state/ingest-batches.json (FEAT-026).",
-    response: object$5({ batches: list$4(INGEST_BATCH) }, ["batches"])
+    response: object$6({ batches: list$5(INGEST_BATCH) }, ["batches"])
   },
   {
     id: INGEST_BATCHES_REVERT,
     method: "POST",
     path: "/ingest/batches/{id}/revert",
     summary: "Revert one ingest batch commit when no later batch lists the same file (FEAT-026).",
-    pathParams: { id: { ...str$5, description: "The batch id to revert." } },
-    body: object$5({}, []),
-    response: object$5(
+    pathParams: { id: { ...str$6, description: "The batch id to revert." } },
+    body: object$6({}, []),
+    response: object$6(
       {
         batch: INGEST_BATCH,
         status: { type: "string", enum: ["queued"] },
-        decision: object$5({ class: str$5, level: str$5, reason: str$5 }, ["class", "level", "reason"])
+        decision: object$6({ class: str$6, level: str$6, reason: str$6 }, ["class", "level", "reason"])
       },
       []
     ),
@@ -9795,8 +9795,8 @@ const feat026Operations = [
     actionClass: "nodes.organize"
   }
 ];
-const str$4 = { type: "string" };
-const nullableStr$2 = { type: ["string", "null"] };
+const str$5 = { type: "string" };
+const nullableStr$3 = { type: ["string", "null"] };
 const nullableNum$1 = { type: ["number", "null"] };
 const bool$1 = { type: "boolean" };
 const confidence$1 = { type: "number", minimum: 0, maximum: 1 };
@@ -9805,21 +9805,21 @@ const kind$1 = {
   enum: ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"]
 };
 const decision = { type: "string", enum: ["confirm", "reject", "merge", "reassign"] };
-const object$4 = (properties, required = Object.keys(properties)) => ({
+const object$5 = (properties, required = Object.keys(properties)) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false
 });
-const REVIEW_ITEM = object$4({
-  id: str$4,
+const REVIEW_ITEM = object$5({
+  id: str$5,
   kind: kind$1,
-  target_id: str$4,
+  target_id: str$5,
   confidence: nullableNum$1,
-  evidence: { type: "array", items: str$4 },
+  evidence: { type: "array", items: str$5 },
   cross_domain: bool$1,
-  title: nullableStr$2,
-  path: nullableStr$2,
+  title: nullableStr$3,
+  path: nullableStr$3,
   proposal: { type: ["object", "null"] }
 });
 const feat027Operations = [
@@ -9832,7 +9832,7 @@ const feat027Operations = [
       kind: { ...kind$1, description: "Return only this kind of item." },
       min_confidence: { ...confidence$1, description: "Return items whose confidence is a number at or above this value." }
     },
-    response: object$4({ items: { type: "array", items: REVIEW_ITEM } }),
+    response: object$5({ items: { type: "array", items: REVIEW_ITEM } }),
     tool: {
       name: "list_review_items",
       description: "List items that wait for a person. The list is a query over the graph. It includes edges, unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
@@ -9851,11 +9851,11 @@ const feat027Operations = [
         description: "A queue id or bulk."
       }
     },
-    body: object$4(
+    body: object$5(
       {
         decision: { ...decision, description: "confirm, reject, merge, or reassign. ignore is not this endpoint." },
         min_confidence: { ...confidence$1, description: "Required when id is bulk. Confirms items at or above this confidence." },
-        domain: { ...str$4, description: "Domain id. Required when decision is reassign." }
+        domain: { ...str$5, description: "Domain id. Required when decision is reassign." }
       },
       ["decision"]
     ),
@@ -9864,13 +9864,13 @@ const feat027Operations = [
       additionalProperties: false,
       required: [],
       properties: {
-        id: str$4,
+        id: str$5,
         // Success sends the review decision. A queued call sends {class, level, reason} instead.
         decision: { description: "confirm, reject, or merge. When status is queued, this is the autonomy decision." },
         applied: bool$1,
         results: {
           type: "array",
-          items: object$4({ id: str$4, kind: kind$1, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } })
+          items: object$5({ id: str$5, kind: kind$1, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } })
         },
         status: { type: "string", enum: ["queued"] }
       }
@@ -9884,25 +9884,25 @@ const feat027Operations = [
     gatesItems: true
   }
 ];
-const str$3 = { type: "string" };
-const list$3 = (items) => ({ type: "array", items });
-const object$3 = (properties, required = Object.keys(properties)) => ({
+const str$4 = { type: "string" };
+const list$4 = (items) => ({ type: "array", items });
+const object$4 = (properties, required = Object.keys(properties)) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false
 });
-const ITEM = object$3({
-  path: { ...str$3, description: "Vault path of the file, relative to the vault root." },
-  domain: { ...str$3, description: "Domain the classifier proposes." },
-  type: { ...str$3, description: "Type the classifier proposes." },
-  folder: { ...str$3, description: "Folder the classifier proposes. The file stays where it is." },
-  entity: { ...str$3, description: "Entity the classifier proposes." },
+const ITEM = object$4({
+  path: { ...str$4, description: "Vault path of the file, relative to the vault root." },
+  domain: { ...str$4, description: "Domain the classifier proposes." },
+  type: { ...str$4, description: "Type the classifier proposes." },
+  folder: { ...str$4, description: "Folder the classifier proposes. The file stays where it is." },
+  entity: { ...str$4, description: "Entity the classifier proposes." },
   confidence: { type: "number", minimum: 0, maximum: 1 },
-  evidence: list$3({ type: "string", minLength: 1 })
+  evidence: list$4({ type: "string", minLength: 1 })
 });
-const LIST = object$3({
-  items: { ...list$3(ITEM), description: "Inbox items, highest confidence first." }
+const LIST = object$4({
+  items: { ...list$4(ITEM), description: "Inbox items, highest confidence first." }
 });
 const feat029Operations = [
   {
@@ -9922,7 +9922,7 @@ const feat029Operations = [
     method: "POST",
     path: "/ingest/items",
     summary: "Write pasted text as a new markdown file in the first watched folder, then list the inbox (FEAT-029).",
-    body: object$3(
+    body: object$4(
       {
         text: { type: "string", minLength: 1, description: "Pasted note text. The file stores this text." }
       },
@@ -9931,34 +9931,34 @@ const feat029Operations = [
     response: LIST
   }
 ];
-const str$2 = { type: "string" };
-const nullableStr$1 = { type: ["string", "null"] };
-const list$2 = (items) => ({ type: "array", items });
-const object$2 = (properties, required = Object.keys(properties)) => ({
+const str$3 = { type: "string" };
+const nullableStr$2 = { type: ["string", "null"] };
+const list$3 = (items) => ({ type: "array", items });
+const object$3 = (properties, required = Object.keys(properties)) => ({
   type: "object",
   properties,
   required,
   additionalProperties: false
 });
-const ROUTED_ITEM = object$2({
+const ROUTED_ITEM = object$3({
   kind: { type: "string", enum: ["decision", "entity", "action"] },
-  text: str$2,
+  text: str$3,
   confidence: { type: "number", minimum: 0, maximum: 1 },
   destination: { type: "string", enum: ["core-review", "target", "working"], description: "Where 01 sends this kind of item." },
-  heading_path: list$2(str$2),
+  heading_path: list$3(str$3),
   route: {
     type: "string",
     enum: ["linked", "working", "review", "core"],
     description: "linked: an existing core entity. working: a working item. review: a promotion proposal in the review queue. core: promoted by autonomy."
   },
-  node_id: { ...nullableStr$1, description: "The node the item is now. Null in a dry run for a new node." },
-  type: { ...nullableStr$1, description: "The proposed core type." },
+  node_id: { ...nullableStr$2, description: "The node the item is now. Null in a dry run for a new node." },
+  type: { ...nullableStr$2, description: "The proposed core type." },
   state: { type: ["string", "null"], enum: ["baseline", "target", null] },
-  reason: str$2
+  reason: str$3
 });
 const SOURCE = {
   type: ["object", "null"],
-  properties: { sender: str$2, date: str$2, subject: str$2 },
+  properties: { sender: str$3, date: str$3, subject: str$3 },
   additionalProperties: false
 };
 const feat049Operations = [
@@ -9967,22 +9967,22 @@ const feat049Operations = [
     method: "POST",
     path: "/ingest/extract",
     summary: "Extract decisions, entities and actions from one vault note and route them to the core, the working layer or the review queue (FEAT-049).",
-    body: object$2(
+    body: object$3(
       {
         path: { type: "string", minLength: 1, description: "Vault path of the note, relative to the vault root." },
         dry_run: { type: "boolean", default: false, description: "Show the routes and write nothing." }
       },
       ["path"]
     ),
-    response: object$2(
+    response: object$3(
       {
-        path: str$2,
+        path: str$3,
         excluded: { type: "boolean" },
         source: SOURCE,
         dry_run: { type: "boolean" },
-        items: list$2(ROUTED_ITEM),
+        items: list$3(ROUTED_ITEM),
         status: { type: "string", enum: ["queued"] },
-        decision: object$2({ class: str$2, level: str$2, reason: str$2 })
+        decision: object$3({ class: str$3, level: str$3, reason: str$3 })
       },
       []
     ),
@@ -9994,6 +9994,64 @@ const feat049Operations = [
     },
     actionClass: "working.write",
     gatesItems: true
+  }
+];
+const str$2 = { type: "string" };
+const nullableStr$1 = { type: ["string", "null"] };
+const int = { type: "integer" };
+const score = { type: "integer", minimum: 0, maximum: 100 };
+const band = { type: "string", enum: ["ok", "warn", "fail"] };
+const list$2 = (items) => ({ type: "array", items });
+const object$2 = (properties, required = Object.keys(properties)) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false
+});
+const TARGET = {
+  type: ["object", "null"],
+  properties: { kind: { type: "string", enum: ["node", "viewpoint"] }, id: str$2 },
+  required: ["kind", "id"],
+  additionalProperties: false
+};
+const PROBLEM = object$2({ text: str$2, target: TARGET, domain: nullableStr$1, type: nullableStr$1 });
+const CHECK = object$2({
+  id: str$2,
+  title: str$2,
+  detail: str$2,
+  label: nullableStr$1,
+  score,
+  band,
+  weight: { type: "number", minimum: 0 },
+  count: { ...int, description: "Subjects with a problem." },
+  total: { ...int, description: "Subjects measured. A check with none scores 100." },
+  problems: { ...list$2(PROBLEM), description: "The first 50 problems; count has the full number." }
+});
+const ROW = object$2({ id: str$2, label: str$2, score, band });
+const HEALTH_REPORT = object$2({
+  checked_at: str$2,
+  domain: nullableStr$1,
+  score,
+  band,
+  counts: object$2({ core_nodes: int, confirmed_edges: int, working_items: int }),
+  checks: list$2(CHECK),
+  by_domain: list$2(ROW),
+  by_type: list$2(ROW),
+  trend: { ...list$2(object$2({ date: str$2, score })), description: "One point per day with a snapshot, oldest first, at most 30." }
+});
+const healthOperations = [
+  {
+    id: "health.get",
+    method: "GET",
+    path: "/health",
+    summary: "Run the health checks: a score, band and problems per check, the weighted overall score, scores by domain and type, and the 30-day trend (FEAT-050).",
+    query: { domain: { type: "string", minLength: 1, description: "Cut the report to one domain." } },
+    response: HEALTH_REPORT,
+    tool: {
+      name: "get_health",
+      description: "Check the quality of the knowledge graph: note coverage and placement, front matter and reference validity, expectations, orphan nodes, edges without evidence or below the trusted confidence, stale notes, broken source links and duplicates. Each check has a score from 0 to 100, a band (ok, warn, fail) and its problems with the node to open. Give domain to cut it to one domain. Use it to find what to fix or to review next.",
+      readOnly: true
+    }
   }
 ];
 const str$1 = { type: "string" };
@@ -10605,6 +10663,7 @@ const NOTIFICATION_ITEM = object({
   ...feat027Operations,
   ...feat029Operations,
   ...feat049Operations,
+  ...healthOperations,
   ...studioOperations
 ];
 require("node:path").join(__dirname, "../../cli/main.ts");

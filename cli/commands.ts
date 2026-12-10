@@ -9,11 +9,12 @@ import { readBackupSettings, restoreBackup, takeBackup } from "../engine/backup/
 import { CaidStartError, readWorkspace, startCaid } from "../engine/caid/index.ts";
 import { localEmbedder } from "../engine/embed/index.ts";
 import { commitGateFindings, readEnforcedFolderSetting } from "../engine/ingest/folders/index.ts";
+import { type HealthReport, runHealthChecks } from "../engine/health/index.ts";
 import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
 import { loadModel, type ModelLoadResult } from "../engine/model/load.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { parse } from "yaml";
@@ -29,8 +30,8 @@ export interface Args {
   error?: string;
 }
 
-const VALUE_FLAGS = new Set(["workspace", "port"]);
-const BOOLEAN_FLAGS = new Set(["staged", "full", "help"]);
+const VALUE_FLAGS = new Set(["workspace", "port", "domain"]);
+const BOOLEAN_FLAGS = new Set(["staged", "full", "help", "json"]);
 
 export function parseArgs(argv: string[]): Args {
   const positionals: string[] = [];
@@ -322,6 +323,57 @@ const COMMANDS: Record<string, Command> = {
       // A note with a front matter error is reported, not a failed run: the hook must not block a commit on it.
       if (errors > 0) io.out(`${errors} front matter errors; the notes were indexed where possible.`);
       return EXIT.ok;
+    },
+  },
+  health: {
+    usage: "cai health [--domain <id>] [--json] [--workspace <folder>]",
+    summary: "Run the health checks: through the running caid, or one-shot when none runs. Exits 1 when a check fails.",
+    flags: ["workspace", "domain", "json"],
+    async run(args, io) {
+      const dir = workspaceOf(args, io);
+      if (!dir) return EXIT.usage;
+      const domain = typeof args.flags.domain === "string" ? args.flags.domain : undefined;
+      let report: HealthReport;
+      try {
+        if (readSession(dir)) {
+          const reply = await new CaidClient({ workspace: dir }).call(operation("health.get"), domain === undefined ? {} : { domain });
+          const err = replyError(reply);
+          if (err) throw new Error(`caid answered ${err.code}: ${err.message}`);
+          report = reply.body as HealthReport;
+        } else {
+          const config = readWorkspace(dir);
+          const model = loadModel(dir);
+          if (!model.valid) throw new Error("the model is invalid; run cai check to see why.");
+          const store = await openOneShot(dir, model);
+          try {
+            report = await runHealthChecks({
+              store,
+              model,
+              workspaceDir: dir,
+              workspace: parse(readFileSync(join(dir, "workspace.yaml"), "utf8")),
+              graph: config.graph,
+              settings: config.health,
+              ...(domain === undefined ? {} : { domain }),
+            });
+          } finally {
+            await store.close();
+          }
+        }
+      } catch (e) {
+        io.err(e instanceof StoreError && e.code === "locked" ? `${e.message} caid may be starting; try again.` : `The health checks did not run: ${(e as Error).message}`);
+        return EXIT.failed;
+      }
+      const failed = report.checks.filter((c) => c.band === "fail").length;
+      if (args.flags.json === true) io.out(JSON.stringify(report, null, 2));
+      else {
+        io.out(`Health ${report.score} (${report.band})${report.domain ? ` for domain ${report.domain}` : ""}: ${report.counts.core_nodes} core nodes, ${report.counts.confirmed_edges} confirmed edges, ${report.counts.working_items} working items.`);
+        const width = Math.max(...report.checks.map((c) => c.title.length));
+        for (const c of report.checks) {
+          io.out(`  ${c.band.padEnd(4)} ${String(c.score).padStart(3)}  ${c.title.padEnd(width)}  ${c.count} of ${c.total}`);
+          if (c.band !== "ok") for (const p of c.problems.slice(0, 3)) io.out(`             ${p.text}`);
+        }
+      }
+      return failed > 0 ? EXIT.failed : EXIT.ok;
     },
   },
   restore: {

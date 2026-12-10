@@ -170,6 +170,7 @@ describe("FEAT-016 on caid", () => {
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
+      ["health.get", {}], // covers: AC-050.7
       ["working.list", { include_archived: true }],
       ["working.archive", () => ({ id: remembered })],
       ["nodes.create", { type: "App", title: "Stub app" }],

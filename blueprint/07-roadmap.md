@@ -42,7 +42,7 @@ Each default applies until the product owner decides.
 | G2 | Versioning scheme and release cadence | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the health checks behind `GET /health`, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
 
 ## Phases
 
@@ -85,7 +85,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
-- [ ] Email replay on the real vault (D43, FEAT-032)
+- [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
 
 ### Phase 3 — Studio v1
@@ -98,6 +98,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
+- [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
 - [ ] Graph explorer (D29)
@@ -111,12 +112,14 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Jira (Q2, A7), Confluence links, org chart import
 - [ ] Source link integrity and connector status in the Studio
 - [ ] Automation runner with dry-run and the first automations
+- [ ] Daily promotion-candidate pass
+- [ ] Git hooks for the change check and the pre-commit validation
 - [ ] Exit gate
 
 ### Phase 5 — Portability proof
 
 - [ ] Second fictional workspace end to end
-- [ ] Adapters for a second agent
+- [ ] Agent adapters from `cai sync-agents`, for two agents
 - [ ] Versioning and release cadence (G2)
 - [ ] Exit gate
 
@@ -149,6 +152,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 Newest first. One line per milestone.
 
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
+- **Dec 9, 2026.** FEAT-050 built: the 21 health checks of 01 run in caid, with `health.thresholds`, `health.weights`, domain cuts and a 30-day trend.
 - **Dec 9, 2026.** Studio backend routes: working list and archive, node create and retire, folder graduation, saved viewpoints and the gap query (D51) are live in caid and wired to their views.
 - **Dec 9, 2026.** FEAT-049 built: extracted items from a meeting note or email are routed to the core, the working layer or the review queue.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.

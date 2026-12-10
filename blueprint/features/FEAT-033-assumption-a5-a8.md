@@ -29,7 +29,7 @@ Outcome: the record says whether A5 holds. A one-shot ingest applies `ranking.*`
 
 - A change to a default number.
 - The email replay and any real vault.
-- `confidence.ambiguity_margin` and `health.thresholds.*`. No engine code reads them yet.
+- `confidence.ambiguity_margin`. No engine code reads it yet. (`health.thresholds.*` is read since FEAT-050.)
 - Edits to 07. The integrator pastes the status sentences.
 
 ## Acceptance criteria
