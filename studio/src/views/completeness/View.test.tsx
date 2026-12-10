@@ -127,7 +127,7 @@ describe("Completeness view", () => {
 
   it("shows to build, retirement candidates, and an Unchanged row", () => {
     // covers: AC-044.10
-    render(<View />);
+    render(<View connection="offline" />);
     fireEvent.click(screen.getByRole("button", { name: "Gap" }));
     expect(screen.getByRole("heading", { name: "Unchanged" })).toBeTruthy();
     expect(screen.getByText("41 baseline elements stay unchanged.")).toBeTruthy();
@@ -209,9 +209,27 @@ describe("Completeness view", () => {
 
   it("notes realization candidates for review", () => {
     // covers: AC-044.17
-    render(<View />);
+    render(<View connection="offline" />);
     fireEvent.click(screen.getByRole("button", { name: "Gap" }));
     fireEvent.click(screen.getByRole("button", { name: "Propose realization candidates" }));
     expect(screen.getByRole("status").textContent).toContain("Realization candidates are noted for review.");
+  });
+
+  it("reads the Gap lens from the gap named query when caid answers", async () => {
+    // covers: AC-044.10
+    const call = vi.fn(async () => ({
+      rows: [
+        { id: "APP-00000001-0001", title: "New booking", type: "App", domain: "systems", gap: "to-build" },
+        { id: "APP-00000002-0002", title: "Legacy booking", type: "App", domain: "systems", gap: "retirement-candidate" },
+        { id: "PLT-00000003-0003", title: "Cloud", type: "Platform", domain: "systems", gap: "unchanged" },
+      ],
+    }));
+    render(<View connection="live" call={call} />);
+    fireEvent.click(screen.getByRole("button", { name: "Gap" }));
+    expect(await screen.findByText("1 baseline elements stay unchanged.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "To be built (1)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Retirement candidates (1)" })).toBeTruthy();
+    expect(screen.getByText("New booking")).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("POST", "/graph/query", { name: "gap", params: {} });
   });
 });

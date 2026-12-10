@@ -67,6 +67,8 @@ export interface ViewpointBundle {
   catalog: CatalogEntry[];
   measurePresets: string[];
   viewpoints: Viewpoint[];
+  /** True when the bundle came from caid; saves and deletes then write the file. */
+  live?: boolean;
 }
 
 export interface ScopeRow {

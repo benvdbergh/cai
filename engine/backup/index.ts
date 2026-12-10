@@ -62,7 +62,7 @@ function realPath(path: string): string {
   return parent === abs ? abs : join(realPath(parent), basename(abs));
 }
 
-const NAME = /^graph-(\d{8}T\d{6}Z)-(daily|manual)(-\d+)?$/;
+const NAME = /^graph-(\d{8}T\d{6}Z)-(daily|manual|migration)(-\d+)?$/;
 
 function stamp(d: Date): string {
   return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -140,6 +140,19 @@ async function backupNow(store: Store, settings: BackupSettings, trigger: Backup
   renameSync(partial, path);
   pruneBackups(settings);
   return { name, path, created_at: m.created_at, trigger, nodes: m.nodes, edges: m.edges, chunks: m.chunks };
+}
+
+/**
+ * A new folder in `settings.dir` for the backup a schema migration takes first. Pruning keeps
+ * these, like manual backups. Restoring one needs the model it was taken with.
+ */
+export function migrationBackupDir(settings: BackupSettings, now = new Date()): string {
+  mkdirSync(settings.dir, { recursive: true });
+  const ignore = join(settings.dir, ".gitignore");
+  if (!existsSync(ignore)) writeFileSync(ignore, "# Graph backups (FEAT-009) stay out of the workspace's Git history.\n*\n");
+  let name = `graph-${stamp(now)}-migration`;
+  for (let i = 2; existsSync(join(settings.dir, name)) || existsSync(join(settings.dir, `${name}.partial`)); i++) name = `graph-${stamp(now)}-migration-${i}`;
+  return join(settings.dir, name);
 }
 
 /** Find a backup by folder name in `settings.dir` or by path; the newest when `which` is omitted. */

@@ -67,7 +67,8 @@ describe("FEAT-016 schemas and registry", () => {
 // ---- On LadybugDB ----------------------------------------------------------------------------
 
 const DIM = 4;
-const STORE = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+// Ingest, extract and a bulk review decision run out of a 64 MB pool, the same limit the backup tests hit.
+const STORE = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
 const temps: string[] = [];
 const running: Caid[] = [];
 afterEach(async () => {
@@ -130,6 +131,7 @@ describe("FEAT-016 on caid", () => {
     const git = (args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
     mkdirSync(join(dir, "vault", "systems"), { recursive: true });
     writeFileSync(join(dir, "vault", "systems", "ticketing.md"), "---\ntitle: Ticketing portal\nnote_kind: entity\nstatus: active\nsummary: Ticketing\nentity_id: AP-1\n---\n\n# Ticketing portal\n");
+    writeFileSync(join(dir, "vault", "systems", "sync.md"), "# Sync\n\n## Follow-ups\n\n- [ ] Renew the ticketing licence.\n\nEntity: [[Ticketing portal]]\n");
     writeFileSync(join(dir, ".gitignore"), ".state/\n");
     git(["init", "-q", "-b", "main"]);
     git(["config", "user.name", "Api Tester"]);
@@ -141,7 +143,9 @@ describe("FEAT-016 on caid", () => {
     const preview = await client.call(operation("model.propose"), {});
     expect([preview.status, validate(operation("model.propose").response, preview.body)]).toEqual([200, []]);
     const proposalId = (preview.body as { id: string }).id;
-    const calls: [string, Record<string, unknown>][] = [
+    // Args may be computed from an earlier answer: working.archive takes the item remember created.
+    let remembered = "";
+    const calls: [string, Record<string, unknown> | (() => Record<string, unknown>)][] = [
       ["workspace.get", {}],
       ["model.get", {}],
       ["search", { text: "ticketing", include_working: true }],
@@ -162,16 +166,30 @@ describe("FEAT-016 on caid", () => {
       ["ingest.revert", { id: batch.id }],
       ["ingest.items.list", {}],
       ["ingest.items.paste", { text: "Sort this note.\n" }],
+      ["ingest.extract", { path: "systems/sync.md" }],
       ["review.list", {}],
       ["review.decide", { id: "bulk", decision: "confirm", min_confidence: 0.99 }],
       ["notifications.list", {}],
+      ["working.list", { include_archived: true }],
+      ["working.archive", () => ({ id: remembered })],
+      ["nodes.create", { type: "App", title: "Stub app" }],
+      ["nodes.retire", { id: "AP-9", status: "archived" }],
+      ["graph.query", { name: "gap", params: {} }],
+      ["ingest.folders.graduate", { folder: "empty-folder", dry_run: false }],
+      ["viewpoints.save", { id: "apps", viewpoint: { title: "Apps", scope: { domains: ["systems"], types: ["App"] }, layout: "list" } }],
+      ["viewpoints.list", {}],
+      ["viewpoints.get", { id: "apps" }],
+      ["viewpoints.run", { id: "apps" }],
+      ["viewpoints.delete", { id: "apps" }],
       ["model.propose", {}],
       ["model.apply", { id: proposalId }],
     ];
     expect([...new Set(calls.map((c) => c[0]))].sort()).toEqual(OPERATIONS.map((o) => o.id).sort());
-    for (const [id, args] of calls) {
+    for (const [id, given] of calls) {
       const op = operation(id);
-      const reply = await client.call(op, args);
+      const reply = await client.call(op, typeof given === "function" ? given() : given);
+      const created = (reply.body as { node_id?: unknown; outcome?: unknown } | undefined) ?? {};
+      if (id === "working.remember" && created.outcome === "created" && typeof created.node_id === "string") remembered = created.node_id;
       expect([id, reply.status]).toEqual([id, 200]);
       expect([id, validate(op.response, reply.body)]).toEqual([id, []]);
     }

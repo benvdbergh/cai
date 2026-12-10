@@ -481,3 +481,42 @@ export async function folderFindings(store: Store, workspaceDir: string): Promis
   }
   return findings.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
+
+/** What graduating or un-graduating `folder` would change in `validation.enforced_folders`. Nothing is written. */
+export async function graduationPreview(
+  store: Store,
+  workspaceDir: string,
+  folder: string,
+  undo = false,
+): Promise<{ folder: string; before: string[]; after: string[]; coverage: number | null }> {
+  const norm = assertFolder(folder);
+  const before = readEnforcedFolderSetting(workspaceDir).sort();
+  if (undo) return { folder: norm, before, after: before.filter((f) => f !== norm), coverage: null };
+  const settings = readSettings(workspaceDir);
+  if (outOfScopeFolder(norm, settings.excluded)) throw new FolderEnforcementError(`Folder ${JSON.stringify(norm)} is out of scope. It cannot graduate.`);
+  const coverage = await folderCoverage(store, workspaceDir, norm);
+  if (!coverage.meets_target && !before.includes(norm)) {
+    throw new FolderEnforcementError(`Folder ${JSON.stringify(norm)} coverage is ${coverage.coverage}, below ingest.coverage_target ${settings.target}.`);
+  }
+  return { folder: norm, before, after: [...new Set([...before, norm])].sort(), coverage: coverage.coverage };
+}
+
+/** Undo a graduation (01 · Show the change before writing it): drop the folder from the setting and the state file. */
+export function ungraduateFolder(workspaceDir: string, folder: string): { folder: string; removed: boolean } {
+  const norm = assertFolder(folder);
+  const records = readEnforcedFolders(workspaceDir);
+  const setting = readEnforcedFolderSetting(workspaceDir);
+  const removed = records.some((r) => r.folder === norm) || setting.includes(norm);
+  if (!removed) return { folder: norm, removed };
+  const jsonFile = enforcedFoldersPath(workspaceDir);
+  const previous = existsSync(jsonFile) ? readFileSync(jsonFile, "utf8") : undefined;
+  writeEnforced(workspaceDir, records.filter((r) => r.folder !== norm));
+  try {
+    writeEnforcedFolderSetting(workspaceDir, setting.filter((f) => f !== norm));
+  } catch (e) {
+    if (previous === undefined) rmSync(jsonFile, { force: true });
+    else writeFileSync(jsonFile, previous);
+    throw e;
+  }
+  return { folder: norm, removed };
+}

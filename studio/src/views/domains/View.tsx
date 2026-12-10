@@ -337,7 +337,41 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       return;
     }
     if (source === "live") {
-      showNotice(`${NO_ROUTE} No create route exists.`);
+      const run = call ?? browserCall;
+      const parent = nodes.find((node) => node.id === addParent);
+      run("POST", "/nodes", { type: type.name, title })
+        .then(async (result) => {
+          const id = typeof (result as { node_id?: unknown })?.node_id === "string" ? (result as { node_id: string }).node_id : "";
+          if (id === "") {
+            showNotice((result as { status?: unknown })?.status === "queued" ? "The create is queued." : "caid did not return a node ID.");
+            return;
+          }
+          if (parent && domain.hierarchy !== "") {
+            await run("PUT", `/nodes/${encodeURIComponent(id)}/edges`, { edges: [{ type: domain.hierarchy, to: parent.id, confidence: 1 }] });
+          }
+          const folder = parent ? folderUnder(parent, title) : `${domain.root.replace(/\/$/, "")}/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+          setBundle((currentBundle) => ({
+            ...currentBundle,
+            nodes: currentBundle.nodes.concat({
+              id,
+              domain: domain.id,
+              title,
+              type: type.name,
+              label: type.label,
+              parentId: parent?.id ?? "",
+              state: "baseline",
+              folder: "",
+              expectedFolder: folder,
+              body: [],
+              retired: false,
+            }),
+          }));
+          setSelected(id);
+          setAddTitle("");
+          setPanel("none");
+          showNotice(`Created ${id}.`);
+        })
+        .catch((error: unknown) => showNotice(errorText(error)));
       return;
     }
     const id = nextCoreId(type.prefix || "ENT", new Set(bundle.nodes.map((node) => node.id)));
@@ -374,12 +408,29 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       showNotice("Choose a new parent.");
       return;
     }
-    if (source === "live") {
-      showNotice(`${NO_ROUTE} No move route exists.`);
-      return;
-    }
     const parent = nodes.find((node) => node.id === moveParent);
     if (!parent) return;
+    if (source === "live") {
+      if (domain.hierarchy === "") {
+        showNotice("This domain has no hierarchy relation.");
+        return;
+      }
+      const run = call ?? browserCall;
+      const state = current.state === "target" ? "target" : "baseline";
+      const moved = current;
+      run("PUT", `/nodes/${encodeURIComponent(moved.id)}/edges`, { edges: [{ type: domain.hierarchy, to: parent.id, confidence: 1, state }] })
+        .then(() => {
+          const expectedFolder = folderUnder(parent, moved.title);
+          setBundle((currentBundle) => ({
+            ...currentBundle,
+            nodes: currentBundle.nodes.map((node) => (node.id === moved.id ? { ...node, parentId: parent.id, expectedFolder } : node)),
+          }));
+          setPanel("none");
+          showNotice("The hierarchy edge now points at the new parent.");
+        })
+        .catch((error: unknown) => showNotice(errorText(error)));
+      return;
+    }
     const expectedFolder = folderUnder(parent, current.title);
     setBundle({
       ...bundle,
@@ -408,7 +459,21 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
       return;
     }
     if (source === "live") {
-      showNotice(`${NO_ROUTE} No delete route exists.`);
+      const run = call ?? browserCall;
+      const retiring = current;
+      run("POST", `/nodes/${encodeURIComponent(retiring.id)}/retire`, {})
+        .then((result) => {
+          if ((result as { status?: unknown })?.status === "queued") {
+            showNotice("The retire is queued.");
+            return;
+          }
+          setBundle((currentBundle) => ({
+            ...currentBundle,
+            nodes: currentBundle.nodes.map((node) => (node.id === retiring.id ? { ...node, retired: true } : node)),
+          }));
+          showNotice(`Retired ${retiring.id}: status deprecated, edges closed.`);
+        })
+        .catch((error: unknown) => showNotice(errorText(error)));
       return;
     }
     setBundle({
@@ -421,7 +486,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   function onHardDelete(): void {
     if (!current) return;
     if (source === "live") {
-      showNotice(`${NO_ROUTE} No delete route exists.`);
+      showNotice(`${NO_ROUTE} Hard delete has no route yet; retire the entity instead.`);
       setPanel("none");
       return;
     }

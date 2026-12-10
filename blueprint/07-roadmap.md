@@ -42,7 +42,7 @@ Each default applies until the product owner decides.
 | G2 | Versioning scheme and release cadence | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node create, update and delete, note rename and move, the health checks behind `GET /health`, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the health checks behind `GET /health`, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
 
 ## Phases
 
@@ -81,6 +81,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [x] Entry: first model reviewed (D48)
 - [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
+- [x] Applying a model change migrates the live database (FEAT-022)
+- [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [ ] Verify A5 and tune defaults on the real vault (A8)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
@@ -148,6 +150,8 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 9, 2026.** Studio backend routes: working list and archive, node create and retire, folder graduation, saved viewpoints and the gap query (D51) are live in caid and wired to their views.
+- **Dec 9, 2026.** FEAT-049 built: extracted items from a meeting note or email are routed to the core, the working layer or the review queue.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.
 - **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (DEV-003); sidebar is a webview; Review queue and Notifications are live.
 - **Nov 28, 2026.** FEAT-048 approved: a trusted window starts caid.
@@ -210,3 +214,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D47 | No engine hygiene health check for now |
 | D48 | The first model review gates Phase 2, not Phase 1 |
 | D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 |
+| D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |

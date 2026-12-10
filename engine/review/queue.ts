@@ -99,12 +99,13 @@ function queueEdge(edge: StoredEdge, trusted: number): boolean {
 }
 
 /** A live working node still shows a promotion after rejection only when evidence has grown. */
-function promotionVisible(node: StoredNode, settings: GraphSettings): { type: string; confidence: number } | undefined {
+function promotionVisible(node: StoredNode, settings: GraphSettings): { type: string; confidence: number; state?: "target" } | undefined {
   const raw = node.props.promotion_proposal;
   if (!isObject(raw) || typeof raw.type !== "string" || raw.type === "" || typeof raw.confidence !== "number") return undefined;
   const rejectedAt = node.props.promotion_rejected_evidence;
   if (typeof rejectedAt === "number" && node.evidence.length < rejectedAt + settings.minEvidence) return undefined;
-  return { type: raw.type, confidence: raw.confidence };
+  // An extracted planned item is proposed as a target element (01 · Where extracted content goes).
+  return { type: raw.type, confidence: raw.confidence, ...(raw.state === "target" ? { state: "target" as const } : {}) };
 }
 
 /** A merge item is the stored proposal object. A null proposal is not an item. */
@@ -270,7 +271,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           cross_domain: false,
           title: node.title,
           path: null,
-          proposal: { type: promotion.type, confidence: promotion.confidence },
+          proposal: { type: promotion.type, confidence: promotion.confidence, ...(promotion.state ? { state: promotion.state } : {}) },
         });
       }
       if (merge && (want === undefined || want === "merge")) {
@@ -354,7 +355,7 @@ async function confirmItem(store: Store, model: ModelLoadResult, settings: Graph
     if (!proposal || typeof proposal.type !== "string" || typeof proposal.confidence !== "number") {
       throw new ReviewError("conflict", `Promotion "${item.id}" has no stored type and confidence.`);
     }
-    await promote(store, model, settings, { id: item.target_id, type: proposal.type, confidence: proposal.confidence });
+    await promote(store, model, settings, { id: item.target_id, type: proposal.type, confidence: proposal.confidence, ...(proposal.state === "target" ? { state: "target" as const } : {}) });
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
   }
   if (item.kind === "merge") {

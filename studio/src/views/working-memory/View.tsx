@@ -9,6 +9,7 @@ import {
   errorText,
   readPromote,
   readRemember,
+  readWorkingList,
   type CaidCall,
 } from "./caid.ts";
 import {
@@ -23,8 +24,6 @@ import {
 export const AUTONOMY_LEVELS = ["auto", "notify", "propose", "blocked"] as const;
 export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
 
-/** No route lists the working layer (FEAT-040). A live list holds only what this session added. */
-const SESSION_ONLY = "The list shows only items added in this session.";
 
 const CORE_ID = /^[A-Za-z][A-Za-z0-9]*-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}$/;
 
@@ -33,13 +32,14 @@ export interface ViewProps {
   call?: CaidCall;
   /** `offline` skips the probe. Tests use `live` with a caller. */
   connection?: ConnectionMode;
-  /** Configured level for promotion. The default is propose. */
+  /** Level for promotion when caid is down. A live view shows the level `GET /working` returns. */
   promoteLevel?: string;
 }
 
 interface WorkingData {
   items: WorkingItem[];
   edges: WorkingEdge[];
+  level?: string;
 }
 
 interface Draft {
@@ -60,12 +60,8 @@ function priorityTone(priority: number | null): "ok" | "warn" {
 }
 
 export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
-  const level = autonomyLevel(promoteLevel);
   const fixture = useMemo<WorkingData>(() => ({ items: fixtureItems(), edges: fixtureEdges() }), []);
-  const loadWorkspace = useCallback(async (run: CaidCall): Promise<WorkingData> => {
-    await run("GET", "/workspace");
-    return { items: [], edges: [] };
-  }, []);
+  const loadWorkspace = useCallback(async (run: CaidCall): Promise<WorkingData> => readWorkingList(await run("GET", "/working")), []);
   const loaded = useCaidLoad<WorkingData>({
     connection,
     call,
@@ -91,6 +87,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
     setEdges(loaded.data.edges);
   }, [loaded.data, loaded.source, loaded.status]);
 
+  const level = autonomyLevel(loaded.source === "live" ? loaded.data?.level : promoteLevel);
   const ranked = rankItems(items);
 
   async function onAdd() {
@@ -259,9 +256,17 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
     }
   }
 
-  function onArchive(item: WorkingItem) {
+  async function onArchive(item: WorkingItem) {
     if (loaded.source === "live") {
-      setNotice("Archive has no route in the operation registry. This item stays in the list.");
+      const run = call ?? browserCall;
+      try {
+        await run("POST", `/working/${encodeURIComponent(item.id)}/archive`, {});
+      } catch (error) {
+        setNotice(errorText(error));
+        return;
+      }
+      setItems((current) => current.filter((row) => row.id !== item.id));
+      setNotice("Archived the item. Its edges stay; nothing in the core changes.");
       return;
     }
     setItems((current) => current.filter((row) => row.id !== item.id));
@@ -285,9 +290,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
           </p>
           {loaded.source === "fixture" ? <OfflineFixtureNotice /> : null}
           {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
-          {loaded.source === "live" && items.length > 0 ? <p className="cai-muted">{SESSION_ONLY}</p> : null}
           {loaded.source === "live" && items.length === 0 ? (
-            <EmptyState title="No working items." detail={`${SESSION_ONLY} Add an item to record free-form knowledge.`} />
+            <EmptyState title="No working items." detail="Add an item to record free-form knowledge." />
           ) : (
             <div className="work-scroll">
               <table className="cai-list">
@@ -349,7 +353,7 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
                             >
                               Merge
                             </button>
-                            <button type="button" className="cai-button" onClick={() => onArchive(item)}>
+                            <button type="button" className="cai-button" onClick={() => void onArchive(item)}>
                               Archive
                             </button>
                           </Toolbar>

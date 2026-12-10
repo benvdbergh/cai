@@ -283,4 +283,31 @@ describe("caid service skeleton (FEAT-005)", () => {
     writeFileSync(join(dir, "workspace.yaml"), "name: x\nautonomy:\n  external.write: auto\n");
     await expect(startCaid(dir, { port: 0, store: STORE })).rejects.toMatchObject({ step: "workspace", message: expect.stringMatching(/external\.write is blocked in v1/) });
   });
+
+  it("AC-022.11, AC-022.13: an applied model change migrates the live database, and a changed model migrates on start", async () => {
+    // covers: AC-022.11, AC-022.13
+    const dir = fixtureWorkspace();
+    mkdirSync(join(dir, "vault"));
+    const options = { port: 0, store: STORE, dailyBackups: false, dailyPriority: false, ingestOnStart: false };
+    let caid = await startCaid(dir, options);
+    running.push(caid);
+    const json = { "content-type": "application/json" };
+    const relation = { type: "SERVES", from: ["FerryRoute"], to: ["FerryGoal"], cardinality: "many", vocabulary: "association" };
+    const proposed = await call(caid, "POST", "/model/propose", { body: JSON.stringify({ relation }), headers: json });
+    expect(proposed.status).toBe(200);
+    const applied = await call(caid, "POST", "/model/apply", { body: JSON.stringify({ id: proposed.body.id }), headers: json });
+    expect(applied.status).toBe(200);
+    expect(applied.body.migration).toMatchObject({ added_tables: ["SERVES"], removed_tables: [], backup: expect.stringContaining("-migration") });
+    expect(existsSync(join(applied.body.migration.backup, "manifest.json"))).toBe(true);
+    // caid serves the new model without a restart.
+    expect((await call(caid, "GET", "/model")).body.relations.map((r: { type: string }) => r.type)).toContain("SERVES");
+
+    // A model file changed while caid was stopped migrates the database when caid starts.
+    await caid.stop();
+    const types = readFileSync(join(dir, "model", "types.yaml"), "utf8");
+    writeFileSync(join(dir, "model", "types.yaml"), `${types.trimEnd()}\n- name: FerryDock\n  prefix: FD\n  domain: ${/domain: (\S+)/.exec(types)![1]}\n  label: Dock\n`);
+    caid = await startCaid(dir, options);
+    running.push(caid);
+    expect((await call(caid, "GET", "/model")).body.types.map((t: { name: string }) => t.name)).toContain("FerryDock");
+  });
 });
