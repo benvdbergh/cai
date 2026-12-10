@@ -67,7 +67,8 @@ describe("FEAT-016 schemas and registry", () => {
 // ---- On LadybugDB ----------------------------------------------------------------------------
 
 const DIM = 4;
-const STORE = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
+// Ingest, extract and a bulk review decision run out of a 64 MB pool, the same limit the backup tests hit.
+const STORE = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
 const temps: string[] = [];
 const running: Caid[] = [];
 afterEach(async () => {
