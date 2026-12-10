@@ -15,6 +15,8 @@ export {
   readEnforcedFolderSetting,
   type GraduatedFolder,
   graduateFolder,
+  graduationPreview,
+  ungraduateFolder,
   meetsCoverageTarget,
   readCoverageTarget,
   readEnforcedFolders,

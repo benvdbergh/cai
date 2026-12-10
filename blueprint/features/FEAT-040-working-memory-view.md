@@ -25,11 +25,13 @@ The user can add an item, promote an item, or merge an item.
 **In:**
 
 - The Working memory screen.
-- The autonomy level for promotion in the header.
+- The autonomy level for promotion in the header, from `GET /working`.
 - The level is `auto`, `notify`, `propose`, or `blocked`.
 - Working nodes with rank, priority, evidence, last seen, and use count.
 - Working edges with a free-text relation.
+- The list from `GET /working`.
 - Add item with `POST /working`.
+- Archive with `POST /working/{id}/archive`.
 - Promote and merge with `POST /working/{id}/promote`.
 - Fixture rows when caid is down.
 - A preference as a working node with the label `preference`.
@@ -37,12 +39,9 @@ The user can add an item, promote an item, or merge an item.
 
 **Out:**
 
-- A new caid route.
 - A pinned file for preferences.
 - A change to FEAT-012.
-- `GET /settings`. The operation registry has no settings route.
-- A route that lists every working node. The registry has no such route.
-- Archive through `PATCH /nodes/{id}`. The registry has no such route.
+- `GET /settings`. The promotion level comes with the list.
 - Automatic expiry of a working item.
 
 ## Acceptance criteria
@@ -60,13 +59,12 @@ The user can add an item, promote an item, or merge an item.
 - AC-040.11: Given a failed call while caid is up, when the view opens, then it shows ErrorState.
 - AC-040.12: Given caid is up and no items, when the view opens, then it shows EmptyState.
 - AC-040.13: Given the unused preference, when the user archives another item, then the preference stays.
-- AC-040.14: Given caid is up, when the user chooses Archive, then the item stays and the view sends no archive request.
+- AC-040.14: Given caid is up, when the user chooses Archive, then the view calls `POST /working/{id}/archive` and the item leaves the list.
 
 ## Open questions
 
 Proposed defaults, used by the view unless the product owner decides otherwise:
 
-- The header shows `propose`. `GET /settings` is not in the operation registry.
-- A live view shows items added in the session. No route lists the working layer.
-- Archive leaves a live item in the list. No route archives a working node.
+- With caid down, the header shows `propose`.
+- Archived items leave the list; `include_archived` brings them back. Nothing expires.
 - The Studio host forwards each call to the session in `.state/caid.json`. The preview still calls `127.0.0.1:7421` when no host is present.

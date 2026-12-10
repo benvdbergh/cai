@@ -9,19 +9,20 @@ import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
-import { type BackupSettings, CHECK_MS, DAY_MS, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { type BackupSettings, CHECK_MS, DAY_MS, migrationBackupDir, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
 import { readVaultConfig, VaultError } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { gap, GapError, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
 import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
-import { openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
+import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
+import { studioHandlers, viewpointHandlers } from "./routes-studio.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
 import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
@@ -442,7 +443,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     throw new CaidStartError("workspace", (e as Error).message);
   }
 
-  const model = loadModel(dir);
+  let model = loadModel(dir);
   if (!model.valid) {
     const first = model.findings.find((f) => f.severity === "error");
     throw new CaidStartError("model", `The model is invalid: ${first ? `${first.file}: ${first.message}` : "see the model findings."}`);
@@ -450,7 +451,15 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
 
   let store: Store;
   try {
-    store = await openStore(dir, model, { dimensions: config.embedding.dimensions, ...options.store });
+    // 04 · Schema follows the model: model files changed while caid was stopped migrate the database, after a backup.
+    store = await openStore(dir, model, {
+      dimensions: config.embedding.dimensions,
+      migrate: {
+        backupDir: () => migrationBackupDir(backups),
+        onMigrated: (r) => console.error(`caid: migrated the graph database to the current model; the backup before it is ${r.backup}.`),
+      },
+      ...options.store,
+    });
   } catch (e) {
     throw new CaidStartError("store", (e as Error).message);
   }
@@ -502,14 +511,38 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
 
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
   const workspaceDoc = parse(readFileSync(join(dir, "workspace.yaml"), "utf8"));
+  // 04 · Schema follows the model: after an applied model change, migrate the live database and
+  // rebuild the handlers on the new model. It waits for a running ingest, and ingest waits for it.
+  const migrate = async (): Promise<MigrationReport | undefined> => {
+    const next = loadModel(dir);
+    if (!next.valid) {
+      const first = next.findings.find((f) => f.severity === "error");
+      throw new Error(`The model is invalid: ${first ? `${first.file}: ${first.message}` : "see the model findings."}`);
+    }
+    const nextCatalog = prepareQueries(next);
+    const run = ingestQueue.then(() => store.migrate(next, { backupDir: migrationBackupDir(backups) }));
+    ingestQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    const report = await run;
+    model = next;
+    catalog = nextCatalog;
+    routes = buildRoutes();
+    return report;
+  };
+
   // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
-  const handlers: Record<string, Route> = {
+  const makeHandlers = (): Record<string, Route> => ({
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store, autonomy }),
+    ...studioHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
       autonomy,
       store,
+      migrate,
       nodesOfType: async (type) => {
         const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' AND n.type = $type RETURN n.id AS id", { type });
         return rows.map((row) => String(row.id));
@@ -517,7 +550,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     }),
     ...feat023Handlers({ workspace: dir, model, store, autonomy }),
     ...ingestBatchHandlers({ workspaceDir: dir }),
-    ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate }),
     ...inboxHandlers({
       workspaceDir: dir,
       workspace: workspaceDoc,
@@ -568,15 +601,28 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     "graph.query": async ({ body }) => {
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
       if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))));
+      // FEAT-011: the baseline-versus-target gap (03 · Baseline and target).
+      if (body.name === "gap") {
+        try {
+          return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
+        } catch (e) {
+          if (e instanceof GapError) throw new ApiError("bad-param", e.message);
+          throw e;
+        }
+      }
       return capRows(await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>));
     },
-  };
-  let requestStop: (() => Promise<void>) | undefined;
-  const routes = OPERATIONS.map((op) => {
-    const fn = handlers[op.id];
-    if (!fn) throw new Error(`caid has no handler for operation ${op.id}.`);
-    return { op, fn: gateOperation(op, fn, autonomy) };
   });
+  let requestStop: (() => Promise<void>) | undefined;
+  const buildRoutes = () => {
+    const handlers = makeHandlers();
+    return OPERATIONS.map((op) => {
+      const fn = handlers[op.id];
+      if (!fn) throw new Error(`caid has no handler for operation ${op.id}.`);
+      return { op, fn: gateOperation(op, fn, autonomy) };
+    });
+  };
+  let routes = buildRoutes();
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
@@ -627,6 +673,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
           return send(res, err.status, err.body());
         }
       }
+      // The answer stays generic; the cause goes to caid's own stderr so it can be diagnosed.
+      console.error(`caid: ${req.method} ${req.url ?? ""} failed: ${(e as Error)?.stack ?? String(e)}`);
       send(res, 500, new ApiError("internal", "caid could not complete the request.").body());
     }
   };

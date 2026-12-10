@@ -1,5 +1,6 @@
-import { useState, type ReactElement } from "react";
-import { openNodeNote, openVaultNote } from "../../caid/browser.ts";
+import { useCallback, useState, type ReactElement } from "react";
+import { openNodeNote, openVaultNote, type CaidCall } from "../../caid/browser.ts";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { Card, DiffBlock, Notice, Page, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { FIXTURE } from "./fixture.ts";
@@ -28,7 +29,36 @@ export type ViewProps = {
   status?: "ready" | "loading" | "error";
   onRetry?: () => void;
   onJump?: (target: JumpTarget) => void;
+  /** A caller for tests. The extension host forwards the call when this is omitted. */
+  call?: CaidCall;
+  /** How the Gap lens reaches caid: `offline` keeps the fixture; the default probes caid. */
+  connection?: ConnectionMode;
 };
+
+type GapData = Pick<CompletenessReport, "toBuild" | "retire" | "unchanged" | "unchangedCount">;
+
+/** Map the `gap` named query rows (FEAT-011; 03 · Baseline and target) to the Gap lens. */
+export function gapFromRows(value: unknown): GapData {
+  const rows = Array.isArray((value as { rows?: unknown })?.rows) ? ((value as { rows: unknown[] }).rows) : [];
+  const data: GapData = { toBuild: [], retire: [], unchanged: [], unchangedCount: 0 };
+  for (const raw of rows) {
+    const row = raw as Record<string, unknown>;
+    if (typeof row.id !== "string") continue;
+    const item: GapItem = {
+      id: row.id,
+      title: typeof row.title === "string" ? row.title : row.id,
+      type: typeof row.type === "string" ? row.type : "",
+      domainId: typeof row.domain === "string" ? row.domain : "",
+      state: row.gap === "to-build" ? "target" : "baseline",
+      note: row.gap === "to-build" ? "Target element, not yet realized." : "No target-state edge carries it forward.",
+    };
+    if (row.gap === "to-build") data.toBuild.push(item);
+    else if (row.gap === "retirement-candidate") data.retire.push(item);
+    else if (row.gap === "unchanged") data.unchanged.push({ id: item.id, title: item.title });
+  }
+  data.unchangedCount = data.unchanged.length;
+  return data;
+}
 
 type Lens = "type" | "grouped" | "matrix" | "slice" | "gap";
 
@@ -122,6 +152,8 @@ export function View({
   status = "ready",
   onRetry,
   onJump,
+  call,
+  connection = "probe",
 }: ViewProps = {}): ReactElement {
   if (status === "loading") {
     return <LoadingState label="Loading completeness" />;
@@ -144,7 +176,7 @@ export function View({
       />
     );
   }
-  return <Screen report={data} domainId={domainId} onJump={onJump} isSample={report === undefined} />;
+  return <Screen report={data} domainId={domainId} onJump={onJump} isSample={report === undefined} call={call} connection={connection} />;
 }
 
 export default View;
@@ -154,6 +186,8 @@ function Screen(props: {
   domainId?: string;
   onJump?: (target: JumpTarget) => void;
   isSample: boolean;
+  call?: CaidCall;
+  connection: ConnectionMode;
 }): ReactElement {
   const { report, onJump } = props;
   const counts = headlines(report);
@@ -277,7 +311,7 @@ function Screen(props: {
         />
       ) : null}
       {lens === "gap" ? (
-        <GapLens report={report} proposed={proposed} onPropose={() => setProposed(true)} />
+        <LiveGapLens report={report} call={props.call} connection={props.connection} proposed={proposed} onPropose={() => setProposed(true)} />
       ) : null}
       </Page>
     </section>
@@ -932,6 +966,24 @@ function QuestionFunnel(props: {
   );
 }
 
+/** The Gap lens reads the `gap` named query when caid answers; otherwise the report's sample rows. */
+function LiveGapLens(props: {
+  report: CompletenessReport;
+  call?: CaidCall;
+  connection: ConnectionMode;
+  proposed: boolean;
+  onPropose: () => void;
+}): ReactElement {
+  const fixture: GapData = props.report;
+  const load = useCallback(async (run: CaidCall) => gapFromRows(await run("POST", "/graph/query", { name: "gap", params: {} })), []);
+  const loaded = useCaidLoad<GapData>({ connection: props.connection, call: props.call, load, fixture });
+  if (loaded.status === "loading") return <LoadingState label="Loading the gap" />;
+  if (loaded.status === "error") return <ErrorState title="The gap query failed." detail={loaded.detail} onRetry={loaded.reload} />;
+  return (
+    <GapLens report={{ ...props.report, ...loaded.data }} proposed={props.proposed} onPropose={props.onPropose} />
+  );
+}
+
 function GapLens(props: {
   report: CompletenessReport;
   proposed: boolean;
@@ -972,10 +1024,13 @@ function GapColumn(props: {
   items: readonly GapItem[];
   domains: readonly DomainRow[];
 }): ReactElement {
-  const groups = props.domains
-    .map((domain) => ({
-      domain,
-      items: props.items.filter((item) => item.domainId === domain.id),
+  // Known domains first, in model order; a live row from a domain the report does not list keeps its id.
+  const known = new Map(props.domains.map((domain) => [domain.id, domain]));
+  const ids = [...props.domains.map((domain) => domain.id), ...new Set(props.items.map((item) => item.domainId).filter((id) => !known.has(id)))];
+  const groups = ids
+    .map((id) => ({
+      domain: known.get(id) ?? ({ id, title: id || "No domain" } as DomainRow),
+      items: props.items.filter((item) => item.domainId === id),
     }))
     .filter((group) => group.items.length > 0);
   return (

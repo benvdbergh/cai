@@ -1,5 +1,7 @@
 // GraphStore and VectorStore (blueprint/04-architecture.md § Storage architecture; FEAT-003).
 // Code outside engine/store/ uses only these interfaces, never the database itself.
+import type { ModelLoadResult } from "../model/load.ts";
+import type { MigrationReport } from "./migrate.ts";
 
 export type NodeKind = "entity" | "note" | "source";
 export type Layer = "core" | "working";
@@ -271,7 +273,8 @@ export interface VectorStore {
   textChunks(text: string, options: { k: number }): Promise<TextMatch[]>;
 }
 
-export type BackupTrigger = "daily" | "manual";
+/** `migration` is the backup taken before a schema migration (04 · Schema follows the model). */
+export type BackupTrigger = "daily" | "manual" | "migration";
 
 /** One exported table, or one endpoint pair of a relationship table, in a graph backup (FEAT-009). */
 export interface BackupFile {
@@ -308,6 +311,13 @@ export interface Store {
    * table as Parquet, and `manifest.json` last. Runs between other store calls, so it is consistent.
    */
   backup(dir: string, trigger: BackupTrigger): Promise<BackupManifest>;
+  /**
+   * Migrate the open database to the schema of `model` (04 · Schema follows the model): back up,
+   * build the new schema, copy every row, swap the database in, and use `model` from then on.
+   * Refuses (StoreError "migration-refused") when data has no place in the new schema; the database
+   * and the store are then unchanged. Answers undefined when the schema is already the model's.
+   */
+  migrate(model: ModelLoadResult, options?: { backupDir?: string }): Promise<MigrationReport | undefined>;
   close(): Promise<void>;
 }
 
@@ -316,6 +326,7 @@ export type StoreErrorCode =
   | "schema-clash"
   | "locked"
   | "model-changed"
+  | "migration-refused"
   | "not-a-cai-database"
   | "bad-backup"
   | "extension"

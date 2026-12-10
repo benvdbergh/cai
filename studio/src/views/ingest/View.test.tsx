@@ -79,6 +79,10 @@ function responder(options: {
     if (method === "POST" && path === "/ingest/items") return { items: options.items ?? [] };
     if (method === "POST" && path.endsWith("/decide")) return { ignored: true };
     if (method === "POST" && path.endsWith("/revert")) return { batch: { id: "batch-0412", files: [], commit: null, createdAt: "2026-11-24" } };
+    if (method === "POST" && path === "/ingest/folders/graduate") {
+      const b = body as { folder: string; undo?: boolean };
+      return { folder: b.folder, diff: [`${b.undo ? "-" : "+"} validation.enforced_folders: ${b.folder}`] };
+    }
     if (method === "POST" && path === "/ingest/apply") {
       if (options.failApply) throw new Error("Apply failed.");
       return { dry_run: body && typeof body === "object" ? (body as { dry_run?: boolean }).dry_run : true, applied: true };
@@ -334,7 +338,7 @@ describe("Ingest view", () => {
     expect(call.mock.calls.some((entry) => String(entry[1]).includes("/decide"))).toBe(false);
   });
 
-  it("names no HTTP path and calls no graduate route", async () => {
+  it("graduates a folder at the coverage target with POST /ingest/folders/graduate", async () => {
     // covers: AC-035.15
     const { call } = renderLive({
       items: [liveItem()],
@@ -345,9 +349,17 @@ describe("Ingest view", () => {
     });
     await openBulk();
     fireEvent.click(screen.getByRole("button", { name: "Graduate" }));
-    expect(screen.getByText("No HTTP path graduates a folder.")).toBeTruthy();
-    expect(screen.queryByText(/\/ingest\/graduate/)).toBeNull();
-    expect(call.mock.calls.some((entry) => String(entry[1]).toLowerCase().includes("graduate"))).toBe(false);
+    const confirm = await screen.findByRole("button", { name: "Confirm graduate" });
+    // The first call is the dry run; nothing is written before Confirm.
+    expect(call.mock.calls.filter((entry) => entry[1] === "/ingest/folders/graduate").map((entry) => entry[2])).toEqual([{ folder: "03-Intelligence" }]);
+    expect(screen.getByRole("region", { name: "Graduation" }).textContent).toContain("+ validation.enforced_folders: 03-Intelligence");
+    fireEvent.click(confirm);
+    expect(await screen.findByText(/Graduated 03-Intelligence\./)).toBeTruthy();
+    expect(call.mock.calls.some((entry) => entry[1] === "/ingest/folders/graduate" && (entry[2] as { dry_run?: boolean }).dry_run === false)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Undo graduation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm undo" }));
+    expect(await screen.findByText(/Undid the graduation of 03-Intelligence\./)).toBeTruthy();
+    expect(call.mock.calls.some((entry) => entry[1] === "/ingest/folders/graduate" && (entry[2] as { undo?: boolean }).undo === true)).toBe(true);
   });
 
   it("uses American spelling on the fixture screen", async () => {

@@ -23,7 +23,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - Two modes: Inbox, and Bulk adoption.
 - Inbox fields from 02. The fields are domain, type, folder, link, confidence, front matter, extracted items, and evidence.
 - Inbox actions: apply one, apply selected, apply all trusted, edit placement, leave, ignore, add files, and paste text.
-- Bulk steps: scan, plan, apply, review, and graduate.
+- Bulk steps: scan, plan, apply, review, and graduate. Graduate calls `POST /ingest/folders/graduate` (FEAT-030).
 - A folder table with notes, linked, planned, in review, and coverage.
 - A folder grouping and a domain grouping.
 - A diff before apply, and revert for a batch.
@@ -33,11 +33,9 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 
 **Out:**
 
-- A new engine route.
 - A write before a visible diff.
 - Review decisions. The review queue view owns them.
-- A graduate route. FEAT-030 has no HTTP path.
-- An event subscription. The operation list has no event route.
+- An event subscription. Live refresh waits for the event stream, which comes later (07 · G5).
 - Prototype colors. The accent is the highlight variable.
 
 ## Acceptance criteria
@@ -56,7 +54,7 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - AC-035.12: Given mixed confidence, when the person applies all trusted, then the diff lists files at or above 0.70 and omits a file below 0.70.
 - AC-035.13: Given an inbox file, when the person edits placement, then domain, type, folder, and link change on screen before apply.
 - AC-035.14: Given an inbox file, when the person leaves it, then the file stays listed and decide is not called.
-- AC-035.15: Given a folder at the coverage target, when the person graduates it, then the view names no HTTP path and calls no graduate route.
+- AC-035.15: Given a folder at the coverage target, when the person graduates it, then the view shows the `validation.enforced_folders` diff from a dry run of `POST /ingest/folders/graduate`, writes only after Confirm, and offers Undo.
 - AC-035.16: Given the fixture screen, when its text is read, then the copy uses American spelling.
 - AC-035.17: Given live caid, when the person builds a plan, then the view calls `POST /ingest/plan` and reports that the plan wrote nothing.
 - AC-035.18: Given a folder preview, when the person previews the diff, then the view shows that folder diff and does not confirm a write.
@@ -67,9 +65,8 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - The apply body accepts a folder and `dry_run`. A single-file write needs a product decision.
 - The inbox payload has no front matter and no extracted items. The plan supplies front matter lines. Extracted items are fixture data.
 - No operation returns the autonomy level. The view shows the default propose.
-- No operation graduates a folder. FEAT-030 keeps graduation in the engine.
 - No operation stores Leave. The mark stays on screen.
 - The inbox payload has no note id. Ignore runs when a note id is present.
 - Q9 stays open. Revert is offered for every batch with no `revertedAt`.
-- No event route is registered. Refresh uses the load in step 1.
+- No event route is registered yet. Refresh uses the load in step 1.
 - 01 and 07 stay unchanged in this change.

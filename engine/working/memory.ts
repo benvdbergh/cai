@@ -362,3 +362,61 @@ export async function liveCoreEntity(store: Store, id: string): Promise<StoredNo
   if (!core || core.layer !== "core" || core.kind !== "entity" || core.status === "archived") throw new WorkingError("not-core", `Node "${id}" is not a live core entity.`);
   return core;
 }
+
+/** One working edge as the Working memory view lists it (FEAT-040). */
+export interface WorkingEdgeRow {
+  id: string;
+  from: string;
+  from_title: string;
+  to: string;
+  to_title: string;
+  /** The free-text relation phrase. */
+  relation: string;
+  confidence: number | null;
+  evidence: string[];
+}
+
+export interface WorkingList {
+  /** Live working nodes, highest priority first. */
+  items: StoredNode[];
+  /** Current working edges with a live working node at one end at least. */
+  edges: WorkingEdgeRow[];
+  truncated?: true;
+}
+
+/**
+ * The working layer by priority (FEAT-040; 02 · Working memory). Archived items are left out unless asked for.
+ * Never expires anything: an unused item stays listed (00 · Scope).
+ */
+export async function listWorking(store: Store, options: { limit?: number; include_archived?: boolean } = {}): Promise<WorkingList> {
+  const limit = options.limit ?? 200;
+  const all = await store.graph.findNodes({ layer: "working", kind: "entity", ...(options.include_archived ? {} : { excludeStatus: ["archived"] }) });
+  all.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1) || (b.last_seen ?? "").localeCompare(a.last_seen ?? "") || a.id.localeCompare(b.id));
+  const items = all.slice(0, limit);
+  const shown = new Set(items.map((n) => n.id));
+  const raw = (await store.graph.findEdges({ layer: "working", current: true, excludeStatus: ["rejected"] })).filter((e) => shown.has(e.from) || shown.has(e.to));
+  const ends = new Map((await store.graph.getNodes([...new Set(raw.flatMap((e) => [e.from, e.to]))])).map((n) => [n.id, n]));
+  const edges = raw
+    .map((e) => ({
+      id: e.id,
+      from: e.from,
+      from_title: ends.get(e.from)?.title ?? e.from,
+      to: e.to,
+      to_title: ends.get(e.to)?.title ?? e.to,
+      relation: e.type,
+      confidence: e.confidence ?? null,
+      evidence: e.evidence ?? [],
+    }))
+    .sort((a, b) => a.from.localeCompare(b.from) || a.relation.localeCompare(b.relation) || a.id.localeCompare(b.id));
+  return { items, edges, ...(all.length > limit ? { truncated: true as const } : {}) };
+}
+
+/**
+ * Archive a working item (03 · Layers: archived by the user, never expired). Its working edges stay;
+ * core never depends on working, so no core node or edge changes.
+ */
+export async function archiveWorking(store: Store, id: string): Promise<{ id: string; status: "archived" }> {
+  await workingNode(store, id);
+  await store.graph.updateNode(id, { status: "archived", props: { archived_at: new Date().toISOString() } });
+  return { id, status: "archived" };
+}

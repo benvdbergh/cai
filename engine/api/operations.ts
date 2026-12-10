@@ -13,6 +13,7 @@ import { feat029Operations } from "./feat-029.ts";
 import { feat049Operations } from "./feat-049.ts";
 import { healthOperations } from "./health.ts";
 import type { JsonSchema } from "./schema.ts";
+import { studioOperations } from "./studio-ops.ts";
 
 /** The API's major version. Additive changes (a new endpoint, an optional field) keep it; anything else raises it. */
 export const API_VERSION = 1;
@@ -492,6 +493,7 @@ export const OPERATIONS: Operation[] = [
   ...feat029Operations,
   ...feat049Operations,
   ...healthOperations,
+  ...studioOperations,
 ];
 
 /**
@@ -522,6 +524,18 @@ export const QUERY_TOOLS: QueryTool[] = [
         terms: list({ type: "string", enum: ["serving", "realization", "flow", "triggering", "access", "composition", "aggregation", "assignment"] }),
       },
       required: ["node_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "gap",
+    query: "gap",
+    description:
+      "The baseline-versus-target gap: every target entity is still to build; a baseline entity that a current target-state edge touches is unchanged (carried forward); one that no target edge touches, in a domain that has target elements, is a retirement candidate. One row per entity with its gap kind. Give domain to cut by domain.",
+    readOnly: true,
+    input: {
+      type: "object",
+      properties: { domain: { type: "string", minLength: 1, description: "Only this domain." } },
       additionalProperties: false,
     },
   },
