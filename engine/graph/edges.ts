@@ -49,7 +49,7 @@ export interface EdgeResult {
 }
 
 export class EdgeError extends Error {
-  readonly code: "bad-proposal" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
+  readonly code: "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
   constructor(code: EdgeError["code"], message: string) {
     super(message);
     this.name = "EdgeError";

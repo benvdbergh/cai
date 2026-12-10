@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { browserCall, errorText, type CaidCall } from "../../caid/browser.ts";
+import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { DiffBlock, domainTint, Field, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
-import { loadViewpointBundle } from "./api.ts";
+import { loadViewpointBundle, toCaid } from "./api.ts";
 import {
   allowedRelations,
   autoPositions,
@@ -45,6 +47,10 @@ export { CREATE_VIEWPOINT_FILTER };
 
 export interface ViewProps {
   load?: () => Promise<ViewpointBundle>;
+  /** A caller for tests. The extension host forwards the call when this is omitted. */
+  call?: CaidCall;
+  /** `offline` shows the fixture; the default probes caid and falls back to the fixture when it is down. */
+  connection?: ConnectionMode;
   /** Select this viewpoint first when it is listed, or pass CREATE_VIEWPOINT_FILTER to open in create mode. */
   initialId?: string;
   /** Start with a fresh draft viewpoint in edit mode. */
@@ -64,7 +70,9 @@ type PendingWrite = {
 
 const LAYOUTS: Layout[] = ["tree", "list", "graph", "diagram", "matrix", "heatmap"];
 
-export function View({ load = loadViewpointBundle, initialId, initialCreate }: ViewProps = {}): ReactElement {
+export function View({ load: given, call, connection = "probe", initialId, initialCreate }: ViewProps = {}): ReactElement {
+  const fallback = useCallback(() => loadViewpointBundle(connection, call), [connection, call]);
+  const load = given ?? fallback;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -96,7 +104,7 @@ export function View({ load = loadViewpointBundle, initialId, initialCreate }: V
       />
     );
   }
-  return <Ready initial={phase.bundle} initialId={initialId} initialCreate={initialCreate || initialId === CREATE_VIEWPOINT_FILTER} />;
+  return <Ready initial={phase.bundle} run={call ?? browserCall} initialId={initialId} initialCreate={initialCreate || initialId === CREATE_VIEWPOINT_FILTER} />;
 }
 
 function makeDraftViewpoint(existingIds: string[], seed?: Viewpoint): Viewpoint {
@@ -123,7 +131,8 @@ function makeDraftViewpoint(existingIds: string[], seed?: Viewpoint): Viewpoint 
       };
 }
 
-function Ready({ initial, initialId, initialCreate }: { initial: ViewpointBundle; initialId?: string; initialCreate?: boolean }): ReactElement {
+function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointBundle; run: CaidCall; initialId?: string; initialCreate?: boolean }): ReactElement {
+  const live = initial.live === true;
   const [initialSetup] = useState(() => {
     if (initialCreate) {
       const draft = makeDraftViewpoint(initial.viewpoints.map((vp) => vp.id));
@@ -263,28 +272,73 @@ function Ready({ initial, initialId, initialCreate }: { initial: ViewpointBundle
       const id = uniqueId(slug(vp.title), viewpoints.map((item) => item.id).filter((id) => id !== vp.id));
       next = { ...next, id };
     }
-    setViewpoints((list) => list.map((item) => (item.id === vp.id ? next : item)));
-    setSaved((map) => ({ ...map, [next.id]: structuredClone(next) }));
-    setSelectedId(next.id);
-    setPending(null);
-    setMessage("Saved in this view. No viewpoint route writes the file.");
+    const commit = () => {
+      setViewpoints((list) => list.map((item) => (item.id === vp.id ? next : item)));
+      setSaved((map) => ({ ...map, [next.id]: structuredClone(next) }));
+      setSelectedId(next.id);
+      setPending(null);
+    };
+    if (!live) {
+      commit();
+      setMessage("Saved on the sample list. caid is not connected.");
+      return;
+    }
+    run("PUT", `/viewpoints/${encodeURIComponent(next.id)}`, { viewpoint: toCaid(next) }).then(
+      (result) => {
+        if ((result as { status?: unknown })?.status === "queued") {
+          setPending(null);
+          setMessage("The save is queued.");
+          return;
+        }
+        commit();
+        setMessage(`Saved model/viewpoints/${next.id}.yaml.`);
+      },
+      (error: unknown) => setMessage(errorText(error)),
+    );
   }
 
   function confirmDelete(): void {
     const rest = viewpoints.filter((item) => item.id !== vp.id);
-    setViewpoints(rest);
-    setSelectedId(rest.find((item) => item.origin === "user" || item.origin === "agent")?.id ?? "");
-    setPending(null);
-    setMessage("Deleted in this view. No viewpoint route removes the file.");
+    const commit = () => {
+      setViewpoints(rest);
+      setSelectedId(rest.find((item) => item.origin === "user" || item.origin === "agent")?.id ?? "");
+      setPending(null);
+    };
+    if (!live || vp.draft) {
+      commit();
+      setMessage(live ? "Deleted the unsaved draft." : "Deleted on the sample list. caid is not connected.");
+      return;
+    }
+    run("DELETE", `/viewpoints/${encodeURIComponent(vp.id)}`).then(
+      () => {
+        commit();
+        setMessage(`Deleted model/viewpoints/${vp.id}.yaml.`);
+      },
+      (error: unknown) => setMessage(errorText(error)),
+    );
   }
 
   function confirmDiagram(): void {
     const next = { ...vp, positions: tuplesFrom(livePoints) };
-    setViewpoints((list) => list.map((item) => (item.id === vp.id ? next : item)));
-    setSaved((map) => ({ ...map, [vp.id]: structuredClone({ ...(map[vp.id] ?? next), positions: next.positions }) }));
-    updateDiagram((current) => ({ ...current, mode: "saved", positions: {} }));
-    setPending(null);
-    setMessage("Saved positions in this view. No viewpoint route writes the file.");
+    const commit = () => {
+      setViewpoints((list) => list.map((item) => (item.id === vp.id ? next : item)));
+      setSaved((map) => ({ ...map, [vp.id]: structuredClone({ ...(map[vp.id] ?? next), positions: next.positions }) }));
+      updateDiagram((current) => ({ ...current, mode: "saved", positions: {} }));
+      setPending(null);
+    };
+    if (!live) {
+      commit();
+      setMessage("Saved positions on the sample list. caid is not connected.");
+      return;
+    }
+    const base = stored ?? vp;
+    run("PUT", `/viewpoints/${encodeURIComponent(vp.id)}`, { viewpoint: toCaid({ ...base, positions: next.positions }) }).then(
+      () => {
+        commit();
+        setMessage(`Saved positions in model/viewpoints/${vp.id}.yaml.`);
+      },
+      (error: unknown) => setMessage(errorText(error)),
+    );
   }
 
   function confirmApply(): void {
@@ -344,7 +398,7 @@ function Ready({ initial, initialId, initialCreate }: { initial: ViewpointBundle
 
   return (
     <Page title="Viewpoints">
-      <SampleNotice>No viewpoint route is in the operation registry.</SampleNotice>
+      {live ? null : <SampleNotice>caid is not connected, so edits stay on this sample list.</SampleNotice>}
       <Toolbar>
         <button type="button" className="cai-button-primary" onClick={() => createDraft()}>
           Create new viewpoint

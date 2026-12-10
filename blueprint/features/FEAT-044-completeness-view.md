@@ -27,12 +27,11 @@ The user sees met expectations, failing nodes, and the baseline gap.
 - The Gap lens with an Unchanged row.
 - The bands ok, warn, and fail.
 - A jump link on a failing cell.
-- Fixture data until caid serves completeness.
+- Fixture data until caid serves completeness. The Gap lens reads the `gap` named query (D51) when caid answers.
 - The module `studio/src/views/completeness/View.tsx`.
 
 **Out:**
 
-- A new caid route.
 - The viewpoint matrix layout.
 - A write to the vault or the graph.
 - The Health overview screen.

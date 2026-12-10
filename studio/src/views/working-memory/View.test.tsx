@@ -16,9 +16,9 @@ function row(title: string): HTMLTableRowElement {
   return found;
 }
 
-function workspaceCall(handler: CaidCall): CaidCall {
+function workspaceCall(handler: CaidCall, list: unknown = { items: [], edges: [], promotion_level: "propose" }): CaidCall {
   return async (method, path, body) => {
-    if (method === "GET" && path === "/workspace") return { name: "example" };
+    if (method === "GET" && path === "/working") return list;
     return handler(method, path, body);
   };
 }
@@ -192,7 +192,6 @@ describe("Working memory view", () => {
     });
     render(<View connection="live" call={call} />);
     expect(await screen.findByText("No working items.")).toBeTruthy();
-    expect(screen.getByText(/The list shows only items added in this session\./)).toBeTruthy();
     expect(screen.queryByText(TOP_ITEM)).toBeNull();
   });
 
@@ -204,13 +203,37 @@ describe("Working memory view", () => {
     expect(screen.getByText(UNUSED_PREFERENCE)).toBeTruthy();
   });
 
-  it("does not send an archive request for a live item", async () => {
+  it("lists live items from GET /working with their edges and the configured level", async () => {
+    // covers: AC-040.2, AC-040.5
+    const call = workspaceCall(
+      async (method, path) => {
+        throw new Error(`unexpected ${method} ${path}`);
+      },
+      {
+        items: [
+          { id: "MEM-00000001-0001", title: "Vendor X renews in Q2", type: "fact", type_label: "fact", priority: 0.8, use_count: 3, last_seen: "2026-12-01T10:00:00Z", evidence: ["vault/a.md"], props: {} },
+          { id: "MEM-00000002-0002", title: "Prefers short answers", type: "preference", type_label: "preference", priority: 0.2, use_count: 0, last_seen: null, evidence: [], props: {} },
+        ],
+        edges: [{ id: "EDG-00000001-0001", from: "MEM-00000001-0001", from_title: "Vendor X renews in Q2", to: "APP-a1b2c3d4-e5f6", to_title: "Billing", relation: "is about", confidence: 1, evidence: [] }],
+        promotion_level: "notify",
+      },
+    );
+    render(<View connection="live" call={call} />);
+    expect(await screen.findByText("Vendor X renews in Q2")).toBeTruthy();
+    expect(screen.getByText("Prefers short answers")).toBeTruthy();
+    expect(screen.getByRole("banner").textContent).toContain("notify");
+    expect(screen.getAllByText(/is about/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/APP-a1b2c3d4-e5f6/).length).toBeGreaterThan(0);
+  });
+
+  it("archives a live item with POST /working/{id}/archive", async () => {
     // covers: AC-040.14
     const calls: Array<{ method: string; path: string }> = [];
     const call = workspaceCall(async (method, path) => {
       calls.push({ method, path });
       if (method === "POST" && path === "/working") return { outcome: "created", node_id: "MEM-abcdef01-2345" };
       if (method === "GET" && path.startsWith("/node/")) return { edges: [] };
+      if (method === "POST" && path === "/working/MEM-abcdef01-2345/archive") return { id: "MEM-abcdef01-2345", status: "archived" };
       throw new Error(`unexpected ${method} ${path}`);
     });
     render(<View connection="live" call={call} />);
@@ -219,8 +242,8 @@ describe("Working memory view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("MEM-abcdef01-2345");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
-    expect(screen.getByText("MEM-abcdef01-2345")).toBeTruthy();
-    expect(screen.getByText(/This item stays in the list/)).toBeTruthy();
-    expect(calls.map((entry) => entry.path).some((path) => path.includes("archive"))).toBe(false);
+    expect(await screen.findByText(/Archived the item\./)).toBeTruthy();
+    expect(screen.queryByText("MEM-abcdef01-2345")).toBeNull();
+    expect(calls).toContainEqual({ method: "POST", path: "/working/MEM-abcdef01-2345/archive" });
   });
 });

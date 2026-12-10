@@ -42,6 +42,8 @@ function liveCall(extra?: (method: string, path: string, body?: unknown) => unkn
     }
     if (method === "GET" && path.startsWith("/node/")) return { node: { id: "OU-a1b2c3d4-e5f6", state: "baseline" }, notes: [], edges: [] };
     if (method === "PUT" && path.endsWith("/edges")) return { results: [{ outcome: "add" }] };
+    if (method === "POST" && path === "/nodes") return { node_id: "OU-0a0b0c0d-0e0f" };
+    if (method === "POST" && /^\/nodes\/[^/]+\/retire$/.test(path)) return { id: "OU-a1b2c3d4-e5f6", status: "deprecated", closed_edges: [] };
     throw new Error(`unexpected ${method} ${path}`);
   };
   return { call, calls };
@@ -51,6 +53,7 @@ function allowed(method: string, path: string): boolean {
   if (method === "GET" && (path === "/model" || path.startsWith("/node/"))) return true;
   if (method === "POST" && path === "/graph/query") return true;
   if (method === "PUT" && /^\/nodes\/[^/]+\/edges$/.test(path)) return true;
+  if (method === "POST" && (path === "/nodes" || /^\/nodes\/[^/]+\/retire$/.test(path))) return true;
   return false;
 }
 
@@ -327,17 +330,19 @@ describe("Domains view", () => {
     expect(screen.queryByRole("button", { name: /OU-a1b2c3d4-e5f6/ })).toBeNull();
   });
 
-  it("does not call a delete route for retire or hard delete", async () => {
+  it("retires through POST /nodes/{id}/retire and calls no delete route for hard delete", async () => {
     // covers: AC-036.16
     const { call, calls } = liveCall();
     render(<View connection="live" call={call} />);
     expect(await screen.findByRole("button", { name: /Payments/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retire entity" }));
+    expect(await screen.findByText(/Retired OU-a1b2c3d4-e5f6/)).toBeTruthy();
+    expect(calls).toContainEqual({ method: "POST", path: "/nodes/OU-a1b2c3d4-e5f6/retire", body: {} });
     fireEvent.click(screen.getByRole("button", { name: "Hard delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm hard delete" }));
-    expect(screen.getByRole("status").textContent).toContain("No delete route exists.");
+    expect(screen.getByRole("status").textContent).toContain("Hard delete has no route yet");
     expect(calls.every((item) => allowed(item.method, item.path))).toBe(true);
-    expect(calls.some((item) => item.method === "DELETE" || item.method === "PUT")).toBe(false);
+    expect(calls.some((item) => item.method === "DELETE")).toBe(false);
   });
 
   it("offers a folder move and keeps the folder until confirm", () => {
@@ -388,7 +393,7 @@ describe("Domains view", () => {
     expect(screen.getAllByText("OU-00000001-e5f6")[0]?.textContent).toMatch(CORE_ID);
   });
 
-  it("does not call a create route", async () => {
+  it("creates a live entity with POST /nodes", async () => {
     // covers: AC-036.20
     const { call, calls } = liveCall();
     render(<View connection="live" call={call} />);
@@ -397,8 +402,8 @@ describe("Domains view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Organizational unit" }));
     fireEvent.change(screen.getByLabelText("New entity title"), { target: { value: "Risk office" } });
     fireEvent.click(screen.getByRole("button", { name: "Create entity" }));
-    expect(screen.getByRole("status").textContent).toContain("No create route exists.");
-    expect(calls.some((item) => item.method === "POST" && item.path === "/nodes")).toBe(false);
+    expect(await screen.findByText(/Created OU-0a0b0c0d-0e0f\./)).toBeTruthy();
+    expect(calls).toContainEqual({ method: "POST", path: "/nodes", body: { type: "OrgUnit", title: "Risk office" } });
   });
 
   it("calls PUT /nodes/{id}/edges for a cross-domain edge", async () => {
