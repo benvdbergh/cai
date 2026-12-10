@@ -15,12 +15,13 @@ import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSett
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { gap, GapError, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
 import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
+import { studioHandlers, viewpointHandlers } from "./routes-studio.ts";
 import { modelProposalHandlers } from "./routes-022.ts";
 import { feat023Handlers } from "./routes-023.ts";
 import { ingestBatchHandlers } from "./routes-026.ts";
@@ -526,6 +527,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const makeHandlers = (): Record<string, Route> => ({
     ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store, autonomy }),
+    ...studioHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
       autonomy,
@@ -578,6 +581,15 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     "graph.query": async ({ body }) => {
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
       if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))));
+      // FEAT-011: the baseline-versus-target gap (03 · Baseline and target).
+      if (body.name === "gap") {
+        try {
+          return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
+        } catch (e) {
+          if (e instanceof GapError) throw new ApiError("bad-param", e.message);
+          throw e;
+        }
+      }
       return capRows(await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>));
     },
   });
@@ -640,6 +652,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
           return send(res, err.status, err.body());
         }
       }
+      // The answer stays generic; the cause goes to caid's own stderr so it can be diagnosed.
+      console.error(`caid: ${req.method} ${req.url ?? ""} failed: ${(e as Error)?.stack ?? String(e)}`);
       send(res, 500, new ApiError("internal", "caid could not complete the request.").body());
     }
   };

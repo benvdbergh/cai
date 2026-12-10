@@ -30,3 +30,4 @@ export const DEFAULT_TEMPLATES: QueryTemplate[] = [...SEED_TEMPLATES, ...IMPACT_
 export function prepareQueries(model: ModelLoadResult, templates: QueryTemplate[] = DEFAULT_TEMPLATES): QueryCatalog {
   return prepare(model, templates);
 }
+export { gap, GapError, type GapKind, type GapRequest, type GapRow, parseGapRequest } from "./gap.ts";

@@ -18,7 +18,9 @@ source: Phase 2 task "Per-folder enforcement" (07)
 
 **In:** Coverage per folder. Graduation when coverage reaches the target. The file `.state/enforced-folders.json`. The setting `validation.enforced_folders`. `cai check` blocks Tier 1 errors and new unlinked notes in an enforced folder. An error for a new unlinked note in a graduated folder. A warning for every other unresolved note. `blocks` false on a warning.
 
-**Out:** A block on a Tier 1 link during ingest. An HTTP path. Company data in this repository.
+**Out:** A block on a Tier 1 link during ingest. Company data in this repository.
+
+**Added later:** `POST /ingest/folders/graduate` serves graduation to the Studio. It is a dry run by default that answers the `validation.enforced_folders` diff, writes on `dry_run: false`, and undoes a graduation with `undo: true` (00 · Principle 9). Users only.
 
 ## Acceptance criteria
 

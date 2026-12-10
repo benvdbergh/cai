@@ -3,3 +3,4 @@ export { ACCEPTED_CONFIDENCE, acceptEdge, type CatalogFinding, checkCoreEdge, cl
 export { mintId, union } from "./ids.ts";
 export { DEFAULT_GRAPH_SETTINGS, GraphConfigError, type GraphSettings, readGraphSettings } from "./settings.ts";
 export { realize, type RealizeResult } from "./state.ts";
+export { createEntity, type CreateEntityRequest, retireNode, type RetireResult, type RetireStatus } from "./lifecycle.ts";

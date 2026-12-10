@@ -1,3 +1,4 @@
+import { CaidUnreachableError, type CaidCall } from "../../caid/browser.ts";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadViewpointBundle } from "./api.ts";
@@ -11,7 +12,7 @@ afterEach(() => {
 });
 
 async function showList(): Promise<void> {
-  render(<View />);
+  render(<View connection="offline" />);
   await screen.findByRole("heading", { name: "Capability heatmap" });
 }
 
@@ -26,10 +27,10 @@ describe("Viewpoints view", () => {
   });
 
   it("selects the viewpoint another view asks for and falls back when it is not listed", async () => {
-    render(<View initialId="payments-dependency-graph" />);
+    render(<View connection="offline" initialId="payments-dependency-graph" />);
     expect(await screen.findByRole("heading", { name: "Payments dependency graph" })).toBeTruthy();
     cleanup();
-    render(<View initialId="not-a-viewpoint" />);
+    render(<View connection="offline" initialId="not-a-viewpoint" />);
     expect(await screen.findByRole("heading", { name: "Capability heatmap" })).toBeTruthy();
   });
 
@@ -227,10 +228,12 @@ describe("Viewpoints view", () => {
     expect(screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("data-y")).toBe(before);
   });
 
-  it("shows the fixture viewpoint", async () => {
+  it("shows the fixture viewpoint when caid is down", async () => {
     // covers: AC-037.21
-    await showList();
-    expect(screen.getByText(`${SAMPLE_LABEL} No viewpoint route is in the operation registry.`)).toBeTruthy();
+    const down: CaidCall = () => Promise.reject(new CaidUnreachableError("caid is down"));
+    render(<View connection="probe" call={down} />);
+    expect(await screen.findByRole("heading", { name: "Capability heatmap" })).toBeTruthy();
+    expect(screen.getByText(`${SAMPLE_LABEL} caid is not connected, so edits stay on this sample list.`)).toBeTruthy();
   });
 
   it("keeps dry-run true in the question pipeline hand-off", async () => {
@@ -295,21 +298,59 @@ describe("Viewpoints view", () => {
     expect(screen.getByRole("button", { name: /Payments Gateway/ }).getAttribute("data-y")).toBe(before);
   });
 
-  it("says that no route writes the file after a save", async () => {
+  it("says that a sample save writes no file", async () => {
     await showList();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thin support" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
-    expect(screen.getByRole("status").textContent).toBe("Saved in this view. No viewpoint route writes the file.");
+    expect(screen.getByRole("status").textContent).toBe("Saved on the sample list. caid is not connected.");
   });
 
-  it("calls no viewpoint route", async () => {
+  it("calls no viewpoint route when offline", async () => {
     // covers: AC-037.22
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     await showList();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("loads live viewpoints, saves with PUT and deletes with DELETE", async () => {
+    // covers: AC-037.4, AC-037.27
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+    const call: CaidCall = async (method, path, body) => {
+      calls.push({ method, path, body });
+      if (method === "GET" && path === "/model") {
+        return {
+          domains: [{ id: "systems", title: "Systems", hierarchy_relation: "" }],
+          types: [{ name: "App", domain: "systems", label: "Application" }],
+          relations: [{ type: "RUNS_ON", from: ["App"], to: ["App"], vocabulary: "serving" }],
+        };
+      }
+      if (method === "GET" && path === "/viewpoints") {
+        return { viewpoints: [{ id: "apps", title: "Apps", question: "Which apps exist?", origin: "user", scope: { domains: ["systems"], types: ["App"], relations: ["RUNS_ON"], depth: 1 }, layout: "list", group_by: "none", measure: "count(RUNS_ON)" }] };
+      }
+      if (method === "POST" && path === "/viewpoints/apps/run") {
+        return { nodes: [{ id: "APP-00000001-0001", title: "Booking", type: "App", type_label: "Application", domain: "systems", state: "baseline", layer: "core", status: "active", props: {}, in_scope: true }], edges: [] };
+      }
+      if (method === "PUT" && path === "/viewpoints/apps") return { viewpoint: {}, created: false };
+      if (method === "DELETE" && path === "/viewpoints/apps") return { id: "apps", deleted: true };
+      throw new Error(`unexpected ${method} ${path}`);
+    };
+    render(<View connection="live" call={call} />);
+    expect(await screen.findByRole("heading", { name: "Apps" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "All apps" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
+    expect(await screen.findByText("Saved model/viewpoints/apps.yaml.")).toBeTruthy();
+    const put = calls.find((c) => c.method === "PUT");
+    expect(put?.body).toMatchObject({ viewpoint: { title: "All apps", scope: { domains: ["systems"], types: ["App"] } } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm write" }));
+    // The only viewpoint is gone, so the list is empty.
+    expect(await screen.findByRole("heading", { name: "No viewpoints yet" })).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/viewpoints/apps")).toBe(true);
   });
 
   it("shows LoadingState while the load is pending", () => {
@@ -389,7 +430,7 @@ describe("Viewpoints view", () => {
   });
 
   it("opens directly in create mode when initialId is __new__", async () => {
-    render(<View initialId="__new__" />);
+    render(<View connection="offline" initialId="__new__" />);
     expect(await screen.findByRole("region", { name: "Query" })).toBeTruthy();
     expect(screen.getByRole("article", { name: "New viewpoint" }).getAttribute("data-draft")).toBe("true");
   });
