@@ -62,7 +62,18 @@ describe("live graph read (FEAT-051)", () => {
       ],
     });
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    expect(byId.get("APP-1")).toEqual({ id: "APP-1", title: "Title APP-1", kind: "entity", layer: "core", type: "Application", domain: "systems", state: "baseline" });
+    expect(byId.get("APP-1")).toEqual({
+      id: "APP-1",
+      title: "Title APP-1",
+      kind: "entity",
+      layer: "core",
+      type: "Application",
+      domain: "systems",
+      state: "baseline",
+      confidence: 0.9,
+      status: "active",
+    });
+    expect(byId.get("MEM-1")).toMatchObject({ confidence: 0.9, status: "active" });
     expect(byId.get("APP-2")).toMatchObject({ type: "Booking app", state: "target" });
     expect(byId.get("MEM-1")).toMatchObject({ kind: "working", layer: "working", type: "Working item", domain: "systems", state: "baseline" });
     expect(byId.get("NOTE-1")).toMatchObject({ kind: "note", type: "Note", domain: "systems", path: "systems/app-1.md" });

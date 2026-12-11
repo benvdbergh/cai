@@ -93,6 +93,8 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown, trusted = TRU
       domain,
       state: r.state === "target" ? "target" : "baseline",
       ...(path !== "" ? { path } : {}),
+      confidence: typeof r.confidence === "number" ? r.confidence : null,
+      status: str(r.status) || null,
     };
   });
 
