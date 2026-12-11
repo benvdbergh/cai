@@ -161,14 +161,14 @@ describe("Graph explorer", () => {
     const atTwo = canvas.props?.graph.nodes.length ?? 0;
     expect(atTwo).toBeLessThan(FIXTURE.nodes.length);
     expect(canvas.calls).toContain("fit settled");
-    const depth = screen.getByRole("slider");
+    const depth = screen.getByRole("slider", { name: /Depth/ });
     expect((depth as HTMLInputElement).value).toBe("2");
     fireEvent.change(depth, { target: { value: "1" } });
     expect(canvas.props?.graph.nodes.length).toBeLessThan(atTwo);
     fireEvent.click(screen.getByRole("button", { name: "Whole graph" }));
     expect(canvas.props?.graph.nodes).toHaveLength(FIXTURE.nodes.length);
     expect(canvas.props?.selectedId).toBe(LEDGER_ID);
-    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByRole("slider", { name: /Depth/ })).toBeNull();
   });
 
   it("ignores an unknown node named on open", () => {
