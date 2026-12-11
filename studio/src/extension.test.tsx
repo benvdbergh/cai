@@ -275,7 +275,6 @@ describe("extension host", () => {
     expect(vscode.window.registerWebviewViewProvider).toHaveBeenCalledWith(
       TREE_VIEW_ID,
       expect.anything(),
-      { webviewOptions: { retainContextWhenHidden: true } },
     );
     expect(mcp?.id).toBe("cai");
     const defined = mcp?.provider.provideMcpServerDefinitions() as { label?: string }[] | undefined;
@@ -356,7 +355,7 @@ describe("extension host", () => {
 
     expect(mockView.webviewView.webview.html).toContain('data-view-id="sidebar"');
     expect(mockView.webviewView.webview.html).toContain("out/webview/sidebar.js");
-    expect(mockView.webviewView.webview.html).toContain("out/webview/sidebar.css");
+    expect(mockView.webviewView.webview.html).toContain("out/webview/webview.css");
     expect(mockView.webviewView.webview.html).toContain('class="cai-shell cai-shell--sidebar"');
     expect(mockView.webviewView.webview.html).toContain('id="cai-initial-state"');
     expect(mockView.webviewView.webview.html).toContain("--cai-highlight:#336699");
@@ -409,6 +408,15 @@ describe("extension host", () => {
     expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a hidden tab's page only for the Graph explorer and views that hold unsaved input", () => {
+    activate(context);
+    handlers.get(COMMANDS.openView)?.("graph-explorer");
+    handlers.get(COMMANDS.openView)?.("health");
+    handlers.get(COMMANDS.openView)?.("viewpoints");
+    const options = vi.mocked(vscode.window.createWebviewPanel).mock.calls.map((call) => (call[3] as { retainContextWhenHidden?: boolean }).retainContextWhenHidden);
+    expect(options).toEqual([true, false, true]);
+  });
+
   it("registers the side panel when the caid status probe throws", () => {
     vi.mocked(registerStatusBar).mockImplementationOnce(() => {
       throw new Error("caid answered 500.");
@@ -416,7 +424,6 @@ describe("extension host", () => {
     expect(() => activate(context)).not.toThrow();
     expect(vscode.window.registerWebviewViewProvider).toHaveBeenCalledWith(
       TREE_VIEW_ID,
-      expect.anything(),
       expect.anything(),
     );
     handlers.get(COMMANDS.openView)?.("health");

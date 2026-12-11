@@ -20,6 +20,25 @@ const CAID_VIEWS = new Set([
   "graph-explorer",
 ]);
 
+/**
+ * Views that keep their page while the tab is hidden: the Graph explorer, whose 3D scene is costly
+ * to rebuild, and the views that hold input the user has not saved yet. The read-only views
+ * (Health, Completeness, Front matter, Notifications) drop their page and reload when shown again.
+ */
+const RETAINED_VIEWS: ReadonlySet<ViewId> = new Set<ViewId>([
+  "graph-explorer",
+  "domains",
+  "ingest",
+  "relation-vocabulary",
+  "review",
+  "viewpoints",
+  "working-memory",
+]);
+
+export function retainsContext(viewId: ViewId): boolean {
+  return RETAINED_VIEWS.has(viewId);
+}
+
 const openPanels = new Map<string, vscode.WebviewPanel>();
 const panelSessions = new Set<SessionHandle>();
 const panelActiveIds = new Map<string, string>();
@@ -110,7 +129,7 @@ export function openStudioView(
     const title = studioTabTitle(viewId, routedDomain, domainTitle);
     const panel = vscode.window.createWebviewPanel("cai.view", title, vscode.ViewColumn.Active, {
       enableScripts: true,
-      retainContextWhenHidden: true,
+      retainContextWhenHidden: retainsContext(viewId),
       localResourceRoots: [context.extensionUri],
     });
     openPanels.set(key, panel);

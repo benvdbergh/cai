@@ -1,6 +1,7 @@
 // Domain dashboards (FEAT-036). Layout comes from studio/src/ui/kit.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
 import { browserCall, errorText, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
+import { SAMPLES } from "../../samples.ts";
 import { fixtureBundle } from "./fixture.ts";
 import {
   childrenOf,
@@ -95,7 +96,8 @@ function StateMarks(props: { node: EntityNode }): ReactElement {
 
 /** Domain dashboards for the Domains group. */
 export function View({ call, connection = "probe", initialDomainId }: ViewProps): ReactElement {
-  const fixture = useMemo(() => fixtureBundle(), []);
+  const fixture = useMemo(() => (SAMPLES ? fixtureBundle() : undefined), []);
+  const initial = useMemo(() => fixture ?? parseBundle({}), [fixture]);
   const loadModel = useCallback(async (run: CaidCall) => parseBundle(await run("GET", "/model")), []);
   const loaded = useCaidLoad({
     connection,
@@ -104,10 +106,10 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     fixture,
     deps: [initialDomainId],
   });
-  const startId = shownDomain(fixture.domains, initialDomainId);
-  const [bundle, setBundle] = useState(fixture);
+  const startId = shownDomain(initial.domains, initialDomainId);
+  const [bundle, setBundle] = useState(initial);
   const [domainId, setDomainId] = useState(startId);
-  const [selected, setSelected] = useState(connection === "offline" ? firstId(fixture, startId) : "");
+  const [selected, setSelected] = useState(connection === "offline" ? firstId(initial, startId) : "");
   const [treeReady, setTreeReady] = useState(connection === "offline");
   const [treeError, setTreeError] = useState("");
   const [treeAttempt, setTreeAttempt] = useState(0);

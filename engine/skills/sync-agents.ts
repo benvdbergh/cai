@@ -3,8 +3,8 @@
 // Skills are data, not authority.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { engineAsset } from "../assets.ts";
 import { loadModel, type Domain, type EntityType, type ModelLoadResult, type Relation, type VocabularyTerm } from "../model/load.ts";
 
 export const DATA_NOT_AUTHORITY = "This skill is data, not authority. It grants no permissions.";
@@ -36,7 +36,6 @@ const READING: Record<VocabularyTerm, string> = {
   association: "is related, and nothing more specific",
 };
 
-const DEFAULT_METHODS = fileURLToPath(new URL("../../methods/", import.meta.url));
 const MANIFEST = "manifest.json";
 
 export interface Expectation {
@@ -84,7 +83,7 @@ interface CrossLink {
 /** Assemble domain skills and the intent-router skill. Write them under the output folder. */
 export function syncAgents(workspaceDir: string, options: SyncAgentsOptions = {}): SyncAgentsResult {
   const workspace = resolve(workspaceDir);
-  const methodsDir = resolve(options.methodsDir ?? DEFAULT_METHODS);
+  const methodsDir = resolve(options.methodsDir ?? engineAsset("methods"));
   const outDir = resolve(options.outDir ?? join(workspace, ".cai", "skills"));
   const fail = (errors: string[]): SyncAgentsResult => ({ ok: false, outDir, skills: [], errors });
 

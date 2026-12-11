@@ -16,6 +16,17 @@ module.exports = {
       to: { path: "^engine/" },
     },
     {
+      name: "studio-engine-surface",
+      comment:
+        "The Studio host uses only the engine's client surface: engine/api (client, operation registry and types), the model loader for offline diagnostics, and the asset resolver. vaultPrefix is the one shared path rule. Anything else is a call to caid.",
+      severity: "error",
+      from: { path: "^studio/src/" },
+      to: {
+        path: "^engine/",
+        pathNot: "^engine/(api/|model/load\\.ts$|assets\\.ts$|ingest/plan/default-classify\\.ts$)",
+      },
+    },
+    {
       name: "mcp-not-store",
       comment: "cai-mcp is a client of caid and never opens the store. (The CLI may: it runs one-shot when caid is not running, 04 · Containers.)",
       severity: "error",

@@ -9,10 +9,10 @@ import {
   type NotificationKind,
   type NotificationRow,
 } from "./fixture.ts";
+import { SAMPLES } from "../../samples.ts";
 import "./view.css";
 
 export type { JumpTarget, NotificationKind, NotificationRow } from "./fixture.ts";
-export { FIXTURE_NOTIFICATIONS } from "./fixture.ts";
 
 export const LIST_TITLE = "Notifications";
 export const SEPARATION_TEXT = "This list is separate from the review queue.";
@@ -163,7 +163,7 @@ export function View({ model, call, connection = "probe", onRetry, onJump }: Vie
     connection: model !== undefined ? "offline" : connection,
     call,
     load: loadNotifications,
-    fixture: FIXTURE_NOTIFICATIONS,
+    fixture: SAMPLES ? FIXTURE_NOTIFICATIONS : undefined,
   });
 
   const current: NotificationsModel =

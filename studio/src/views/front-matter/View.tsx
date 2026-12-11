@@ -10,6 +10,7 @@ import {
   type FrontMatterReport,
   type FixtureNote,
 } from "./fixture.ts";
+import { SAMPLES } from "../../samples.ts";
 import "./front-matter.css";
 
 export interface ViewProps {
@@ -103,8 +104,17 @@ function ProblemRow({
   );
 }
 
-export function View({ load: given }: ViewProps) {
-  const load = given ?? loadFixture;
+const loadSample: () => Promise<FrontMatterReport> = SAMPLES ? loadFixture : () => Promise.reject(new Error("caid has no front matter route yet."));
+
+export function View(props: ViewProps) {
+  if (props.load === undefined && !SAMPLES) {
+    return <EmptyState title="No front matter report yet" detail="caid has no front matter route yet, so this view has nothing live to show." />;
+  }
+  return <ReportView {...props} />;
+}
+
+function ReportView({ load: given }: ViewProps) {
+  const load = given ?? loadSample;
   const sample = given === undefined;
   const [phase, setPhase] = useState<"loading" | "error" | "ready">("loading");
   const [report, setReport] = useState<FrontMatterReport | null>(null);
