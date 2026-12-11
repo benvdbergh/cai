@@ -24,35 +24,15 @@ function stubCss(): Plugin {
   };
 }
 
+/**
+ * Finish the extension host bundle: ship the engine files it reads at run time (see
+ * engine/assets.ts) and give the bundle the .cjs name the manifest points to.
+ */
 function extensionHost(): Plugin {
   return {
     name: "extension-host",
-    transform(code, id) {
-      const normalized = id.replaceAll("\\", "/");
-      if (normalized.endsWith("/engine/api/client.ts")) {
-        return code.replaceAll(
-          'fileURLToPath(new URL("../../cli/main.ts", import.meta.url))',
-          'require("node:path").join(__dirname, "../../cli/main.ts")',
-        );
-      }
-      if (!normalized.endsWith("/engine/model/load.ts")) {
-        return null;
-      }
-      return code
-        .replaceAll(
-          'new URL("../../schema/model/", import.meta.url)',
-          'new URL("./schema/model/", require("node:url").pathToFileURL(__filename))',
-        )
-        .replaceAll(
-          "new URL(`../../methods/domains/${d.method}.md`, import.meta.url)",
-          "new URL(`./methods/domains/${d.method}.md`, require('node:url').pathToFileURL(__filename))",
-        );
-    },
     closeBundle() {
       const outDir = resolve(studioDir, "out");
-      cpSync(resolve(repoDir, "schema/model"), resolve(outDir, "schema/model"), {
-        recursive: true,
-      });
       cpSync(resolve(repoDir, "methods/domains"), resolve(outDir, "methods/domains"), {
         recursive: true,
       });
@@ -73,45 +53,57 @@ function extensionHost(): Plugin {
   };
 }
 
+/** The extension ships no sample data (src/samples.ts). The preview and the tests keep it. */
+const NO_SAMPLES = { __CAI_SAMPLES__: "false" };
+
+/** Fail the extension build when a fixture's sample data reaches a chunk (S-1 in the C4 review). */
+function noSamples(): Plugin {
+  return {
+    name: "no-samples",
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        for (const [id, mod] of Object.entries(chunk.modules)) {
+          const file = id.replaceAll("\\", "/");
+          if (!/\/(fixture\.ts|sidebar\/sample\.ts)$/.test(file)) continue;
+          const leaked = mod.renderedExports.filter((name) => /fixture|^sample/i.test(name));
+          if (leaked.length > 0) this.error(`${file} ships sample data (${leaked.join(", ")}) in ${chunk.fileName}. Guard it with SAMPLES.`);
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   if (mode === "webview") {
+    // One ES build for the panels and the side panel: React and shared modules load once, as chunks.
     return {
-      plugins: [react()],
+      plugins: [react(), noSamples()],
+      define: NO_SAMPLES,
       build: {
         outDir: "out/webview",
         emptyOutDir: true,
-        sourcemap: true,
+        sourcemap: false,
         cssCodeSplit: false,
         modulePreload: false,
+        // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only.
+        chunkSizeWarningLimit: 1500,
         rollupOptions: {
-          input: resolve(studioDir, "src/host/webview.tsx"),
+          // Fixture modules only build sample data, so an unused one is dropped whole (src/samples.ts).
+          treeshake: { moduleSideEffects: (id: string) => !/[\\/]fixture\.ts$/.test(id) },
+          input: {
+            webview: resolve(studioDir, "src/host/webview.tsx"),
+            sidebar: resolve(studioDir, "src/host/sidebar-webview.tsx"),
+          },
           output: {
             format: "es",
-            entryFileNames: "webview.js",
+            entryFileNames: "[name].js",
             chunkFileNames: "chunks/[name]-[hash].js",
             assetFileNames: "webview.[ext]",
-          },
-        },
-      },
-    };
-  }
-
-  if (mode === "sidebar") {
-    return {
-      plugins: [react()],
-      build: {
-        outDir: "out/webview",
-        emptyOutDir: false,
-        sourcemap: true,
-        cssCodeSplit: false,
-        modulePreload: false,
-        rollupOptions: {
-          input: resolve(studioDir, "src/host/sidebar-webview.tsx"),
-          output: {
-            format: "iife",
-            inlineDynamicImports: true,
-            entryFileNames: "sidebar.js",
-            assetFileNames: "sidebar.[ext]",
+            manualChunks(id) {
+              if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react";
+              return undefined;
+            },
           },
         },
       },
@@ -120,7 +112,8 @@ export default defineConfig(({ mode }) => {
 
   if (mode === "extension") {
     return {
-      plugins: [stubCss(), extensionHost()],
+      plugins: [stubCss(), extensionHost(), noSamples()],
+      define: NO_SAMPLES,
       build: {
         ssr: true,
         target: "node22",
@@ -131,7 +124,7 @@ export default defineConfig(({ mode }) => {
         },
         outDir: "out",
         emptyOutDir: true,
-        sourcemap: true,
+        sourcemap: false,
         rollupOptions: {
           external: ["vscode"],
           output: {
@@ -148,6 +141,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    define: { __CAI_SAMPLES__: "true" },
     server: {
       host: "127.0.0.1",
       port: 5190,

@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CaidError, CaidTimeoutError, CaidUnreachableError, type CaidCall } from "../caid/browser.ts";
+import { CAID_DOWN_DETAIL } from "../samples.ts";
 import { useCaidLoad } from "./useCaidLoad.ts";
 
 const fixture = { id: "fixture" };
@@ -34,6 +35,19 @@ describe("useCaidLoad", () => {
     expect(result.current.source).toBe("fixture");
     expect(result.current.data).toEqual(fixture);
     expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("says caid is not running when a probe gets CaidUnreachableError and the build has no sample", async () => {
+    const call = vi.fn<CaidCall>(async () => {
+      throw new CaidUnreachableError("caid is down");
+    });
+    const load = async (run: CaidCall) => (await run("GET", "/model")) as { id: string };
+    const { result } = renderHook(() => useCaidLoad({ connection: "probe", call, load }));
+    await waitFor(() => {
+      expect(result.current.status).toBe("error");
+    });
+    expect(result.current.detail).toBe(CAID_DOWN_DETAIL);
+    expect(result.current.data).toBeUndefined();
   });
 
   it("enters error state on CaidTimeoutError even in probe mode and never falls back to fixture", async () => {

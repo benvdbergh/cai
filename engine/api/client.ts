@@ -5,12 +5,14 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { engineAsset } from "../assets.ts";
 import type { ClientErrorCode, ErrorBody, ErrorCode } from "./errors.ts";
 import { ACTOR_HEADER, API_VERSION, fillPath, type Operation, PROFILE_HEADER, VERSION_HEADER } from "./operations.ts";
 
 /** The CLI entry point that `cai serve` runs; the client starts caid with it. */
-export const CLI_MAIN = fileURLToPath(new URL("../../cli/main.ts", import.meta.url));
+export function cliMain(): string {
+  return engineAsset("cli/main.ts");
+}
 export const START_TIMEOUT_MS = 60_000;
 
 /** A failure on the client side: caid is not reachable, would not start, or speaks another version. */
@@ -159,7 +161,7 @@ export class CaidClient {
   private async start(): Promise<Session> {
     return startDetachedCaid(
       this.workspace,
-      { command: process.execPath, args: [CLI_MAIN, "serve", "--workspace", this.workspace] },
+      { command: process.execPath, args: [cliMain(), "serve", "--workspace", this.workspace] },
       this.options.startTimeoutMs ?? START_TIMEOUT_MS,
     );
   }

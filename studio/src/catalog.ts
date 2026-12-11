@@ -1,7 +1,5 @@
 /** Side panel groups from 02 · Information architecture and navigation. */
 
-import { fixtureBundle } from "./views/domains/fixture.ts";
-
 export const ACTIVITY_CONTAINER_ID = "cai";
 export const TREE_VIEW_ID = "cai.views";
 export const CREATE_VIEWPOINT_FILTER = "__new__";
@@ -49,14 +47,6 @@ export interface ShellGroup {
   entries: readonly ShellEntry[];
 }
 
-/** Domain ids and titles come from the domains view fixture. */
-const DOMAIN_PANEL_ENTRIES: readonly ShellEntry[] = fixtureBundle().domains.map((domain) => ({
-  id: domain.id,
-  label: domain.title,
-  viewId: "domains",
-  enabled: true,
-}));
-
 export function entryHref(entry: ShellEntry): string {
   if (!entry.viewId) {
     return "";
@@ -81,8 +71,8 @@ export const SHELL_GROUPS: readonly ShellGroup[] = [
   {
     id: "domains",
     label: "Domains",
+    // One entry per model domain is added from caid's model (sidebar state), so none is listed here.
     entries: [
-      ...DOMAIN_PANEL_ENTRIES,
       {
         id: "relation-vocabulary",
         label: "Relation vocabulary",

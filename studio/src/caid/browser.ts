@@ -12,6 +12,9 @@ export type CaidCall = (method: CaidMethod, path: string, body?: unknown) => Pro
 
 export interface VsCodeApi {
   postMessage(message: unknown): void;
+  /** The webview's saved state, kept while its page is unloaded. */
+  getState?(): unknown;
+  setState?(state: unknown): void;
 }
 
 export class CaidError extends Error {

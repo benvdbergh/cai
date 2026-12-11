@@ -28,7 +28,7 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | caid (`engine/`) | The local engine service and only writer of the graph: query, validate, classify, ingest, rank, promote, run checks and automations, host the review queue and connectors. HTTP on loopback |
 | cai-mcp (`mcp/`) | MCP over stdio for any agent; a stateless proxy to caid, one per agent session. Its tools come from the same operation registry as the HTTP API |
 | cai CLI (`cli/`) | The few commands that hooks, the OS scheduler, install and tests need; uses caid or runs one-shot |
-| Studio (`studio/`) | VS Code extension; webviews that call caid |
+| Studio (`studio/`) | VS Code extension; webviews that call caid through the extension host, typed from the operation registry. From the engine it imports only the client surface (`engine/api`, the model loader, the asset resolver); the extension build carries no sample data |
 | Connectors (`connectors/`) | Pull or link knowledge from company platforms, behind one interface, running inside caid |
 | Session recorder | Agent hooks that log which notes a session read or edited, as context for classification |
 | Embedding model | Local, Ollama-compatible, started on demand; replaceable by a hosted API |
