@@ -72,8 +72,8 @@ const NODES = [
   node("SV-1", { type: "Server", domain: "infra" }),
   node("AP-2", { state: "target" }),
   node("MEM-1", { layer: "working", type: "preference", state: null, domain: null }),
-  node("NOTE-1", { kind: "note", type: "Note", state: null }),
-  node("SRC-1", { kind: "source", type: "Source", state: null }),
+  node("NOTE-1", { kind: "note", type: "Note", state: null, props: { path: "systems/booking.md" } }),
+  node("SRC-1", { kind: "source", type: "Source", state: null, props: { locator: "https://example.com/doc" } }),
   node("AP-9", { status: "archived" }),
   node("AP-3", { status: "deprecated" }),
 ];
@@ -104,6 +104,7 @@ describe("explorer-graph (FEAT-051)", () => {
       title: "Title SV-1",
       confidence: 0.9,
       status: "active",
+      path: null,
     });
     expect(rows.find((r) => r.id === "E-1")).toEqual({
       element: "edge",
@@ -137,6 +138,8 @@ describe("explorer-graph (FEAT-051)", () => {
     expect([ids(target.rows, "node"), ids(target.rows, "edge")]).toEqual([["AP-1", "AP-2", "AP-3", "SV-1"], ["E-1", "E-2", "E-8"]]);
     const notes = await explorerGraph(store, { include_notes: true });
     expect([ids(notes.rows, "node"), ids(notes.rows, "edge")]).toEqual([["AP-1", "AP-3", "NOTE-1", "SRC-1", "SV-1"], ["E-1", "E-4", "E-5", "E-8"]]);
+    const paths = notes.rows.flatMap((r) => (r.element === "node" && r.path !== null ? [[r.id, r.path]] : []));
+    expect(paths).toEqual([["NOTE-1", "systems/booking.md"], ["SRC-1", "https://example.com/doc"]]);
   });
 
   it("AC-051.3: a rejected edge and an edge that is no longer current are absent for today", async () => {
