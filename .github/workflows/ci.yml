@@ -1,5 +1,6 @@
-# CI-light (G2): typecheck and the unit tests, including the caid benchmark.
-# `cai test` runs the fixture tests (FEAT-018) and is not a CI step.
+# CI-light (G2): typecheck, import boundaries, the engine tests and the Studio.
+# The caid benchmark (Phase 1 gate) runs in benchmark.yml. `cai test` runs the
+# fixture tests (FEAT-018) and is not a CI step.
 name: CI
 
 on:
@@ -10,25 +11,81 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main all finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  engine:
     # Windows first (D41); Linux keeps the tools honest about path handling.
+    # Node 22.18 is the declared minimum and what the VS Code extension host runs.
+    name: engine (${{ matrix.os }}, node ${{ matrix.node || 'lts' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest }
+          - { os: ubuntu-latest }
+          - { os: ubuntu-latest, node: "22.18" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # The tests create a database in a temp folder for almost every test. On the
+      # runner's C: drive each commit and close is 4 to 10 times slower than on
+      # Linux; a Dev Drive (ReFS, Defender in performance mode) halves the test step.
+      - name: Dev Drive for temp files
+        if: runner.os == 'Windows'
+        uses: samypr100/setup-dev-drive@v4
+        with:
+          drive-size: 4GB
+          env-mapping: |
+            TEMP,{{ DEV_DRIVE }}/tmp
+            TMP,{{ DEV_DRIVE }}/tmp
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          node-version-file: .nvmrc
+          cache: npm
+      # LadybugDB installs its vector and fts extensions into ~/.lbdb/extension on
+      # first open. Cached, the tests make no network calls to the vendor's server.
+      - name: Cache Ladybug extensions
+        uses: actions/cache@v4
+        with:
+          path: ~/.lbdb/extension
+          key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: lbdb-ext-${{ runner.os }}-
+      - run: npm ci
+      - run: npm run typecheck
+        timeout-minutes: 5
+      - name: Import boundaries
+        if: runner.os == 'Linux' && !matrix.node
+        run: npm run lint:deps
+      # Verbose, so a hang shows the last test that started.
+      - run: npm test -- --reporter=verbose --exclude tools/benchmark/caid.test.ts
+        timeout-minutes: 15
+
+  studio:
+    name: studio (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
+      # The Studio imports engine code, so it needs the root install too.
       - run: npm ci
-      - run: npm run typecheck
-        timeout-minutes: 5
-      # Verbose, so a hang shows the last test that started.
-      # The caid benchmark test is budgeted at 10 minutes, so this step needs room for the rest of the suite.
-      - run: npm test -- --reporter=verbose
-        timeout-minutes: 30
+      - run: npm ci --prefix studio
+      - run: npm run studio:typecheck
+      - run: npm run studio:test
+      - run: npm run studio:build

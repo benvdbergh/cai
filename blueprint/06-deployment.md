@@ -3,7 +3,7 @@ id: "06"
 title: Deployment & Operations
 status: approved
 owner: Engineering / Operations
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # 06 — Deployment & Operations
@@ -50,7 +50,7 @@ Clone the platform once; `cai setup` builds the engine and installs the Studio e
 
 - Unit and fixture tests use fictional or anonymized workspaces under `tests/fixtures/` (D7).
 - Every automation ships with a fixture test.
-- CI runs typecheck and tests, including the search benchmark, on Windows and Linux for every pull request and on `main`.
+- CI runs typecheck and tests for the engine and the Studio on Windows and Linux for every pull request and on `main`, plus the engine on the minimum Node version. The search benchmark runs on `main` and on pull requests that touch search, storage, ingest or backup.
 - Each roadmap phase ends with an exit gate.
 - Versioning and release cadence are still open (G2).
 

@@ -12,3 +12,6 @@ test-results/
 email-replay-score.json
 studio/out/
 *.vsix
+
+# Chromium and other tool crash logs
+debug.log

@@ -93,6 +93,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [ ] Decide Q4 and Q13
 - [x] Shared UI kit and view routing
+- [x] Studio typecheck, tests and build in CI on Windows and Linux
 - [x] Notifications list
 - [x] Studio caid lifecycle (FEAT-048)
 - [ ] Ingest view
@@ -150,7 +151,7 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 - **Synthetic benchmark bias.** A benchmark built with its vault can flatter search. Mitigated by several companies, questions from another model or by hand, frozen versions and the real-vault email replay. Real questions stay in a private file outside this repository.
 - **Single maintainer.** Review backlog is the bottleneck; confidence thresholds, bulk accept and per-folder graduation keep it manageable.
 - **Employer data.** Mitigated by local-first, fictional fixtures and no hosted providers.
-- **Storage technology.** Extension behavior is verified on Windows and Linux CI; adapters hide the database.
+- **Storage technology.** Extension behavior is verified on Windows and Linux CI; adapters hide the database. CI caches the downloaded extensions, so a fresh download is tested only when the database version changes.
 
 ## Design status
 
