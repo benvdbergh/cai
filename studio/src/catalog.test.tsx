@@ -10,7 +10,6 @@ import {
   viewTitle,
   VIEW_IDS,
 } from "./catalog.ts";
-import { fixtureBundle } from "./views/domains/fixture.ts";
 import { commandView } from "./host/command-view.ts";
 import { mcpLaunchArgs } from "./host/mcp-launch.ts";
 
@@ -40,13 +39,10 @@ describe("studio catalog", () => {
     expect(VIEW_IDS).not.toContain("automations");
   });
 
-  it("lists one entry per domain, then Relation vocabulary", () => {
+  it("lists Relation vocabulary under Domains; the domains themselves come from caid's model", () => {
     const domains = SHELL_GROUPS.find((group) => group.id === "domains");
-    const labels = fixtureBundle().domains.map((domain) => domain.title);
-    expect(domains?.entries.map((entry) => entry.label)).toEqual([...labels, "Relation vocabulary"]);
-    expect(domains?.entries.slice(0, -1).every((entry) => entry.enabled && entry.viewId === "domains")).toBe(true);
-    const organization = domains?.entries[0];
-    expect(organization ? entryHref(organization) : "").toBe("?view=domains&domain=organization");
+    expect(domains?.entries.map((entry) => entry.label)).toEqual(["Relation vocabulary"]);
+    expect(entryHref({ id: "organization", label: "Organization", viewId: "domains", enabled: true })).toBe("?view=domains&domain=organization");
     expect(viewTitle("domains")).toBe("Domains");
   });
 

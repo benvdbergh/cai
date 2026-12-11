@@ -53,11 +53,33 @@ function extensionHost(): Plugin {
   };
 }
 
+/** The extension ships no sample data (src/samples.ts). The preview and the tests keep it. */
+const NO_SAMPLES = { __CAI_SAMPLES__: "false" };
+
+/** Fail the extension build when a fixture's sample data reaches a chunk (S-1 in the C4 review). */
+function noSamples(): Plugin {
+  return {
+    name: "no-samples",
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        for (const [id, mod] of Object.entries(chunk.modules)) {
+          const file = id.replaceAll("\\", "/");
+          if (!/\/(fixture\.ts|sidebar\/sample\.ts)$/.test(file)) continue;
+          const leaked = mod.renderedExports.filter((name) => /fixture|^sample/i.test(name));
+          if (leaked.length > 0) this.error(`${file} ships sample data (${leaked.join(", ")}) in ${chunk.fileName}. Guard it with SAMPLES.`);
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   if (mode === "webview") {
     // One ES build for the panels and the side panel: React and shared modules load once, as chunks.
     return {
-      plugins: [react()],
+      plugins: [react(), noSamples()],
+      define: NO_SAMPLES,
       build: {
         outDir: "out/webview",
         emptyOutDir: true,
@@ -67,6 +89,8 @@ export default defineConfig(({ mode }) => {
         // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only.
         chunkSizeWarningLimit: 1500,
         rollupOptions: {
+          // Fixture modules only build sample data, so an unused one is dropped whole (src/samples.ts).
+          treeshake: { moduleSideEffects: (id: string) => !/[\\/]fixture\.ts$/.test(id) },
           input: {
             webview: resolve(studioDir, "src/host/webview.tsx"),
             sidebar: resolve(studioDir, "src/host/sidebar-webview.tsx"),
@@ -88,7 +112,8 @@ export default defineConfig(({ mode }) => {
 
   if (mode === "extension") {
     return {
-      plugins: [stubCss(), extensionHost()],
+      plugins: [stubCss(), extensionHost(), noSamples()],
+      define: NO_SAMPLES,
       build: {
         ssr: true,
         target: "node22",
@@ -116,6 +141,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    define: { __CAI_SAMPLES__: "true" },
     server: {
       host: "127.0.0.1",
       port: 5190,

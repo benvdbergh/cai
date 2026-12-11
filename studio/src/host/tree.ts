@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { accentColor, COMMANDS, CREATE_VIEWPOINT_FILTER, TREE_VIEW_ID } from "../catalog.ts";
-import { defaultBadges, defaultDomains, defaultSidebarState, defaultWorkspace } from "../sidebar/model.ts";
+import { emptySidebarState, NO_WORKSPACE } from "../sidebar/model.ts";
 import { isSidebarToHostMessage, type SidebarBadges, type SidebarDomain, type SidebarState } from "../sidebar/types.ts";
 import { parseBundle } from "../views/domains/model.ts";
 import { activeEditorPath } from "./active-file.ts";
@@ -52,10 +52,9 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
   ) {
     const openPath = this.findOpenWorkspace();
     this.state = {
-      ...defaultSidebarState(),
-      workspace: openPath
-        ? { name: basename(openPath), path: openPath, branch: readGitBranch(openPath) }
-        : defaultWorkspace(),
+      ...emptySidebarState(
+        openPath ? { name: basename(openPath), path: openPath, branch: readGitBranch(openPath) } : NO_WORKSPACE,
+      ),
       activeId: getActivePanelId(),
     };
     const timer = setTimeout(() => {
@@ -110,18 +109,19 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
         const openPath = this.findOpenWorkspace();
         const workspace = openPath
           ? { name: basename(openPath), path: openPath, branch: readGitBranch(openPath) }
-          : defaultWorkspace();
+          : NO_WORKSPACE;
+        // caid is not running: show the workspace and no counts rather than invented ones.
         this.state = {
           ...this.state,
           workspace,
-          domains: defaultDomains(),
-          badges: defaultBadges(),
+          domains: [],
+          badges: {},
         };
         this.postState();
         return;
       }
 
-      // Clear fixture badges as soon as caid is connected; only live endpoints populate badges.
+      // Only live endpoints populate badges.
       this.state = {
         ...this.state,
         workspace: {

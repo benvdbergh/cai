@@ -1,4 +1,5 @@
-import { browserCall, isCaidDown, type CaidCall } from "../../caid/browser.ts";
+import { browserCall, CaidUnreachableError, isCaidDown, type CaidCall } from "../../caid/browser.ts";
+import { CAID_DOWN_DETAIL, SAMPLES } from "../../samples.ts";
 import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { fixtureBundle } from "./fixture.ts";
 import type { CatalogEntry, Domain, GraphEdge, GraphNode, Viewpoint, ViewpointBundle } from "./types.ts";
@@ -105,13 +106,19 @@ export async function liveBundle(run: CaidCall): Promise<ViewpointBundle> {
   return { domains, nodes: [...nodes.values()], edges: [...edges.values()], catalog, measurePresets: [], viewpoints, live: true };
 }
 
+/** The sample bundle in the preview; without samples (samples.ts), the "caid is not running" error. */
+function sampleBundle(): ViewpointBundle {
+  if (!SAMPLES) throw new CaidUnreachableError(CAID_DOWN_DETAIL);
+  return structuredClone(fixtureBundle);
+}
+
 /** Live when caid answers; the fixture when the view is offline or caid is down. */
 export async function loadViewpointBundle(connection: ConnectionMode = "offline", call?: CaidCall): Promise<ViewpointBundle> {
-  if (connection === "offline") return structuredClone(fixtureBundle);
+  if (connection === "offline") return sampleBundle();
   try {
     return await liveBundle(call ?? browserCall);
   } catch (error) {
-    if (connection === "probe" && isCaidDown(error)) return structuredClone(fixtureBundle);
+    if (connection === "probe" && isCaidDown(error)) return sampleBundle();
     throw error;
   }
 }

@@ -1,14 +1,10 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { VsCodeApi } from "../caid/browser.ts";
+import { emptySidebarState } from "./model.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { isHostToSidebarMessage, type SidebarState, type SidebarToHostMessage } from "./types.ts";
 
-const EMPTY_STATE: SidebarState = {
-  workspace: { name: "", path: "" },
-  domains: [],
-  viewpoints: [],
-  badges: {},
-};
+const EMPTY_STATE: SidebarState = emptySidebarState();
 
 export interface SidebarWebviewProps {
   hostApi?: VsCodeApi;

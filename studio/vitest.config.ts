@@ -7,6 +7,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
+  define: { __CAI_SAMPLES__: "true" },
   resolve: {
     alias: {
       vscode: resolve(root, "src/test/vscode-stub.ts").replaceAll("\\", "/"),

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultSidebarState } from "./model.ts";
+import { sampleSidebarState } from "./sample.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SidebarWebview } from "./SidebarWebview.tsx";
 import type { SidebarState } from "./types.ts";
@@ -15,7 +15,7 @@ afterEach(() => {
 
 function sampleState(overrides: Partial<SidebarState> = {}): SidebarState {
   return {
-    ...defaultSidebarState(),
+    ...sampleSidebarState(),
     ...overrides,
   };
 }

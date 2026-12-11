@@ -51,6 +51,7 @@ import {
   type Placement,
   type PlanNote,
 } from "./fixture.ts";
+import { CAID_DOWN_DETAIL, SAMPLES } from "../../samples.ts";
 
 const STEPS = [
   { label: "Scan", note: "Inventory every note." },
@@ -104,7 +105,9 @@ interface PlacementEdit {
 
 type TableEntry = { kind: "head"; title: string; notes: number } | { kind: "row"; row: FolderRow };
 
+/** The sample page in the preview; without samples, the "caid is not running" error. */
 function fixturePage(): Page {
+  if (!SAMPLES) return { ...loadingPage(), status: "error", detail: CAID_DOWN_DETAIL };
   return {
     status: "ready",
     source: "fixture",
@@ -346,7 +349,7 @@ export function View({ call, connection = "probe" }: ViewProps) {
 
   async function submitText(text: string) {
     if (text.trim() === "") return;
-    if (page.source !== "live") {
+    if (SAMPLES && page.source !== "live") {
       const first = text.trim().split("\n")[0] ?? "pasted.md";
       const name = first.endsWith(".md") ? first : "pasted.md";
       setPage((current) => ({ ...current, items: [pastedInboxFile(name, text), ...current.items] }));

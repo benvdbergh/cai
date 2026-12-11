@@ -10,8 +10,9 @@ import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
 import { FilteredEmpty, FiltersPanel } from "./filters/FiltersPanel.tsx";
 import { useAsOfGraph, type ReadAsOf } from "./filters/useAsOfGraph.ts";
+import { SAMPLES } from "../../samples.ts";
 import { FIXTURE } from "./fixture.ts";
-import { nodeIndex, type ExplorerGraph } from "./graph.ts";
+import { EMPTY_GRAPH, nodeIndex, type ExplorerGraph } from "./graph.ts";
 import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
 import { displayOf } from "./layouts/display.ts";
 import { loadExplorerGraph } from "./live/read.ts";
@@ -62,7 +63,7 @@ export interface LiveViewProps {
 
 /** The Studio tab: reads the live graph from caid (FEAT-051), or shows the sample graph when caid is not running. */
 export function LiveView({ call, connection = "probe", initialNodeId }: LiveViewProps = {}): ReactElement {
-  const loaded = useCaidLoad({ connection, call, load: loadExplorerGraph, fixture: FIXTURE });
+  const loaded = useCaidLoad({ connection, call, load: loadExplorerGraph, fixture: SAMPLES ? FIXTURE : undefined });
   const live = loaded.status === "ready" && loaded.source === "live";
   const readAsOf = useCallback((date: string) => loadExplorerGraph(call ?? browserCall, date), [call]);
   return (
@@ -85,7 +86,7 @@ export function View(props: ViewProps = {}): ReactElement {
     const unreachable = caidUnreachableContent();
     return <ErrorState title={unreachable.title} detail={detail ?? unreachable.detail} onRetry={() => onRetry?.()} />;
   }
-  const graph = props.graph ?? FIXTURE;
+  const graph = props.graph ?? (SAMPLES ? FIXTURE : EMPTY_GRAPH);
   if (graph.nodes.length === 0) {
     return (
       <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
@@ -174,7 +175,7 @@ function Explorer(props: {
   }, [state.scope]);
 
   const impact = useMemo(
-    () => props.impact ?? (props.sample ? sampleImpact(graph) : undefined),
+    () => props.impact ?? (SAMPLES && props.sample ? sampleImpact(graph) : undefined),
     [props.impact, props.sample, graph],
   );
   const slot: ExplorerSlotProps = { graph, visible, state, dispatch, impact, asOfRead };

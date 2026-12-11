@@ -20,6 +20,7 @@ import {
   type WorkingEdge,
   type WorkingItem,
 } from "./fixture.ts";
+import { SAMPLES } from "../../samples.ts";
 
 export const AUTONOMY_LEVELS = ["auto", "notify", "propose", "blocked"] as const;
 export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
@@ -60,7 +61,7 @@ function priorityTone(priority: number | null): "ok" | "warn" {
 }
 
 export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
-  const fixture = useMemo<WorkingData>(() => ({ items: fixtureItems(), edges: fixtureEdges() }), []);
+  const fixture = useMemo<WorkingData | undefined>(() => (SAMPLES ? { items: fixtureItems(), edges: fixtureEdges() } : undefined), []);
   const loadWorkspace = useCallback(async (run: CaidCall): Promise<WorkingData> => readWorkingList(await run("GET", "/working")), []);
   const loaded = useCaidLoad<WorkingData>({
     connection,
@@ -69,8 +70,8 @@ export function View({ call, connection = "probe", promoteLevel }: ViewProps) {
     fixture,
   });
 
-  const [items, setItems] = useState<WorkingItem[]>(() => (connection === "offline" ? fixture.items : []));
-  const [edges, setEdges] = useState<WorkingEdge[]>(() => (connection === "offline" ? fixture.edges : []));
+  const [items, setItems] = useState<WorkingItem[]>(() => (connection === "offline" ? (fixture?.items ?? []) : []));
+  const [edges, setEdges] = useState<WorkingEdge[]>(() => (connection === "offline" ? (fixture?.edges ?? []) : []));
   const [title, setTitle] = useState("");
   const [label, setLabel] = useState("");
   const [relation, setRelation] = useState("");
