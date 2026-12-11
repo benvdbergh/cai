@@ -1,5 +1,5 @@
 // The Graph explorer shows the graph itself in 3D (FEAT-045). It is a place to look around, not a saved view.
-import { useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { Id } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
@@ -85,6 +85,14 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  // A new scope fits the view to what it shows (AC-055.1). The first render fits on its own.
+  const scopeShown = useRef(state.scope);
+  useEffect(() => {
+    if (scopeShown.current === state.scope) return;
+    scopeShown.current = state.scope;
+    canvas.current?.fitWhenSettled();
+  }, [state.scope]);
 
   const slot: ExplorerSlotProps = { graph, visible, state, dispatch };
   const selected = state.selection.selectedId ? byId.get(state.selection.selectedId) : undefined;
