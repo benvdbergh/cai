@@ -10,6 +10,7 @@ import { FiltersPanel } from "./filters/FiltersPanel.tsx";
 import { FIXTURE } from "./fixture.ts";
 import { nodeIndex, type ExplorerGraph } from "./graph.ts";
 import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
+import { displayOf } from "./layouts/display.ts";
 import { LayoutControls } from "./layouts/LayoutControls.tsx";
 import { Legend } from "./layouts/Legend.tsx";
 import { ScopeControls } from "./local/ScopeControls.tsx";
@@ -92,8 +93,17 @@ function Explorer(props: {
   );
   const visible = useMemo(() => visibleGraph(graph, state), [graph, state]);
   const emphasis = useMemo(() => emphasisOf(visible, state), [visible, state]);
+  const display = useMemo(
+    () => displayOf(graph, visible, state.layout, emphasis, state.selection.selectedId),
+    [graph, visible, state.layout, emphasis, state.selection.selectedId],
+  );
+  const flat = state.layout.mode === "flat";
   const canvas = useRef<CanvasHandle>(null);
   const [orbiting, setOrbiting] = useState(false);
+  // 2D does not rotate (AC-054.3), so it has no orbit either.
+  useEffect(() => {
+    if (flat) setOrbiting(false);
+  }, [flat]);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -182,6 +192,7 @@ function Explorer(props: {
                 graph={visible}
                 emphasis={emphasis}
                 selectedId={state.selection.selectedId}
+                display={display}
                 onSelect={onSelect}
                 onHover={(id, point) => {
                   setPointer(point);
@@ -224,8 +235,8 @@ function Explorer(props: {
           ) : null}
 
           <div className="graph-camera" role="toolbar" aria-label="Camera">
-            <CameraButton label="Rotate left" glyph="↺" onClick={() => canvas.current?.rotate(-1)} />
-            <CameraButton label="Rotate right" glyph="↻" onClick={() => canvas.current?.rotate(1)} />
+            <CameraButton label="Rotate left" glyph="↺" disabled={flat} onClick={() => canvas.current?.rotate(-1)} />
+            <CameraButton label="Rotate right" glyph="↻" disabled={flat} onClick={() => canvas.current?.rotate(1)} />
             <CameraButton label="Pan left" glyph="←" onClick={() => canvas.current?.pan(-1, 0)} />
             <CameraButton label="Pan right" glyph="→" onClick={() => canvas.current?.pan(1, 0)} />
             <CameraButton label="Pan up" glyph="↑" onClick={() => canvas.current?.pan(0, 1)} />
@@ -235,7 +246,7 @@ function Explorer(props: {
             <button type="button" className="graph-camera-button" onClick={() => canvas.current?.fit()}>
               Fit
             </button>
-            <button type="button" className="graph-camera-button" aria-pressed={orbiting} onClick={toggleOrbit}>
+            <button type="button" className="graph-camera-button" aria-pressed={orbiting} disabled={flat} onClick={toggleOrbit}>
               Orbit
             </button>
           </div>
@@ -259,9 +270,16 @@ function Explorer(props: {
   );
 }
 
-function CameraButton(props: { label: string; glyph: string; onClick: () => void }): ReactElement {
+function CameraButton(props: { label: string; glyph: string; disabled?: boolean; onClick: () => void }): ReactElement {
   return (
-    <button type="button" className="graph-camera-button" aria-label={props.label} title={props.label} onClick={props.onClick}>
+    <button
+      type="button"
+      className="graph-camera-button"
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
       <span aria-hidden="true">{props.glyph}</span>
     </button>
   );
