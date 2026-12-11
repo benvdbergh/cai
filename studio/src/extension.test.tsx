@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as vscode from "vscode";
@@ -526,7 +526,8 @@ describe("extension host", () => {
   });
 
   it("opens a review note inside the vault and refuses a path outside it", async () => {
-    const root = mkdtempSync(join(tmpdir(), "cai-open-note-"));
+    // The real path: on Windows the temp folder can be an 8.3 short name that the host expands.
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cai-open-note-")));
     try {
       mkdirSync(join(root, "vault", "markets"), { recursive: true });
       writeFileSync(join(root, "vault", "markets", "note.md"), "# Note\n");
@@ -554,7 +555,7 @@ describe("extension host", () => {
   });
 
   it("opens a vault/ path, the note of a node, and another view from a fixture view", async () => {
-    const root = mkdtempSync(join(tmpdir(), "cai-open-node-"));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "cai-open-node-")));
     try {
       mkdirSync(join(root, "vault", "systems"), { recursive: true });
       mkdirSync(join(root, "model"), { recursive: true });

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import pkg from "../../package.json" with { type: "json" };
@@ -47,7 +48,8 @@ describe("settings sync to workspace.yaml (FEAT-041)", () => {
 
   it("resolves cai.workspace.path against the first folder", () => {
     expect(configuredWorkspace("", "/w")).toBeUndefined();
-    expect(configuredWorkspace("sub", "/w")).toBe("/w/sub");
-    expect(configuredWorkspace("/abs", undefined)).toBe("/abs");
+    // resolve() so the expectation holds on Windows too, where "/w" gains a drive letter.
+    expect(configuredWorkspace("sub", "/w")).toBe(resolve("/w", "sub"));
+    expect(configuredWorkspace("/abs", undefined)).toBe(resolve("/abs"));
   });
 });
