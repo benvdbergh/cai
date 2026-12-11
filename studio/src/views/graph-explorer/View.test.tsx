@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHandle, GraphCanvasProps } from "./canvas/GraphCanvas.tsx";
 import { EMPTY_GRAPH, type ExplorerGraph } from "./graph.ts";
 import { FIXTURE, GATEWAY_ID, LEDGER_ID } from "./fixture.ts";
+import { initialExplorerState } from "./state.ts";
+import { visibleGraph } from "./visible.ts";
 
 // jsdom has no WebGL: a stand-in canvas lists nodes as buttons and records camera calls.
 const canvas = vi.hoisted(() => ({
@@ -72,9 +74,12 @@ describe("Graph explorer", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
     render(<View />);
     expect(screen.getByRole("heading", { name: GRAPH_TITLE })).toBeTruthy();
-    expect(canvas.props?.graph.nodes).toHaveLength(FIXTURE.nodes.length);
-    expect(canvas.props?.graph.edges).toHaveLength(FIXTURE.edges.length);
-    expect(screen.getByRole("status").textContent).toContain(`${FIXTURE.nodes.length} nodes`);
+    // First load applies the default filters (AC-052.4): everything else is drawn.
+    const firstLoad = visibleGraph(FIXTURE, initialExplorerState());
+    expect(firstLoad.nodes.length).toBeGreaterThan(0);
+    expect(canvas.props?.graph.nodes).toHaveLength(firstLoad.nodes.length);
+    expect(canvas.props?.graph.edges).toHaveLength(firstLoad.edges.length);
+    expect(screen.getByRole("status").textContent).toContain(`${firstLoad.nodes.length} nodes`);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

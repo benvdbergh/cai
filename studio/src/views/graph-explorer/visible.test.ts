@@ -4,8 +4,10 @@ import { initialExplorerState } from "./state.ts";
 import { closeEdges, visibleGraph, type VisibleStep } from "./visible.ts";
 
 describe("Visible-graph pipeline", () => {
-  it("shows the whole loaded graph until filters or scope apply", () => {
-    const visible = visibleGraph(FIXTURE, initialExplorerState());
+  it("shows the whole loaded graph when no filter or scope hides anything", () => {
+    const state = initialExplorerState();
+    const showAll = { ...state, filters: { ...state.filters, show: { ...state.filters.show, target: true, notes: true, sources: true } } };
+    const visible = visibleGraph(FIXTURE, showAll);
     expect(visible.nodes).toHaveLength(FIXTURE.nodes.length);
     expect(visible.edges).toHaveLength(FIXTURE.edges.length);
   });
