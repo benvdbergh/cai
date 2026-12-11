@@ -55,43 +55,31 @@ function extensionHost(): Plugin {
 
 export default defineConfig(({ mode }) => {
   if (mode === "webview") {
+    // One ES build for the panels and the side panel: React and shared modules load once, as chunks.
     return {
       plugins: [react()],
       build: {
         outDir: "out/webview",
         emptyOutDir: true,
-        sourcemap: true,
+        sourcemap: false,
         cssCodeSplit: false,
         modulePreload: false,
+        // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only.
+        chunkSizeWarningLimit: 1500,
         rollupOptions: {
-          input: resolve(studioDir, "src/host/webview.tsx"),
+          input: {
+            webview: resolve(studioDir, "src/host/webview.tsx"),
+            sidebar: resolve(studioDir, "src/host/sidebar-webview.tsx"),
+          },
           output: {
             format: "es",
-            entryFileNames: "webview.js",
+            entryFileNames: "[name].js",
             chunkFileNames: "chunks/[name]-[hash].js",
             assetFileNames: "webview.[ext]",
-          },
-        },
-      },
-    };
-  }
-
-  if (mode === "sidebar") {
-    return {
-      plugins: [react()],
-      build: {
-        outDir: "out/webview",
-        emptyOutDir: false,
-        sourcemap: true,
-        cssCodeSplit: false,
-        modulePreload: false,
-        rollupOptions: {
-          input: resolve(studioDir, "src/host/sidebar-webview.tsx"),
-          output: {
-            format: "iife",
-            inlineDynamicImports: true,
-            entryFileNames: "sidebar.js",
-            assetFileNames: "sidebar.[ext]",
+            manualChunks(id) {
+              if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react";
+              return undefined;
+            },
           },
         },
       },
@@ -111,7 +99,7 @@ export default defineConfig(({ mode }) => {
         },
         outDir: "out",
         emptyOutDir: true,
-        sourcemap: true,
+        sourcemap: false,
         rollupOptions: {
           external: ["vscode"],
           output: {

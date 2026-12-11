@@ -244,7 +244,7 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
   private paint(webviewView: vscode.WebviewView): void {
     try {
       const css = webviewView.webview.asWebviewUri(
-        vscode.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.css"),
+        vscode.Uri.joinPath(this.context.extensionUri, "out", "webview", "webview.css"),
       );
       const script = webviewView.webview.asWebviewUri(
         vscode.Uri.joinPath(this.context.extensionUri, "out", "webview", "sidebar.js"),
@@ -284,9 +284,8 @@ export function registerSidebar(context: vscode.ExtensionContext): StudioSidebar
   const starts = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
   const provider = new StudioSidebarProvider(context, starts);
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(TREE_VIEW_ID, provider, {
-      webviewOptions: { retainContextWhenHidden: true },
-    }),
+    // The side panel keeps no page while hidden: it reloads from the host's state and its saved groups.
+    vscode.window.registerWebviewViewProvider(TREE_VIEW_ID, provider),
   );
   const stopListening = onActivePanelChange((activeId) => provider.setActive(activeId));
   context.subscriptions.push({ dispose: stopListening });

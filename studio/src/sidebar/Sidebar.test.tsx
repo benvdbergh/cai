@@ -236,3 +236,17 @@ describe("SidebarWebview", () => {
     });
   });
 });
+
+describe("SidebarWebview saved state", () => {
+  it("saves collapsed groups and opens with them after the page reloads", () => {
+    let saved: unknown;
+    const hostApi = { postMessage: vi.fn(), getState: () => saved, setState: (next: unknown) => (saved = next) };
+    render(<SidebarWebview hostApi={hostApi} initialState={sampleState()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Workflow" }));
+    expect(saved).toEqual({ collapsed: { workflow: true } });
+    cleanup();
+    render(<SidebarWebview hostApi={hostApi} initialState={sampleState()} />);
+    expect(screen.getByRole("button", { name: "Workflow" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Review queue/ })).toBeNull();
+  });
+});
