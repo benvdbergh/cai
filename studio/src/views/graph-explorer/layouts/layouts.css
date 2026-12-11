@@ -1,0 +1,73 @@
+/* Legend and display settings (FEAT-054). */
+.graph-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.graph-legend-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--vscode-foreground);
+}
+
+.graph-legend-colors li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.graph-legend-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.graph-display {
+  pointer-events: auto;
+  align-self: flex-start;
+  max-width: 320px;
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border: 1px solid var(--vscode-widget-border, transparent);
+}
+
+.graph-display summary {
+  cursor: pointer;
+  padding: 4px 10px;
+  color: var(--vscode-foreground);
+}
+
+.graph-display summary:focus-visible {
+  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.graph-display-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 10px 10px;
+}
+
+.graph-display-spread {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-display-spread input {
+  accent-color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+/* 2D has no rotation or orbit (AC-054.3). */
+.graph-camera-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
