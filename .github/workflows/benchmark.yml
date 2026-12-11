@@ -49,7 +49,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: Cache Ladybug extensions
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.lbdb/extension
           key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
