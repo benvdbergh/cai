@@ -38,6 +38,8 @@ import {
   type NodeFilter,
   type NodeInput,
   type NodePatch,
+  type NoteRow,
+  type ReadOptions,
   type PriorityInput,
   type Store,
   StoreError,
@@ -45,6 +47,8 @@ import {
   type StoredChunk,
   type StoredNode,
   type TextMatch,
+  type TypedEdgeRow,
+  type TypedNodeRow,
   type UseCount,
   type VectorStore,
 } from "./types.ts";
@@ -68,15 +72,70 @@ export interface OpenOptions {
    * backup taken first. `onMigrated` receives what changed.
    */
   migrate?: { backupDir?: () => string; onMigrated?: (report: MigrationReport) => void };
+  /**
+   * Read connections next to the one writer (04 · Storage architecture). Reads run on them, so
+   * they do not wait behind writes; default READ_CONNECTIONS. 0 runs every read on the writer.
+   */
+  readConnections?: number;
 }
+
+/** Default number of read connections. With the writer this fills libuv's default four threads. */
+export const READ_CONNECTIONS = 3;
+/** Prepared statements kept per connection, least recently used dropped first (C-1). */
+const STATEMENT_CACHE_SIZE = 256;
 
 type Row = Record<string, unknown>;
 type Params = Record<string, unknown>;
+type Conn = InstanceType<typeof lbug.Connection>;
+type Prepared = Awaited<ReturnType<Conn["prepare"]>>;
+/** Runs one statement on the connection a store call was given. */
+type Run = (cypher: string, params?: Params, single?: boolean) => Promise<Row[]>;
 
 const TIMESTAMP_NODE = new Set(NODE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 const TIMESTAMP_EDGE = new Set(EDGE_COLUMNS.filter((c) => c.type === "TIMESTAMP").map((c) => c.name));
 /** Explicit generic Node projection that omits `embedding` and `aliases_text` so reads do not transfer unused vectors. */
 const NODE_PROJECTION = [...NODE_COLUMNS.map((c) => `n.${ident(c.name)} AS ${ident(c.name)}`), "n.props AS props"].join(", ");
+/** The same without `props`, for callers that do not read it (B-1). */
+const NODE_PROJECTION_BARE = NODE_COLUMNS.map((c) => `n.${ident(c.name)} AS ${ident(c.name)}`).join(", ");
+/** Explicit generic Edge projection, with and without `props`. */
+const EDGE_PROJECTION_BARE = EDGE_COLUMNS.map((c) => `e.${ident(c.name)} AS ${ident(c.name)}`).join(", ");
+const EDGE_PROJECTION = `${EDGE_PROJECTION_BARE}, e.props AS props`;
+
+const statementCache = new WeakMap<Conn, Map<string, Prepared>>();
+
+/** A prepared statement for `cypher` on `conn`, from the connection's cache when it has one. */
+async function prepared(conn: Conn, cypher: string): Promise<Prepared> {
+  let cache = statementCache.get(conn);
+  if (!cache) {
+    cache = new Map();
+    statementCache.set(conn, cache);
+  }
+  const hit = cache.get(cypher);
+  if (hit) {
+    // Most recently used last.
+    cache.delete(cypher);
+    cache.set(cypher, hit);
+    return hit;
+  }
+  const ps = await conn.prepare(cypher);
+  if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
+  cache.set(cypher, ps);
+  if (cache.size > STATEMENT_CACHE_SIZE) cache.delete(cache.keys().next().value as string);
+  return ps;
+}
+
+/**
+ * Run one statement on `conn`. With parameters, or `single`, it is prepared, which refuses a text
+ * with several statements. `single` is for named queries: a cached statement that writes is refused too.
+ */
+async function runOn(conn: Conn, cypher: string, params?: Params, single = false): Promise<Row[]> {
+  if (single || (params && Object.keys(params).length > 0)) {
+    const ps = await prepared(conn, cypher);
+    if (single && !ps.isReadOnly()) throw new Error("Can not execute a write query inside a read-only transaction.");
+    return drain(await conn.execute(ps, (params ?? {}) as never));
+  }
+  return drain(await conn.query(cypher));
+}
 
 function defaultExtensionDir(): string | undefined {
   return process.env.CAI_LBUG_EXTENSION_DIR || undefined;
@@ -169,6 +228,18 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private readonly inAtomic = new AsyncLocalStorage<true>();
   private closed = false;
   private projected = 0;
+  /** Bumped when a unit of work on the writer ends (B-5). */
+  private version = 0;
+  // The read pool (B-2): `poolSize` connections, opened with the database.
+  private readonly poolSize: number;
+  private readers: Conn[] = [];
+  private idleReaders: Conn[] = [];
+  private readerWaiters: ((conn: Conn) => void)[] = [];
+  /** Reads past the gate that have not finished yet. */
+  private activeReads = 0;
+  private readsDone: (() => void)[] = [];
+  /** Set while the database is swapped or closed: new reads wait for it. */
+  private readGate: Promise<void> | undefined;
   // The model's tables and the connection change only when `migrate` swaps the database in.
   private types!: Map<string, EntityType>;
   /** Domain id to its hierarchy relation (child to parent), for `label_by.hierarchy_level`. */
@@ -196,6 +267,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     this.release = release;
     this.stateDir = stateDir;
     this.options = options;
+    this.poolSize = Math.max(0, Math.floor(options.readConnections ?? READ_CONNECTIONS));
     this.useModel(model);
   }
 
@@ -205,25 +277,111 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     this.hierarchyRelations = new Set(this.hierarchyRelation.values());
   }
 
-  /** Run one unit of work at a time on the single connection. */
-  private serial<T>(fn: () => Promise<T>): Promise<T> {
+  /**
+   * Run one unit of work at a time on the writer connection. A unit that may write (`bump`) moves
+   * the graph version when it ends, whether it committed or not; inside `atomic`, `atomic` does.
+   */
+  private serial<T>(fn: () => Promise<T>, bump = true): Promise<T> {
     if (this.inAtomic.getStore()) return fn();
     if (this.closed) return Promise.reject(new StoreError("closed", "The store is closed."));
-    const run = this.queue.then(fn, fn);
+    const work = bump
+      ? () =>
+          fn().finally(() => {
+            this.version += 1;
+          })
+      : fn;
+    const run = this.queue.then(work, work);
     this.queue = run.catch(() => undefined);
     return run;
   }
 
-  async run(cypher: string, params?: Params): Promise<Row[]> {
-    if (params && Object.keys(params).length > 0) return this.runOne(cypher, params);
-    return drain(await this.conn.query(cypher));
+  graphVersion(): number {
+    return this.version;
   }
 
-  /** Exactly one statement: `prepare` refuses a text that holds several. */
-  private async runOne(cypher: string, params: Params): Promise<Row[]> {
-    const ps = await this.conn.prepare(cypher);
-    if (!ps.isSuccess()) throw new Error(ps.getErrorMessage());
-    return drain(await this.conn.execute(ps, params as never));
+  /**
+   * Run a read on a read connection, next to the writer (B-2). It sees the last committed state.
+   * Inside `atomic` it runs on the writer instead, so it sees the transaction's own writes.
+   */
+  private read<T>(fn: (run: Run) => Promise<T>): Promise<T> {
+    const onWriter: Run = (cypher, params, single) => this.run(cypher, params, single);
+    if (this.inAtomic.getStore()) return fn(onWriter);
+    if (this.closed) return Promise.reject(new StoreError("closed", "The store is closed."));
+    if (this.poolSize === 0) return this.serial(() => fn(onWriter), false);
+    return (async () => {
+      while (this.readGate) await this.readGate;
+      if (this.closed) throw new StoreError("closed", "The store is closed.");
+      this.activeReads += 1;
+      try {
+        const conn = await this.acquireReader();
+        try {
+          return await fn((cypher, params, single) => runOn(conn, cypher, params, single));
+        } finally {
+          this.releaseReader(conn);
+        }
+      } finally {
+        this.activeReads -= 1;
+        if (this.activeReads === 0) for (const done of this.readsDone.splice(0)) done();
+      }
+    })();
+  }
+
+  private async acquireReader(): Promise<Conn> {
+    const idle = this.idleReaders.pop();
+    if (idle) return idle;
+    return new Promise((resolve) => this.readerWaiters.push(resolve));
+  }
+
+  /**
+   * Open the read connections. Loading an extension on a connection takes a write transaction,
+   * so this runs only while nothing else uses the database: when the store opens, and after a
+   * migration swapped the database in.
+   */
+  async openReaders(): Promise<void> {
+    while (this.readers.length < this.poolSize) {
+      const conn = new lbug.Connection(this.db);
+      try {
+        await attachExtensions(conn, this.options);
+      } catch (e) {
+        await conn.close().catch(() => undefined);
+        for (const reader of this.readers.splice(0)) await reader.close().catch(() => undefined);
+        this.idleReaders = [];
+        throw e;
+      }
+      this.readers.push(conn);
+      this.releaseReader(conn);
+    }
+  }
+
+  private releaseReader(conn: Conn): void {
+    const next = this.readerWaiters.shift();
+    if (next) next(conn);
+    else this.idleReaders.push(conn);
+  }
+
+  /**
+   * Stop new reads, wait for the running ones and close the read connections, before the
+   * database closes. `resume` lets reads continue (they open new connections on demand).
+   */
+  private async pauseReads(): Promise<() => void> {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    this.readGate = gate;
+    if (this.activeReads > 0) await new Promise<void>((resolve) => this.readsDone.push(resolve));
+    const readers = this.readers;
+    this.readers = [];
+    this.idleReaders = [];
+    for (const conn of readers) await conn.close().catch(() => undefined);
+    return () => {
+      if (this.readGate === gate) this.readGate = undefined;
+      open();
+    };
+  }
+
+  async run(cypher: string, params?: Params, single = false): Promise<Row[]> {
+    return runOn(this.conn, cypher, params, single);
   }
 
   private async transaction(steps: () => Promise<void>): Promise<void> {
@@ -424,28 +582,28 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   getNode(id: string): Promise<StoredNode | undefined> {
-    return this.serial(async () => {
-      const rows = await this.run(`MATCH (n:Node {id: $id}) RETURN ${NODE_PROJECTION}`, { id });
+    return this.read(async (run) => {
+      const rows = await run(`MATCH (n:Node {id: $id}) RETURN ${NODE_PROJECTION}`, { id });
       return rows[0] ? this.nodeFromRow(rows[0], "json") : undefined;
     });
   }
 
   getNodes(ids: string[]): Promise<StoredNode[]> {
-    return this.serial(async () => {
-      if (ids.length === 0) return [];
-      const rows = await this.run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${NODE_PROJECTION}`, { ids: [...new Set(ids)] });
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.read(async (run) => {
+      const rows = await run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${NODE_PROJECTION}`, { ids: [...new Set(ids)] });
       return rows.map((r) => this.nodeFromRow(r, "json"));
     });
   }
 
   getTypedNode(id: string): Promise<StoredNode | undefined> {
-    return this.serial(async () => {
-      const generic = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.props AS props", { id });
+    return this.read(async (run) => {
+      const generic = await run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.props AS props", { id });
       const g = generic[0];
       if (!g || g.layer === "working") return undefined;
       const table = g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
       const extra = g.kind === "note" ? NOTE_COLUMNS : g.kind === "source" ? SOURCE_COLUMNS : (this.plan.propertyColumns.get(table) ?? []);
-      const rows = await this.run(`MATCH (n:${ident(table)} {id: $id}) RETURN n`, { id });
+      const rows = await run(`MATCH (n:${ident(table)} {id: $id}) RETURN n`, { id });
       if (!rows[0]) return undefined;
       const node = this.nodeFromRow(rows[0].n as Row, extra);
       // The ignore mark stays in generic props. This read reports it.
@@ -535,22 +693,21 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   getEdge(id: string): Promise<StoredEdge | undefined> {
-    return this.serial(async () => {
-      const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->(b:Node) RETURN e, a.id AS f, b.id AS t", { id });
+    return this.read(async (run) => {
+      const rows = await run(`MATCH (a:Node)-[e:Edge {id: $id}]->(b:Node) RETURN ${EDGE_PROJECTION}, a.id AS f, b.id AS t`, { id });
       const r = rows[0];
       if (!r) return undefined;
-      const e = r.e as Row;
-      return this.edgeFromRow(e, r.f as string, r.t as string, e.props ? (JSON.parse(e.props as string) as Record<string, unknown>) : {});
+      return this.edgeFromRow(r, r.f as string, r.t as string, r.props ? (JSON.parse(r.props as string) as Record<string, unknown>) : {});
     });
   }
 
   getTypedEdge(id: string): Promise<StoredEdge | undefined> {
-    return this.serial(async () => {
-      const generic = await this.run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer", { id });
+    return this.read(async (run) => {
+      const generic = await run("MATCH ()-[e:Edge {id: $id}]->() RETURN e.type AS type, e.layer AS layer", { id });
       const g = generic[0];
       if (!g || g.layer === "working") return undefined;
       const table = g.type as string;
-      const rows = await this.run(`MATCH (a)-[e:${ident(table)} {id: $id}]->(b) RETURN e, a.id AS f, b.id AS t`, { id });
+      const rows = await run(`MATCH (a)-[e:${ident(table)} {id: $id}]->(b) RETURN e, a.id AS f, b.id AS t`, { id });
       const r = rows[0];
       if (!r) return undefined;
       const e = r.e as Row;
@@ -700,12 +857,12 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   priorityInputs(ids?: string[]): Promise<PriorityInput[]> {
-    return this.serial(async () => {
-      if (ids && ids.length === 0) return [];
+    if (ids && ids.length === 0) return Promise.resolve([]);
+    return this.read(async (run) => {
       const cols = "n.id AS id, n.layer AS layer, n.last_seen AS last_seen, n.last_modified AS last_modified, n.use_count AS use_count, n.priority AS priority";
       const rows = ids
-        ? await this.run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${cols} ORDER BY n.id`, { ids: [...new Set(ids)] })
-        : await this.run(`MATCH (n:Node) RETURN ${cols} ORDER BY n.id`);
+        ? await run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${cols} ORDER BY n.id`, { ids: [...new Set(ids)] })
+        : await run(`MATCH (n:Node) RETURN ${cols} ORDER BY n.id`);
       return rows.map((r) => this.priorityInputFrom(r));
     });
   }
@@ -760,87 +917,151 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
-  findNodes(filter: NodeFilter): Promise<StoredNode[]> {
-    return this.serial(async () => {
-      const where: string[] = [];
-      const params: Params = {};
-      if (filter.layer) {
-        where.push("n.layer = $layer");
-        params.layer = filter.layer;
-      }
-      if (filter.kind) {
-        where.push("n.kind = $kind");
-        params.kind = filter.kind;
-      }
-      if (filter.state) {
-        where.push("n.state = $state");
-        params.state = filter.state;
-      }
-      if (filter.name !== undefined) {
-        where.push("(lower(n.title) = $name OR list_contains(list_transform(n.aliases, x -> lower(x)), $name))");
-        params.name = filter.name.trim().toLowerCase();
-      }
-      if (filter.excludeStatus && filter.excludeStatus.length > 0) {
-        where.push("(n.status IS NULL OR NOT n.status IN $xs)");
-        params.xs = filter.excludeStatus;
-      }
-      if (filter.unlinked) {
-        where.push(
-          "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') }",
-        );
-      }
-      if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
-        const parts = filter.propsContainsAny.map((token, i) => {
-          const key = `p_${i}`;
-          params[key] = token;
-          return `contains(n.props, $${key})`;
-        });
-        where.push(`(n.props IS NOT NULL AND (${parts.join(" OR ")}))`);
-      }
-      const rows = await this.run(`MATCH (n:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN ${NODE_PROJECTION} ORDER BY n.id`, params);
-      return rows.map((r) => this.nodeFromRow(r, "json"));
-    });
+  findNodes(filter: NodeFilter, options: ReadOptions = {}): Promise<StoredNode[]> {
+    const where: string[] = [];
+    const params: Params = {};
+    if (filter.layer) {
+      where.push("n.layer = $layer");
+      params.layer = filter.layer;
+    }
+    if (filter.kind) {
+      where.push("n.kind = $kind");
+      params.kind = filter.kind;
+    }
+    if (filter.type !== undefined) {
+      where.push("n.type = $type");
+      params.type = filter.type;
+    }
+    if (filter.state) {
+      where.push("n.state = $state");
+      params.state = filter.state;
+    }
+    if (filter.excludeState) {
+      where.push("(n.state IS NULL OR n.state <> $xstate)");
+      params.xstate = filter.excludeState;
+    }
+    if (filter.name !== undefined) {
+      where.push("(lower(n.title) = $name OR list_contains(list_transform(n.aliases, x -> lower(x)), $name))");
+      params.name = filter.name.trim().toLowerCase();
+    }
+    if (filter.excludeStatus && filter.excludeStatus.length > 0) {
+      where.push("(n.status IS NULL OR NOT n.status IN $xs)");
+      params.xs = filter.excludeStatus;
+    }
+    if (filter.unlinked) {
+      where.push(
+        "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') }",
+      );
+    }
+    if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
+      const parts = filter.propsContainsAny.map((token, i) => {
+        const key = `p_${i}`;
+        params[key] = token;
+        return `contains(n.props, $${key})`;
+      });
+      where.push(`(n.props IS NOT NULL AND (${parts.join(" OR ")}))`);
+    }
+    const withProps = options.props !== false;
+    const cypher = `MATCH (n:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN ${withProps ? NODE_PROJECTION : NODE_PROJECTION_BARE} ORDER BY n.id`;
+    return this.read(async (run) => (await run(cypher, params)).map((r) => this.nodeFromRow(r, "json")));
   }
 
-  findEdges(filter: EdgeFilter): Promise<StoredEdge[]> {
-    return this.serial(async () => {
-      const where: string[] = [];
-      const params: Params = {};
-      if (filter.from !== undefined) {
-        where.push("a.id = $from");
-        params.from = filter.from;
-      }
-      if (filter.to !== undefined) {
-        where.push("b.id = $to");
-        params.to = filter.to;
-      }
-      for (const k of ["type", "layer", "state"] as const) {
-        if (filter[k] === undefined) continue;
-        where.push(`e.${k} = $${k}`);
-        params[k] = filter[k];
-      }
-      if (filter.current) where.push("e.valid_to IS NULL");
-      if (filter.excludeStatus && filter.excludeStatus.length > 0) {
-        where.push("(e.status IS NULL OR NOT e.status IN $xs)");
-        params.xs = filter.excludeStatus;
-      }
-      if (filter.belowConfidence !== undefined) {
-        where.push("(e.confidence IS NULL OR e.confidence < $belowConfidence)");
-        params.belowConfidence = filter.belowConfidence;
-      }
-      if (filter.minConfidence !== undefined) {
-        where.push("(e.confidence IS NOT NULL AND e.confidence >= $minConfidence)");
-        params.minConfidence = filter.minConfidence;
-      }
-      const rows = await this.run(
-        `MATCH (a:Node)-[e:Edge]->(b:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN e, a.id AS f, b.id AS t ORDER BY e.id`,
-        params,
-      );
-      return rows.map((r) => {
-        const e = r.e as Row;
-        return this.edgeFromRow(e, r.f as string, r.t as string, e.props ? (JSON.parse(e.props as string) as Record<string, unknown>) : {});
-      });
-    });
+  findEdges(filter: EdgeFilter, options: ReadOptions = {}): Promise<StoredEdge[]> {
+    const where: string[] = [];
+    const params: Params = {};
+    if (filter.from !== undefined) {
+      where.push("a.id = $from");
+      params.from = filter.from;
+    }
+    if (filter.to !== undefined) {
+      where.push("b.id = $to");
+      params.to = filter.to;
+    }
+    for (const k of ["type", "layer", "state"] as const) {
+      if (filter[k] === undefined) continue;
+      where.push(`e.${k} = $${k}`);
+      params[k] = filter[k];
+    }
+    if (filter.fromKind) {
+      where.push("a.kind = $fromKind");
+      params.fromKind = filter.fromKind;
+    }
+    if (filter.toKind) {
+      where.push("b.kind = $toKind");
+      params.toKind = filter.toKind;
+    }
+    if (filter.types) {
+      where.push("e.type IN $types");
+      params.types = filter.types;
+    }
+    if (filter.excludeTypes && filter.excludeTypes.length > 0) {
+      where.push("NOT e.type IN $xtypes");
+      params.xtypes = filter.excludeTypes;
+    }
+    if (filter.excludeState) {
+      where.push("(e.state IS NULL OR e.state <> $xstate)");
+      params.xstate = filter.excludeState;
+    }
+    if (filter.current) where.push("e.valid_to IS NULL");
+    if (filter.excludeStatus && filter.excludeStatus.length > 0) {
+      where.push("(e.status IS NULL OR NOT e.status IN $xs)");
+      params.xs = filter.excludeStatus;
+    }
+    if (filter.belowConfidence !== undefined) {
+      where.push("(e.confidence IS NULL OR e.confidence < $belowConfidence)");
+      params.belowConfidence = filter.belowConfidence;
+    }
+    if (filter.minConfidence !== undefined) {
+      where.push("(e.confidence IS NOT NULL AND e.confidence >= $minConfidence)");
+      params.minConfidence = filter.minConfidence;
+    }
+    const withProps = options.props !== false;
+    const cypher = `MATCH (a:Node)-[e:Edge]->(b:Node)${where.length > 0 ? ` WHERE ${where.join(" AND ")}` : ""} RETURN ${withProps ? EDGE_PROJECTION : EDGE_PROJECTION_BARE}, a.id AS f, b.id AS t ORDER BY e.id`;
+    return this.read(async (run) =>
+      (await run(cypher, params)).map((r) =>
+        this.edgeFromRow(r, r.f as string, r.t as string, r.props ? (JSON.parse(r.props as string) as Record<string, unknown>) : {}),
+      ),
+    );
+  }
+
+  listNotes(filter: { path?: string } = {}): Promise<NoteRow[]> {
+    const cypher = `MATCH (n:Note)${filter.path !== undefined ? " WHERE n.path = $path" : ""} RETURN n.id AS id, n.path AS path, n.status AS status ORDER BY n.id`;
+    return this.read(async (run) =>
+      (await run(cypher, filter.path !== undefined ? { path: filter.path } : undefined)).map((r) => ({
+        id: r.id as string,
+        path: (r.path as string | null) ?? null,
+        status: (r.status as string | null) ?? null,
+      })),
+    );
+  }
+
+  typedNodeRows(table: string): Promise<TypedNodeRow[]> {
+    return this.read(async (run) =>
+      (await run(`MATCH (n:${ident(table)}) RETURN n.id AS id, n.title AS title, n.status AS status, n.state AS state, n.domain AS domain ORDER BY n.id`)).map(
+        (r) => ({
+          id: r.id as string,
+          title: (r.title as string | null) ?? null,
+          status: (r.status as string | null) ?? null,
+          state: (r.state as string | null) ?? null,
+          domain: (r.domain as string | null) ?? null,
+        }),
+      ),
+    );
+  }
+
+  typedEdgeRows(relation: string): Promise<TypedEdgeRow[]> {
+    return this.read(async (run) =>
+      (
+        await run(`MATCH (a)-[e:${ident(relation)}]->(b) RETURN e.id AS id, a.id AS f, b.id AS t, e.status AS status, e.state AS state, e.valid_to AS valid_to ORDER BY e.id`)
+      ).map((r) => ({
+        id: r.id as string,
+        from: r.f as string,
+        to: r.t as string,
+        status: (r.status as string | null) ?? null,
+        state: (r.state as string | null) ?? null,
+        valid_to: toIso(r.valid_to),
+      })),
+    );
   }
 
   // --- chunks and vectors ------------------------------------------------------------------
@@ -905,9 +1126,9 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   getChunks(ids: string[]): Promise<StoredChunk[]> {
-    return this.serial(async () => {
-      if (ids.length === 0) return [];
-      const rows = await this.run(
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.read(async (run) => {
+      const rows = await run(
         "MATCH (c:Chunk) WHERE c.id IN $ids RETURN c.id AS id, c.node_id AS node_id, c.heading_path AS heading_path, c.text_ref AS text_ref, c.entity_ids AS entity_ids, c.entity_types AS entity_types, c.domains AS domains",
         { ids: [...new Set(ids)] },
       );
@@ -971,7 +1192,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   nearestNodes(vector: number[], options: NearestOptions): Promise<Neighbour[]> {
-    return this.serial(async () => {
+    // A projected graph belongs to the connection that made it, so it is made, read and dropped on one.
+    return this.read(async (run) => {
       const v = this.vectorLiteral(vector);
       const k = Math.max(1, Math.floor(options.k));
       const filters: string[] = [];
@@ -985,22 +1207,20 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       let target = "Node";
       if (filters.length > 0) {
         target = `vec_filter_${++this.projected}`;
-        await this.run(`CALL PROJECT_GRAPH('${target}', {'Node': '${filters.join(" AND ")}'}, [])`);
+        await run(`CALL PROJECT_GRAPH('${target}', {'Node': '${filters.join(" AND ")}'}, [])`);
       }
       try {
-        const rows = await this.run(
-          `CALL QUERY_VECTOR_INDEX('${target}', '${INDEX.nodeVector}', ${v}, ${k}) RETURN node.id AS id, distance ORDER BY distance, id`,
-        );
+        const rows = await run(`CALL QUERY_VECTOR_INDEX('${target}', '${INDEX.nodeVector}', ${v}, ${k}) RETURN node.id AS id, distance ORDER BY distance, id`);
         return rows.map((r) => ({ id: r.id as string, distance: toNumber(r.distance) ?? 0 }));
       } finally {
-        if (target !== "Node") await this.run(`CALL DROP_PROJECTED_GRAPH('${target}')`).catch(() => undefined);
+        if (target !== "Node") await run(`CALL DROP_PROJECTED_GRAPH('${target}')`).catch(() => undefined);
       }
     });
   }
 
   nearestChunks(vector: number[], options: { k: number }): Promise<Neighbour[]> {
-    return this.serial(async () => {
-      const rows = await this.run(
+    return this.read(async (run) => {
+      const rows = await run(
         `CALL QUERY_VECTOR_INDEX('Chunk', '${INDEX.chunkVector}', ${this.vectorLiteral(vector)}, ${Math.max(1, Math.floor(options.k))}) RETURN node.id AS id, distance ORDER BY distance, id`,
       );
       return rows.map((r) => ({ id: r.id as string, distance: toNumber(r.distance) ?? 0 }));
@@ -1016,14 +1236,12 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   private textSearch(table: string, index: string, text: string, kIn: number): Promise<TextMatch[]> {
-    return this.serial(async () => {
-      // Only letters, digits and single spaces reach the statement, so the literal needs no escaping.
-      const words = text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-      if (words === "") return [];
-      const k = Math.max(1, Math.floor(kIn));
-      const rows = await this.run(
-        `CALL QUERY_FTS_INDEX('${table}', '${index}', '${words}') RETURN node.id AS id, score ORDER BY score DESC, id LIMIT ${k}`,
-      );
+    // Only letters, digits and single spaces reach the statement, so the literal needs no escaping.
+    const words = text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (words === "") return Promise.resolve([]);
+    const k = Math.max(1, Math.floor(kIn));
+    return this.read(async (run) => {
+      const rows = await run(`CALL QUERY_FTS_INDEX('${table}', '${index}', '${words}') RETURN node.id AS id, score ORDER BY score DESC, id LIMIT ${k}`);
       return rows.map((r) => ({ id: r.id as string, score: toNumber(r.score) ?? 0 }));
     });
   }
@@ -1047,16 +1265,16 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   }
 
   readQuery(cypher: string, params: Params = {}): Promise<Row[]> {
-    return this.serial(async () => {
-      // A write transaction cannot be made read-only, so named queries stay outside `atomic`.
-      if (this.inAtomic.getStore()) throw new StoreError("read-only", "A named query cannot run inside an atomic graph operation.");
-      await this.run("BEGIN TRANSACTION READ ONLY");
+    // A write transaction cannot be made read-only, so named queries stay outside `atomic`.
+    if (this.inAtomic.getStore()) return Promise.reject(new StoreError("read-only", "A named query cannot run inside an atomic graph operation."));
+    return this.read(async (run) => {
+      await run("BEGIN TRANSACTION READ ONLY");
       let rows: Row[];
       try {
-        rows = await this.runOne(cypher, params);
-        await this.run("COMMIT");
+        rows = await run(cypher, params, true);
+        await run("COMMIT");
       } catch (e) {
-        await this.run("ROLLBACK").catch(() => undefined);
+        await run("ROLLBACK").catch(() => undefined);
         const message = (e as Error).message;
         if (/read-only transaction/i.test(message)) throw new StoreError("read-only", `A named query may not write: ${message}`);
         throw e;
@@ -1068,16 +1286,16 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   // --- introspection -----------------------------------------------------------------------
 
   tables(): Promise<{ node: string[]; rel: string[] }> {
-    return this.serial(async () => {
-      const rows = await this.run("CALL show_tables() RETURN name, type");
+    return this.read(async (run) => {
+      const rows = await run("CALL show_tables() RETURN name, type");
       const pick = (t: string) => rows.filter((r) => r.type === t).map((r) => r.name as string).sort();
       return { node: pick("NODE"), rel: pick("REL") };
     });
   }
 
   indexes(): Promise<string[]> {
-    return this.serial(async () => {
-      const rows = await this.run("CALL show_indexes() RETURN *");
+    return this.read(async (run) => {
+      const rows = await run("CALL show_indexes() RETURN *");
       return rows.map((r) => (r["index name"] ?? r.index_name ?? r.name) as string).sort();
     });
   }
@@ -1085,7 +1303,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   // --- backups (FEAT-009) ---------------------------------------------------------------
 
   backup(dir: string, trigger: BackupTrigger): Promise<BackupManifest> {
-    return this.serial(() => exportGraph((cypher) => this.run(cypher), dir, trigger));
+    return this.serial(() => exportGraph((cypher) => this.run(cypher), dir, trigger), false);
   }
 
   async migrate(model: ModelLoadResult, options: { backupDir?: string } = {}): Promise<MigrationReport | undefined> {
@@ -1105,7 +1323,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         this.useModel(model);
         return undefined;
       }
-      // The database closes for the rebuild; every other store call waits in the queue.
+      // The database closes for the rebuild; every other store call waits in the queue, and reads at the gate.
+      const resumeReads = await this.pauseReads();
       await this.conn.close();
       await this.db.close();
       let migrated: MigrationReport | undefined;
@@ -1121,10 +1340,16 @@ class LadybugStore implements Store, GraphStore, VectorStore {
           await closeAll(conn, db);
           this.closed = true;
           this.release();
+          resumeReads();
           throw e;
         }
         this.db = db;
         this.conn = conn;
+        try {
+          await this.openReaders();
+        } finally {
+          resumeReads();
+        }
       }
       this.plan = plan;
       this.useModel(model);
@@ -1137,6 +1362,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();
     const done = this.queue.then(async () => {
+      const resumeReads = await this.pauseReads();
+      resumeReads();
       await this.conn.close();
       await this.db.close();
       this.release();
@@ -1220,6 +1447,22 @@ export async function loadExtensions(conn: InstanceType<typeof lbug.Connection>,
   }
 }
 
+/**
+ * Make the extensions usable on another connection of a database that loaded them already. The
+ * database may hold them for every connection, in which case loading again reports so.
+ */
+async function attachExtensions(conn: Conn, options: OpenOptions): Promise<void> {
+  const extDir = options.extensionDir ?? defaultExtensionDir();
+  for (const name of ["vector", "fts"] as const) {
+    try {
+      await runRaw(conn, extDir ? `LOAD EXTENSION ${quote(extensionPath(extDir, name))}` : `LOAD EXTENSION ${name}`);
+    } catch (e) {
+      if (/already (been )?loaded/i.test((e as Error).message)) continue;
+      throw new StoreError("extension", `Could not load the ${name} extension on a read connection: ${(e as Error).message}`);
+    }
+  }
+}
+
 export async function runRaw(conn: InstanceType<typeof lbug.Connection>, cypher: string, params?: Params): Promise<Row[]> {
   if (params) {
     const ps = await conn.prepare(cypher);
@@ -1290,6 +1533,7 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
       }
     }
     const store = new LadybugStore(db, conn, plan, model, release, stateDir, options);
+    await store.openReaders();
     if (!isNew && tables.size > 0) {
       const key = labelsKey(model);
       const stored = (await runRaw(conn!, "MATCH (s:CaiSchema {key: $k}) RETURN s.value AS value", { k: LABELS_KEY }))[0]?.value;

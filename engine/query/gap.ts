@@ -34,9 +34,12 @@ const RETIRED = ["deprecated", "archived"];
 const ORDER: Record<GapKind, number> = { "to-build": 0, "retirement-candidate": 1, unchanged: 2 };
 
 export async function gap(store: Store, request: GapRequest = {}): Promise<GapRow[]> {
-  const nodes = await store.graph.findNodes({ layer: "core", kind: "entity", excludeStatus: RETIRED });
+  // Two independent reads of the common columns only (B-1); they run side by side on the read pool.
+  const [nodes, targetEdges] = await Promise.all([
+    store.graph.findNodes({ layer: "core", kind: "entity", excludeStatus: RETIRED }, { props: false }),
+    store.graph.findEdges({ layer: "core", state: "target", current: true, excludeStatus: ["rejected"] }, { props: false }),
+  ]);
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const targetEdges = await store.graph.findEdges({ layer: "core", state: "target", current: true, excludeStatus: ["rejected"] });
   const touched = new Set(targetEdges.flatMap((e) => [e.from, e.to]));
 
   const scope = new Set<string>();

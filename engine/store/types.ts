@@ -139,12 +139,50 @@ export interface EdgeFilter {
   belowConfidence?: number;
   /** Only edges with numeric confidence at or above this value. */
   minConfidence?: number;
+  /** Only edges of these relations. */
+  types?: string[];
+  /** Leave out edges of these relations. */
+  excludeTypes?: string[];
+  /** Leave out edges in this state; edges with no state stay. */
+  excludeState?: State;
+  /** Only edges whose from node, or to node, is of this kind. */
+  fromKind?: NodeKind;
+  toKind?: NodeKind;
+}
+
+/** A note as the Note table holds it (FEAT-013). */
+export interface NoteRow {
+  id: string;
+  path: string | null;
+  status: string | null;
+}
+
+/** The common columns of a typed row, as the projection-in-sync check compares them (01 · Health checks). */
+export interface TypedNodeRow {
+  id: string;
+  title: string | null;
+  status: string | null;
+  state: string | null;
+  domain: string | null;
+}
+
+export interface TypedEdgeRow {
+  id: string;
+  from: string;
+  to: string;
+  status: string | null;
+  state: string | null;
+  valid_to: string | null;
 }
 
 export interface NodeFilter {
   layer?: Layer;
   kind?: NodeKind;
+  /** Exact `type`: an entity type, a working label, `Note` or `Source`. */
+  type?: string;
   state?: State;
+  /** Leave out nodes in this state; nodes with no state stay. */
+  excludeState?: State;
   /** Case-insensitive exact match on the title or one of the aliases. */
   name?: string;
   /** Leave out nodes with these statuses. */
@@ -153,6 +191,12 @@ export interface NodeFilter {
   unlinked?: boolean;
   /** Fast substring pre-filter on serialized `props`: keep rows containing at least one token. */
   propsContainsAny?: string[];
+}
+
+/** What a list read returns besides the common columns (B-1). */
+export interface ReadOptions {
+  /** False: skip `props` (returned empty), for callers that read only the common columns. Default true. */
+  props?: boolean;
 }
 
 export interface ChunkInput {
@@ -261,9 +305,15 @@ export interface GraphStore {
   /** Change an edge's relationship row (core) and generic row in one transaction. */
   updateEdge(id: string, patch: EdgePatch): Promise<void>;
   /** Generic rows of the nodes that pass the filter, sorted by ID. */
-  findNodes(filter: NodeFilter): Promise<StoredNode[]>;
+  findNodes(filter: NodeFilter, options?: ReadOptions): Promise<StoredNode[]>;
   /** Generic rows of the edges that pass the filter, sorted by ID. */
-  findEdges(filter: EdgeFilter): Promise<StoredEdge[]>;
+  findEdges(filter: EdgeFilter, options?: ReadOptions): Promise<StoredEdge[]>;
+  /** Every note's id, vault path and status from the Note table; only the note at `path` when given. */
+  listNotes(filter?: { path?: string }): Promise<NoteRow[]>;
+  /** Every row of a typed node table (an entity type, `Note` or `Source`), common columns only. */
+  typedNodeRows(table: string): Promise<TypedNodeRow[]>;
+  /** Every relationship of a typed relationship table (a catalog relation, DESCRIBES or HAS_SOURCE). */
+  typedEdgeRows(relation: string): Promise<TypedEdgeRow[]>;
   /**
    * Run one read-only statement from the named query catalog (FEAT-004) inside a read-only
    * transaction, with `params` passed as query parameters. Integers come back as numbers and
@@ -272,11 +322,17 @@ export interface GraphStore {
   readQuery(cypher: string, params?: Record<string, unknown>): Promise<Record<string, unknown>[]>;
   /**
    * Run `fn` as one transaction: every store call it makes commits together or not at all, and
-   * no other store call (a backup included) runs in between. For graph operations that take
+   * no other write (and no backup) runs in between. Reads from outside run alongside it on a read
+   * connection and see the graph as it was before it, until it commits. Reads inside it see its writes. For graph operations that take
    * several writes: supersede, realization, promotion and merge (FEAT-010 to FEAT-012). Nested
    * calls join the enclosing transaction. `fn` must not catch a store error and carry on writing.
    */
   atomic<T>(fn: () => Promise<T>): Promise<T>;
+  /**
+   * A number that changes whenever a store call that may write has ended (B-5). Equal numbers mean
+   * nothing was written in between, so a result derived from the graph can be reused.
+   */
+  graphVersion(): number;
   /** Names of the node and relationship tables in the database. */
   tables(): Promise<{ node: string[]; rel: string[] }>;
   /** Names of the vector and full-text indexes in the database. */

@@ -546,8 +546,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       store,
       migrate,
       nodesOfType: async (type) => {
-        const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' AND n.type = $type RETURN n.id AS id", { type });
-        return rows.map((row) => String(row.id));
+        const nodes = await store.graph.findNodes({ kind: "entity", type }, { props: false });
+        return nodes.map((n) => n.id);
       },
     }),
     ...feat023Handlers({ workspace: dir, model, store, autonomy }),

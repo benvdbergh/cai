@@ -185,12 +185,23 @@ export async function runViewpoint(store: Store, model: ModelLoadResult, vp: Vie
   const where = Object.entries(vp.scope.where).filter(([key]) => key !== "text");
   const whereOk = (n: StoredNode) => where.every(([key, value]) => ((n as unknown as Record<string, unknown>)[key] ?? n.props[key]) === value);
 
-  const all = await store.graph.findNodes({ kind: "entity", excludeStatus: RETIRED });
+  // State and layer are store filters (B-1); the checks below stay as the definition.
+  const scopeFilter = {
+    ...(vp.scope.layer === "core+working" ? {} : { layer: "core" as const }),
+    ...(vp.scope.state === "target" ? { state: "target" as const } : vp.scope.state === "baseline" ? { excludeState: "target" as const } : {}),
+  };
+  const relations = new Set(vp.scope.relations);
+  const [all, candidates] = await Promise.all([
+    store.graph.findNodes({ kind: "entity", excludeStatus: RETIRED, ...scopeFilter }),
+    store.graph.findEdges(
+      { current: true, excludeStatus: ["rejected"], ...scopeFilter, ...(relations.size > 0 ? { types: [...relations] } : {}) },
+      { props: false },
+    ),
+  ]);
   const visible = all.filter((n) => stateOk(n.state) && layerOk(n.layer));
   const byId = new Map(visible.map((n) => [n.id, n]));
   const seeds = visible.filter((n) => n.layer === "core" && types.has(n.type) && whereOk(n));
-  const relations = new Set(vp.scope.relations);
-  const edges = (await store.graph.findEdges({ current: true, excludeStatus: ["rejected"] })).filter(
+  const edges = candidates.filter(
     (e) => (relations.size === 0 || relations.has(e.type)) && stateOk(e.state) && layerOk(e.layer) && byId.has(e.from) && byId.has(e.to),
   );
 

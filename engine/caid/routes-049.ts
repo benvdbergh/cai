@@ -84,7 +84,8 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
       const extraction = extractCandidates({ text, path, excludedFolders: vault.excluded, ...(extract ? { extract } : {}) });
       const parsed = parseNote(path, text);
       const noteKind = typeof parsed.front_matter?.note_kind === "string" ? parsed.front_matter.note_kind : undefined;
-      const noteRow = (await c.store.graph.readQuery("MATCH (n:Note) WHERE n.path = $path AND n.status <> 'archived' RETURN n.id AS id", { path }))[0];
+      // A note with no status counts as not live here, as before.
+      const noteRow = (await c.store.graph.listNotes({ path })).find((n) => n.status !== null && n.status !== "archived");
       const classifyPath = workspacePath(c.workspaceDir, vault.root, path);
 
       const classify = (item: ExtractedItem) =>

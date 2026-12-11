@@ -294,7 +294,7 @@ function toPlanNote(note: ScanNote, classification: DomainClassification, model:
 
 async function ignoredPaths(store: Store | undefined, paths: string[]): Promise<Set<string>> {
   if (!store || paths.length === 0) return new Set();
-  const rows = await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status");
+  const rows = await store.graph.listNotes();
   const wanted = new Set(paths);
   const out = new Set<string>();
   for (const row of rows) {

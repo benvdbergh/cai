@@ -156,33 +156,20 @@ export function enforcedFoldersPath(workspaceDir: string): string {
   return join(resolve(workspaceDir), ".state", "enforced-folders.json");
 }
 
-function propsOf(raw: unknown): Record<string, unknown> {
-  if (typeof raw === "string" && raw.length > 0) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      return record(parsed);
-    } catch {
-      return {};
-    }
-  }
-  return record(raw);
-}
-
 function inScope(note: NoteRow): boolean {
   return !note.archived && !note.skipped && note.noteKind !== "hub";
 }
 
 async function loadNotes(store: Store, workspaceDir: string): Promise<NoteRow[]> {
   const excluded = readSettings(workspaceDir).excluded;
-  const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'note' RETURN n.id AS id, n.status AS status, n.props AS props");
-  const links = await store.graph.readQuery(
-    "MATCH (a:Node)-[e:Edge]->(b:Node) WHERE a.kind = 'note' AND b.kind = 'entity' AND e.type = 'DESCRIBES' AND e.valid_to IS NULL RETURN a.id AS id",
-  );
-  const linked = new Set(links.map((row) => row.id).filter((id): id is string => typeof id === "string"));
+  const [rows, links] = await Promise.all([
+    store.graph.findNodes({ kind: "note" }),
+    store.graph.findEdges({ type: "DESCRIBES", current: true, fromKind: "note", toKind: "entity" }, { props: false }),
+  ]);
+  const linked = new Set(links.map((e) => e.from));
   const notes: NoteRow[] = [];
   for (const row of rows) {
-    if (typeof row.id !== "string") continue;
-    const props = propsOf(row.props);
+    const props = row.props;
     if (typeof props.path !== "string" || props.path.length === 0) continue;
     const path = props.path.replaceAll("\\", "/");
     notes.push({

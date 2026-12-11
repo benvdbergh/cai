@@ -306,8 +306,9 @@ export async function recordIngestBatch(workspaceDir: string, input: { id: strin
     const path = normalizeFile(file);
     if (!files.includes(path)) files.push(path);
   }
-  const repo = await assertWorkspaceRepo(workspaceDir);
-  return exclusive(repo, async () => {
+  // Take the repository's turn before any await, so batches commit in the order they were asked for.
+  return exclusive(workspaceDir, async () => {
+    const repo = await assertWorkspaceRepo(workspaceDir);
     const batches = listIngestBatches(repo);
     if (batches.some((batch) => batch.id === input.id)) {
       throw new IngestBatchError("conflict", `Batch ${input.id} already exists.`);
@@ -385,8 +386,8 @@ async function revertCommit(repo: string, sha: string, before: string | undefine
  * Update that record with `revertedAt`. Do not run the ingest pipeline.
  */
 export async function revertIngestBatch(workspaceDir: string, id: string, now = new Date()): Promise<IngestBatchRecord> {
-  const repo = await assertWorkspaceRepo(workspaceDir);
-  return exclusive(repo, async () => {
+  return exclusive(workspaceDir, async () => {
+    const repo = await assertWorkspaceRepo(workspaceDir);
     const batches = listIngestBatches(repo);
     const index = batches.findIndex((batch) => batch.id === id);
     const record = index < 0 ? undefined : batches[index];
