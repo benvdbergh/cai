@@ -1,0 +1,59 @@
+# The caid benchmark (FEAT-014, the Phase 1 exit gate): caid search after a backup
+# restore must reach the keyword baseline. It is budgeted at 10 minutes, so it runs
+# on its own, on main and on pull requests that touch what it measures.
+name: Benchmark
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "engine/search/**"
+      - "engine/store/**"
+      - "engine/ingest/**"
+      - "engine/backup/**"
+      - "tools/benchmark/**"
+      - "tests/fixtures/**"
+      - "package-lock.json"
+      - ".github/workflows/benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  caid:
+    name: caid benchmark (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dev Drive for temp files
+        if: runner.os == 'Windows'
+        uses: samypr100/setup-dev-drive@v4
+        with:
+          drive-size: 4GB
+          env-mapping: |
+            TEMP,{{ DEV_DRIVE }}/tmp
+            TMP,{{ DEV_DRIVE }}/tmp
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Cache Ladybug extensions
+        uses: actions/cache@v4
+        with:
+          path: ~/.lbdb/extension
+          key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: lbdb-ext-${{ runner.os }}-
+      - run: npm ci
+      - run: npx vitest run tools/benchmark/caid.test.ts --reporter=verbose
+        timeout-minutes: 15
