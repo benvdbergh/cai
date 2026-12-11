@@ -1,0 +1,62 @@
+/* Save as viewpoint dialog (FEAT-057). Colors follow the VS Code theme. */
+.graph-save-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.graph-save {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 520px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #4a4a4a));
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, #252526);
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+}
+
+.graph-save h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.graph-save h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.graph-save p {
+  margin: 0;
+}
+
+.graph-save-fields {
+  display: grid;
+  gap: 6px;
+}
+
+.graph-save-fields input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.graph-save-unsaved ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.graph-save-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

@@ -102,14 +102,14 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
-- [ ] Graph explorer (D29)
+- [x] Graph explorer (D29)
   - [x] 3D canvas, camera and selection on sample data (FEAT-045, spec proposed)
   - [x] Node detail panel on sample data (FEAT-053, spec proposed)
   - [x] Filters and search on sample data (FEAT-052, spec proposed); as-of on live data re-reads through caid once FEAT-051 is wired
   - [x] Local neighborhood (FEAT-055, spec proposed); the "Local view" entry in the detail panel follows FEAT-053
   - [x] Layouts and display (FEAT-054, spec proposed)
   - [x] Path and impact (FEAT-056, spec proposed): path in the Studio over the filtered graph; impact from caid, or by the same rules on sample data
-  - [ ] Save filters as a viewpoint (FEAT-057)
+  - [x] Save filters as a viewpoint (FEAT-057, spec proposed): writes through caid's viewpoint route after the diff; the sample graph shows the diff only
   - [x] Live graph read in caid (FEAT-051, G5)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
@@ -160,6 +160,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
 - **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).
 - **Dec 10, 2026.** The Health overview reads `GET /health` instead of its fixture.
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
