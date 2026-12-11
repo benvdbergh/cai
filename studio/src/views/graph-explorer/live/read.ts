@@ -129,9 +129,13 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown, trusted = TRU
   return { domains, nodes, edges, truncated: body?.truncated === true };
 }
 
-/** Read the live graph from caid (FEAT-051): the model, then the named query. */
-export async function loadExplorerGraph(call: CaidCall): Promise<ExplorerGraph> {
+/**
+ * Read the live graph from caid (FEAT-051): the model, then the named query. With `asOf`
+ * (`YYYY-MM-DD`, the end of that day in UTC) caid returns the edges that held then (AC-052.3).
+ */
+export async function loadExplorerGraph(call: CaidCall, asOf?: string | null): Promise<ExplorerGraph> {
   const model = readModel(await call("GET", "/model"));
-  const answer = await call("POST", "/graph/query", { name: EXPLORER_QUERY, params: EXPLORER_PARAMS });
+  const params = asOf ? { ...EXPLORER_PARAMS, as_of: asOf } : EXPLORER_PARAMS;
+  const answer = await call("POST", "/graph/query", { name: EXPLORER_QUERY, params });
   return toExplorerGraph(model, answer);
 }

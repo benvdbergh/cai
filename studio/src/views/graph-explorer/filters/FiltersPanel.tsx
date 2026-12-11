@@ -162,6 +162,7 @@ export function FiltersPanel(props: ExplorerSlotProps): ReactElement {
                 onChange={(event) => dispatch({ type: "filters/set-as-of", date: event.currentTarget.value || null })}
               />
             </div>
+            <AsOfStatus read={props.asOfRead} />
           </div>
 
           <button
@@ -176,6 +177,24 @@ export function FiltersPanel(props: ExplorerSlotProps): ReactElement {
       ) : null}
     </section>
   );
+}
+
+function AsOfStatus(props: { read: ExplorerSlotProps["asOfRead"] }): ReactElement | null {
+  const read = props.read;
+  if (!read || read.status === "idle" || read.status === "ready") return null;
+  return (
+    <p className={read.status === "error" ? "graph-filters-asof-error" : "graph-filters-asof-note"} role="status">
+      {read.status === "loading" ? asOfLoadingText(read.date) : asOfErrorText(read.date, read.detail)}
+    </p>
+  );
+}
+
+export function asOfLoadingText(date: string): string {
+  return `Reading the graph as of ${date}.`;
+}
+
+export function asOfErrorText(date: string, detail: string): string {
+  return `The graph as of ${date} could not be read, so this shows today's edges that had started by then. ${detail}`.trim();
 }
 
 function Chips(props: {

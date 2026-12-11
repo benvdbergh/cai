@@ -1,5 +1,5 @@
 // The Graph explorer shows the graph itself in 3D (FEAT-045). It is a place to look around, not a saved view.
-import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { Id } from "../../ui/kit/index.tsx";
 import { AnalysisBanner } from "./analysis/Banner.tsx";
 import { sampleImpact, type ImpactSource } from "./analysis/impact.ts";
@@ -9,6 +9,7 @@ import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "..
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
 import { FilteredEmpty, FiltersPanel } from "./filters/FiltersPanel.tsx";
+import { useAsOfGraph, type ReadAsOf } from "./filters/useAsOfGraph.ts";
 import { FIXTURE } from "./fixture.ts";
 import { nodeIndex, type ExplorerGraph } from "./graph.ts";
 import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
@@ -45,6 +46,8 @@ export interface ViewProps {
   graph?: ExplorerGraph;
   /** Select this node on open, such as from Completeness (`?view=graph-explorer&node=<id>`). */
   initialNodeId?: string;
+  /** Re-read the live graph for an as-of date (FEAT-052). Without it, as-of filters the loaded edges. */
+  readAsOf?: ReadAsOf;
   /** Where impact comes from (FEAT-056). Defaults to caid for a live graph and to the sample graph otherwise. */
   impact?: ImpactSource;
   /** How the view calls caid, such as to save the filters as a viewpoint (FEAT-057). Defaults to the extension host. */
@@ -60,13 +63,16 @@ export interface LiveViewProps {
 /** The Studio tab: reads the live graph from caid (FEAT-051), or shows the sample graph when caid is not running. */
 export function LiveView({ call, connection = "probe", initialNodeId }: LiveViewProps = {}): ReactElement {
   const loaded = useCaidLoad({ connection, call, load: loadExplorerGraph, fixture: FIXTURE });
+  const live = loaded.status === "ready" && loaded.source === "live";
+  const readAsOf = useCallback((date: string) => loadExplorerGraph(call ?? browserCall, date), [call]);
   return (
     <View
       status={loaded.status}
       detail={loaded.status === "error" ? loaded.detail : undefined}
       onRetry={loaded.reload}
-      graph={loaded.status === "ready" && loaded.source === "live" ? loaded.data : undefined}
+      graph={live ? loaded.data : undefined}
       initialNodeId={initialNodeId}
+      readAsOf={live ? readAsOf : undefined}
       call={call}
     />
   );
@@ -94,6 +100,7 @@ export function View(props: ViewProps = {}): ReactElement {
       sample={props.graph === undefined}
       initialNodeId={props.initialNodeId}
       impact={props.impact}
+      readAsOf={props.graph === undefined ? undefined : props.readAsOf}
       call={props.call ?? browserCall}
     />
   );
@@ -131,15 +138,16 @@ function Explorer(props: {
   sample: boolean;
   initialNodeId?: string;
   impact?: ImpactSource;
+  readAsOf?: ReadAsOf;
   call: CaidCall;
 }): ReactElement {
-  const { graph } = props;
-  const byId = useMemo(() => nodeIndex(graph), [graph]);
   const [state, dispatch] = useReducer(
     explorerReducer,
-    props.initialNodeId && byId.has(props.initialNodeId) ? props.initialNodeId : null,
+    props.initialNodeId && props.graph.nodes.some((node) => node.id === props.initialNodeId) ? props.initialNodeId : null,
     initialExplorerState,
   );
+  const { graph, read: asOfRead } = useAsOfGraph(props.graph, state.filters.asOf, props.readAsOf);
+  const byId = useMemo(() => nodeIndex(graph), [graph]);
   const visible = useMemo(() => visibleGraph(graph, state), [graph, state]);
   const emphasis = useMemo(() => emphasisOf(visible, state), [visible, state]);
   const display = useMemo(
@@ -169,7 +177,7 @@ function Explorer(props: {
     () => props.impact ?? (props.sample ? sampleImpact(graph) : undefined),
     [props.impact, props.sample, graph],
   );
-  const slot: ExplorerSlotProps = { graph, visible, state, dispatch, impact };
+  const slot: ExplorerSlotProps = { graph, visible, state, dispatch, impact, asOfRead };
   const picking = state.analysis.picking;
 
   // While a path waits for its second node, a click in the graph picks it instead of selecting (FEAT-056).
