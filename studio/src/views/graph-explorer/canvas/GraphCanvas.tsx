@@ -7,11 +7,12 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import * as THREE from "three";
 import { degrees, type ExplorerEdge, type ExplorerGraph, type ExplorerNode } from "../graph.ts";
 import type { Emphasis } from "../highlight/emphasis.ts";
+import { tokenColor, type ColorToken, type Display } from "../layouts/display.ts";
+import { disposeGroup, labelSprite, planeGroup, planeHalfSize, setDragMode } from "../layouts/scene.ts";
 import {
   CHART_COLOR_VARS,
   cssColor,
   DIMMED_NODE_OPACITY,
-  domainColor,
   edgeAppearance,
   nodeAppearance,
   NODE_OPACITY,
@@ -34,13 +35,15 @@ export interface GraphCanvasProps {
   graph: ExplorerGraph;
   emphasis: Emphasis | null;
   selectedId: string | null;
+  /** Layout, colors and labels (FEAT-054). */
+  display: Display;
   onSelect(id: string | null): void;
   onHover(id: string | null, point: { x: number; y: number } | null): void;
   /** Called when WebGL cannot start. */
   onUnavailable(reason: string): void;
 }
 
-type SimNode = { id: string; data: ExplorerNode; x?: number; y?: number; z?: number };
+type SimNode = { id: string; data: ExplorerNode; x?: number; y?: number; z?: number; fy?: number };
 type SimLink = { id: string; source: string | SimNode; target: string | SimNode; data: ExplorerEdge };
 
 interface Theme {
@@ -48,9 +51,14 @@ interface Theme {
   highlight: string;
   edge: string;
   background: string;
+  foreground: string;
+  font: string;
 }
 
 const TRANSITION_MS = 350;
+/** Default link distance and charge of the force simulation, scaled by the spread (FEAT-054). */
+const LINK_DISTANCE = 30;
+const CHARGE = -30;
 
 function readTheme(element: HTMLElement): Theme {
   const style = getComputedStyle(element);
@@ -60,6 +68,8 @@ function readTheme(element: HTMLElement): Theme {
     highlight: read("--cai-highlight", read("--vscode-focusBorder", "#0078d4")),
     edge: read("--vscode-descriptionForeground", "#9d9d9d"),
     background: read("--vscode-editor-background", "#1e1e1e"),
+    foreground: read("--vscode-foreground", "#cccccc"),
+    font: style.getPropertyValue("--vscode-font-family").trim() || "sans-serif",
   };
 }
 
@@ -88,6 +98,8 @@ interface NodeParts {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   outline: THREE.LineLoop | null;
   selected: THREE.LineLoop;
+  label: THREE.Sprite | null;
+  size: number;
 }
 
 function setOpacity(material: THREE.Material, opacity: number): void {
@@ -103,8 +115,15 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
   const simNodes = useRef(new Map<string, SimNode>());
   const nodeParts = useRef(new Map<string, NodeParts>());
   const linkLines = useRef(new Map<string, THREE.Line>());
+  const planesRef = useRef<THREE.Group | null>(null);
+  const applied = useRef<{ mode: Display["mode"] | null; spread: number | null; pins: string | null }>({
+    mode: null,
+    spread: null,
+    pins: null,
+  });
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef(props);
+  /** Fit once the simulation settles: on load, on request, and after a layout or spread change. */
   const fitOnStop = useRef(true);
   latest.current = props;
 
@@ -172,6 +191,9 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       element.removeEventListener("pointermove", move);
       graph._destructor();
       graphRef.current = null;
+      if (planesRef.current) disposeGroup(planesRef.current);
+      planesRef.current = null;
+      applied.current = { mode: null, spread: null, pins: null };
       nodeParts.current.clear();
       linkLines.current.clear();
     };
@@ -182,7 +204,6 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
     const graph = graphRef.current;
     const theme = themeRef.current;
     if (!graph || !theme) return;
-    const domainIndex = new Map(props.graph.domains.map((domain, index) => [domain.id, index]));
     const degree = degrees(props.graph.edges);
     const cache = simNodes.current;
     const keep = new Set(props.graph.nodes.map((node) => node.id));
@@ -197,6 +218,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       cache.set(node.id, created);
       return created;
     });
+    pinToPlanes(nodes, latest.current.display);
     const links: SimLink[] = props.graph.edges.map((edge) => ({
       id: edge.id,
       source: edge.from,
@@ -211,7 +233,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
         const node = raw as SimNode;
         const look = nodeAppearance(node.data, {
           degree: degree.get(node.id) ?? 0,
-          color: node.data.layer === "working" ? theme.edge : domainColor(domainIndex.get(node.data.domain) ?? 0, theme.palette),
+          color: colorOf(theme, latest.current.display.colors.get(node.id)),
           emphasis: latest.current.emphasis,
         });
         const group = new THREE.Group();
@@ -229,7 +251,9 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
         const selected = ring(look.size * 2.4, new THREE.LineBasicMaterial({ color: theme.highlight }));
         selected.visible = node.id === latest.current.selectedId;
         group.add(selected);
-        nodeParts.current.set(node.id, { mesh, outline, selected });
+        const parts: NodeParts = { mesh, outline, selected, label: null, size: look.size };
+        nodeParts.current.set(node.id, parts);
+        showLabel(group, parts, node.data, latest.current.display.labels.has(node.id));
         return group;
       })
       .linkThreeObject((raw) => {
@@ -283,6 +307,99 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
 
   useEffect(applyEmphasis, [props.emphasis, props.selectedId, ready]);
 
+  function showLabel(group: THREE.Object3D, parts: NodeParts, node: ExplorerNode, on: boolean): void {
+    const theme = themeRef.current;
+    if (!on) {
+      if (parts.label) parts.label.visible = false;
+      return;
+    }
+    if (!parts.label && theme) {
+      parts.label = labelSprite(node.title, theme.foreground, theme.font);
+      parts.label.position.y = -(parts.size * 1.6 + 4);
+      group.add(parts.label);
+    }
+    if (parts.label) parts.label.visible = true;
+  }
+
+  // Colors and labels (AC-054.5, AC-054.6).
+  useEffect(() => {
+    const theme = themeRef.current;
+    if (!theme) return;
+    const { display, graph } = latest.current;
+    for (const node of graph.nodes) {
+      const parts = nodeParts.current.get(node.id);
+      if (!parts) continue;
+      const color = colorOf(theme, display.colors.get(node.id));
+      parts.mesh.material.color.set(color);
+      if (parts.outline) (parts.outline.material as THREE.LineBasicMaterial).color.set(color);
+      const group = parts.mesh.parent;
+      if (group) showLabel(group, parts, node, display.labels.has(node.id));
+    }
+  }, [props.display.colors, props.display.labels, ready]);
+
+  // Layout: dimensions and drag (AC-054.3), domain planes (AC-054.1, AC-054.2) and spread.
+  const pinKey = props.display.planes.map((plane) => `${plane.domain}:${plane.y}`).join("|");
+  useEffect(() => {
+    const graph = graphRef.current;
+    const theme = themeRef.current;
+    if (!graph || !theme) return;
+    const { mode, spread, planes } = latest.current.display;
+    const last = applied.current;
+    let reheat = false;
+
+    if (last.mode !== mode) {
+      const flat = mode === "flat";
+      setDragMode(graph.controls(), flat);
+      if (last.mode === "flat") {
+        // Leaving 2D: give every node some depth again so the 3D forces can spread them.
+        for (const node of simNodes.current.values()) node.z = (Math.random() - 0.5) * 40;
+      }
+      graph.numDimensions(flat ? 2 : 3);
+      if (flat) {
+        const at = graph.cameraPosition() as { x: number; y: number; z: number };
+        const distance = Math.max(200, Math.hypot(at.x, at.y, at.z));
+        graph.cameraPosition({ x: 0, y: 0, z: distance }, { x: 0, y: 0, z: 0 }, TRANSITION_MS);
+      }
+      reheat = last.mode !== null;
+      last.mode = mode;
+    }
+
+    if (last.spread !== spread) {
+      const link = graph.d3Force("link") as { distance?: (value: number) => unknown } | undefined;
+      link?.distance?.(LINK_DISTANCE * spread);
+      const charge = graph.d3Force("charge") as { strength?: (value: number) => unknown } | undefined;
+      charge?.strength?.(CHARGE * spread);
+      reheat = reheat || last.spread !== null;
+      last.spread = spread;
+    }
+
+    if (last.pins !== pinKey) {
+      pinToPlanes([...simNodes.current.values()], latest.current.display);
+      reheat = reheat || last.pins !== null;
+      last.pins = pinKey;
+    }
+
+    const scene = graph.scene();
+    if (planesRef.current) {
+      scene.remove(planesRef.current);
+      disposeGroup(planesRef.current);
+      planesRef.current = null;
+    }
+    if (planes.length > 0) {
+      planesRef.current = planeGroup(planes, {
+        half: planeHalfSize(simNodes.current.size, spread),
+        color: (plane) => colorOf(theme, plane.color),
+        font: theme.font,
+      });
+      scene.add(planesRef.current);
+    }
+
+    if (reheat) {
+      fitOnStop.current = true;
+      graph.d3ReheatSimulation();
+    }
+  }, [props.display.mode, props.display.spread, pinKey, props.graph, ready]);
+
   useImperativeHandle(
     ref,
     () => {
@@ -294,6 +411,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       }
       return {
         rotate(direction) {
+          if (latest.current.display.mode === "flat") return;
           const current = view();
           if (!current) return;
           graphRef.current?.cameraPosition(orbit(current.camera, current.target, direction * ROTATE_STEP), current.target, TRANSITION_MS);
@@ -318,6 +436,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
           graphRef.current?.zoomToFit(TRANSITION_MS, 40);
         },
         setAutoOrbit(on) {
+          if (on && latest.current.display.mode === "flat") return;
           const controls = graphRef.current?.controls() as { autoRotate?: boolean; autoRotateSpeed?: number } | undefined;
           if (!controls) return;
           controls.autoRotate = on;
@@ -330,3 +449,21 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
 
   return <div ref={host} className="graph-canvas" data-testid="graph-canvas" />;
 });
+
+function colorOf(theme: Theme, token: ColorToken | undefined): string {
+  return tokenColor(token ?? "muted", theme.palette, theme.edge);
+}
+
+/** In domain layers every node sits on its domain's plane; the other layouts free them again. */
+function pinToPlanes(nodes: readonly SimNode[], display: Display): void {
+  const heights = new Map(display.planes.map((plane) => [plane.domain, plane.y]));
+  for (const node of nodes) {
+    const y = display.mode === "layers" ? heights.get(node.data.domain) : undefined;
+    if (y === undefined) {
+      delete node.fy;
+    } else {
+      node.fy = y;
+      node.y = y;
+    }
+  }
+}
