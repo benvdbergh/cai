@@ -31,3 +31,16 @@ export function prepareQueries(model: ModelLoadResult, templates: QueryTemplate[
   return prepare(model, templates);
 }
 export { gap, GapError, type GapKind, type GapRequest, type GapRow, parseGapRequest } from "./gap.ts";
+export {
+  EXPLORER_EDGE_BOUND,
+  EXPLORER_NODE_BOUND,
+  EXPLORER_QUERY,
+  ExplorerError,
+  explorerGraph,
+  type ExplorerEdgeRow,
+  type ExplorerNodeRow,
+  type ExplorerRequest,
+  type ExplorerResult,
+  type ExplorerRow,
+  parseExplorerRequest,
+} from "./explorer.ts";
