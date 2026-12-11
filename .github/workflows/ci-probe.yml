@@ -1,0 +1,46 @@
+# Temporary experiment: where does Windows CI time go? Removed before merge.
+name: CI probe
+on:
+  push:
+    branches: [claude/project-thread-34esd2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, variant: baseline }
+          - { os: windows-latest, variant: baseline }
+          - { os: windows-latest, variant: defender-off }
+          - { os: windows-latest, variant: devdrive }
+          - { os: windows-latest, variant: devdrive-defender-off }
+    runs-on: ${{ matrix.os }}
+    name: probe ${{ matrix.os }} ${{ matrix.variant }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Defender real-time scanning off
+        if: contains(matrix.variant, 'defender-off')
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+      - name: Dev Drive for temp files
+        if: contains(matrix.variant, 'devdrive')
+        uses: samypr100/setup-dev-drive@v4
+        with:
+          drive-size: 4GB
+          env-mapping: |
+            TEMP,{{ DEV_DRIVE }}/tmp
+            TMP,{{ DEV_DRIVE }}/tmp
+      - name: Machine info
+        shell: bash
+        run: node -e "const o=require('os');console.log(o.cpus().length,'cpus',o.cpus()[0].model,Math.round(o.totalmem()/2**30),'GB')"
+      - run: npm ci
+      - run: node tools/ci/probe.ts
+      - run: npm test -- --reporter=verbose
+        timeout-minutes: 20
