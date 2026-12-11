@@ -4,6 +4,7 @@
  * to `PANEL_ENTRIES`. The panel shows only the entries listed here, so none shows before its
  * feature lands.
  */
+import { IMPACT_ENTRY, PATH_ENTRY } from "../analysis/entries.ts";
 import type { ExplorerNode } from "../graph.ts";
 import type { ExplorerSlotProps } from "../slots.ts";
 
@@ -18,4 +19,4 @@ export interface PanelEntry {
   run: (props: ExplorerSlotProps, node: ExplorerNode) => void;
 }
 
-export const PANEL_ENTRIES: readonly PanelEntry[] = [];
+export const PANEL_ENTRIES: readonly PanelEntry[] = [PATH_ENTRY, IMPACT_ENTRY];

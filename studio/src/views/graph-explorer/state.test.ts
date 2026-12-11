@@ -4,7 +4,7 @@ import { explorerReducer, initialExplorerState } from "./state.ts";
 describe("Explorer state", () => {
   it("has one named slice per feature", () => {
     expect(Object.keys(initialExplorerState()).sort()).toEqual(
-      ["filters", "highlight", "layout", "panel", "scope", "selection"].sort(),
+      ["analysis", "filters", "highlight", "layout", "panel", "scope", "selection"].sort(),
     );
   });
 
