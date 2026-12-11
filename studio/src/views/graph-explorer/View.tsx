@@ -5,7 +5,7 @@ import type { CaidCall } from "../../caid/browser.ts";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
-import { FiltersPanel } from "./filters/FiltersPanel.tsx";
+import { FilteredEmpty, FiltersPanel } from "./filters/FiltersPanel.tsx";
 import { FIXTURE } from "./fixture.ts";
 import { nodeIndex, type ExplorerGraph } from "./graph.ts";
 import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
@@ -216,6 +216,8 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
             />
           )}
 
+          {visible.nodes.length === 0 ? <FilteredEmpty dispatch={dispatch} /> : null}
+
           <div className="graph-slot-left">
             <FiltersPanel {...slot} />
           </div>
@@ -253,7 +255,7 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
 
           <div className="graph-footer">
             <p id="graph-status" className="graph-counts" role="status">
-              {visible.nodes.length} nodes · {visible.edges.length} edges
+              {visible.nodes.length} nodes · {visible.edges.length} edges · {graph.nodes.length - visible.nodes.length} hidden
               {selected ? (
                 <>
                   {" · Selected "}
