@@ -35,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dev Drive for temp files
         if: runner.os == 'Windows'
         uses: samypr100/setup-dev-drive@v4
@@ -44,12 +44,12 @@ jobs:
           env-mapping: |
             TEMP,{{ DEV_DRIVE }}/tmp
             TMP,{{ DEV_DRIVE }}/tmp
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Cache Ladybug extensions
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.lbdb/extension
           key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
