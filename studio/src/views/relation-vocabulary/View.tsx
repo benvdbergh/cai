@@ -15,7 +15,11 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { browserCall, errorText, type CaidCall } from "./caid.ts";
+import { SAMPLES } from "../../samples.ts";
 import { DEFAULT_NODE, DEFAULT_TITLE, FIXTURE_NODES, fixtureImpact, fixtureModel } from "./fixture.ts";
+
+/** Sample catalog and impact rows for the preview; the extension build has none (samples.ts). */
+const SAMPLE = SAMPLES ? { model: fixtureModel, impact: fixtureImpact, nodes: FIXTURE_NODES, node: DEFAULT_NODE, title: DEFAULT_TITLE } : undefined;
 import {
   catalogEmpty,
   CORE_ID,
@@ -51,7 +55,7 @@ function targetStyle(state: NodeState): CSSProperties | undefined {
 
 /** Read-only relation catalog and the impact query. */
 export function View({ call, connection = "probe" }: ViewProps): ReactElement {
-  const fixture = useMemo(() => readCatalog(fixtureModel()), []);
+  const fixture = useMemo(() => (SAMPLE ? readCatalog(SAMPLE.model()) : undefined), []);
   const loadCatalog = useCallback(async (run: CaidCall) => readCatalog(await run("GET", "/model")), []);
   const loaded = useCaidLoad({
     connection,
@@ -60,17 +64,17 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
     fixture,
   });
 
-  const [nodeId, setNodeId] = useState(connection === "offline" ? DEFAULT_NODE : "");
+  const [nodeId, setNodeId] = useState(connection === "offline" ? (SAMPLE?.node ?? "") : "");
   const [direction, setDirection] = useState<Direction>("dependents");
   const [rows, setRows] = useState<ImpactRow[]>(() =>
-    connection === "offline" ? fixtureImpact(DEFAULT_NODE, "dependents") : [],
+    connection === "offline" && SAMPLE ? SAMPLE.impact(SAMPLE.node, "dependents") : [],
   );
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (loaded.status === "ready" && loaded.source === "fixture") {
-      setNodeId((current) => (current === "" ? DEFAULT_NODE : current));
-      setRows((current) => (current.length === 0 ? fixtureImpact(DEFAULT_NODE, "dependents") : current));
+    if (SAMPLE && loaded.status === "ready" && loaded.source === "fixture") {
+      setNodeId((current) => (current === "" ? SAMPLE.node : current));
+      setRows((current) => (current.length === 0 ? SAMPLE.impact(SAMPLE.node, "dependents") : current));
     }
   }, [loaded.source, loaded.status]);
 
@@ -82,7 +86,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
     }
     setNotice("");
     if (loaded.source !== "live") {
-      setRows(fixtureImpact(id, direction));
+      setRows(SAMPLE ? SAMPLE.impact(id, direction) : []);
       return;
     }
     const run = call ?? browserCall;
@@ -109,7 +113,7 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
 
   const titles = new Map(catalog.domains.map((domain) => [domain.id, domain.title]));
   const groups = groupImpact(rows, titles);
-  const nodeTitle = nodeId === DEFAULT_NODE ? DEFAULT_TITLE : nodeId;
+  const nodeTitle = SAMPLE && nodeId === SAMPLE.node ? SAMPLE.title : nodeId;
 
   return (
     <StudioPage
@@ -162,11 +166,11 @@ export function View({ call, connection = "probe" }: ViewProps): ReactElement {
       ))}
       <h2>Impact query</h2>
       <p className="cai-muted">The query follows the dependency-bearing terms from the chosen node.</p>
-      {loaded.source === "fixture" ? (
+      {SAMPLE && loaded.source === "fixture" ? (
         <Segmented
           label="Impact examples"
           value={nodeId}
-          options={FIXTURE_NODES.map((node) => ({ id: node.id, label: node.title }))}
+          options={SAMPLE.nodes.map((node) => ({ id: node.id, label: node.title }))}
           onChange={setNodeId}
         />
       ) : null}
