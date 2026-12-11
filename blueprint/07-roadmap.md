@@ -106,7 +106,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] 3D canvas, camera and selection on sample data (FEAT-045, spec proposed)
   - [ ] Node detail panel (FEAT-053)
   - [ ] Filters and search (FEAT-052)
-  - [ ] Local neighborhood (FEAT-055)
+  - [x] Local neighborhood (FEAT-055, spec proposed); the "Local view" entry in the detail panel follows FEAT-053
   - [x] Layouts and display (FEAT-054, spec proposed)
   - [ ] Path and impact (FEAT-056)
   - [ ] Save filters as a viewpoint (FEAT-057)

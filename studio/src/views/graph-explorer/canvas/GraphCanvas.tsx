@@ -25,6 +25,8 @@ export interface CanvasHandle {
   zoom(direction: 1 | -1): void;
   pan(right: number, up: number): void;
   fit(): void;
+  /** Fit now, and again once the layout settles after a graph change, such as a new scope (AC-055.1). */
+  fitWhenSettled(): void;
   setAutoOrbit(on: boolean): void;
 }
 
@@ -114,8 +116,6 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
   const nodeParts = useRef(new Map<string, NodeParts>());
   const linkLines = useRef(new Map<string, THREE.Line>());
   const planesRef = useRef<THREE.Group | null>(null);
-  /** Fit once the simulation settles: on the first load and after a layout or spread change. */
-  const fitNext = useRef(true);
   const applied = useRef<{ mode: Display["mode"] | null; spread: number | null; pins: string | null }>({
     mode: null,
     spread: null,
@@ -123,6 +123,8 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
   });
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef(props);
+  /** Fit once the simulation settles: on load, on request, and after a layout or spread change. */
+  const fitOnStop = useRef(true);
   latest.current = props;
 
   const [ready, setReady] = useState(false);
@@ -178,9 +180,10 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       pointer.current = { x: event.clientX - box.left, y: event.clientY - box.top };
     };
     element.addEventListener("pointermove", move);
+    fitOnStop.current = true;
     graph.onEngineStop(() => {
-      if (!fitNext.current) return;
-      fitNext.current = false;
+      if (!fitOnStop.current) return;
+      fitOnStop.current = false;
       graph.zoomToFit(TRANSITION_MS, 40);
     });
     return () => {
@@ -392,7 +395,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
     }
 
     if (reheat) {
-      fitNext.current = true;
+      fitOnStop.current = true;
       graph.d3ReheatSimulation();
     }
   }, [props.display.mode, props.display.spread, pinKey, props.graph, ready]);
@@ -426,6 +429,10 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
           graphRef.current?.cameraPosition(next.camera, next.target, TRANSITION_MS);
         },
         fit() {
+          graphRef.current?.zoomToFit(TRANSITION_MS, 40);
+        },
+        fitWhenSettled() {
+          fitOnStop.current = true;
           graphRef.current?.zoomToFit(TRANSITION_MS, 40);
         },
         setAutoOrbit(on) {

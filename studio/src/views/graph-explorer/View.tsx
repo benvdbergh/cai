@@ -96,6 +96,14 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  // A new scope fits the view to what it shows (AC-055.1). The first render fits on its own.
+  const scopeShown = useRef(state.scope);
+  useEffect(() => {
+    if (scopeShown.current === state.scope) return;
+    scopeShown.current = state.scope;
+    canvas.current?.fitWhenSettled();
+  }, [state.scope]);
+
   const slot: ExplorerSlotProps = { graph, visible, state, dispatch };
   const selected = state.selection.selectedId ? byId.get(state.selection.selectedId) : undefined;
   const hovered = state.selection.hoverId ? byId.get(state.selection.hoverId) : undefined;

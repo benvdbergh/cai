@@ -17,6 +17,7 @@ vi.mock("../canvas/GraphCanvas.tsx", () => ({
       zoom: (d) => canvas.calls.push(`zoom ${d}`),
       pan: (r, u) => canvas.calls.push(`pan ${r} ${u}`),
       fit: () => canvas.calls.push("fit"),
+      fitWhenSettled: () => canvas.calls.push("fit when settled"),
       setAutoOrbit: (on) => canvas.calls.push(`orbit ${on}`),
     }));
     return (
