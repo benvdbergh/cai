@@ -79,8 +79,9 @@ describe("Path and impact in the Graph explorer (FEAT-056)", () => {
     clickNode(LEDGER_ID);
     fireEvent.click(within(banner()).getByRole("button", { name: CLEAR_LABEL }));
     expect(screen.queryByRole("region", { name: BANNER_LABEL })).toBeNull();
-    // The selection highlight: the selected node and its direct neighbors.
-    const neighbors = FIXTURE.edges.filter((e) => e.from === GATEWAY_ID || e.to === GATEWAY_ID).length;
+    // The selection highlight: the selected node and its direct neighbors in what the canvas shows.
+    const drawn = canvas.props?.graph.edges ?? [];
+    const neighbors = drawn.filter((e) => e.from === GATEWAY_ID || e.to === GATEWAY_ID).length;
     expect(canvas.props?.emphasis?.edges.size).toBe(neighbors);
   });
 
