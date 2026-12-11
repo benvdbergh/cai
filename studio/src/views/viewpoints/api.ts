@@ -1,4 +1,5 @@
 import { browserCall, CaidUnreachableError, isCaidDown, type CaidCall } from "../../caid/browser.ts";
+import { callOperation, type OperationArgs } from "../../caid/operations.ts";
 import { CAID_DOWN_DETAIL, SAMPLES } from "../../samples.ts";
 import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { fixtureBundle } from "./fixture.ts";
@@ -11,6 +12,9 @@ const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strs = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 const text = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+
+/** The viewpoint document `PUT /viewpoints/{id}` takes (engine/api/studio-ops.ts). */
+export type ViewpointDocument = OperationArgs<"viewpoints.save">["viewpoint"];
 
 /** A caid viewpoint document (03 · Viewpoint definition) in the view's shape. */
 export function fromCaid(raw: unknown): Viewpoint {
@@ -43,7 +47,7 @@ export function fromCaid(raw: unknown): Viewpoint {
 }
 
 /** The view's viewpoint as the body of `PUT /viewpoints/{id}`. */
-export function toCaid(vp: Viewpoint): Record<string, unknown> {
+export function toCaid(vp: Viewpoint): ViewpointDocument {
   const match = /^(\w+)\s*:\s*(.+)$/.exec(vp.where.trim());
   const where = match ? { [match[1]!]: match[2]!.trim() } : vp.where.trim() ? { text: vp.where.trim() } : {};
   return {
@@ -60,7 +64,7 @@ export function toCaid(vp: Viewpoint): Record<string, unknown> {
 
 /** Build the bundle from `GET /model`, `GET /viewpoints` and a run of each viewpoint. */
 export async function liveBundle(run: CaidCall): Promise<ViewpointBundle> {
-  const model = rec(await run("GET", "/model"));
+  const model = rec(await callOperation(run, "model.get"));
   const types = arr(model.types).map(rec);
   const domains: Domain[] = arr(model.domains).map(rec).map((d) => ({
     id: text(d.id),
@@ -72,12 +76,12 @@ export async function liveBundle(run: CaidCall): Promise<ViewpointBundle> {
   const catalog: CatalogEntry[] = arr(model.relations).map(rec).flatMap((r) =>
     strs(r.from).flatMap((from) => strs(r.to).map((to) => ({ from: labelOf.get(from) ?? from, to: labelOf.get(to) ?? to, relation: text(r.type), term: text(r.vocabulary) }))),
   );
-  const viewpoints = arr(rec(await run("GET", "/viewpoints")).viewpoints).map(fromCaid);
+  const viewpoints = arr(rec(await callOperation(run, "viewpoints.list")).viewpoints).map(fromCaid);
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
   const hierarchy = new Set(domains.map((d) => d.hierarchy).filter((h) => h !== ""));
   for (const vp of viewpoints) {
-    const result = rec(await run("POST", `/viewpoints/${encodeURIComponent(vp.id)}/run`, {}));
+    const result = rec(await callOperation(run, "viewpoints.run", { id: vp.id }));
     for (const n of arr(result.nodes).map(rec)) {
       const props = rec(n.props);
       const numeric: Record<string, number> = {};
