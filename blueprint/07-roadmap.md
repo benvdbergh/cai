@@ -40,7 +40,7 @@ Each default applies until the product owner decides.
 
 | # | Gap | Needed by |
 | --- | --- | --- |
-| G2 | Versioning scheme and release cadence | Phase 5 |
+| G2 | Versioning scheme and release cadence (the distribution shape is D52) | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
 | G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
@@ -85,6 +85,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Applying a model change migrates the live database (FEAT-022)
 - [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
+- [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -94,6 +95,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Decide Q4 and Q13
 - [x] Shared UI kit and view routing
 - [x] Studio typecheck, tests and build in CI on Windows and Linux
+- [x] Studio build: no engine source rewriting, one React bundle, no sample data in the extension, typed caid client from the registry
 - [x] Notifications list
 - [x] Studio caid lifecycle (FEAT-048)
 - [ ] Ingest view
@@ -131,6 +133,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [ ] Second fictional workspace end to end
 - [ ] Agent adapters from `cai sync-agents`, for two agents
+- [ ] npm package for `cai` and `cai-mcp`, and a vsix that uses it (D52)
 - [ ] Versioning and release cadence (G2)
 - [ ] Exit gate
 
@@ -162,6 +165,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
 - **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).
 - **Dec 10, 2026.** The Health overview reads `GET /health` instead of its fixture.
@@ -233,3 +237,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 |
 | D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
+| D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |

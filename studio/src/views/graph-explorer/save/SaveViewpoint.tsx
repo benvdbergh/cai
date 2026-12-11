@@ -2,6 +2,7 @@
 // the diff; caid validates and writes the file through the viewpoints route of FEAT-037.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { errorText, openStudioView, type CaidCall } from "../../../caid/browser.ts";
+import { callOperation } from "../../../caid/operations.ts";
 import { DiffBlock, Field, Notice } from "../../../ui/kit/index.tsx";
 import { toCaid } from "../../viewpoints/api.ts";
 import { unifiedDiff } from "../../viewpoints/model.ts";
@@ -109,7 +110,7 @@ function SaveDialog(props: SaveViewpointProps & { onClose: () => void }): ReactE
     setWriting(true);
     setOutcome(null);
     const { viewpoint, path } = draft;
-    call("PUT", `/viewpoints/${encodeURIComponent(viewpoint.id)}`, { viewpoint: toCaid(viewpoint) }).then(
+    callOperation(call, "viewpoints.save", { id: viewpoint.id, viewpoint: toCaid(viewpoint) }).then(
       (result) => {
         setWriting(false);
         if (record(result).status === "queued") setOutcome({ kind: "queued" });

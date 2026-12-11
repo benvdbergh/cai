@@ -255,6 +255,54 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     expect((await store.vectors.nearestChunks(vec(1, 0), { k: 2 })).map((c) => c.id)).toEqual(["C-2", "C-1"]);
   });
 
+  it("writeChunks writes rows with and without vectors in one call, a whole-number vector included", async () => {
+    const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
+    await store.graph.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "N", note: { path: "a.md" } });
+    await store.graph.writeChunks([
+      { id: "C-1", node_id: "NOTE-1", heading_path: ["A"], text_ref: "a.md#L1-L5", terms: "ferry crossing", entity_ids: ["TM-1"], entity_types: ["Team"], domains: ["org"] },
+      { id: "C-2", node_id: "NOTE-1", heading_path: [], text_ref: "a.md#L6-L9", embedding: vec(0.6, 0.8) },
+      { id: "C-3", node_id: "NOTE-1", heading_path: ["B", "C"], text_ref: "a.md#L10-L12", embedding: vec(1, 0) },
+      { id: "C-4", node_id: "NOTE-1", heading_path: ["D"], text_ref: "a.md#L13-L14", embedding: vec(0.25, 0.5) },
+    ]);
+    const chunks = (await store.graph.getChunks(["C-1", "C-2", "C-3", "C-4"])).sort((a, b) => a.id.localeCompare(b.id));
+    expect(chunks).toEqual([
+      { id: "C-1", node_id: "NOTE-1", heading_path: ["A"], text_ref: "a.md#L1-L5", entity_ids: ["TM-1"], entity_types: ["Team"], domains: ["org"] },
+      { id: "C-2", node_id: "NOTE-1", heading_path: [], text_ref: "a.md#L6-L9", entity_ids: [], entity_types: [], domains: [] },
+      { id: "C-3", node_id: "NOTE-1", heading_path: ["B", "C"], text_ref: "a.md#L10-L12", entity_ids: [], entity_types: [], domains: [] },
+      { id: "C-4", node_id: "NOTE-1", heading_path: ["D"], text_ref: "a.md#L13-L14", entity_ids: [], entity_types: [], domains: [] },
+    ]);
+    expect((await store.vectors.nearestChunks(vec(1, 0), { k: 3 })).map((c) => c.id)).toEqual(["C-3", "C-2", "C-4"]);
+    expect((await store.vectors.textChunks("crossing", { k: 5 })).map((c) => c.id)).toEqual(["C-1"]);
+    await expect(store.graph.writeChunks([{ id: "C-5", node_id: "NOTE-1", heading_path: [], text_ref: "x", embedding: [1, 2] }])).rejects.toMatchObject({ code: "bad-input" });
+    expect(await store.graph.getChunks(["C-5"])).toEqual([]);
+  });
+
+  it("countUses and setPriorities change the typed and the generic row in one batch; unknown IDs are skipped", async () => {
+    const store = await openTracked(workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS }));
+    await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferry operations", use_count: 2 });
+    await store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "A rumour" });
+    const counted = await store.graph.countUses([
+      { id: "TM-1", count: 1, last_seen: "2026-11-20T00:00:00.000Z" },
+      { id: "TM-1", count: 2, last_seen: "2026-11-21T00:00:00.000Z" },
+      { id: "MEM-1", count: 1, last_seen: "2026-11-21T00:00:00.000Z" },
+      { id: "NOPE", count: 1, last_seen: "2026-11-21T00:00:00.000Z" },
+    ]);
+    expect(counted.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "MEM-1", layer: "working", last_seen: "2026-11-21T00:00:00.000Z", last_modified: null, use_count: 1, priority: null },
+      { id: "TM-1", layer: "core", last_seen: "2026-11-21T00:00:00.000Z", last_modified: null, use_count: 5, priority: null },
+    ]);
+    await store.graph.setPriorities([
+      { id: "TM-1", priority: 1 },
+      { id: "MEM-1", priority: 0.35 },
+      { id: "NOPE", priority: 0.5 },
+    ]);
+    expect(await store.graph.getNode("TM-1")).toMatchObject({ use_count: 5, priority: 1, last_seen: "2026-11-21T00:00:00.000Z" });
+    expect(await store.graph.getTypedNode("TM-1")).toMatchObject({ use_count: 5, priority: 1, last_seen: "2026-11-21T00:00:00.000Z" });
+    expect((await store.graph.getNode("MEM-1"))!.priority).toBeCloseTo(0.35);
+    expect((await store.graph.priorityInputs(["TM-1"]))[0]).toMatchObject({ id: "TM-1", use_count: 5, priority: 1 });
+    expect((await store.graph.priorityInputs()).map((n) => n.id)).toEqual(["MEM-1", "TM-1"]);
+  });
+
   it.each([
     ["a type named Node", `- name: Node\n  prefix: ND\n  domain: org\n  label: Node\n`, ""],
     ["a relation named DESCRIBES", `- name: Team\n  prefix: TM\n  domain: org\n  label: Team\n`, `- type: DESCRIBES\n  from: [Team]\n  to: [Team]\n  cardinality: many\n  vocabulary: association\n`],

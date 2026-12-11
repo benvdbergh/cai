@@ -3,6 +3,7 @@ import { openNodeNote, openVaultNote, type CaidCall } from "../../caid/browser.t
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { Card, DiffBlock, Notice, Page, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { SAMPLES } from "../../samples.ts";
 import { FIXTURE } from "./fixture.ts";
 import "./completeness.css";
 import {
@@ -167,7 +168,10 @@ export function View({
       />
     );
   }
-  const data = report === undefined ? FIXTURE : report;
+  const data = report ?? (SAMPLES ? FIXTURE : undefined);
+  if (data === undefined) {
+    return <EmptyState title="No completeness report yet" detail="caid has no completeness route yet, so this view has nothing live to show." />;
+  }
   if (data.domains.length === 0 && data.types.length === 0) {
     return (
       <EmptyState

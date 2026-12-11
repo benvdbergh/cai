@@ -32,6 +32,7 @@ import {
   type EdgeInput,
   type EdgePatch,
   type GraphStore,
+  type Layer,
   type NearestOptions,
   type Neighbour,
   type NodeFilter,
@@ -39,6 +40,7 @@ import {
   type NodePatch,
   type NoteRow,
   type ReadOptions,
+  type PriorityInput,
   type Store,
   StoreError,
   type StoredEdge,
@@ -47,6 +49,7 @@ import {
   type TextMatch,
   type TypedEdgeRow,
   type TypedNodeRow,
+  type UseCount,
   type VectorStore,
 } from "./types.ts";
 
@@ -154,6 +157,17 @@ function toIso(v: unknown): string | null {
 function toNumber(v: unknown): number | null {
   if (v === null || v === undefined) return null;
   return typeof v === "bigint" ? Number(v) : (v as number);
+}
+
+/** Rows per UNWIND statement: large batches are split so one parameter list stays small. */
+const UNWIND_ROWS = 2_000;
+/** Chunk rows carry a vector each, so they go in smaller statements. */
+const CHUNK_ROWS = 256;
+
+function slices<T>(items: T[], size: number = UNWIND_ROWS): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 /** A value for a parameter: JSON text for JSON columns, a timestamp string for TIMESTAMP and DATE. */
@@ -774,6 +788,106 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  // --- batched usage and priority (B-3, C-3) ------------------------------------------------
+
+  /** The typed table of a generic row, or undefined for a working node. */
+  private static typedTable(g: Row): string | undefined {
+    return g.layer === "working" ? undefined : g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
+  }
+
+  private priorityInputFrom(r: Row): PriorityInput {
+    return {
+      id: r.id as string,
+      layer: r.layer as Layer,
+      last_seen: toIso(r.last_seen),
+      last_modified: toIso(r.last_modified),
+      use_count: toNumber(r.use_count) ?? 0,
+      priority: toNumber(r.priority),
+    };
+  }
+
+  /**
+   * Run `cypher` (which starts `UNWIND $rows AS r`) once per typed table, with the rows of the
+   * generic nodes that live in it. `generic` holds the kind, layer and type of each row's node.
+   */
+  private async forTypedTables(generic: Row[], rows: Map<string, Params>, cypher: (table: string) => string): Promise<void> {
+    const byTable = new Map<string, Params[]>();
+    for (const g of generic) {
+      const table = LadybugStore.typedTable(g);
+      const row = rows.get(g.id as string);
+      if (!table || !row) continue;
+      const list = byTable.get(table) ?? [];
+      list.push(row);
+      byTable.set(table, list);
+    }
+    for (const [table, list] of byTable) {
+      for (const part of slices(list)) await this.run(cypher(ident(table)), { rows: part });
+    }
+  }
+
+  countUses(uses: UseCount[]): Promise<PriorityInput[]> {
+    return this.serial(async () => {
+      // One row per node: counts add up, the latest time wins.
+      const merged = new Map<string, Params>();
+      for (const u of uses) {
+        if (!Number.isInteger(u.count) || u.count < 1) throw new StoreError("bad-input", `Node "${u.id}": a use count must be a whole number of 1 or more.`);
+        const at = new Date(u.last_seen).toISOString();
+        const prev = merged.get(u.id);
+        if (!prev) merged.set(u.id, { id: u.id, n: u.count, at });
+        else merged.set(u.id, { id: u.id, n: (prev.n as number) + u.count, at: (prev.at as string) > at ? prev.at : at });
+      }
+      if (merged.size === 0) return [];
+      const set = "SET n.use_count = coalesce(n.use_count, 0) + r.n, n.last_seen = timestamp(r.at)";
+      const out: PriorityInput[] = [];
+      await this.transaction(async () => {
+        const generic: Row[] = [];
+        for (const part of slices([...merged.values()])) {
+          generic.push(
+            ...(await this.run(
+              `UNWIND $rows AS r MATCH (n:Node {id: r.id}) ${set} RETURN n.id AS id, n.kind AS kind, n.layer AS layer, n.type AS type, n.last_seen AS last_seen, n.last_modified AS last_modified, n.use_count AS use_count, n.priority AS priority`,
+              { rows: part },
+            )),
+          );
+        }
+        await this.forTypedTables(generic, merged, (table) => `UNWIND $rows AS r MATCH (n:${table} {id: r.id}) ${set}`);
+        out.push(...generic.map((r) => this.priorityInputFrom(r)));
+      });
+      return out;
+    });
+  }
+
+  priorityInputs(ids?: string[]): Promise<PriorityInput[]> {
+    if (ids && ids.length === 0) return Promise.resolve([]);
+    return this.read(async (run) => {
+      const cols = "n.id AS id, n.layer AS layer, n.last_seen AS last_seen, n.last_modified AS last_modified, n.use_count AS use_count, n.priority AS priority";
+      const rows = ids
+        ? await run(`MATCH (n:Node) WHERE n.id IN $ids RETURN ${cols} ORDER BY n.id`, { ids: [...new Set(ids)] })
+        : await run(`MATCH (n:Node) RETURN ${cols} ORDER BY n.id`);
+      return rows.map((r) => this.priorityInputFrom(r));
+    });
+  }
+
+  setPriorities(rows: { id: string; priority: number }[]): Promise<void> {
+    return this.serial(async () => {
+      // The value goes as text and is cast: the driver types a list of structs from its first row, so
+      // a whole number (1) next to a fraction (0.7) would not convert.
+      const byId = new Map<string, Params>();
+      for (const r of rows) {
+        if (!Number.isFinite(r.priority)) throw new StoreError("bad-input", `Node "${r.id}": priority must be a finite number.`);
+        byId.set(r.id, { id: r.id, p: String(r.priority) });
+      }
+      if (byId.size === 0) return;
+      const set = "SET n.priority = cast(r.p AS DOUBLE)";
+      await this.transaction(async () => {
+        const generic: Row[] = [];
+        for (const part of slices([...byId.values()])) {
+          generic.push(...(await this.run(`UNWIND $rows AS r MATCH (n:Node {id: r.id}) ${set} RETURN n.id AS id, n.kind AS kind, n.layer AS layer, n.type AS type`, { rows: part })));
+        }
+        await this.forTypedTables(generic, byId, (table) => `UNWIND $rows AS r MATCH (n:${table} {id: r.id}) ${set}`);
+      });
+    });
+  }
+
   updateEdge(id: string, patch: EdgePatch): Promise<void> {
     return this.serial(async () => {
       const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->() RETURN a.id AS from, e.type AS type, e.layer AS layer, e.props AS props", { id });
@@ -962,6 +1076,43 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         "CREATE (:Chunk {id: $id, node_id: $node_id, heading_path: $heading_path, text_ref: $text_ref, terms: $terms, embedding: $embedding, entity_ids: $entity_ids, entity_types: $entity_types, domains: $domains})",
         { entity_ids: [], entity_types: [], domains: [], ...chunk, terms: chunk.terms ?? null, embedding: chunk.embedding ?? null },
       );
+    });
+  }
+
+  writeChunks(chunks: ChunkInput[]): Promise<void> {
+    return this.serial(async () => {
+      for (const chunk of chunks) {
+        if (!chunk.id || !chunk.node_id) throw new StoreError("bad-input", "A chunk needs an id and a node_id.");
+        if (chunk.embedding && chunk.embedding.length !== this.plan.dimensions) {
+          throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
+        }
+      }
+      if (chunks.length === 0) return;
+      const row = (c: ChunkInput): Params => ({
+        id: c.id,
+        node_id: c.node_id,
+        heading_path: c.heading_path ?? [],
+        text_ref: c.text_ref ?? "",
+        terms: c.terms ?? null,
+        entity_ids: c.entity_ids ?? [],
+        entity_types: c.entity_types ?? [],
+        domains: c.domains ?? [],
+      });
+      const cols =
+        "id: r.id, node_id: r.node_id, heading_path: r.heading_path, text_ref: r.text_ref, terms: r.terms, entity_ids: r.entity_ids, entity_types: r.entity_types, domains: r.domains";
+      // The driver types a list of structs from its rows and refuses a mix, so rows with and without
+      // a vector go in separate statements. A vector of whole numbers would be typed INT64[], so it
+      // is written on its own (embedding models do not produce one in practice).
+      const plain = chunks.filter((c) => !c.embedding);
+      const vectors = chunks.filter((c) => c.embedding && !c.embedding.every((x) => Number.isInteger(x)));
+      const whole = chunks.filter((c) => c.embedding && c.embedding.every((x) => Number.isInteger(x)));
+      await this.transaction(async () => {
+        for (const part of slices(plain.map(row), CHUNK_ROWS)) await this.run(`UNWIND $rows AS r CREATE (:Chunk {${cols}})`, { rows: part });
+        for (const part of slices(vectors.map((c) => ({ ...row(c), embedding: c.embedding })), CHUNK_ROWS)) {
+          await this.run(`UNWIND $rows AS r CREATE (:Chunk {${cols}, embedding: r.embedding})`, { rows: part });
+        }
+        for (const c of whole) await this.run(`CREATE (:Chunk {${cols.replaceAll("r.", "$")}, embedding: $embedding})`, { ...row(c), embedding: c.embedding });
+      });
     });
   }
 

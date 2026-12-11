@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { CREATE_VIEWPOINT_FILTER, isViewId, type ViewId } from "../catalog.ts";
-import { defaultSidebarState } from "../sidebar/model.ts";
+import { sampleSidebarState } from "../sidebar/sample.ts";
 import { Sidebar, type SidebarOpenOptions } from "../sidebar/Sidebar.tsx";
 import { ErrorState, EmptyState, LoadingState } from "../ui/states.tsx";
 import { loadView, viewComponent, type ViewModule } from "./load-view.ts";
@@ -47,7 +47,7 @@ export function PreviewApp(props: {
 
   const sidebarState = useMemo(
     () => ({
-      ...defaultSidebarState(),
+      ...sampleSidebarState(),
       activeId: previewActiveId(requested, domain, filter),
     }),
     [requested, domain, filter],

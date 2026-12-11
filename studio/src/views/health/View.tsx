@@ -4,6 +4,7 @@ import { Card, Meter, Page, Pill, SampleNotice, Segmented } from "../../ui/kit/i
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad } from "../../ui/useCaidLoad.ts";
 import type { CaidCall } from "../../caid/browser.ts";
+import { SAMPLES } from "../../samples.ts";
 import { healthFixture } from "./fixture.ts";
 import { changeSincePreviousDay, overallScore, topProblems } from "./score.ts";
 import { snapshotFromReport } from "./live.ts";
@@ -29,7 +30,7 @@ export function View(props: ViewProps = {}): ReactElement {
 
 function LiveView(props: ViewProps): ReactElement {
   const load = useCallback(async (run: CaidCall) => snapshotFromReport(await run("GET", "/health")), []);
-  const loaded = useCaidLoad<HealthSnapshot | undefined>({ connection: props.connection ?? "probe", call: props.call, load, fixture: undefined });
+  const loaded = useCaidLoad<HealthSnapshot>({ connection: props.connection ?? "probe", call: props.call, load, fixture: SAMPLES ? healthFixture : undefined });
   if (loaded.status === "loading") return <SnapshotView {...props} status="loading" />;
   if (loaded.status === "error") return <SnapshotView {...props} status="error" errorDetail={loaded.detail} onRetry={loaded.reload} />;
   return <SnapshotView {...props} snapshot={loaded.source === "live" ? loaded.data : undefined} status="ready" />;
@@ -55,7 +56,7 @@ function SnapshotView({
       />
     );
   }
-  const data = snapshot === undefined ? healthFixture : snapshot;
+  const data = snapshot === undefined ? (SAMPLES ? healthFixture : null) : snapshot;
   if (data === null || data.checks.length === 0) {
     return <EmptyState title="No health snapshot" detail="The view has no checks to show." />;
   }

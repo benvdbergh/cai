@@ -22,7 +22,8 @@
     "preview": "vite --host 127.0.0.1 --port 5190 --strictPort",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "vite build --mode extension && vite build --mode webview && vite build --mode sidebar",
+    "build": "vite build --mode extension && vite build --mode webview",
+    "build:dev": "vite build --mode extension --sourcemap && vite build --mode webview --sourcemap",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --allow-missing-repository --skip-license"
   },

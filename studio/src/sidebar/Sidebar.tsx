@@ -17,6 +17,10 @@ export interface SidebarProps {
   onCreateViewpoint: () => void;
   /** Optional href builder for browser preview links. When omitted, rows render as buttons. */
   hrefFor?: (viewId: ViewId, options?: SidebarOpenOptions) => string;
+  /** Groups collapsed when the panel opens, for example from the webview's saved state. */
+  initialCollapsed?: Record<string, boolean>;
+  /** Called after a group opens or closes, so the webview can save it. */
+  onCollapsedChange?: (collapsed: Record<string, boolean>) => void;
 }
 
 interface RowItem {
@@ -72,11 +76,15 @@ export function Sidebar({
   onSwitchWorkspace,
   onCreateViewpoint,
   hrefFor,
+  initialCollapsed,
+  onCollapsedChange,
 }: SidebarProps): ReactElement {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => initialCollapsed ?? {});
 
   function toggleGroup(id: string): void {
-    setCollapsed((current) => ({ ...current, [id]: !current[id] }));
+    const next = { ...collapsed, [id]: !collapsed[id] };
+    setCollapsed(next);
+    onCollapsedChange?.(next);
   }
 
   const workspaceSubtitle = state.workspace.branch

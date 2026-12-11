@@ -52,7 +52,7 @@ Clone the platform once; `cai setup` builds the engine and installs the Studio e
 - Every automation ships with a fixture test.
 - CI runs typecheck and tests for the engine and the Studio on Windows and Linux for every pull request and on `main`, plus the engine on the minimum Node version. The search benchmark runs on `main` and on pull requests that touch search, storage, ingest or backup.
 - Each roadmap phase ends with an exit gate.
-- Versioning and release cadence are still open (G2).
+- Distribution: `cai` and `cai-mcp` ship as one npm package, bundled, with the native database module kept external; the VS Code extension is a small vsix that starts the `cai` it finds on PATH (D52). Until that package exists, the extension starts caid from the checkout next to it. Versioning and release cadence are still open (G2).
 
 ## Observability
 
