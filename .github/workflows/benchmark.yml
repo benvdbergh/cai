@@ -44,12 +44,12 @@ jobs:
           env-mapping: |
             TEMP,{{ DEV_DRIVE }}/tmp
             TMP,{{ DEV_DRIVE }}/tmp
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Cache Ladybug extensions
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.lbdb/extension
           key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
