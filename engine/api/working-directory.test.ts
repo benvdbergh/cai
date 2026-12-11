@@ -13,7 +13,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 
 import { readVaultConfig } from "../../connectors/vault/index.ts";
 import { readWorkspace } from "../caid/index.ts";
-import { CaidClient, CLI_MAIN, findWorkspace } from "./index.ts";
+import { CaidClient, cliMain, findWorkspace } from "./index.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -55,7 +55,7 @@ describe("AC-033.1 working directory (A5)", () => {
     const client = new CaidClient({ workspace: dir, startOnDemand: true });
     await expect(client.session()).rejects.toThrow(/spawn-stopped/);
     const call = vi.mocked(spawn).mock.calls.at(-1);
-    expect(call?.[1]).toEqual([CLI_MAIN, "serve", "--workspace", resolve(dir)]);
+    expect(call?.[1]).toEqual([cliMain(), "serve", "--workspace", resolve(dir)]);
     expect(call?.[1]).not.toContain(resolve(vault));
     expect((call?.[2] as { cwd?: string } | undefined)?.cwd).toBeUndefined();
     expect(process.cwd()).toBe(cwd);

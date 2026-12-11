@@ -24,35 +24,15 @@ function stubCss(): Plugin {
   };
 }
 
+/**
+ * Finish the extension host bundle: ship the engine files it reads at run time (see
+ * engine/assets.ts) and give the bundle the .cjs name the manifest points to.
+ */
 function extensionHost(): Plugin {
   return {
     name: "extension-host",
-    transform(code, id) {
-      const normalized = id.replaceAll("\\", "/");
-      if (normalized.endsWith("/engine/api/client.ts")) {
-        return code.replaceAll(
-          'fileURLToPath(new URL("../../cli/main.ts", import.meta.url))',
-          'require("node:path").join(__dirname, "../../cli/main.ts")',
-        );
-      }
-      if (!normalized.endsWith("/engine/model/load.ts")) {
-        return null;
-      }
-      return code
-        .replaceAll(
-          'new URL("../../schema/model/", import.meta.url)',
-          'new URL("./schema/model/", require("node:url").pathToFileURL(__filename))',
-        )
-        .replaceAll(
-          "new URL(`../../methods/domains/${d.method}.md`, import.meta.url)",
-          "new URL(`./methods/domains/${d.method}.md`, require('node:url').pathToFileURL(__filename))",
-        );
-    },
     closeBundle() {
       const outDir = resolve(studioDir, "out");
-      cpSync(resolve(repoDir, "schema/model"), resolve(outDir, "schema/model"), {
-        recursive: true,
-      });
       cpSync(resolve(repoDir, "methods/domains"), resolve(outDir, "methods/domains"), {
         recursive: true,
       });
