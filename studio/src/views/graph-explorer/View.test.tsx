@@ -1,179 +1,190 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
-import { caidUnreachableContent } from "../../ui/states.tsx";
-import {
-  CHANNELS_ID,
-  GATEWAY_ID,
-  GOAL_ID,
-  LEDGER_ID,
-  nodeById,
-  nodeLabel,
-  PAYMENTS_ID,
-  FIXTURE,
-} from "./fixture.ts";
-import { EMPTY_TITLE, GRAPH_TITLE, LOADING_LABEL, NO_PATH, NOT_VIEWPOINT, View } from "./View.tsx";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { forwardRef, useImperativeHandle, type ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CanvasHandle, GraphCanvasProps } from "./canvas/GraphCanvas.tsx";
+import { EMPTY_GRAPH, type ExplorerGraph } from "./graph.ts";
+import { FIXTURE, GATEWAY_ID, LEDGER_ID } from "./fixture.ts";
+
+// jsdom has no WebGL: a stand-in canvas lists nodes as buttons and records camera calls.
+const canvas = vi.hoisted(() => ({
+  props: null as GraphCanvasProps | null,
+  calls: [] as string[],
+  unavailable: false,
+}));
+
+vi.mock("./canvas/GraphCanvas.tsx", () => ({
+  GraphCanvas: forwardRef<CanvasHandle, GraphCanvasProps>(function FakeCanvas(props, ref): ReactElement {
+    canvas.props = props;
+    useImperativeHandle(ref, () => ({
+      rotate: (d) => canvas.calls.push(`rotate ${d}`),
+      zoom: (d) => canvas.calls.push(`zoom ${d}`),
+      pan: (r, u) => canvas.calls.push(`pan ${r} ${u}`),
+      fit: () => canvas.calls.push("fit"),
+      setAutoOrbit: (on) => canvas.calls.push(`orbit ${on}`),
+    }));
+    if (canvas.unavailable) {
+      queueMicrotask(() => props.onUnavailable("WebGL is off."));
+    }
+    return (
+      <div data-testid="fake-canvas">
+        {props.graph.nodes.map((node) => (
+          <button
+            key={node.id}
+            type="button"
+            data-node={node.id}
+            onClick={() => props.onSelect(node.id)}
+            onMouseEnter={() => props.onHover(node.id, { x: 5, y: 5 })}
+            onMouseLeave={() => props.onHover(null, null)}
+          >
+            {node.title}
+          </button>
+        ))}
+      </div>
+    );
+  }),
+}));
+
+const { View, CANVAS_LABEL, EMPTY_TITLE, GRAPH_TITLE, LOADING_LABEL, NO_WEBGL_TITLE, SAMPLE_GRAPH_LABEL } = await import(
+  "./View.tsx"
+);
+
+beforeEach(() => {
+  canvas.props = null;
+  canvas.calls = [];
+  canvas.unavailable = false;
+});
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  resetCaidBridge();
 });
 
-function neighborhood(): HTMLElement {
-  return screen.getByRole("region", { name: "Neighborhood" });
-}
-
-function pathRegion(): HTMLElement {
-  return screen.getByRole("region", { name: "Path" });
-}
-
-function clickExact(name: string): void {
-  // A string name matches the whole accessible name.
-  fireEvent.click(screen.getByRole("button", { name }));
+function nodeButton(id: string): HTMLElement {
+  const found = screen.getByTestId("fake-canvas").querySelector(`[data-node="${id}"]`);
+  if (!(found instanceof HTMLElement)) throw new Error(`no node ${id}`);
+  return found;
 }
 
 describe("Graph explorer", () => {
-  // covers: AC-045.1
-  it("shows one neighborhood and says it is not a saved viewpoint", () => {
+  // covers: AC-045.12
+  it("AC-045.12 shows the whole graph as nodes and edges in the 3D canvas", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
     render(<View />);
     expect(screen.getByRole("heading", { name: GRAPH_TITLE })).toBeTruthy();
-    expect(screen.getByText(NOT_VIEWPOINT)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Selected node" }).textContent).toContain("Ledger Service");
-    expect(within(neighborhood()).getByText("USES")).toBeTruthy();
+    expect(canvas.props?.graph.nodes).toHaveLength(FIXTURE.nodes.length);
+    expect(canvas.props?.graph.edges).toHaveLength(FIXTURE.edges.length);
+    expect(screen.getByRole("status").textContent).toContain(`${FIXTURE.nodes.length} nodes`);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  // covers: AC-045.2
-  it("filters the neighborhood by type, domain, layer, relation, confidence, and date", () => {
+  // covers: AC-045.13, AC-045.14
+  it("AC-045.14 rotates, pans, zooms, fits and orbits from keyboard-reachable buttons without changing node data", () => {
     render(<View />);
-    const list = neighborhood();
-    expect(within(list).getByText("Ledger DB")).toBeTruthy();
-    expect(within(list).queryByText("Ledger archive")).toBeNull();
-    expect(within(list).queryByText("Ledger team prefers gRPC")).toBeNull();
-
-    clickExact("Data store");
-    expect(within(neighborhood()).getByText("Ledger DB")).toBeTruthy();
-    expect(within(neighborhood()).queryByText("Digital Channels")).toBeNull();
-    clickExact("All types");
-
-    clickExact("Organization");
-    expect(within(neighborhood()).getByText("Digital Channels")).toBeTruthy();
-    expect(within(neighborhood()).queryByText("Ledger DB")).toBeNull();
-    clickExact("All domains");
-
-    clickExact("from 0.7");
-    expect(within(neighborhood()).queryByText("Settlement capability")).toBeNull();
-    expect(within(neighborhood()).getByText("Ledger DB")).toBeTruthy();
-    clickExact("from 0.4");
-    expect(within(neighborhood()).getByText("Settlement capability")).toBeTruthy();
-
-    clickExact("core + working");
-    expect(within(neighborhood()).getByText("Ledger team prefers gRPC")).toBeTruthy();
-    clickExact("USES");
-    expect(within(neighborhood()).getByText("Ledger DB")).toBeTruthy();
-    expect(within(neighborhood()).queryByText("Digital Channels")).toBeNull();
-    expect(within(neighborhood()).queryByText("Ledger team prefers gRPC")).toBeNull();
-    clickExact("All relations");
-
-    clickExact("as of 2026-06-30");
-    expect(within(neighborhood()).getByText("Ledger archive")).toBeTruthy();
-    expect(within(neighborhood()).queryByText("Ledger DB")).toBeNull();
+    const before = canvas.props?.graph;
+    const camera = screen.getByRole("toolbar", { name: "Camera" });
+    for (const name of ["Rotate left", "Rotate right", "Pan left", "Pan up", "Zoom in", "Zoom out", "Fit"]) {
+      const button = within(camera).getByRole("button", { name });
+      expect(button.tagName).toBe("BUTTON");
+      fireEvent.click(button);
+    }
+    const orbit = within(camera).getByRole("button", { name: "Orbit" });
+    expect(orbit.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(orbit);
+    expect(orbit.getAttribute("aria-pressed")).toBe("true");
+    expect(canvas.calls).toEqual(["rotate -1", "rotate 1", "pan -1 0", "pan 0 1", "zoom 1", "zoom -1", "fit", "orbit true"]);
+    expect(canvas.props?.graph).toBe(before);
   });
 
-  // covers: AC-045.3
-  it("lists notes and sources for the selected node", () => {
+  // covers: AC-045.14
+  it("AC-045.14 moves the camera with keys when the canvas has focus", () => {
     render(<View />);
-    const notes = screen.getByRole("region", { name: "Notes" });
-    expect(notes.textContent).toContain("vault/systems/ledger-service.md");
-    expect(notes.textContent).toContain("primary");
-    const sources = screen.getByRole("region", { name: "Sources" });
-    expect(sources.textContent).toContain("confluence/PAY/architecture-v4");
-    expect(sources.textContent).toContain("linked");
-    expect(sources.textContent).toContain("jira/PAY-2144");
-    expect(sources.textContent).toContain("pulled");
+    const stage = screen.getByRole("application", { name: CANVAS_LABEL });
+    fireEvent.keyDown(stage, { key: "ArrowLeft" });
+    fireEvent.keyDown(stage, { key: "ArrowUp", shiftKey: true });
+    fireEvent.keyDown(stage, { key: "+" });
+    fireEvent.keyDown(stage, { key: "f" });
+    expect(canvas.calls).toEqual(["rotate -1", "pan 0 1", "zoom 1", "fit"]);
   });
 
-  // covers: AC-045.4
-  it("reports the core ID when the user copies it", () => {
+  // covers: AC-045.15
+  it("AC-045.15 names a hovered node with its ID, title and type", () => {
     render(<View />);
-    fireEvent.click(screen.getByRole("button", { name: "Copy node ID" }));
-    expect(screen.getByRole("status").textContent).toContain(`Copied ${LEDGER_ID}`);
+    fireEvent.mouseEnter(nodeButton(LEDGER_ID));
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toContain(LEDGER_ID);
+    expect(tip.textContent).toContain("Ledger Service");
+    expect(tip.textContent).toContain("Application");
+    fireEvent.mouseLeave(nodeButton(LEDGER_ID));
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  // covers: AC-045.5
-  it("lists the edges on a path between two nodes", () => {
+  // covers: AC-045.16
+  it("AC-045.16 selecting a node emphasizes it and its direct neighbors and dims the rest", () => {
     render(<View />);
-    const payments = nodeById(FIXTURE, PAYMENTS_ID);
-    if (!payments) throw new Error("missing payments");
-    clickExact(nodeLabel(payments));
-    const path = pathRegion();
-    expect(path.textContent).toContain(`${LEDGER_ID} OWNED_BY ${CHANNELS_ID}`);
-    expect(path.textContent).toContain(`${CHANNELS_ID} REPORTS_INTO ${PAYMENTS_ID}`);
+    expect(canvas.props?.emphasis).toBeNull();
+    fireEvent.click(nodeButton(LEDGER_ID));
+    expect(canvas.props?.selectedId).toBe(LEDGER_ID);
+    expect(canvas.props?.emphasis?.nodes.has(GATEWAY_ID)).toBe(true);
+    expect(canvas.props?.emphasis?.nodes.size).toBeLessThan(FIXTURE.nodes.length);
+    expect(screen.getByRole("status").textContent).toContain("Ledger Service");
+    fireEvent.keyDown(screen.getByRole("application"), { key: "Escape" });
+    expect(canvas.props?.emphasis).toBeNull();
   });
 
-  // covers: AC-045.6
-  it("says that no path matches when the filters block it", () => {
-    render(<View />);
-    const goal = nodeById(FIXTURE, GOAL_ID);
-    if (!goal) throw new Error("missing goal");
-    clickExact(nodeLabel(goal));
-    expect(pathRegion().textContent).toContain(`${GATEWAY_ID} SUPPORTS ${GOAL_ID}`);
-    clickExact("from 0.7");
-    expect(pathRegion().textContent).toContain(NO_PATH);
-    expect(pathRegion().textContent).not.toContain("SUPPORTS");
+  it("selects the node named on open, as Completeness links do", () => {
+    render(<View initialNodeId={LEDGER_ID} />);
+    expect(canvas.props?.selectedId).toBe(LEDGER_ID);
   });
 
-  // covers: AC-045.7
-  it("shows a core ID with a prefix, eight hex digits, and four hex digits", () => {
-    render(<View />);
-    const selected = screen.getByRole("heading", { name: "Selected node" });
-    expect(selected.textContent).toMatch(/\b[A-Z]{3}-[0-9a-f]{8}-[0-9a-f]{4}\b/);
-    expect(selected.textContent).toContain(LEDGER_ID);
+  it("ignores an unknown node named on open", () => {
+    render(<View initialNodeId="APP-00000000-0000" />);
+    expect(canvas.props?.selectedId).toBeNull();
   });
 
-  // covers: AC-045.8
-  it("shows an empty state when no edge matches", () => {
-    render(<View />);
-    clickExact("REALIZED_BY");
-    clickExact("from 0.7");
-    expect(screen.getByText(EMPTY_TITLE)).toBeTruthy();
-    expect(within(neighborhood()).queryByText("Settlement capability")).toBeNull();
-    expect(screen.getByRole("heading", { name: GRAPH_TITLE })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "from 0.7" })).toBeTruthy();
-  });
-
-  // covers: AC-045.9
-  it("shows a loading state while the neighborhood waits", () => {
+  // covers: AC-045.18
+  it("AC-045.18 shows a loading state before the load finishes", () => {
     render(<View status="loading" />);
     expect(screen.getByText(LOADING_LABEL)).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: GRAPH_TITLE })).toBeNull();
+    expect(canvas.props).toBeNull();
   });
 
-  // covers: AC-045.10
-  it("offers a retry when the neighborhood load fails", () => {
-    const onRetry = vi.fn();
-    const copy = caidUnreachableContent();
-    render(<View status="error" onRetry={onRetry} />);
-    expect(screen.getByRole("heading", { name: copy.title })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: `Try again: ${copy.title}` }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+  // covers: AC-045.19
+  it("AC-045.19 shows an error state with a retry after a failed load", () => {
+    const retry = vi.fn();
+    render(<View status="error" detail="caid did not answer." onRetry={retry} />);
+    expect(screen.getByText("caid did not answer.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  // covers: AC-045.11
-  it("shows the note path when the user opens the note", () => {
+  it("shows an error with a retry when the 3D view cannot start", async () => {
+    canvas.unavailable = true;
     render(<View />);
-    fireEvent.click(screen.getByRole("button", { name: "Open note" }));
-    expect(screen.getByRole("status").textContent).toContain("Open note vault/systems/ledger-service.md.");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText(NO_WEBGL_TITLE)).toBeTruthy();
+    canvas.unavailable = false;
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(screen.queryByText(NO_WEBGL_TITLE)).toBeNull();
+    expect(screen.getByTestId("fake-canvas")).toBeTruthy();
   });
 
-  it("asks the host to open the note", () => {
-    const postMessage = vi.fn();
-    installCaidBridge({ postMessage });
+  // covers: AC-045.20
+  it("AC-045.20 shows an empty state for a graph with no nodes", () => {
+    render(<View graph={EMPTY_GRAPH} />);
+    expect(screen.getByText(EMPTY_TITLE)).toBeTruthy();
+    expect(canvas.props).toBeNull();
+  });
+
+  // covers: AC-045.21
+  it("AC-045.21 says when the graph is sample data, and not otherwise", () => {
     render(<View />);
-    fireEvent.click(screen.getByRole("button", { name: "Open note" }));
-    expect(postMessage).toHaveBeenCalledWith({ type: "cai-open-note", path: "vault/systems/ledger-service.md" });
+    expect(screen.getByText(SAMPLE_GRAPH_LABEL)).toBeTruthy();
+    cleanup();
+    const live: ExplorerGraph = { ...FIXTURE };
+    render(<View graph={live} />);
+    expect(screen.queryByText(SAMPLE_GRAPH_LABEL)).toBeNull();
   });
 });

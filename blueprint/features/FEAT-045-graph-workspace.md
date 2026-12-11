@@ -61,7 +61,7 @@ FEAT-045 comes first and works on sample data. The others build on it.
 
 ## Retired criteria
 
-These described the list-based neighborhood browser. Their numbers are not reused. The tests in `studio/src/views/graph-explorer/` still cite them until the view is rebuilt.
+These described the list-based neighborhood browser. Their numbers are not reused, and no test cites them since the view was rebuilt in 3D.
 
 | Retired | Replaced by |
 | --- | --- |
