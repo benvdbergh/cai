@@ -51,7 +51,7 @@ jobs:
       # LadybugDB installs its vector and fts extensions into ~/.lbdb/extension on
       # first open. Cached, the tests make no network calls to the vendor's server.
       - name: Cache Ladybug extensions
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.lbdb/extension
           key: lbdb-ext-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
