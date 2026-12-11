@@ -18,7 +18,7 @@ import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHea
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { EXPLORER_QUERY, ExplorerError, explorerGraph, gap, GapError, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
-import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
+import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom, startUsageRecorder } from "../search/index.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
 import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
@@ -485,6 +485,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   // `remember` compares stored text with stored text; a search query takes the model's query prefix.
   const embedText = embedder ? async (text: string) => (await embedder.embed([text]))[0]! : undefined;
   const embedQuery = embedder ? async (text: string) => (await embedder.embed([text], "query"))[0]! : undefined;
+  // B-3: a search counts its hits as uses in memory; they are written in one batch every few seconds and on stop.
+  const usage = startUsageRecorder(store, { ranking: config.search.ranking });
 
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
@@ -583,7 +585,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         settings: config.health,
         ...(typeof query.domain === "string" ? { domain: query.domain } : {}),
       }),
-    "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
+    "graph.backup": async () => {
+      await usage.flush();
+      return { backup: await takeBackup(store, backups, "manual") };
+    },
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
     "ingest.run": async ({ body }) => {
       try {
@@ -595,7 +600,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     },
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
-    search: async ({ body }) => search(store, body as never, { ...config.search, ...(embedQuery ? { embed: embedQuery } : {}) }),
+    search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),
     "node.get": async ({ params, query }) =>
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
     "graph.query": async ({ body }) => {
@@ -708,6 +713,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       });
     });
   } catch (e) {
+    await usage.stop();
     await store.close();
     throw new CaidStartError("listen", `caid cannot listen on ${HOST}:${port}: ${(e as Error).message}`);
   }
@@ -716,6 +722,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const abandonListen = async (message: string): Promise<never> => {
     rmSync(sessionFile, { force: true });
     await new Promise<void>((ok) => server.close(() => ok()));
+    await usage.stop();
     await store.close();
     throw new CaidStartError("listen", message);
   };
@@ -745,6 +752,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         await ingestQueue;
         await daily?.stop();
         await dailyPriority?.stop();
+        await usage.stop();
         await store.close();
       } finally {
         rmSync(sessionFile, { force: true });
