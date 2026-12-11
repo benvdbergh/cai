@@ -36,10 +36,10 @@
     "dependency-cruiser": "^18.9.1",
     "stemmer": "^2.0.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@ladybugdb/core": "0.22.3",
+    "@ladybugdb/core": "0.23.1",
     "yaml": "^2.9.1"
   }
 }
