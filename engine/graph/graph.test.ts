@@ -1,5 +1,6 @@
 // FEAT-010 generic edge model with confidence and reconciliation, and FEAT-011 baseline and
-// target state, the relation vocabulary and the impact query. Runs on LadybugDB.
+// target state, the relation vocabulary and the impact query. Runs on the in-memory store, except
+// the impact query, which runs named Cypher queries on LadybugDB.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadModel } from "../model/load.ts";
 import { impact, parseImpactRequest, prepareQueries, QueryError, relationVocabulary } from "../query/index.ts";
@@ -194,71 +195,78 @@ describe("baseline and target state, the relation vocabulary and the impact quer
     expect(v.unmapped).toEqual(["MENTIONS"]);
   });
 
-  async function landscape() {
-    // AP-1 serves PR-1 (stored PR-1 RUNS_ON AP-1); PR-1 triggers PR-2; PR-1 uses DO-1;
-    // TM-2 reports into TM-1; PR-1 is owned by TM-2.
-    await entities(g.store, ["AP-1", "PR-1", "PR-2", "PR-3", "DO-1", "TM-1", "TM-2"]);
-    await core("RUNS_ON", "PR-1", "AP-1");
-    await core("TRIGGERS", "PR-1", "PR-2");
-    await core("USES", "PR-1", "DO-1");
-    await core("REPORTS_INTO", "TM-2", "TM-1");
-    await core("OWNED_BY", "PR-1", "TM-2");
-    await core("MENTIONS", "PR-3", "AP-1");
-    return prepareQueries(g.model);
-  }
-  const run = (catalog: ReturnType<typeof prepareQueries>, params: Record<string, unknown>) => impact(catalog, g.store.graph, parseImpactRequest(params, S.trusted));
+  describe("impact query (named queries, on LadybugDB)", () => {
+    beforeEach(async () => {
+      await g.cleanup();
+      g = await openTestGraph({ store: "ladybug" });
+    });
 
-  it("AC-011.5: impact follows serving, triggering, access and composition in the direction of 03 · Impact semantics, grouped by term", async () => {
-    const catalog = await landscape();
-    const fromApp = await run(catalog, { node_id: "AP-1" });
-    expect(fromApp.groups.map((x) => [x.term, x.nodes.map((n) => [n.id, n.distance, n.via])])).toEqual([
-      ["serving", [["PR-1", 1, "AP-1"]]],
-      ["triggering", [["PR-2", 2, "PR-1"]]],
-    ]);
-    expect((await run(catalog, { node_id: "DO-1" })).groups.find((x) => x.term === "access")).toMatchObject({ nodes: [{ id: "PR-1", relation: "USES", distance: 1 }] });
-    expect((await run(catalog, { node_id: "TM-1" })).groups).toMatchObject([{ term: "composition", nodes: [{ id: "TM-2" }] }]);
-    expect((await run(catalog, { node_id: "AP-1", depth: 1 })).groups.map((x) => x.term)).toEqual(["serving"]);
-  });
-
-  it("AC-011.6: direction dependencies answers what the node depends on", async () => {
-    const catalog = await landscape();
-    const r = await run(catalog, { node_id: "PR-2", direction: "dependencies" });
-    expect(r.groups.flatMap((x) => x.nodes.map((n) => n.id)).sort()).toEqual(["AP-1", "DO-1", "PR-1"]);
-  });
-
-  it("AC-011.7: impact leaves out target elements unless asked, edges below the minimum confidence, superseded and rejected edges", async () => {
-    const catalog = await landscape();
-    await entities(g.store, ["PR-9"], { state: "target" });
-    await core("RUNS_ON", "PR-9", "AP-1", 0.9, { state: "target" });
-    const low = await entities(g.store, ["PR-8"]).then(() => core("RUNS_ON", "PR-8", "AP-1", 0.5));
-    const ids = async (p: Record<string, unknown>) => (await run(catalog, { node_id: "AP-1", depth: 1, ...p })).groups.flatMap((x) => x.nodes.map((n) => n.id)).sort();
-    expect(await ids({})).toEqual(["PR-1"]);
-    expect(await ids({ include_target: true })).toEqual(["PR-1", "PR-9"]);
-    expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1", "PR-8"]);
-    await rejectEdge(g.store, low.edge_id!);
-    expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1"]);
-  });
-
-  it("AC-011.7: an edge with no confidence fails the minimum and is not followed", async () => {
-    const catalog = await landscape();
-    await entities(g.store, ["PR-7"]);
-    await g.store.graph.writeEdge({ id: "EDG-null", type: "RUNS_ON", from: "PR-7", to: "AP-1", layer: "core" });
-    expect((await g.store.graph.getEdge("EDG-null"))!.confidence).toBeNull();
-    const ids = (await run(catalog, { node_id: "AP-1", depth: 1, min_confidence: 0 })).groups.flatMap((x) => x.nodes.map((n) => n.id));
-    expect(ids).toEqual(["PR-1"]);
-  });
-
-  it("AC-011.8: ownership questions follow assignment when asked for", async () => {
-    const catalog = await landscape();
-    const r = await run(catalog, { node_id: "TM-2", terms: ["assignment"] });
-    expect(r.groups).toMatchObject([{ term: "assignment", nodes: [{ id: "PR-1", relation: "OWNED_BY" }] }]);
-  });
-
-  it("AC-011.9: an impact request with a bad parameter or an unknown node is refused", async () => {
-    const catalog = await landscape();
-    for (const bad of [{}, { node_id: "AP-1", depth: 9 }, { node_id: "AP-1", terms: ["influence"] }, { node_id: "AP-1", direction: "up" }, { node_id: "AP-1", extra: 1 }]) {
-      expect(() => parseImpactRequest(bad, S.trusted)).toThrow(QueryError);
+    async function landscape() {
+      // AP-1 serves PR-1 (stored PR-1 RUNS_ON AP-1); PR-1 triggers PR-2; PR-1 uses DO-1;
+      // TM-2 reports into TM-1; PR-1 is owned by TM-2.
+      await entities(g.store, ["AP-1", "PR-1", "PR-2", "PR-3", "DO-1", "TM-1", "TM-2"]);
+      await core("RUNS_ON", "PR-1", "AP-1");
+      await core("TRIGGERS", "PR-1", "PR-2");
+      await core("USES", "PR-1", "DO-1");
+      await core("REPORTS_INTO", "TM-2", "TM-1");
+      await core("OWNED_BY", "PR-1", "TM-2");
+      await core("MENTIONS", "PR-3", "AP-1");
+      return prepareQueries(g.model);
     }
-    await expect(run(catalog, { node_id: "XX-404" })).rejects.toMatchObject({ code: "bad-param" });
+    const run = (catalog: ReturnType<typeof prepareQueries>, params: Record<string, unknown>) => impact(catalog, g.store.graph, parseImpactRequest(params, S.trusted));
+
+    it("AC-011.5: impact follows serving, triggering, access and composition in the direction of 03 · Impact semantics, grouped by term", async () => {
+      const catalog = await landscape();
+      const fromApp = await run(catalog, { node_id: "AP-1" });
+      expect(fromApp.groups.map((x) => [x.term, x.nodes.map((n) => [n.id, n.distance, n.via])])).toEqual([
+        ["serving", [["PR-1", 1, "AP-1"]]],
+        ["triggering", [["PR-2", 2, "PR-1"]]],
+      ]);
+      expect((await run(catalog, { node_id: "DO-1" })).groups.find((x) => x.term === "access")).toMatchObject({ nodes: [{ id: "PR-1", relation: "USES", distance: 1 }] });
+      expect((await run(catalog, { node_id: "TM-1" })).groups).toMatchObject([{ term: "composition", nodes: [{ id: "TM-2" }] }]);
+      expect((await run(catalog, { node_id: "AP-1", depth: 1 })).groups.map((x) => x.term)).toEqual(["serving"]);
+    });
+
+    it("AC-011.6: direction dependencies answers what the node depends on", async () => {
+      const catalog = await landscape();
+      const r = await run(catalog, { node_id: "PR-2", direction: "dependencies" });
+      expect(r.groups.flatMap((x) => x.nodes.map((n) => n.id)).sort()).toEqual(["AP-1", "DO-1", "PR-1"]);
+    });
+
+    it("AC-011.7: impact leaves out target elements unless asked, edges below the minimum confidence, superseded and rejected edges", async () => {
+      const catalog = await landscape();
+      await entities(g.store, ["PR-9"], { state: "target" });
+      await core("RUNS_ON", "PR-9", "AP-1", 0.9, { state: "target" });
+      const low = await entities(g.store, ["PR-8"]).then(() => core("RUNS_ON", "PR-8", "AP-1", 0.5));
+      const ids = async (p: Record<string, unknown>) => (await run(catalog, { node_id: "AP-1", depth: 1, ...p })).groups.flatMap((x) => x.nodes.map((n) => n.id)).sort();
+      expect(await ids({})).toEqual(["PR-1"]);
+      expect(await ids({ include_target: true })).toEqual(["PR-1", "PR-9"]);
+      expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1", "PR-8"]);
+      await rejectEdge(g.store, low.edge_id!);
+      expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1"]);
+    });
+
+    it("AC-011.7: an edge with no confidence fails the minimum and is not followed", async () => {
+      const catalog = await landscape();
+      await entities(g.store, ["PR-7"]);
+      await g.store.graph.writeEdge({ id: "EDG-null", type: "RUNS_ON", from: "PR-7", to: "AP-1", layer: "core" });
+      expect((await g.store.graph.getEdge("EDG-null"))!.confidence).toBeNull();
+      const ids = (await run(catalog, { node_id: "AP-1", depth: 1, min_confidence: 0 })).groups.flatMap((x) => x.nodes.map((n) => n.id));
+      expect(ids).toEqual(["PR-1"]);
+    });
+
+    it("AC-011.8: ownership questions follow assignment when asked for", async () => {
+      const catalog = await landscape();
+      const r = await run(catalog, { node_id: "TM-2", terms: ["assignment"] });
+      expect(r.groups).toMatchObject([{ term: "assignment", nodes: [{ id: "PR-1", relation: "OWNED_BY" }] }]);
+    });
+
+    it("AC-011.9: an impact request with a bad parameter or an unknown node is refused", async () => {
+      const catalog = await landscape();
+      for (const bad of [{}, { node_id: "AP-1", depth: 9 }, { node_id: "AP-1", terms: ["influence"] }, { node_id: "AP-1", direction: "up" }, { node_id: "AP-1", extra: 1 }]) {
+        expect(() => parseImpactRequest(bad, S.trusted)).toThrow(QueryError);
+      }
+      await expect(run(catalog, { node_id: "XX-404" })).rejects.toMatchObject({ code: "bad-param" });
+    });
   });
 });

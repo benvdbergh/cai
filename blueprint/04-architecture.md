@@ -42,7 +42,7 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | --- | --- |
 | Language | TypeScript for engine and extension; connectors may wrap native or Python libraries |
 | Runtime | Node.js 26 LTS for development and CI; code stays within the Node 22 API so it also runs in the VS Code extension host. npm, Vitest (D45) |
-| Storage | One embedded database holding graph, vector index and full-text index, behind two interfaces (GraphStore, VectorStore). LadybugDB is the first implementation |
+| Storage | One embedded database holding graph, vector index and full-text index, behind two interfaces (GraphStore, VectorStore). LadybugDB is the first implementation; an in-memory one serves logic tests, and a shared contract suite keeps the two alike (named queries still need the database) |
 | Queries | Cypher templates from a named catalog |
 | Agent interface | MCP over stdio |
 | Front end | VS Code extension with webviews; Cursor after v1 (D24) |
