@@ -30,7 +30,6 @@ How people work with CAI through the Studio, the VS Code extension. Visual desig
 | Explore | Graph explorer, Completeness, Front matter, Connectors |
 | Viewpoints | The user's and agents' viewpoints |
 | Operate | Health overview, Automations |
-| Configure | Settings, Workspace |
 
 Each domain and each viewpoint opens as its own editor tab. Domain dashboards are not viewpoints (D33), the Graph explorer is a quick neighborhood browser rather than a saved view, and the Completeness *Matrix* lens is a health measure rather than a viewpoint layout.
 
@@ -46,7 +45,9 @@ Each domain and each viewpoint opens as its own editor tab. Domain dashboards ar
 - **Health overview.** Score per type and domain, trend, top problems that jump to the offending nodes.
 - **Front matter.** Validity by tier and type, errors with field and rule, quick fixes.
 - **Completeness.** Measures the model against its own expectations, through lenses: by type, grouped, a domain-by-domain *Matrix* (breadth), a *Slice* that traces one node or one question through the domains and shows where it breaks, and a baseline-versus-target *Gap*. Cells jump to failing nodes and can create stubs.
-- **Graph explorer, Connectors, Automations, Settings, Workspace.** Browse a node's neighborhood; see connector status and trigger syncs; run and dry-run automations; edit settings with their defaults (diff before writing); switch, create, archive or wipe workspaces.
+- **Graph explorer, Connectors, Automations.** Browse a node's neighborhood; see connector status and trigger syncs; run and dry-run automations.
+
+Settings and workspace switching are not Studio views. Settings live in VS Code's own Settings editor; the Studio shows each change as a diff and saves it to `workspace.yaml` on confirmation. A QuickPick switches between workspaces (D50).
 
 ## Viewpoint layouts and the diagram editor
 

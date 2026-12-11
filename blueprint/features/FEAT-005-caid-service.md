@@ -26,7 +26,7 @@ Outcome: caid starts on a workspace, refuses an invalid one, holds the database 
 - Interface access (05): loopback bind, the token on every request, non-local origins and hosts refused.
 - Endpoints: `GET /workspace`, `GET /model`, `POST /graph/query`.
 - A first error convention for these endpoints (part of G3).
-- Stopping: on request or on SIGINT or SIGTERM, caid stops accepting requests, closes the store and removes the session file and the lock.
+- Stopping: on request or on SIGINT or SIGTERM, caid stops accepting requests, closes the store and removes the session file and the lock. On Windows, a kill from another process ends caid without that cleanup, because Windows has no catchable SIGTERM. A graceful stop there goes through `POST /control/stop` (FEAT-048) or a console Ctrl+C or Ctrl+Break. A dead pid's lock and session file count as no caid and are cleared on the next start.
 - A start script, `npm run caid -- <workspace>`, until the operational CLI's `cai serve` exists.
 
 **Out:**
@@ -48,5 +48,5 @@ Outcome: caid starts on a workspace, refuses an invalid one, holds the database 
 - AC-005.6: Given a running caid, when a request carries a non-local `Origin` or `Host`, then the answer is 403, even with the right token; a request from a `vscode-webview://` origin with the token is served.
 - AC-005.7: Given a running caid on a fixture workspace, when `POST /graph/query` runs `domain-tree` for a domain with a hierarchy relation, then it returns `rows`; with an unknown query name or a missing parameter it returns 400 with `unknown-query` or `bad-param`.
 - AC-005.8: Given a running caid, when `GET /model` is called, then it returns the model's domains, types and relations as loaded.
-- AC-005.9: Given a running caid, when it is stopped, then the port is closed, `.state/caid.json` and `.state/db.lock` are gone, and a new caid can start on the workspace.
+- AC-005.9: Given a running caid, when it is stopped gracefully (any signal on Linux and macOS; the control route or a console Ctrl+C or Ctrl+Break on Windows), then the port is closed, `.state/caid.json` and `.state/db.lock` are gone, and a new caid can start on the workspace.
 - AC-005.10: Given a running caid, when an unknown path, a wrong method or a body over 1 MB arrives, then the answers are 404, 405 and 413 with JSON error bodies.

@@ -4,6 +4,7 @@ import { registerCommands } from "./host/commands.ts";
 import { registerLifecycle } from "./host/lifecycle.ts";
 import { registerMcp } from "./host/mcp.ts";
 import { broadcastAccent } from "./host/panels.ts";
+import { registerSettingsSync } from "./host/settings-sync.ts";
 import { registerStatusBar } from "./host/status-bar.ts";
 import { registerSidebar } from "./host/tree.ts";
 
@@ -22,6 +23,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }),
     );
   }
+  safeRegister(() => registerSettingsSync(context));
   safeRegister(() => registerStatusBar(context));
   safeRegister(() => registerMcp(context));
   safeRegister(() => registerLifecycle(context, () => void sidebar.refresh()));

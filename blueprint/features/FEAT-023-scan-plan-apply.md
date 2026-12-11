@@ -1,9 +1,9 @@
 ---
 id: FEAT-023
 title: Scan, plan and apply
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-09
 docs: [01, 04, 05]
 source: Phase 2 task "Scan, plan and apply" (07)
 ---

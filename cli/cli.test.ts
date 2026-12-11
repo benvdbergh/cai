@@ -135,10 +135,10 @@ describe("FEAT-018 on the database", () => {
     child.kill("SIGTERM");
     if (process.platform === "win32") {
       // TerminateProcess never runs the SIGTERM handler, so caid.stop() does not remove the
-      // session file (DEV-001). A dead pid still counts as no caid.
+      // session file (FEAT-005). A dead pid still counts as no caid.
       await exited;
       expect(readSession(dir)).toBeUndefined();
-      expect(existsSync(join(dir, ".state", "caid.json")), "Windows kill leaves .state/caid.json behind (DEV-001)").toBe(true);
+      expect(existsSync(join(dir, ".state", "caid.json")), "Windows kill leaves .state/caid.json behind (FEAT-005)").toBe(true);
     } else {
       expect(await exited).toBe(0);
       expect(existsSync(join(dir, ".state", "caid.json"))).toBe(false);
