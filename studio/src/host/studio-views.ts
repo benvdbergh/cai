@@ -18,7 +18,7 @@ const VIEW_LOADERS: Record<ViewId, () => Promise<ViewModule>> = {
   "front-matter": () => import("../views/front-matter/View.tsx").then((m) => ({ default: m.View as ComponentType })),
   completeness: () => import("../views/completeness/View.tsx").then((m) => ({ default: m.View as ComponentType })),
   "graph-explorer": () =>
-    import("../views/graph-explorer/View.tsx").then((m) => ({ default: m.View as ComponentType })),
+    import("../views/graph-explorer/View.tsx").then((m) => ({ default: m.LiveView as ComponentType })),
 };
 
 /** One lazy React view for each studio tab. */
