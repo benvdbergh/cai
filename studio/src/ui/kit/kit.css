@@ -52,12 +52,55 @@
 }
 
 .cai-toolbar,
-.cai-segmented,
 .cai-choice-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.cai-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder, transparent)));
+  border-radius: 6px;
+}
+
+.cai-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+  cursor: pointer;
+}
+
+.cai-segmented-item:hover:not(:disabled):not([aria-pressed="true"]) {
+  color: var(--vscode-foreground);
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+
+.cai-segmented-item[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cai-highlight, var(--vscode-focusBorder)) 18%, transparent);
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.cai-segmented-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cai-segmented-item:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
 }
 
 .cai-choice {

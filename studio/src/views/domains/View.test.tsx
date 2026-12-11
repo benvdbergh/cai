@@ -199,6 +199,24 @@ describe("Domains view", () => {
     expect(screen.getByRole("button", { name: /OU-b2c3d4e5-f6a7/ })).toBeTruthy();
   });
 
+  it("renders a browsable org chart canvas with connectors, zoom controls, and detail pane selection", () => {
+    // covers: AC-036.1
+    const { container } = render(<View connection="offline" initialDomainId="organization" />);
+    const stage = screen.getByRole("region", { name: "Org chart" });
+    expect(stage.querySelectorAll("path.org-connector").length).toBeGreaterThan(0);
+    expect(screen.getByRole("toolbar", { name: "Chart navigation" })).toBeTruthy();
+    expect(screen.getByLabelText("Zoom level").textContent).toBe("100%");
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByLabelText("Zoom level").textContent).toBe("120%");
+    fireEvent.click(screen.getByRole("button", { name: "100%" }));
+    expect(screen.getByLabelText("Zoom level").textContent).toBe("100%");
+    fireEvent.click(screen.getByRole("button", { name: /OU-b2c3d4e5-f6a7/ }));
+    const detail = screen.getByRole("complementary", { name: "Unit details" });
+    expect(within(detail).getByRole("heading", { name: "Core Payments" })).toBeTruthy();
+    expect(within(detail).getByText("reports to Payments")).toBeTruthy();
+    expect(container.querySelector('.org-card[aria-pressed="true"]')?.textContent).toContain("Core Payments");
+  });
+
   it("filters strategy pages by the search text", () => {
     // covers: AC-036.8
     render(<View connection="offline" initialDomainId="strategy" />);

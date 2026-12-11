@@ -31,7 +31,7 @@ describe("ui kit", () => {
     const group = screen.getByRole("group", { name: "Domains" });
     expect(group).toBeTruthy();
     expect(screen.getByRole("button", { name: "One" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "One" }).className).toContain("cai-button-primary");
+    expect(screen.getByRole("button", { name: "One" }).className).toContain("cai-segmented-item");
     expect(screen.getByText("retired").textContent).toBe("retired");
     expect(screen.getByText("drift").textContent).toBe("drift");
     expect(screen.getByRole("meter", { name: "Confidence" })).toBeTruthy();

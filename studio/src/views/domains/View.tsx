@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Rea
 import { browserCall, errorText, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
 import { fixtureBundle } from "./fixture.ts";
 import {
-  assignments,
   childrenOf,
   CORE_ID,
   crossRelations,
@@ -32,6 +31,7 @@ import {
   type EntityNode,
   type NodeState,
 } from "./model.ts";
+import { OrgChart } from "./OrgChart.tsx";
 import {
   Card,
   ChoiceChips,
@@ -90,62 +90,6 @@ function StateMarks(props: { node: EntityNode }): ReactElement {
       ) : null}
       {props.node.state === "target" ? <Pill tone="target">target</Pill> : null}
     </>
-  );
-}
-
-function OrgBranch({
-  node,
-  nodes,
-  folded,
-  selected,
-  onSelect,
-  onToggle,
-}: {
-  node: EntityNode;
-  nodes: readonly EntityNode[];
-  folded: ReadonlySet<string>;
-  selected: string;
-  onSelect: (id: string) => void;
-  onToggle: (id: string) => void;
-}): ReactElement {
-  const kids = childrenOf(nodes, node.id);
-  const open = !folded.has(node.id);
-  return (
-    <li>
-      <button
-        type="button"
-        className="cai-button cai-box"
-        data-state={node.state}
-        style={targetStyle(node.state)}
-        aria-pressed={selected === node.id}
-        onClick={() => onSelect(node.id)}
-      >
-        <span>{node.label}</span>
-        <span>{node.title}</span>
-        <Id>{node.id}</Id>
-        <StateMarks node={node} />
-      </button>
-      {kids.length > 0 ? (
-        <button type="button" className="cai-button" onClick={() => onToggle(node.id)}>
-          {open ? `Collapse ${node.title}` : `Expand ${node.title}`}
-        </button>
-      ) : null}
-      {open && kids.length > 0 ? (
-        <ul className="cai-list cai-branch">
-          {kids.map((child) => (
-            <OrgBranch
-              key={child.id}
-              node={child}
-              nodes={nodes}
-              folded={folded}
-              selected={selected}
-              onSelect={onSelect}
-              onToggle={onToggle}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </li>
   );
 }
 
@@ -543,192 +487,205 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   const blocked = descendantIds(nodes, current?.id ?? "");
   const moveChoices = nodes.filter((node) => node.id !== current?.id && !blocked.has(node.id));
 
-  return (
-    <div className="cai-shell">
-      <div className="cai-page">
-        {source === "fixture" ? <OfflineFixtureNotice status={false} /> : null}
-        <Toolbar>
-          <button type="button" className="cai-button" onClick={() => setPanel(panel === "add" ? "none" : "add")}>
-            Add entity
-          </button>
-          <button type="button" className="cai-button" onClick={() => setPanel(panel === "move" ? "none" : "move")}>
-            Move under another parent
-          </button>
-          <button type="button" className="cai-button" onClick={onRetire}>
-            Retire entity
-          </button>
-          <button type="button" className="cai-button" onClick={() => setPanel(panel === "hard" ? "none" : "hard")}>
-            Hard delete
-          </button>
-          <button type="button" className="cai-button" onClick={() => setPanel(panel === "edge" ? "none" : "edge")}>
-            Add cross-domain edge
-          </button>
+  const toolbar = (
+    <Toolbar>
+      <button type="button" className="cai-button" onClick={() => setPanel(panel === "add" ? "none" : "add")}>
+        Add entity
+      </button>
+      <button type="button" className="cai-button" onClick={() => setPanel(panel === "move" ? "none" : "move")}>
+        Move under another parent
+      </button>
+      <button type="button" className="cai-button" onClick={onRetire}>
+        Retire entity
+      </button>
+      <button type="button" className="cai-button" onClick={() => setPanel(panel === "hard" ? "none" : "hard")}>
+        Hard delete
+      </button>
+      <button type="button" className="cai-button" onClick={() => setPanel(panel === "edge" ? "none" : "edge")}>
+        Add cross-domain edge
+      </button>
+      <button
+        type="button"
+        className="cai-button"
+        onClick={() => {
+          showNotice(`Domain overlay file: ${domain.overlay}.`);
+          openVaultNote(domain.overlay);
+        }}
+      >
+        Open overlay
+      </button>
+      <button
+        type="button"
+        className="cai-button"
+        onClick={() => {
+          showNotice(`Hub note: ${domain.hub}.`);
+          if (domain.hub !== "") openVaultNote(domain.hub);
+        }}
+      >
+        Open hub note
+      </button>
+      <button
+        type="button"
+        className="cai-button"
+        aria-pressed={panel === "skill"}
+        onClick={() => setPanel(panel === "skill" ? "none" : "skill")}
+      >
+        Show assembled domain skill
+      </button>
+      <button
+        type="button"
+        className="cai-button"
+        onClick={() => {
+          showNotice(`Completeness filtered to ${domain.id}.`);
+          openStudioView("completeness", domain.id);
+        }}
+      >
+        Open in Completeness
+      </button>
+    </Toolbar>
+  );
+
+  const hasFeedback = source === "fixture" || detailError !== "" || notice !== "" || panel !== "none";
+
+  const feedbackAndPanels = (
+    <>
+      {source === "fixture" ? <OfflineFixtureNotice status={false} /> : null}
+      {detailError !== "" ? (
+        <Notice tone="warn">
+          {`Could not load node details: ${detailError} `}
           <button
             type="button"
             className="cai-button"
-            onClick={() => {
-              showNotice(`Domain overlay file: ${domain.overlay}.`);
-              openVaultNote(domain.overlay);
+            onClick={() => setDetailAttempt((value) => value + 1)}
+          >
+            Retry
+          </button>
+        </Notice>
+      ) : null}
+      {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
+      {panel === "hard" ? (
+        <Card>
+          <SectionLabel>Hard delete</SectionLabel>
+          <p>Hard delete is an explicit action at autonomy propose.</p>
+          <button type="button" className="cai-button" onClick={onHardDelete}>
+            Confirm hard delete
+          </button>
+        </Card>
+      ) : null}
+      {panel === "add" ? (
+        <Card>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              onCreate();
             }}
           >
-            Open overlay
-          </button>
-          <button
-            type="button"
-            className="cai-button"
-            onClick={() => {
-              showNotice(`Hub note: ${domain.hub}.`);
-              if (domain.hub !== "") openVaultNote(domain.hub);
-            }}
-          >
-            Open hub note
-          </button>
-          <button
-            type="button"
-            className="cai-button"
-            aria-pressed={panel === "skill"}
-            onClick={() => setPanel(panel === "skill" ? "none" : "skill")}
-          >
-            Show assembled domain skill
-          </button>
-          <button
-            type="button"
-            className="cai-button"
-            onClick={() => {
-              showNotice(`Completeness filtered to ${domain.id}.`);
-              openStudioView("completeness", domain.id);
-            }}
-          >
-            Open in Completeness
-          </button>
-        </Toolbar>
-        {detailError !== "" ? (
-          <Notice tone="warn">
-            {`Could not load node details: ${detailError} `}
-            <button
-              type="button"
-              className="cai-button"
-              onClick={() => setDetailAttempt((value) => value + 1)}
-            >
-              Retry
-            </button>
-          </Notice>
-        ) : null}
-        {notice !== "" ? <Notice tone="info">{notice}</Notice> : null}
-        {panel === "hard" ? (
-          <Card>
-            <SectionLabel>Hard delete</SectionLabel>
-            <p>Hard delete is an explicit action at autonomy propose.</p>
-            <button type="button" className="cai-button" onClick={onHardDelete}>
-              Confirm hard delete
-            </button>
-          </Card>
-        ) : null}
-        {panel === "add" ? (
-          <Card>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                onCreate();
-              }}
-            >
-              <ChoiceChips
-                label="Type"
-                value={addType}
-                onChange={setAddType}
-                options={domainTypes.map((type) => ({ id: type.name, label: type.label }))}
+            <ChoiceChips
+              label="Type"
+              value={addType}
+              onChange={setAddType}
+              options={domainTypes.map((type) => ({ id: type.name, label: type.label }))}
+            />
+            <Field label="New entity title">
+              <input
+                className="cai-input"
+                aria-label="New entity title"
+                value={addTitle}
+                onChange={(event) => setAddTitle(event.target.value)}
               />
-              <Field label="New entity title">
+            </Field>
+            <ChoiceChips
+              label="Parent"
+              value={addParent}
+              onChange={setAddParent}
+              options={[{ id: "", label: "No parent" }].concat(nodes.map((node) => ({ id: node.id, label: node.title })))}
+            />
+            <button type="submit" className="cai-button-primary">
+              Create entity
+            </button>
+          </form>
+        </Card>
+      ) : null}
+      {panel === "move" && current ? (
+        <Card>
+          <SectionLabel>Move</SectionLabel>
+          <p>
+            Moving <Id>{current.id}</Id>. Choose a new parent.
+          </p>
+          <ChoiceChips
+            label="New parent"
+            value={moveParent}
+            onChange={setMoveParent}
+            options={moveChoices.map((node) => ({ id: node.id, label: node.title }))}
+          />
+          <button type="button" className="cai-button-primary" onClick={onMove}>
+            Apply move
+          </button>
+        </Card>
+      ) : null}
+      {panel === "edge" ? (
+        <Card>
+          <SectionLabel>Cross-domain edge</SectionLabel>
+          {offers.length === 0 ? (
+            <button type="button" className="cai-button" onClick={() => showNotice("Handed to the IDE agent: propose_model_change.")}>
+              Propose model change
+            </button>
+          ) : (
+            <>
+              <ChoiceChips
+                label="Relation"
+                value={chosenRelation?.type ?? ""}
+                onChange={setEdgeRelation}
+                options={offers.map((relation) => ({ id: relation.type, label: `${relation.type} ${relation.term}` }))}
+              />
+              <ChoiceChips
+                label="Domain"
+                value={activeEdgeDomain}
+                onChange={setEdgeDomain}
+                options={edgeDomains.map((id) => ({ id, label: titles.get(id) ?? id }))}
+              />
+              <ChoiceChips
+                label="Node"
+                value={edgeTarget}
+                onChange={setEdgeTarget}
+                options={edgeNodes.map((node) => ({ id: node.id, label: node.title }))}
+              />
+              <Field label="Target node">
                 <input
                   className="cai-input"
-                  aria-label="New entity title"
-                  value={addTitle}
-                  onChange={(event) => setAddTitle(event.target.value)}
+                  aria-label="Target node"
+                  value={edgeTarget}
+                  onChange={(event) => setEdgeTarget(event.target.value)}
                 />
               </Field>
-              <ChoiceChips
-                label="Parent"
-                value={addParent}
-                onChange={setAddParent}
-                options={[{ id: "", label: "No parent" }].concat(nodes.map((node) => ({ id: node.id, label: node.title })))}
-              />
-              <button type="submit" className="cai-button-primary">
-                Create entity
+              <button type="button" className="cai-button-primary" onClick={onAddEdge}>
+                Add edge
               </button>
-            </form>
-          </Card>
-        ) : null}
-        {panel === "move" && current ? (
-          <Card>
-            <SectionLabel>Move</SectionLabel>
-            <p>
-              Moving <Id>{current.id}</Id>. Choose a new parent.
-            </p>
-            <ChoiceChips
-              label="New parent"
-              value={moveParent}
-              onChange={setMoveParent}
-              options={moveChoices.map((node) => ({ id: node.id, label: node.title }))}
-            />
-            <button type="button" className="cai-button-primary" onClick={onMove}>
-              Apply move
-            </button>
-          </Card>
-        ) : null}
-        {panel === "edge" ? (
-          <Card>
-            <SectionLabel>Cross-domain edge</SectionLabel>
-            {offers.length === 0 ? (
-              <button type="button" className="cai-button" onClick={() => showNotice("Handed to the IDE agent: propose_model_change.")}>
-                Propose model change
-              </button>
-            ) : (
-              <>
-                <ChoiceChips
-                  label="Relation"
-                  value={chosenRelation?.type ?? ""}
-                  onChange={setEdgeRelation}
-                  options={offers.map((relation) => ({ id: relation.type, label: `${relation.type} ${relation.term}` }))}
-                />
-                <ChoiceChips
-                  label="Domain"
-                  value={activeEdgeDomain}
-                  onChange={setEdgeDomain}
-                  options={edgeDomains.map((id) => ({ id, label: titles.get(id) ?? id }))}
-                />
-                <ChoiceChips
-                  label="Node"
-                  value={edgeTarget}
-                  onChange={setEdgeTarget}
-                  options={edgeNodes.map((node) => ({ id: node.id, label: node.title }))}
-                />
-                <Field label="Target node">
-                  <input
-                    className="cai-input"
-                    aria-label="Target node"
-                    value={edgeTarget}
-                    onChange={(event) => setEdgeTarget(event.target.value)}
-                  />
-                </Field>
-                <button type="button" className="cai-button-primary" onClick={onAddEdge}>
-                  Add edge
-                </button>
-              </>
-            )}
-          </Card>
-        ) : null}
-        {panel === "skill" ? (
-          <Card>
-            <Skill domain={domain} />
-          </Card>
-        ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+      {panel === "skill" ? (
+        <Card>
+          <Skill domain={domain} />
+        </Card>
+      ) : null}
+    </>
+  );
+
+  if (kind === "org-chart") {
+    return (
+      <div className="cai-shell org-shell">
+        <header className="org-header">{toolbar}</header>
+        {hasFeedback ? <div className="org-drawer">{feedbackAndPanels}</div> : null}
         {nodes.length === 0 ? (
           <EmptyState title={DOMAIN_EMPTY_TITLE} detail={DOMAIN_EMPTY_DETAIL} />
-        ) : kind === "org-chart" ? (
+        ) : (
           <OrgChart
             nodes={nodes}
             links={bundle.links}
             domainId={domain.id}
+            hierarchyRelation={domain.hierarchy}
             selected={selected}
             folded={folded}
             onSelect={setSelected}
@@ -741,6 +698,18 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
               });
             }}
           />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="cai-shell">
+      <div className="cai-page">
+        {toolbar}
+        {feedbackAndPanels}
+        {nodes.length === 0 ? (
+          <EmptyState title={DOMAIN_EMPTY_TITLE} detail={DOMAIN_EMPTY_DETAIL} />
         ) : kind === "wiki" ? (
           <Wiki
             nodes={nodes}
@@ -777,79 +746,6 @@ function Skill({ domain }: { domain: DomainInfo }): ReactElement {
       <SectionLabel as="h3">Overlay</SectionLabel>
       <pre>{domain.overlay}</pre>
     </section>
-  );
-}
-
-function OrgChart({
-  nodes,
-  links,
-  domainId,
-  selected,
-  folded,
-  onSelect,
-  onToggle,
-}: {
-  nodes: readonly EntityNode[];
-  links: DomainBundle["links"];
-  domainId: string;
-  selected: string;
-  folded: ReadonlySet<string>;
-  onSelect: (id: string) => void;
-  onToggle: (id: string) => void;
-}): ReactElement {
-  const current = nodes.find((node) => node.id === selected);
-  const owns = current ? assignments(links, current.id, domainId) : [];
-  return (
-    <Split
-      main={
-        <Card>
-          <section aria-label="Org chart" data-kind="org-chart">
-            <ul className="cai-list">
-              {roots(nodes).map((node) => (
-                <OrgBranch
-                  key={node.id}
-                  node={node}
-                  nodes={nodes}
-                  folded={folded}
-                  selected={selected}
-                  onSelect={onSelect}
-                  onToggle={onToggle}
-                />
-              ))}
-            </ul>
-          </section>
-        </Card>
-      }
-      side={
-        <Card>
-          <aside aria-label="Unit details">
-            {current ? (
-              <>
-                <h3 data-state={current.state} style={targetStyle(current.state)}>
-                  {current.title}
-                </h3>
-                <p>
-                  <Id>{current.id}</Id>
-                </p>
-                <p className="cai-muted">{current.label}</p>
-                <SectionLabel as="h3">Owns (from other domains)</SectionLabel>
-                {owns.length === 0 ? <p className="cai-muted">Nothing is assigned to this element.</p> : null}
-                <ul className="cai-list">
-                  {owns.map((link) => (
-                    <li key={`${link.fromId}-${link.relation}`} className="cai-row">
-                      <Id>{link.fromId}</Id>
-                      <span>{link.fromTitle}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="cai-muted">Select a box.</p>
-            )}
-          </aside>
-        </Card>
-      }
-    />
   );
 }
 

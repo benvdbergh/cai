@@ -45,6 +45,8 @@ export interface EntityNode {
   retired: boolean;
   /** The node's status column, when caid sent it. */
   status?: string;
+  /** Vault-relative path to the primary linked note, when loaded from GET /node. */
+  notePath?: string;
 }
 
 export interface DomainLink {
@@ -386,15 +388,24 @@ export function readNodeState(value: unknown): NodeState | undefined {
   return undefined;
 }
 
-export function folderFromDetail(value: unknown): string {
+export function notePathFromDetail(value: unknown): string {
   const notes = asRecord(value)?.notes;
   if (!Array.isArray(notes)) return "";
+  let fallback = "";
   for (const raw of notes) {
-    const path = text(asRecord(raw)?.path);
-    const cut = path.lastIndexOf("/");
-    if (cut > 0) return path.slice(0, cut);
+    const entry = asRecord(raw);
+    const path = text(entry?.path);
+    if (path === "") continue;
+    if (text(entry?.role) === "primary") return path;
+    if (fallback === "") fallback = path;
   }
-  return "";
+  return fallback;
+}
+
+export function folderFromDetail(value: unknown): string {
+  const path = notePathFromDetail(value);
+  const cut = path.lastIndexOf("/");
+  return cut > 0 ? path.slice(0, cut) : "";
 }
 
 export function linksFromDetail(node: EntityNode, value: unknown, relations: readonly RelationInfo[]): DomainLink[] {
@@ -432,6 +443,7 @@ export function linksFromDetail(node: EntityNode, value: unknown, relations: rea
 
 export function mergeDetail(bundle: DomainBundle, nodeId: string, value: unknown): DomainBundle {
   const state = readNodeState(value);
+  const notePath = notePathFromDetail(value);
   const folder = folderFromDetail(value);
   const status = text(asRecord(asRecord(value)?.node)?.status);
   const nodes = markDrift(
@@ -442,6 +454,7 @@ export function mergeDetail(bundle: DomainBundle, nodeId: string, value: unknown
         // Keep the status from the tree when the detail has none.
         ...(status !== "" ? { status } : {}),
         ...(state ? { state } : {}),
+        ...(notePath !== "" ? { notePath } : {}),
         ...(folder !== "" ? { folder, expectedFolder: folder } : {}),
       };
     }),
