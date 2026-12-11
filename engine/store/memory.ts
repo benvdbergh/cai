@@ -28,12 +28,18 @@ import {
   type NodeFilter,
   type NodeInput,
   type NodePatch,
+  type NoteRow,
+  type PriorityInput,
+  type ReadOptions,
   type Store,
   StoreError,
   type StoredChunk,
   type StoredEdge,
   type StoredNode,
   type TextMatch,
+  type TypedEdgeRow,
+  type TypedNodeRow,
+  type UseCount,
   type VectorStore,
 } from "./types.ts";
 
@@ -138,6 +144,8 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly inAtomic = new AsyncLocalStorage<true>();
   private closed = false;
+  /** Bumped when a call that may write has ended, as on the database (B-5). */
+  private version = 0;
   private plan: SchemaPlan;
   private model!: ModelLoadResult;
   private types!: Map<string, EntityType>;
@@ -163,6 +171,18 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  /** `serial` for a call that may write: the graph version moves when it ends, whether it kept its writes or not. */
+  private write<T>(fn: () => T | Promise<T>): Promise<T> {
+    if (this.inAtomic.getStore()) return this.serial(fn);
+    return this.serial(fn).finally(() => {
+      this.version += 1;
+    });
+  }
+
+  graphVersion(): number {
+    return this.version;
   }
 
   /** Run `steps` so that a failure leaves no partial write behind (the database's transaction). */
@@ -326,7 +346,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   }
 
   writeNode(input: NodeInput): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       const node = this.normalize(input);
       if (this.data.nodes.has(node.id)) throw new StoreError("duplicate-id", `Node "${node.id}" already exists.`);
       this.data.nodes.set(node.id, this.record(node, node.embedding));
@@ -334,7 +354,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   }
 
   replaceNode(input: NodeInput): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       const node = this.normalize(input);
       const current = this.data.nodes.get(node.id);
       if (!current) throw new StoreError("not-found", `Node "${node.id}" does not exist.`);
@@ -379,7 +399,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   }
 
   updateNode(id: string, patch: NodePatch): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       const rec = this.data.nodes.get(id);
       if (!rec) throw new StoreError("not-found", `Node "${id}" does not exist.`);
       if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
@@ -406,7 +426,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   }
 
   countUse(id: string, lastSeen: string): Promise<number> {
-    return this.serial(() => {
+    return this.write(() => {
       const rec = this.data.nodes.get(id);
       if (!rec) throw new StoreError("not-found", `Node "${id}" does not exist.`);
       rec.common.use_count = (rec.common.use_count ?? 0) + 1;
@@ -415,7 +435,52 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     });
   }
 
-  findNodes(filter: NodeFilter): Promise<StoredNode[]> {
+  private priorityInput(n: Omit<StoredNode, "props">): PriorityInput {
+    return { id: n.id, layer: n.layer, last_seen: n.last_seen, last_modified: n.last_modified, use_count: n.use_count ?? 0, priority: n.priority };
+  }
+
+  countUses(uses: UseCount[]): Promise<PriorityInput[]> {
+    return this.write(() => {
+      // One row per node: counts add up, the latest time wins.
+      const merged = new Map<string, { n: number; at: string }>();
+      for (const u of uses) {
+        if (!Number.isInteger(u.count) || u.count < 1) throw new StoreError("bad-input", `Node "${u.id}": a use count must be a whole number of 1 or more.`);
+        const at = timestamp(u.last_seen)!;
+        const prev = merged.get(u.id);
+        merged.set(u.id, prev ? { n: prev.n + u.count, at: prev.at > at ? prev.at : at } : { n: u.count, at });
+      }
+      const out: PriorityInput[] = [];
+      for (const [id, { n, at }] of merged) {
+        const rec = this.data.nodes.get(id);
+        if (!rec) continue;
+        rec.common.use_count = (rec.common.use_count ?? 0) + n;
+        rec.common.last_seen = at;
+        out.push(this.priorityInput(rec.common));
+      }
+      return out;
+    });
+  }
+
+  priorityInputs(ids?: string[]): Promise<PriorityInput[]> {
+    return this.serial(() => {
+      const recs = ids ? [...new Set(ids)].map((id) => this.data.nodes.get(id)).filter((r) => r !== undefined) : [...this.data.nodes.values()];
+      return recs.map((r) => this.priorityInput(r.common)).sort(byId);
+    });
+  }
+
+  setPriorities(rows: { id: string; priority: number }[]): Promise<void> {
+    return this.write(() => {
+      for (const r of rows) {
+        if (!Number.isFinite(r.priority)) throw new StoreError("bad-input", `Node "${r.id}": priority must be a finite number.`);
+      }
+      for (const r of rows) {
+        const rec = this.data.nodes.get(r.id);
+        if (rec) rec.common.priority = r.priority;
+      }
+    });
+  }
+
+  findNodes(filter: NodeFilter, options: ReadOptions = {}): Promise<StoredNode[]> {
     return this.serial(() => {
       const name = filter.name?.trim().toLowerCase();
       const out: StoredNode[] = [];
@@ -423,7 +488,9 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         const n = rec.common;
         if (filter.layer && n.layer !== filter.layer) continue;
         if (filter.kind && n.kind !== filter.kind) continue;
+        if (filter.type !== undefined && n.type !== filter.type) continue;
         if (filter.state && n.state !== filter.state) continue;
+        if (filter.excludeState && n.state === filter.excludeState) continue;
         if (name !== undefined && n.title.toLowerCase() !== name && !n.aliases.some((a) => a.toLowerCase() === name)) continue;
         if (filter.excludeStatus && filter.excludeStatus.length > 0 && n.status !== null && filter.excludeStatus.includes(n.status)) continue;
         if (filter.unlinked && this.isLinked(n.id)) continue;
@@ -431,7 +498,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
           const text = JSON.stringify(rec.props);
           if (!filter.propsContainsAny.some((t) => text.includes(t))) continue;
         }
-        out.push(this.stored(rec, rec.props));
+        out.push(this.stored(rec, options.props === false ? {} : rec.props));
       }
       return out.sort(byId);
     });
@@ -448,7 +515,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   // --- edges -------------------------------------------------------------------------------
 
   writeEdge(edge: EdgeInput): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       if (!edge.id || !edge.type || !edge.from || !edge.to) throw new StoreError("bad-input", "An edge needs an id, a type, and from and to node IDs.");
       if (this.data.edges.has(edge.id)) throw new StoreError("duplicate-id", `Edge "${edge.id}" already exists.`);
       const from = this.data.nodes.get(edge.from);
@@ -512,7 +579,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   }
 
   updateEdge(id: string, patch: EdgePatch): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       const rec = this.data.edges.get(id);
       if (!rec) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
       if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
@@ -532,7 +599,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     });
   }
 
-  findEdges(filter: EdgeFilter): Promise<StoredEdge[]> {
+  findEdges(filter: EdgeFilter, options: ReadOptions = {}): Promise<StoredEdge[]> {
     return this.serial(() => {
       const out: StoredEdge[] = [];
       for (const rec of this.data.edges.values()) {
@@ -542,11 +609,51 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         if (filter.type !== undefined && e.type !== filter.type) continue;
         if (filter.layer !== undefined && e.layer !== filter.layer) continue;
         if (filter.state !== undefined && e.state !== filter.state) continue;
+        if (filter.types && !filter.types.includes(e.type)) continue;
+        if (filter.excludeTypes && filter.excludeTypes.includes(e.type)) continue;
+        if (filter.excludeState && e.state === filter.excludeState) continue;
+        if (filter.fromKind && this.data.nodes.get(e.from)?.common.kind !== filter.fromKind) continue;
+        if (filter.toKind && this.data.nodes.get(e.to)?.common.kind !== filter.toKind) continue;
         if (filter.current && e.valid_to !== null) continue;
         if (filter.excludeStatus && filter.excludeStatus.length > 0 && e.status !== null && filter.excludeStatus.includes(e.status)) continue;
         if (filter.belowConfidence !== undefined && !(e.confidence === null || e.confidence < filter.belowConfidence)) continue;
         if (filter.minConfidence !== undefined && !(e.confidence !== null && e.confidence >= filter.minConfidence)) continue;
-        out.push(structuredClone({ ...e, props: rec.props }));
+        out.push(structuredClone({ ...e, props: options.props === false ? {} : rec.props }));
+      }
+      return out.sort(byId);
+    });
+  }
+
+  listNotes(filter: { path?: string } = {}): Promise<NoteRow[]> {
+    return this.serial(() => {
+      const out: NoteRow[] = [];
+      for (const rec of this.data.nodes.values()) {
+        if (rec.common.kind !== "note" || !rec.typed) continue;
+        const path = (rec.typed.path as string | undefined) ?? null;
+        if (filter.path !== undefined && path !== filter.path) continue;
+        out.push({ id: rec.common.id, path, status: rec.common.status });
+      }
+      return out.sort(byId);
+    });
+  }
+
+  typedNodeRows(table: string): Promise<TypedNodeRow[]> {
+    return this.serial(() => {
+      const out: TypedNodeRow[] = [];
+      for (const { common: n, typed } of this.data.nodes.values()) {
+        if (!typed || this.typedTable(n.kind, n.layer, n.type) !== table) continue;
+        out.push({ id: n.id, title: n.title, status: n.status, state: n.state, domain: n.domain });
+      }
+      return out.sort(byId);
+    });
+  }
+
+  typedEdgeRows(relation: string): Promise<TypedEdgeRow[]> {
+    return this.serial(() => {
+      const out: TypedEdgeRow[] = [];
+      for (const { edge: e, typed } of this.data.edges.values()) {
+        if (!typed || e.type !== relation) continue;
+        out.push({ id: e.id, from: e.from, to: e.to, status: e.status, state: e.state, valid_to: e.valid_to });
       }
       return out.sort(byId);
     });
@@ -555,7 +662,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   // --- chunks and vectors ------------------------------------------------------------------
 
   writeChunk(chunk: ChunkInput): Promise<void> {
-    return this.serial(() => {
+    return this.write(() => {
       if (!chunk.id || !chunk.node_id) throw new StoreError("bad-input", "A chunk needs an id and a node_id.");
       if (chunk.embedding && chunk.embedding.length !== this.plan.dimensions) {
         throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
@@ -577,8 +684,41 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  writeChunks(chunks: ChunkInput[]): Promise<void> {
+    return this.write(() => {
+      for (const chunk of chunks) {
+        if (!chunk.id || !chunk.node_id) throw new StoreError("bad-input", "A chunk needs an id and a node_id.");
+        if (chunk.embedding && chunk.embedding.length !== this.plan.dimensions) {
+          throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
+        }
+      }
+      this.transaction(() => {
+        for (const chunk of chunks) {
+          if (this.data.chunks.has(chunk.id)) throw new StoreError("duplicate-id", `Chunk "${chunk.id}" already exists.`);
+          this.data.chunks.set(chunk.id, this.chunkRecord(chunk));
+        }
+      });
+    });
+  }
+
+  private chunkRecord(chunk: ChunkInput): ChunkRecord {
+    return {
+      chunk: {
+        id: chunk.id,
+        node_id: chunk.node_id,
+        heading_path: [...(chunk.heading_path ?? [])],
+        text_ref: chunk.text_ref ?? "",
+        entity_ids: [...(chunk.entity_ids ?? [])],
+        entity_types: [...(chunk.entity_types ?? [])],
+        domains: [...(chunk.domains ?? [])],
+      },
+      terms: chunk.terms ?? null,
+      embedding: chunk.embedding ? [...chunk.embedding] : undefined,
+    };
+  }
+
   deleteChunks(nodeId: string): Promise<number> {
-    return this.serial(() => {
+    return this.write(() => {
       let n = 0;
       for (const [id, rec] of this.data.chunks) {
         if (rec.chunk.node_id !== nodeId) continue;
@@ -667,7 +807,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
 
   atomic<T>(fn: () => Promise<T>): Promise<T> {
     if (this.inAtomic.getStore()) return fn();
-    return this.serial(async () => {
+    return this.write(async () => {
       const before = this.snapshot();
       try {
         return await this.inAtomic.run(true, fn);

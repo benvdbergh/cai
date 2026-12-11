@@ -3,6 +3,7 @@ import { browserCall, errorText, type CaidCall } from "../../caid/browser.ts";
 import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { DiffBlock, domainTint, Field, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { callOperation } from "../../caid/operations.ts";
 import { loadViewpointBundle, toCaid } from "./api.ts";
 import {
   allowedRelations,
@@ -283,7 +284,7 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
       setMessage("Saved on the sample list. caid is not connected.");
       return;
     }
-    run("PUT", `/viewpoints/${encodeURIComponent(next.id)}`, { viewpoint: toCaid(next) }).then(
+    callOperation(run, "viewpoints.save", { id: next.id, viewpoint: toCaid(next) }).then(
       (result) => {
         if ((result as { status?: unknown })?.status === "queued") {
           setPending(null);
@@ -309,7 +310,7 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
       setMessage(live ? "Deleted the unsaved draft." : "Deleted on the sample list. caid is not connected.");
       return;
     }
-    run("DELETE", `/viewpoints/${encodeURIComponent(vp.id)}`).then(
+    callOperation(run, "viewpoints.delete", { id: vp.id }).then(
       () => {
         commit();
         setMessage(`Deleted model/viewpoints/${vp.id}.yaml.`);
@@ -332,7 +333,7 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
       return;
     }
     const base = stored ?? vp;
-    run("PUT", `/viewpoints/${encodeURIComponent(vp.id)}`, { viewpoint: toCaid({ ...base, positions: next.positions }) }).then(
+    callOperation(run, "viewpoints.save", { id: vp.id, viewpoint: toCaid({ ...base, positions: next.positions }) }).then(
       () => {
         commit();
         setMessage(`Saved positions in model/viewpoints/${vp.id}.yaml.`);

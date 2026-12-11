@@ -390,11 +390,14 @@ export interface WorkingList {
  */
 export async function listWorking(store: Store, options: { limit?: number; include_archived?: boolean } = {}): Promise<WorkingList> {
   const limit = options.limit ?? 200;
-  const all = await store.graph.findNodes({ layer: "working", kind: "entity", ...(options.include_archived ? {} : { excludeStatus: ["archived"] }) });
+  const [all, working] = await Promise.all([
+    store.graph.findNodes({ layer: "working", kind: "entity", ...(options.include_archived ? {} : { excludeStatus: ["archived"] }) }),
+    store.graph.findEdges({ layer: "working", current: true, excludeStatus: ["rejected"] }, { props: false }),
+  ]);
   all.sort((a, b) => (b.priority ?? -1) - (a.priority ?? -1) || (b.last_seen ?? "").localeCompare(a.last_seen ?? "") || a.id.localeCompare(b.id));
   const items = all.slice(0, limit);
   const shown = new Set(items.map((n) => n.id));
-  const raw = (await store.graph.findEdges({ layer: "working", current: true, excludeStatus: ["rejected"] })).filter((e) => shown.has(e.from) || shown.has(e.to));
+  const raw = working.filter((e) => shown.has(e.from) || shown.has(e.to));
   const ends = new Map((await store.graph.getNodes([...new Set(raw.flatMap((e) => [e.from, e.to]))])).map((n) => [n.id, n]));
   const edges = raw
     .map((e) => ({

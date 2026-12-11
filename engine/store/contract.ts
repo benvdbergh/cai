@@ -277,6 +277,34 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       await expect(store.graph.countUse("TM-9", "2026-12-01T00:00:00.000Z")).rejects.toMatchObject({ code: "not-found" });
     });
 
+    it("countUses and setPriorities change the typed and the generic row in one batch; unknown IDs are skipped", async () => {
+      const store = await openWith();
+      await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Ferry operations", use_count: 2 });
+      await store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "A rumour" });
+      const counted = await store.graph.countUses([
+        { id: "TM-1", count: 1, last_seen: "2026-11-20T00:00:00.000Z" },
+        { id: "TM-1", count: 2, last_seen: "2026-11-21T00:00:00.000Z" },
+        { id: "MEM-1", count: 1, last_seen: "2026-11-21T00:00:00.000Z" },
+        { id: "NOPE", count: 1, last_seen: "2026-11-21T00:00:00.000Z" },
+      ]);
+      expect(counted.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        { id: "MEM-1", layer: "working", last_seen: "2026-11-21T00:00:00.000Z", last_modified: null, use_count: 1, priority: null },
+        { id: "TM-1", layer: "core", last_seen: "2026-11-21T00:00:00.000Z", last_modified: null, use_count: 5, priority: null },
+      ]);
+      await expect(store.graph.countUses([{ id: "TM-1", count: 0, last_seen: "2026-11-21T00:00:00.000Z" }])).rejects.toMatchObject({ code: "bad-input" });
+      await store.graph.setPriorities([
+        { id: "TM-1", priority: 1 },
+        { id: "MEM-1", priority: 0.35 },
+        { id: "NOPE", priority: 0.5 },
+      ]);
+      expect(await store.graph.getNode("TM-1")).toMatchObject({ use_count: 5, priority: 1, last_seen: "2026-11-21T00:00:00.000Z" });
+      expect(await store.graph.getTypedNode("TM-1")).toMatchObject({ use_count: 5, priority: 1, last_seen: "2026-11-21T00:00:00.000Z" });
+      expect((await store.graph.getNode("MEM-1"))!.priority).toBeCloseTo(0.35);
+      expect((await store.graph.priorityInputs(["TM-1"]))[0]).toMatchObject({ id: "TM-1", use_count: 5, priority: 1 });
+      expect((await store.graph.priorityInputs()).map((n) => n.id)).toEqual(["MEM-1", "TM-1"]);
+      expect(await store.graph.priorityInputs([])).toEqual([]);
+    });
+
     it("updateEdge changes both rows; a null closes nothing that was not asked for", async () => {
       const store = await openWith();
       await appAndTeam(store);
@@ -391,6 +419,28 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       expect((await store.vectors.nearestChunks(vec(1, 0), { k: 2 })).map((c) => c.id)).toEqual(["C-2", "C-1"]);
     });
 
+    it("writeChunks writes rows with and without vectors in one call, a whole-number vector included", async () => {
+      const store = await openWith();
+      await store.graph.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "N", note: { path: "a.md" } });
+      await store.graph.writeChunks([
+        { id: "C-1", node_id: "NOTE-1", heading_path: ["A"], text_ref: "a.md#L1-L5", terms: "ferry crossing", entity_ids: ["TM-1"], entity_types: ["Team"], domains: ["org"] },
+        { id: "C-2", node_id: "NOTE-1", heading_path: [], text_ref: "a.md#L6-L9", embedding: vec(0.6, 0.8) },
+        { id: "C-3", node_id: "NOTE-1", heading_path: ["B", "C"], text_ref: "a.md#L10-L12", embedding: vec(1, 0) },
+        { id: "C-4", node_id: "NOTE-1", heading_path: ["D"], text_ref: "a.md#L13-L14", embedding: vec(0.25, 0.5) },
+      ]);
+      const chunks = (await store.graph.getChunks(["C-1", "C-2", "C-3", "C-4"])).sort((a, b) => a.id.localeCompare(b.id));
+      expect(chunks).toEqual([
+        { id: "C-1", node_id: "NOTE-1", heading_path: ["A"], text_ref: "a.md#L1-L5", entity_ids: ["TM-1"], entity_types: ["Team"], domains: ["org"] },
+        { id: "C-2", node_id: "NOTE-1", heading_path: [], text_ref: "a.md#L6-L9", entity_ids: [], entity_types: [], domains: [] },
+        { id: "C-3", node_id: "NOTE-1", heading_path: ["B", "C"], text_ref: "a.md#L10-L12", entity_ids: [], entity_types: [], domains: [] },
+        { id: "C-4", node_id: "NOTE-1", heading_path: ["D"], text_ref: "a.md#L13-L14", entity_ids: [], entity_types: [], domains: [] },
+      ]);
+      expect((await store.vectors.nearestChunks(vec(1, 0), { k: 3 })).map((c) => c.id)).toEqual(["C-3", "C-2", "C-4"]);
+      expect((await store.vectors.textChunks("crossing", { k: 5 })).map((c) => c.id)).toEqual(["C-1"]);
+      await expect(store.graph.writeChunks([{ id: "C-5", node_id: "NOTE-1", heading_path: [], text_ref: "x", embedding: [1, 2] }])).rejects.toMatchObject({ code: "bad-input" });
+      expect(await store.graph.getChunks(["C-5"])).toEqual([]);
+    });
+
     it("full-text search finds nodes by title, summary and aliases, and chunks by terms", async () => {
       const store = await openWith();
       await store.graph.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Ledger", summary: "Books payments" });
@@ -410,6 +460,69 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       expect((await store.vectors.textChunks("roster", { k: 5 })).map((m) => m.id)).toEqual(["C-2"]);
     });
 
+    describe("read path: pushed-down filters and graph version (B-1, B-5)", () => {
+      async function seeded(): Promise<Store> {
+        const store = await openWith();
+        const g = store.graph;
+        await g.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Sales app", props: { vendor: "Acme" } });
+        await g.writeNode({ id: "AP-2", kind: "entity", layer: "core", type: "App", title: "Next sales app", state: "target" });
+        await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
+        await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Idea" });
+        await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Sales", domain: "org", note: { path: "org/sales.md", note_kind: "hub" } });
+        await g.writeEdge({ id: "E-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core" });
+        await g.writeEdge({ id: "E-2", type: "OWNED_BY", from: "AP-2", to: "TM-1", layer: "core", state: "target" });
+        await g.writeEdge({ id: "E-3", type: "DESCRIBES", from: "NOTE-1", to: "TM-1", layer: "core", props: { role: "primary" } });
+        await g.writeEdge({ id: "E-4", type: "is about", from: "MEM-1", to: "AP-1", layer: "working" });
+        return store;
+      }
+      const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+      it("findNodes and findEdges filter by type, kind and excluded state, and can skip props", async () => {
+        const g = (await seeded()).graph;
+        expect(ids(await g.findNodes({ kind: "entity", layer: "core", excludeState: "target" }))).toEqual(["AP-1", "TM-1"]);
+        expect(ids(await g.findNodes({ kind: "entity", type: "App" }))).toEqual(["AP-1", "AP-2"]);
+        expect((await g.findNodes({ type: "App" }, { props: false }))[0]!.props).toEqual({});
+        expect((await g.findNodes({ type: "App" }))[0]!.props).toEqual({ vendor: "Acme" });
+        expect(ids(await g.findEdges({ excludeState: "target", excludeTypes: ["DESCRIBES"] }))).toEqual(["E-1", "E-4"]);
+        expect(ids(await g.findEdges({ types: ["OWNED_BY", "DESCRIBES"], layer: "core" }))).toEqual(["E-1", "E-2", "E-3"]);
+        expect(ids(await g.findEdges({ fromKind: "note", toKind: "entity" }))).toEqual(["E-3"]);
+        expect((await g.findEdges({ type: "DESCRIBES" }))[0]!.props).toEqual({ role: "primary" });
+        expect((await g.findEdges({ type: "DESCRIBES" }, { props: false }))[0]!.props).toEqual({});
+      });
+
+      it("lists notes and typed rows", async () => {
+        const g = (await seeded()).graph;
+        expect(await g.listNotes()).toEqual([{ id: "NOTE-1", path: "org/sales.md", status: null }]);
+        expect(await g.listNotes({ path: "org/sales.md" })).toEqual([{ id: "NOTE-1", path: "org/sales.md", status: null }]);
+        expect(await g.listNotes({ path: "org/other.md" })).toEqual([]);
+        expect(ids(await g.typedNodeRows("App"))).toEqual(["AP-1", "AP-2"]);
+        expect(await g.typedNodeRows("Team")).toEqual([{ id: "TM-1", title: "Sales team", status: null, state: null, domain: "org" }]);
+        expect(await g.typedEdgeRows("OWNED_BY")).toEqual([
+          { id: "E-1", from: "AP-1", to: "TM-1", status: null, state: null, valid_to: null },
+          { id: "E-2", from: "AP-2", to: "TM-1", status: null, state: "target", valid_to: null },
+        ]);
+      });
+
+      it("the graph version moves after each write, not after a read", async () => {
+        const g = (await seeded()).graph;
+        const v0 = g.graphVersion();
+        await g.getNode("AP-1");
+        await g.findEdges({});
+        await g.priorityInputs();
+        expect(g.graphVersion()).toBe(v0);
+        await g.updateNode("AP-1", { status: "active" });
+        const v1 = g.graphVersion();
+        expect(v1).toBeGreaterThan(v0);
+        await g.atomic(async () => {
+          await g.updateNode("AP-1", { status: "retired" });
+          await g.updateNode("TM-1", { status: "retired" });
+        });
+        expect(g.graphVersion()).toBe(v1 + 1);
+        await expect(g.updateNode("NOPE", { status: "x" })).rejects.toThrow();
+        expect(g.graphVersion()).toBe(v1 + 2);
+      });
+    });
+
     it("AC-010.13: atomic: a graph operation's writes commit together or not at all, and nested calls join it", async () => {
       const store = await openWith();
       const g = store.graph;
@@ -423,15 +536,21 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       ).rejects.toThrow("fails half-way");
       expect(await g.getNodes(["TM-1", "TM-2"])).toEqual([]);
       expect(await g.getTypedNode("TM-1")).toBeUndefined();
-      // Calls from outside wait for the operation; a committed one keeps every write.
+      // Writes from outside wait for the operation; reads from outside see it whole or not at all
+      // (on the database they run on a read connection and see the last commit). A committed one keeps every write.
       const op = g.atomic(async () => {
         await g.writeNode({ id: "TM-3", kind: "entity", layer: "core", type: "Team", title: "Ops team" });
         await new Promise((r) => setTimeout(r, 20));
         await g.updateNode("TM-3", { aliases: ["Ops"] });
       });
-      const outside = g.getNode("TM-3");
+      await new Promise((r) => setTimeout(r, 5));
+      const outside = await g.getNode("TM-3");
+      if (outside !== undefined) expect(outside).toMatchObject({ aliases: ["Ops"] });
+      const write = g.writeNode({ id: "TM-4", kind: "entity", layer: "core", type: "Team", title: "Late team" });
       await op;
-      expect(await outside).toMatchObject({ aliases: ["Ops"] });
+      await write;
+      expect(await g.getNode("TM-3")).toMatchObject({ aliases: ["Ops"] });
+      expect(await g.getNode("TM-4")).toBeDefined();
     });
 
     it("a named query cannot run inside an atomic graph operation", async () => {

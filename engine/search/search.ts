@@ -2,7 +2,7 @@
 // 01 · Understand). Full-text and vector matches on the generic Node table are fused by
 // reciprocal rank fusion, filtered by the default visibility rules and ranked by
 // `fused_score × layer_weight × priority` (03 · Priority).
-import type { Layer, NodeKind, State, Store, StoredNode } from "../store/index.ts";
+import type { Layer, NodeKind, State, Store, StoredNode, UseCount } from "../store/index.ts";
 import { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type RankingSettings } from "./rank.ts";
 
 export const DEFAULT_LIMIT = 10;
@@ -32,6 +32,11 @@ export interface SearchOptions {
   /** Embeds the query text (FEAT-019). Without it, or when it throws, search is full-text only. */
   embed?: (text: string) => Promise<number[]>;
   now?: Date;
+  /**
+   * Buffers the uses this search counts, so the search itself does not write (caid). Without it the
+   * uses are written before the search answers, in one batched write.
+   */
+  usage?: UsageRecorder;
 }
 
 export type MatchedBy = "text" | "vector";
@@ -158,8 +163,10 @@ export async function search(store: Store, request: SearchRequest, options: Sear
   const now = options.now ?? new Date();
   const vector = options.embed ? await options.embed(req.text).catch(() => undefined) : undefined;
 
-  // Filters the vector index can apply itself (FEAT-003 nearestNodes); the rest run afterwards.
-  const pushedLayer: Layer | undefined = req.layer ?? (req.include_working ? undefined : "core");
+  // Filters the vector index can apply itself (FEAT-003 nearestNodes); the rest run afterwards. The
+  // default layer (core) is not pushed: a filtered vector query builds and drops a projected graph
+  // each time, and the visibility filter below drops working rows anyway. An explicit filter is pushed.
+  const pushedLayer: Layer | undefined = req.layer;
 
   let candidates = FIRST_CANDIDATES;
   for (;;) {
@@ -211,7 +218,9 @@ export async function search(store: Store, request: SearchRequest, options: Sear
       const returned = hits.slice(0, limit);
       const chunkHits = await passages(store, req, limit, ranking, now, vector);
       // Rank with the priority from before this retrieval, then count the use (03 · Columns, Priority).
-      await recordRetrieval(store, nodes, returned, chunkHits, ranking, now);
+      const used = [...new Set([...returned.map((h) => h.id), ...chunkHits.map((c) => c.node_id)])];
+      if (options.usage) options.usage.add(used, now);
+      else await recordUses(store, used.map((id) => ({ id, count: 1, last_seen: now.toISOString() })), ranking, now);
       return { nodes: returned, chunks: chunkHits };
     }
     candidates = Math.min(candidates * 4, MAX_CANDIDATES);
@@ -220,49 +229,96 @@ export async function search(store: Store, request: SearchRequest, options: Sear
 
 const byRank = (a: { rank: number; id: string }, b: { rank: number; id: string }) => b.rank - a.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** A search hit counts as a use: `last_seen`, `use_count`, and the priority those imply (03 · Columns). */
-async function recordRetrieval(store: Store, candidates: StoredNode[], returned: SearchHit[], chunks: ChunkHit[], ranking: RankingSettings, now: Date): Promise<void> {
-  const byId = new Map(candidates.map((n) => [n.id, n]));
-  const seen = new Set<string>();
-  const used: StoredNode[] = [];
-  const take = (node: StoredNode | undefined) => {
-    if (!node || seen.has(node.id)) return;
-    seen.add(node.id);
-    used.push(node);
-  };
-  for (const hit of returned) take(byId.get(hit.id));
-  const missing = [...new Set(chunks.map((c) => c.node_id))].filter((id) => !seen.has(id));
-  if (missing.length > 0) for (const note of await store.graph.getNodes(missing)) take(note);
-  const last_seen = now.toISOString();
-  // One transaction: a parallel search cannot write its priority between this count and this priority.
+/**
+ * Count uses (`last_seen`, `use_count`) and store the priority they imply (03 · Columns, Priority),
+ * as one transaction with one statement per table, so a parallel write cannot land in between.
+ */
+export async function recordUses(store: Store, uses: UseCount[], ranking: RankingSettings = DEFAULT_RANKING, now: Date = new Date()): Promise<void> {
+  if (uses.length === 0) return;
   await store.graph.atomic(async () => {
-    for (const node of used) {
-      const use_count = await store.graph.countUse(node.id, last_seen);
-      await store.graph.updateNode(node.id, {
-        priority: computePriority({ layer: node.layer, last_seen, last_modified: node.last_modified, use_count }, ranking, now),
-      });
-    }
+    const counted = await store.graph.countUses(uses);
+    await store.graph.setPriorities(counted.map((n) => ({ id: n.id, priority: computePriority(n, ranking, now) })));
   });
 }
 
-const PRIORITY_EPSILON = 1e-6;
+/** Buffers search uses in memory and writes them in one batch (B-3): search stays a read. */
+export interface UsageRecorder {
+  /** Count one use of each node, seen at `at`. */
+  add(ids: string[], at: Date): void;
+  /** Write what is buffered now. Uses added while it writes go in the next flush. */
+  flush(): Promise<void>;
+  /** Stop the timer and write what is left. */
+  stop(): Promise<void>;
+}
+
+export const USAGE_FLUSH_MS = 5_000;
 
 /**
- * Store `priority` on every node from 03 · Priority. Ingest calls this after it saves the cursor,
- * and caid calls it once a day when the daily backup is taken.
+ * A recorder that flushes every `flushMs` (default USAGE_FLUSH_MS) and on `stop`. Priority is a
+ * ranking hint, so a few seconds of delay change nothing a person sees. A failed flush keeps its
+ * uses for the next one and goes to `onError`.
  */
-export async function recomputePriorities(store: Store, options: { ranking?: RankingSettings; now?: Date } = {}): Promise<number> {
+export function startUsageRecorder(
+  store: Store,
+  options: { ranking?: RankingSettings; flushMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
+): UsageRecorder {
+  const ranking = options.ranking ?? DEFAULT_RANKING;
+  const now = options.now ?? (() => new Date());
+  const onError = options.onError ?? ((e: unknown) => console.error(`caid: writing search usage failed: ${(e as Error).message}`));
+  let pending = new Map<string, UseCount>();
+  let writing: Promise<void> = Promise.resolve();
+  const add1 = (id: string, count: number, at: string) => {
+    const prev = pending.get(id);
+    pending.set(id, prev ? { id, count: prev.count + count, last_seen: prev.last_seen > at ? prev.last_seen : at } : { id, count, last_seen: at });
+  };
+  const write = async () => {
+    if (pending.size === 0) return;
+    const batch = pending;
+    pending = new Map();
+    try {
+      await recordUses(store, [...batch.values()], ranking, now());
+    } catch (e) {
+      // Keep the uses for the next flush, merged with any added meanwhile.
+      for (const u of batch.values()) add1(u.id, u.count, u.last_seen);
+      onError(e);
+    }
+  };
+  // One write at a time; a flush asked for during a write runs after it.
+  const flush = (): Promise<void> => (writing = writing.then(write));
+  const timer = setInterval(() => void flush(), options.flushMs ?? USAGE_FLUSH_MS);
+  timer.unref();
+  return {
+    add(ids, at) {
+      const iso = at.toISOString();
+      for (const id of new Set(ids)) add1(id, 1, iso);
+    },
+    flush,
+    async stop() {
+      clearInterval(timer);
+      await flush();
+    },
+  };
+}
+
+/**
+ * Store `priority` from 03 · Priority on every node, or on `ids` only. caid runs it over every node
+ * once a day; ingest runs it over the nodes it wrote. Reads only the columns the formula needs and
+ * writes the changed values in one batched write. Returns how many changed.
+ */
+export async function recomputePriorities(store: Store, options: { ranking?: RankingSettings; now?: Date; ids?: string[] } = {}): Promise<number> {
   const ranking = options.ranking ?? DEFAULT_RANKING;
   const now = options.now ?? new Date();
-  let updated = 0;
-  for (const node of await store.graph.findNodes({})) {
+  const changed: { id: string; priority: number }[] = [];
+  for (const node of await store.graph.priorityInputs(options.ids)) {
     const priority = computePriority(node, ranking, now);
     if (node.priority !== null && Math.abs(node.priority - priority) < PRIORITY_EPSILON) continue;
-    await store.graph.updateNode(node.id, { priority });
-    updated += 1;
+    changed.push({ id: node.id, priority });
   }
-  return updated;
+  if (changed.length > 0) await store.graph.setPriorities(changed);
+  return changed.length;
 }
+
+const PRIORITY_EPSILON = 1e-6;
 
 /**
  * Step 2 (FEAT-013): full-text and vector matches on Chunk, fused the same way as nodes. A passage

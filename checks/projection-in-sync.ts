@@ -3,7 +3,6 @@
 // transaction (04 · Transactions), so any difference is a defect: one mismatch fails the check.
 import { nodeTarget } from "../engine/health/context.ts";
 import type { HealthCheckDef, Problem, Subject } from "../engine/health/types.ts";
-import { ident } from "../engine/store/schema.ts";
 
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
@@ -49,7 +48,7 @@ export const projectionInSync: HealthCheckDef = {
       { table: "Source", generic: (n) => n.kind === "source" && n.layer === "core" },
     ];
     for (const { table, generic } of tables) {
-      const rows = await ctx.readQuery(`MATCH (n:${ident(table)}) RETURN n.id AS id, n.title AS title, n.status AS status, n.state AS state, n.domain AS domain`);
+      const rows = await ctx.typedNodeRows(table);
       compare(
         table,
         new Map(rows.map((r) => [String(r.id), nodeCols(r)])),
@@ -66,9 +65,7 @@ export const projectionInSync: HealthCheckDef = {
     };
     const fromOf = new Map(ctx.edges.map((e) => [e.id, e.from]));
     for (const rel of [...ctx.model.relations.map((r) => r.type), ...(ctx.model.types.length > 0 ? ["DESCRIBES", "HAS_SOURCE"] : [])]) {
-      const rows = await ctx.readQuery(
-        `MATCH (a)-[e:${ident(rel)}]->(b) RETURN e.id AS id, a.id AS from, b.id AS to, e.status AS status, e.state AS state, e.valid_to AS valid_to`,
-      );
+      const rows = await ctx.typedEdgeRows(rel);
       const typedFrom = new Map(rows.map((r) => [String(r.id), String(r.from)]));
       compare(
         rel,

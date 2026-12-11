@@ -1,7 +1,7 @@
 // The Graph explorer's read (FEAT-051). Runs on an in-memory read-only store: the read uses only
 // findNodes and findEdges, so any write or use-count call would fail the test (AC-051.6).
 import { describe, expect, it } from "vitest";
-import type { EdgeFilter, NodeFilter, Store, StoredEdge, StoredNode } from "../store/index.ts";
+import type { EdgeFilter, NodeFilter, ReadOptions, Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { EXPLORER_EDGE_BOUND, EXPLORER_NODE_BOUND, ExplorerError, explorerGraph, parseExplorerRequest } from "./explorer.ts";
 
 function node(id: string, over: Partial<StoredNode> = {}): StoredNode {
@@ -50,16 +50,37 @@ function edge(id: string, from: string, to: string, over: Partial<StoredEdge> = 
   };
 }
 
-/** A store that answers findNodes and findEdges like the real one, and nothing else. */
+const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A store that answers findNodes and findEdges like the real one (filters, projection, id order), and nothing else. */
 function readOnlyStore(nodes: StoredNode[], edges: StoredEdge[]): Pick<Store, "graph"> {
   const graph = {
-    async findNodes(f: NodeFilter) {
-      return nodes.filter((n) => !(f.excludeStatus && n.status !== null && f.excludeStatus.includes(n.status))).map((n) => structuredClone(n));
+    async findNodes(f: NodeFilter, o: ReadOptions = {}) {
+      return nodes
+        .filter(
+          (n) =>
+            !(f.excludeStatus && n.status !== null && f.excludeStatus.includes(n.status)) &&
+            (f.layer === undefined || n.layer === f.layer) &&
+            (f.kind === undefined || n.kind === f.kind) &&
+            (f.state === undefined || n.state === f.state) &&
+            (f.excludeState === undefined || n.state !== f.excludeState),
+        )
+        .sort(byId)
+        .map((n) => ({ ...structuredClone(n), ...(o.props === false ? { props: {} } : {}) }));
     },
-    async findEdges(f: EdgeFilter) {
+    async findEdges(f: EdgeFilter, o: ReadOptions = {}) {
       return edges
-        .filter((e) => !(f.current && e.valid_to !== null) && !(f.excludeStatus && e.status !== null && f.excludeStatus.includes(e.status)))
-        .map((e) => structuredClone(e));
+        .filter(
+          (e) =>
+            !(f.current && e.valid_to !== null) &&
+            !(f.excludeStatus && e.status !== null && f.excludeStatus.includes(e.status)) &&
+            (f.layer === undefined || e.layer === f.layer) &&
+            (f.excludeState === undefined || e.state !== f.excludeState) &&
+            (f.types === undefined || f.types.includes(e.type)) &&
+            (f.excludeTypes === undefined || !f.excludeTypes.includes(e.type)),
+        )
+        .sort(byId)
+        .map((e) => ({ ...structuredClone(e), ...(o.props === false ? { props: {} } : {}) }));
     },
   };
   return { graph: new Proxy(graph, { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => Promise.reject(new Error(`read touched ${String(k)}`))) }) as never };

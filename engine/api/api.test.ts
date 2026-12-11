@@ -139,7 +139,7 @@ describe("FEAT-016 on caid", () => {
     git(["add", "-A"]);
     git(["commit", "-q", "-m", "Initial."]);
     writeFileSync(join(dir, "vault", "systems", "batch-note.md"), "---\ntitle: Batch\nnote_kind: note\nstatus: active\nsummary: Batch\n---\n\n# Batch\n");
-    const batch = recordIngestBatch(dir, { id: "batch-api", files: ["vault/systems/batch-note.md"] });
+    const batch = await recordIngestBatch(dir, { id: "batch-api", files: ["vault/systems/batch-note.md"] });
     const preview = await client.call(operation("model.propose"), {});
     expect([preview.status, validate(operation("model.propose").response, preview.body)]).toEqual([200, []]);
     const proposalId = (preview.body as { id: string }).id;
