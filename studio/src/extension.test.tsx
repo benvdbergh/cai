@@ -345,7 +345,7 @@ describe("extension host", () => {
   });
 
   it("paints the sidebar webview with its lightweight bundle, initial state, and handles sidebar actions", () => {
-    live.locateOpenWorkspace.mockReturnValue("C:\\Users\\vandenbb\\cai-vault");
+    live.locateOpenWorkspace.mockReturnValue("C:/workspaces/cai-vault");
     activate(context);
     // Startup must not block activate() synchronously on caid probes.
     expect(live.connectedCaid).not.toHaveBeenCalled();
@@ -451,10 +451,10 @@ describe("extension host", () => {
   });
 
   it("opens a native QuickPick for cai.switchWorkspace with discovered workspaces and actions", async () => {
-    live.locateOpenWorkspace.mockReturnValue("C:\\Users\\vandenbb\\cai-vault");
+    live.locateOpenWorkspace.mockReturnValue("C:/workspaces/cai-vault");
     live.connectedWorkspace.mockResolvedValue({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
     });
     editor.showQuickPick.mockImplementationOnce(async (items: unknown[]) => {
       const list = items as { label: string; action: string; workspacePath?: string }[];
@@ -475,7 +475,7 @@ describe("extension host", () => {
       ]),
     );
     expect(editor.showTextDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ fsPath: join("C:\\Users\\vandenbb\\cai-vault", "workspace.yaml") }),
+      expect.objectContaining({ fsPath: join("C:/workspaces/cai-vault", "workspace.yaml") }),
       { preview: false },
     );
     expect(panels).toHaveLength(0);
@@ -491,7 +491,7 @@ describe("extension host", () => {
   it("forwards a domains call to the running caid session", async () => {
     live.connectedCaid.mockResolvedValue({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });
@@ -671,7 +671,7 @@ describe("extension host", () => {
     live.connectedCaid.mockResolvedValueOnce(undefined);
     live.connectedCaid.mockResolvedValueOnce({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });
@@ -748,7 +748,7 @@ describe("extension host", () => {
   it("updates workspace, domains, and live badges without leaking fixture counts or blocking on /review", async () => {
     live.connectedCaid.mockResolvedValue({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });
@@ -760,7 +760,7 @@ describe("extension host", () => {
         if (target.endsWith("/workspace")) {
           return {
             status: 200,
-            text: async () => JSON.stringify({ name: "cai-vault", path: "C:\\Users\\vandenbb\\cai-vault" }),
+            text: async () => JSON.stringify({ name: "cai-vault", path: "C:/workspaces/cai-vault" }),
           };
         }
         if (target.endsWith("/model")) {
@@ -831,7 +831,7 @@ describe("extension host", () => {
   it("forwards GET /notifications for the notifications view", async () => {
     live.connectedCaid.mockResolvedValue({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });
@@ -852,7 +852,7 @@ describe("extension host", () => {
   it("forwards model and explorer-graph calls for the graph-explorer view", async () => {
     live.connectedCaid.mockResolvedValue({
       name: "cai-vault",
-      path: "C:\\Users\\vandenbb\\cai-vault",
+      path: "C:/workspaces/cai-vault",
       baseUrl: "http://127.0.0.1:7422",
       token: "abc123token",
     });

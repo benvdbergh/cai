@@ -4,7 +4,7 @@ import type { ConnectedCaid } from "./live-workspace.ts";
 
 const session: ConnectedCaid = {
   name: "cai-vault",
-  path: "C:\\Users\\vandenbb\\cai-vault",
+  path: "C:/workspaces/cai-vault",
   baseUrl: "http://127.0.0.1:7422",
   token: "abc123token",
 };
