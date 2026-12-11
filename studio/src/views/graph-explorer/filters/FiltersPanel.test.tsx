@@ -11,7 +11,7 @@ const canvas = vi.hoisted(() => ({ props: null as GraphCanvasProps | null }));
 vi.mock("../canvas/GraphCanvas.tsx", () => ({
   GraphCanvas: forwardRef<CanvasHandle, GraphCanvasProps>(function FakeCanvas(props, ref): ReactElement {
     canvas.props = props;
-    useImperativeHandle(ref, () => ({ rotate() {}, zoom() {}, pan() {}, fit() {}, setAutoOrbit() {} }));
+    useImperativeHandle(ref, () => ({ rotate() {}, zoom() {}, pan() {}, fit() {}, fitWhenSettled() {}, setAutoOrbit() {} }));
     return <div data-testid="fake-canvas" data-count={props.graph.nodes.length} />;
   }),
 }));
