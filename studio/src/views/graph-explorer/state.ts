@@ -37,7 +37,7 @@ export function initialExplorerState(selectedId: string | null = null): Explorer
     selection: initialSelection(selectedId),
     filters: initialFilters(),
     layout: initialLayout(),
-    scope: initialScope(),
+    scope: initialScope(selectedId),
     highlight: NO_HIGHLIGHT,
     panel: initialPanel(),
   };
@@ -48,7 +48,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     selection: selectionReducer(state.selection, action),
     filters: filtersReducer(state.filters, action),
     layout: layoutReducer(state.layout, action),
-    scope: scopeReducer(state.scope, action),
+    scope: scopeReducer(state.scope, action, state.selection.selectedId),
     highlight: highlightReducer(state.highlight, action),
     panel: panelReducer(state.panel, action),
   };

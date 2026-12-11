@@ -24,6 +24,8 @@ export interface CanvasHandle {
   zoom(direction: 1 | -1): void;
   pan(right: number, up: number): void;
   fit(): void;
+  /** Fit now, and again once the layout settles after a graph change, such as a new scope (AC-055.1). */
+  fitWhenSettled(): void;
   setAutoOrbit(on: boolean): void;
 }
 
@@ -103,6 +105,7 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
   const linkLines = useRef(new Map<string, THREE.Line>());
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const latest = useRef(props);
+  const fitOnStop = useRef(true);
   latest.current = props;
 
   const [ready, setReady] = useState(false);
@@ -158,10 +161,10 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       pointer.current = { x: event.clientX - box.left, y: event.clientY - box.top };
     };
     element.addEventListener("pointermove", move);
-    let fitted = false;
+    fitOnStop.current = true;
     graph.onEngineStop(() => {
-      if (fitted) return;
-      fitted = true;
+      if (!fitOnStop.current) return;
+      fitOnStop.current = false;
       graph.zoomToFit(TRANSITION_MS, 40);
     });
     return () => {
@@ -308,6 +311,10 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
           graphRef.current?.cameraPosition(next.camera, next.target, TRANSITION_MS);
         },
         fit() {
+          graphRef.current?.zoomToFit(TRANSITION_MS, 40);
+        },
+        fitWhenSettled() {
+          fitOnStop.current = true;
           graphRef.current?.zoomToFit(TRANSITION_MS, 40);
         },
         setAutoOrbit(on) {
