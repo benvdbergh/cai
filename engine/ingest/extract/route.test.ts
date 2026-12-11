@@ -34,8 +34,8 @@ const NOTE = [
   "- [ ] Send the roster note.",
 ].join("\n");
 
-async function withGraph(run: (g: TestGraph) => Promise<void>): Promise<void> {
-  const g = await openTestGraph();
+async function withGraph(run: (g: TestGraph) => Promise<void>, store: "memory" | "ladybug" = "memory"): Promise<void> {
+  const g = await openTestGraph({ store });
   try {
     await run(g);
   } finally {
@@ -188,7 +188,7 @@ describe("FEAT-049 extraction routing", () => {
       expect(await call({ path: "private/a.md" })).toEqual({ path: "private/a.md", excluded: true, source: null, dry_run: false, items: [] });
       await expect(call({ path: "../workspace.yaml" })).rejects.toMatchObject({ code: "bad-param" });
       await expect(call({ path: "meetings/missing.md" })).rejects.toMatchObject({ code: "not-found" });
-    });
+    }, "ladybug"); // the route looks the note up with a named query
   });
 
   it("AC-049.10: the registry serves POST /ingest/extract as the extract_note tool", () => {
