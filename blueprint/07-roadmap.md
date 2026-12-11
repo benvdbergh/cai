@@ -107,7 +107,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Node detail panel on sample data (FEAT-053, spec proposed)
   - [x] Filters and search on sample data (FEAT-052, spec proposed); as-of on live data re-reads through caid once FEAT-051 is wired
   - [x] Local neighborhood (FEAT-055, spec proposed); the "Local view" entry in the detail panel follows FEAT-053
-  - [ ] Layouts and display (FEAT-054)
+  - [x] Layouts and display (FEAT-054, spec proposed)
   - [ ] Path and impact (FEAT-056)
   - [ ] Save filters as a viewpoint (FEAT-057)
   - [ ] Live graph read in caid (FEAT-051, G5): engine read done as the `explorer-graph` named query; Studio wiring waits on the 3D canvas
