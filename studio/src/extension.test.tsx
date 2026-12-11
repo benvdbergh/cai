@@ -848,4 +848,50 @@ describe("extension host", () => {
       expect.objectContaining({ type: "cai-result", id: 12, kind: "ok", down: false, status: 200 }),
     );
   });
+
+  it("forwards model and explorer-graph calls for the graph-explorer view", async () => {
+    live.connectedCaid.mockResolvedValue({
+      name: "cai-vault",
+      path: "C:\\Users\\vandenbb\\cai-vault",
+      baseUrl: "http://127.0.0.1:7422",
+      token: "abc123token",
+    });
+    const fetchMock = vi.fn(async (url: string) => ({
+      status: 200,
+      text: async () =>
+        JSON.stringify(
+          String(url).endsWith("/model")
+            ? { domains: [], types: [], relations: [] }
+            : { rows: [] },
+        ),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    activate(context);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    live.connectedCaid.mockClear();
+    fetchMock.mockClear();
+    handlers.get(COMMANDS.openView)?.("graph-explorer");
+    expect(live.connectedCaid).toHaveBeenCalledWith(["C:/workspaces/acme"], undefined);
+    const panel = panels.at(-1);
+    await panel?.onMessage?.({
+      type: "cai-call",
+      id: 14,
+      method: "POST",
+      path: "/graph/query",
+      body: { name: "explorer-graph", params: { include_working: true, include_target: true, include_notes: true } },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:7422/graph/query",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          authorization: "Bearer abc123token",
+          "cai-api-version": "1",
+        }),
+      }),
+    );
+    expect(panel?.webview.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "cai-result", id: 14, kind: "ok", down: false, status: 200, body: { rows: [] } }),
+    );
+  });
 });
