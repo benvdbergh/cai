@@ -10,3 +10,5 @@ test-results/
 .DS_Store
 # FEAT-032: replay scores stay in the private input directory
 email-replay-score.json
+studio/out/
+*.vsix
