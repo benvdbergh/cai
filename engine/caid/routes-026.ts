@@ -17,9 +17,20 @@ function api<T>(fn: () => T): T {
   try {
     return fn();
   } catch (e) {
-    if (e instanceof IngestBatchError) throw new ApiError(e.code, e.message);
-    throw e;
+    throw mapped(e);
   }
+}
+
+async function apiAsync<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw mapped(e);
+  }
+}
+
+function mapped(e: unknown): unknown {
+  return e instanceof IngestBatchError ? new ApiError(e.code, e.message) : e;
 }
 
 export function ingestBatchHandlers(c: IngestBatchRouteContext): Record<string, Route> {
@@ -32,7 +43,7 @@ export function ingestBatchHandlers(c: IngestBatchRouteContext): Record<string, 
         if (!batch) throw new ApiError("not-found", `Batch ${id} does not exist.`);
         return { files: batch.files.length, targets: [id], summary: `revert ingest batch ${id}` };
       },
-      run: async (ctx) => api(() => ({ batch: revertIngestBatch(c.workspaceDir, ctx.params.id ?? "") })),
+      run: async (ctx) => apiAsync(async () => ({ batch: await revertIngestBatch(c.workspaceDir, ctx.params.id ?? "") })),
     },
   };
 }

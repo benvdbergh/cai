@@ -17,6 +17,11 @@ export type Embed = (texts: string[]) => Promise<number[][]>;
 
 /** 04 · Embedding: chunks go to the embedding provider in batches of 16. */
 export const EMBED_BATCH = 16;
+/**
+ * Notes embedded together: their texts (summaries, or a window's chunks) are packed into full
+ * batches of EMBED_BATCH across notes, instead of one provider call per note and per summary.
+ */
+export const EMBED_WINDOW = 64;
 export const WRITER = "ingest";
 /** Required front matter keys (03 · Front matter). */
 export const REQUIRED_KEYS = ["title", "note_kind", "status", "summary"] as const;
@@ -103,6 +108,8 @@ interface Touched {
   parsed: ParsedNote;
   hash: string;
   primary?: string;
+  /** The note's summary vector was written in pass 1 (a relinked note gets it in pass 2). */
+  embedded?: boolean;
 }
 
 /** The model type whose ID prefix starts `id` (03 · IDs: `<prefix>-<8 hex>-<4 hex>`). */
@@ -193,27 +200,28 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
           id: noteId,
         })) as { id: string; to: string; role: string | null }[])
       : [];
-  const closeAll = async (noteId: string, keep: (e: { to: string; role: string | null }) => boolean = () => false) => {
-    for (const e of await openDescribes(noteId)) {
-      if (keep(e)) continue;
-      await store.graph.updateEdge(e.id, { valid_to: now() });
-      report.edges_closed++;
-    }
-  };
-
   // A deleted note is archived, its links closed and its chunks removed. A full check lists only
   // the files still in the vault, so note nodes whose path is not in that list take the same path
   // (FEAT-007 behaviour 4, FEAT-013 behaviour 3).
+  // Nodes this run wrote: their stored priority is recomputed after the run lands (03 · Priority).
+  const written = new Set<string>();
   const archiveNote = async (path: string) => {
     const row = byPath.get(path);
     if (!row) return;
-    const node = await store.graph.getTypedNode(row.id);
-    if (node && node.status !== "archived") {
-      await store.graph.replaceNode({ ...toInput(node), status: "archived", last_modified: now() });
-      report.archived.push(path);
-    }
-    await closeAll(row.id);
-    await store.graph.deleteChunks(row.id);
+    const open = await openDescribes(row.id);
+    await store.graph.atomic(async () => {
+      const node = await store.graph.getTypedNode(row.id);
+      if (node && node.status !== "archived") {
+        await store.graph.replaceNode({ ...toInput(node), status: "archived", last_modified: now() });
+        report.archived.push(path);
+        written.add(row.id);
+      }
+      for (const e of open) {
+        await store.graph.updateEdge(e.id, { valid_to: now() });
+        report.edges_closed++;
+      }
+      await store.graph.deleteChunks(row.id);
+    });
   };
   const present = new Set(check.changes.filter((c) => c.kind !== "deleted").map((c) => c.path));
   const archivePaths = new Set(check.changes.filter((c) => c.kind === "deleted").map((c) => c.path));
@@ -255,7 +263,17 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       find(c.path, "warning", "file.unreadable", `Could not read ${c.path}: ${(e as Error).message}`);
     }
   }
-  for (const { c, abs, mtime, parsed } of loaded) {
+  // C-4: one summary vector per note serves the note and the entity it defines (both embed title and
+  // summary, 04 · Embedding). They are embedded a window of notes at a time, in full batches.
+  const summaryVectors = new Map<string, number[]>();
+  for (const [index, { c, abs, mtime, parsed }] of loaded.entries()) {
+    if (embed && index % EMBED_WINDOW === 0) {
+      summaryVectors.clear();
+      const window = loaded.slice(index, index + EMBED_WINDOW);
+      const vectors = await embedAll(embed, window.map((l) => summaryText(l.parsed)));
+      vectors.forEach((v, i) => summaryVectors.set(window[i]!.c.path, v));
+    }
+    const vector = summaryVectors.get(c.path);
     const fm = parsed.front_matter;
     if (parsed.front_matter_error) find(c.path, "warning", "front-matter.unreadable", parsed.front_matter_error);
     if (fm) {
@@ -302,95 +320,101 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       }
     }
 
-    // The entity a primary note defines: created when missing; its title and summary follow the note (03 · Front matter).
-    if (primary) {
-      const existing = await store.graph.getTypedNode(primary.id);
-      // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
-      const vector = embed && (!existing || existing.kind === "entity") ? (await embed([[parsed.title, parsed.summary ?? ""].join("\n")]))[0] : undefined;
-      if (!existing) {
-        // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
-        await store.graph.writeNode({
-          id: primary.id,
-          kind: "entity",
-          layer: "core",
-          type: primary.type.name,
-          state: "baseline",
-          title: parsed.title,
-          summary: parsed.summary,
-          confidence: 1,
-          status: "active",
-          evidence: [c.path],
-          created_by: WRITER,
-          created_at: now(),
-          last_modified: mtime,
-          ...(vector ? { embedding: vector } : {}),
-        });
-        report.entities_created.push(primary.id);
-      } else if (existing.kind !== "entity") {
-        find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
-        primary = undefined;
-      } else if (vector || existing.title !== parsed.title || (existing.summary ?? undefined) !== parsed.summary || !existing.evidence.includes(c.path)) {
-        await store.graph.replaceNode({
-          ...toInput(existing),
-          title: parsed.title,
-          summary: parsed.summary,
-          evidence: [...existing.evidence.filter((e) => e !== c.from), ...(existing.evidence.includes(c.path) ? [] : [c.path])],
-          last_modified: mtime,
-          ...(vector ? { embedding: vector } : {}),
-        });
-      }
-    }
-
-    const domain = primary ? primary.type.domain : domainOfFile(model, vault.root, workspace, abs);
     const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
-    const note: NodeInput = {
-      id,
-      kind: "note",
-      layer: "core",
-      domain,
-      title: parsed.title,
-      summary: parsed.summary,
-      status,
-      confidence: 1,
-      evidence: [c.path],
-      created_by: WRITER,
-      created_at: now(),
-      last_modified: mtime,
-      note: {
-        path: c.path,
-        content_hash: c.content_hash,
-        note_kind: typeof fm?.note_kind === "string" ? fm.note_kind : undefined,
-        front_matter: fm ?? undefined,
-      },
-    };
-    if (previous) {
-      const stored = await store.graph.getTypedNode(previous.id);
-      const generic = await store.graph.getNode(previous.id);
-      // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
-      // An ignore mark lives only in generic props (01 · Items, batches and undo). A rewrite keeps that one key.
-      const ignored = ignoredMark(generic?.props);
-      await store.graph.replaceNode({
-        ...note,
-        ...(ignored ? { props: ignored } : {}),
-        created_at: stored?.created_at ?? undefined,
-        created_by: stored?.created_by ?? WRITER,
-        ...(stored
-          ? {
-              aliases: stored.aliases,
-              last_seen: stored.last_seen ?? undefined,
-              use_count: stored.use_count,
-              priority: stored.priority ?? undefined,
-            }
-          : {}),
-      });
-      if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
-        report.renamed.push({ from: c.from, to: c.path });
-        byPath.delete(c.from);
-      } else report.updated.push(c.path);
-    } else report.added.push(c.path);
-    if (!previous) await store.graph.writeNode(note);
+    // C-5: the note and the entity it defines are written in one transaction, with their vectors.
+    await store.graph.atomic(async () => {
+      // The entity a primary note defines: created when missing; its title and summary follow the note (03 · Front matter).
+      if (primary) {
+        const existing = await store.graph.getTypedNode(primary.id);
+        // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
+        if (!existing) {
+          // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
+          await store.graph.writeNode({
+            id: primary.id,
+            kind: "entity",
+            layer: "core",
+            type: primary.type.name,
+            state: "baseline",
+            title: parsed.title,
+            summary: parsed.summary,
+            confidence: 1,
+            status: "active",
+            evidence: [c.path],
+            created_by: WRITER,
+            created_at: now(),
+            last_modified: mtime,
+            ...(vector ? { embedding: vector } : {}),
+          });
+          report.entities_created.push(primary.id);
+          written.add(primary.id);
+        } else if (existing.kind !== "entity") {
+          find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
+          primary = undefined;
+        } else if (vector || existing.title !== parsed.title || (existing.summary ?? undefined) !== parsed.summary || !existing.evidence.includes(c.path)) {
+          await store.graph.replaceNode({
+            ...toInput(existing),
+            title: parsed.title,
+            summary: parsed.summary,
+            evidence: [...existing.evidence.filter((e) => e !== c.from), ...(existing.evidence.includes(c.path) ? [] : [c.path])],
+            last_modified: mtime,
+            ...(vector ? { embedding: vector } : {}),
+          });
+          written.add(primary.id);
+        }
+      }
+      const domain = primary ? primary.type.domain : domainOfFile(model, vault.root, workspace, abs);
+
+      const note: NodeInput = {
+        id,
+        kind: "note",
+        layer: "core",
+        domain,
+        title: parsed.title,
+        summary: parsed.summary,
+        status,
+        confidence: 1,
+        evidence: [c.path],
+        created_by: WRITER,
+        created_at: now(),
+        last_modified: mtime,
+        ...(vector ? { embedding: vector } : {}),
+        note: {
+          path: c.path,
+          content_hash: c.content_hash,
+          note_kind: typeof fm?.note_kind === "string" ? fm.note_kind : undefined,
+          front_matter: fm ?? undefined,
+        },
+      };
+      if (previous) {
+        const stored = await store.graph.getTypedNode(previous.id);
+        const generic = await store.graph.getNode(previous.id);
+        // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
+        // An ignore mark lives only in generic props (01 · Items, batches and undo). A rewrite keeps that one key.
+        const ignored = ignoredMark(generic?.props);
+        await store.graph.replaceNode({
+          ...note,
+          ...(ignored ? { props: ignored } : {}),
+          created_at: stored?.created_at ?? undefined,
+          created_by: stored?.created_by ?? WRITER,
+          ...(stored
+            ? {
+                aliases: stored.aliases,
+                last_seen: stored.last_seen ?? undefined,
+                use_count: stored.use_count,
+                priority: stored.priority ?? undefined,
+              }
+            : {}),
+        });
+        if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
+          report.renamed.push({ from: c.from, to: c.path });
+          byPath.delete(c.from);
+        } else report.updated.push(c.path);
+      } else report.added.push(c.path);
+      if (!previous) await store.graph.writeNode(note);
+    });
+    written.add(id);
     byPath.set(c.path, { id, path: c.path, status });
-    touched.push({ id, path: c.path, parsed, hash: c.content_hash ?? "", ...(primary ? { primary: primary.id } : {}) });
+    touched.push({ id, path: c.path, parsed, hash: c.content_hash ?? "", embedded: vector !== undefined, ...(primary ? { primary: primary.id } : {}) });
   }
 
   // ---- notes outside this run that name an entity this run defines and miss its link: their links resolve now ----
@@ -400,7 +424,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const defined = new Set(touched.map((t) => t.primary).filter((id): id is string => id !== undefined));
   if (hasTypes && defined.size > 0) {
     const inRun = new Set(touched.map((t) => t.id));
-    const stored = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status, n.front_matter AS fm")) as {
+    // C-6: only notes whose front matter names a defined entity come back; the JSON check below confirms each.
+    const stored = (await store.graph.readQuery(
+      "MATCH (n:Note) WHERE (n.status IS NULL OR n.status <> 'archived') AND NOT n.id IN $skip AND size(list_filter($ids, x -> contains(n.front_matter, x))) > 0 RETURN n.id AS id, n.path AS path, n.status AS status, n.front_matter AS fm ORDER BY n.id",
+      { ids: [...defined], skip: [...inRun] },
+    )) as {
       id: string;
       path: string;
       status: string | null;
@@ -428,78 +456,112 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   }
 
   // ---- pass 2: supporting links, reconciliation of DESCRIBES, chunks ----
-  for (const t of touched) {
-    const fm = t.parsed.front_matter;
-    const wanted = new Map<string, "primary" | "supporting">();
-    if (t.primary) wanted.set(t.primary, "primary");
-    for (const rid of stringList(fm?.related_entity_ids)) {
-      if (wanted.has(rid)) continue;
-      const type = typeForId(model, rid);
-      const target = type ? await store.graph.getNode(rid) : undefined;
-      if (!target || target.kind !== "entity") {
-        find(t.path, "warning", "related-entity.unknown", `related_entity_ids names ${rid}, which is not an entity in the graph.`);
-        continue;
-      }
-      wanted.set(rid, "supporting");
-    }
-
-    // Front matter is authoritative for the links it declares (03 · Front matter, D18).
-    const current = await openDescribes(t.id);
-    for (const e of current) {
-      if (wanted.get(e.to) === e.role) continue;
-      await store.graph.updateEdge(e.id, { valid_to: now() });
-      report.edges_closed++;
-    }
-    for (const [to, role] of wanted) {
-      if (current.some((e) => e.to === to && e.role === role)) continue;
-      // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
-      const target = await store.graph.getNode(to);
-      const result = await proposeEdge(store, model, graphSettings, {
-        type: "DESCRIBES",
-        from: t.id,
-        to,
-        state: target?.state === "target" ? "target" : "baseline",
-        confidence: 1,
-        evidence: [t.path],
-        created_by: WRITER,
-        props: { role },
-        by_person: true,
-      });
-      if (result.outcome === "add") report.edges_added++;
-      else if (result.outcome === "refused" || result.outcome === "dropped") find(t.path, "warning", "link.refused", `The link to ${to} was not made: ${result.reason}`);
-    }
-
-    const linked = [...wanted.keys()];
-    const linkedNodes = linked.length > 0 ? await store.graph.getNodes(linked) : [];
-    // An ignored note is resolved. The unlinked list is the check that would surface it again.
-    const ignored = (await store.graph.getNode(t.id))?.props.ignored === true;
-    if (linked.length === 0 && fm?.note_kind !== "hub" && !ignored) report.unlinked.push(t.path);
-
-    await store.graph.deleteChunks(t.id);
-    const sections = t.parsed.sections;
-    const vectors = embed ? await embedAll(embed, sections.map((s) => [...s.heading_path, s.text].join("\n"))) : [];
-    for (const [i, s] of sections.entries()) {
-      await store.graph.writeChunk({
-        id: `${t.id}#${i + 1}`,
-        node_id: t.id,
-        heading_path: s.heading_path,
-        text_ref: `${t.path}#L${s.start}-L${Math.max(s.start, s.end)}`,
-        // A passage is found with its context: the note's title, and its summary on the first section.
-        terms: termsOf(t.parsed.title, ...(i === 0 && t.parsed.summary ? [t.parsed.summary] : []), ...s.heading_path, s.text),
-        ...(vectors[i] ? { embedding: vectors[i] } : {}),
-        entity_ids: linkedNodes.map((n) => n.id),
-        entity_types: [...new Set(linkedNodes.map((n) => n.type))],
-        domains: [...new Set(linkedNodes.map((n) => n.domain).filter((d): d is string => d !== null))],
-      });
-      report.chunks++;
-    }
+  // C-4: a window of notes is embedded together (chunks, and summaries pass 1 did not write).
+  // C-5: each note's links and chunks are then written in one transaction; reads and provider calls stay outside it.
+  for (let from = 0; from < touched.length; from += EMBED_WINDOW) {
+    const window = touched.slice(from, from + EMBED_WINDOW);
+    const chunkVectors = new Map<string, number[][]>();
+    const lateSummaries = new Map<string, number[]>();
     if (embed) {
-      const [vector] = await embed([[t.parsed.title, t.parsed.summary ?? ""].join("\n")]);
-      const stored = await store.graph.getTypedNode(t.id);
-      if (stored && vector) {
-        const mark = ignoredMark((await store.graph.getNode(t.id))?.props);
-        await store.graph.replaceNode({ ...toInput(stored), ...(mark ? { props: mark } : {}), embedding: vector });
+      const texts: string[] = [];
+      const owners: { id: string; summary: boolean }[] = [];
+      for (const t of window) {
+        for (const s of t.parsed.sections) {
+          texts.push([...s.heading_path, s.text].join("\n"));
+          owners.push({ id: t.id, summary: false });
+        }
+        if (!t.embedded) {
+          texts.push(summaryText(t.parsed));
+          owners.push({ id: t.id, summary: true });
+        }
       }
+      const vectors = await embedAll(embed, texts);
+      vectors.forEach((v, i) => {
+        const owner = owners[i]!;
+        if (owner.summary) lateSummaries.set(owner.id, v);
+        else chunkVectors.set(owner.id, [...(chunkVectors.get(owner.id) ?? []), v]);
+      });
+    }
+
+    for (const t of window) {
+      const fm = t.parsed.front_matter;
+      const wanted = new Map<string, "primary" | "supporting">();
+      if (t.primary) wanted.set(t.primary, "primary");
+      for (const rid of stringList(fm?.related_entity_ids)) {
+        if (wanted.has(rid)) continue;
+        const type = typeForId(model, rid);
+        const target = type ? await store.graph.getNode(rid) : undefined;
+        if (!target || target.kind !== "entity") {
+          find(t.path, "warning", "related-entity.unknown", `related_entity_ids names ${rid}, which is not an entity in the graph.`);
+          continue;
+        }
+        wanted.set(rid, "supporting");
+      }
+      const current = await openDescribes(t.id);
+      const vectors = chunkVectors.get(t.id) ?? [];
+      const summary = lateSummaries.get(t.id);
+
+      await store.graph.atomic(async () => {
+        // Front matter is authoritative for the links it declares (03 · Front matter, D18).
+        for (const e of current) {
+          if (wanted.get(e.to) === e.role) continue;
+          await store.graph.updateEdge(e.id, { valid_to: now() });
+          report.edges_closed++;
+        }
+        for (const [to, role] of wanted) {
+          if (current.some((e) => e.to === to && e.role === role)) continue;
+          // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
+          const target = await store.graph.getNode(to);
+          const result = await proposeEdge(store, model, graphSettings, {
+            type: "DESCRIBES",
+            from: t.id,
+            to,
+            state: target?.state === "target" ? "target" : "baseline",
+            confidence: 1,
+            evidence: [t.path],
+            created_by: WRITER,
+            props: { role },
+            by_person: true,
+          });
+          if (result.outcome === "add") report.edges_added++;
+          else if (result.outcome === "refused" || result.outcome === "dropped") find(t.path, "warning", "link.refused", `The link to ${to} was not made: ${result.reason}`);
+        }
+
+        const linked = [...wanted.keys()];
+        const linkedNodes = linked.length > 0 ? await store.graph.getNodes(linked) : [];
+        const generic = await store.graph.getNode(t.id);
+        // An ignored note is resolved. The unlinked list is the check that would surface it again.
+        if (linked.length === 0 && fm?.note_kind !== "hub" && generic?.props.ignored !== true) report.unlinked.push(t.path);
+
+        await store.graph.deleteChunks(t.id);
+        const sections = t.parsed.sections;
+        const entity_ids = linkedNodes.map((n) => n.id);
+        const entity_types = [...new Set(linkedNodes.map((n) => n.type))];
+        const domains = [...new Set(linkedNodes.map((n) => n.domain).filter((d): d is string => d !== null))];
+        await store.graph.writeChunks(
+          sections.map((s, i) => ({
+            id: `${t.id}#${i + 1}`,
+            node_id: t.id,
+            heading_path: s.heading_path,
+            text_ref: `${t.path}#L${s.start}-L${Math.max(s.start, s.end)}`,
+            // A passage is found with its context: the note's title, and its summary on the first section.
+            terms: termsOf(t.parsed.title, ...(i === 0 && t.parsed.summary ? [t.parsed.summary] : []), ...s.heading_path, s.text),
+            ...(vectors[i] ? { embedding: vectors[i] } : {}),
+            entity_ids,
+            entity_types,
+            domains,
+          })),
+        );
+        report.chunks += sections.length;
+        // A relinked note was not rewritten in pass 1, so its summary vector is written here.
+        if (summary) {
+          const stored = await store.graph.getTypedNode(t.id);
+          if (stored) {
+            const mark = ignoredMark(generic?.props);
+            await store.graph.replaceNode({ ...toInput(stored), ...(mark ? { props: mark } : {}), embedding: summary });
+          }
+        }
+      });
     }
   }
 
@@ -508,10 +570,14 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   if (unwritten) return report;
   await check.save();
   // The cursor moved, so this run landed. A throw before save leaves priority and the cursor alone.
-  await recomputePriorities(store, {
-    ...(options.ranking ? { ranking: options.ranking } : {}),
-    ...(options.now ? { now: options.now() } : {}),
-  });
+  // C-3: only the nodes this run wrote; caid recomputes every node once a day.
+  if (written.size > 0) {
+    await recomputePriorities(store, {
+      ...(options.ranking ? { ranking: options.ranking } : {}),
+      ...(options.now ? { now: options.now() } : {}),
+      ids: [...written].sort(),
+    });
+  }
   return report;
 }
 
@@ -521,6 +587,11 @@ function safeJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** The text a note and the entity it defines are embedded from (04 · Embedding). */
+function summaryText(parsed: ParsedNote): string {
+  return [parsed.title, parsed.summary ?? ""].join("\n");
 }
 
 async function embedAll(embed: Embed, texts: string[]): Promise<number[][]> {

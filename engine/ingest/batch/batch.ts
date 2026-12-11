@@ -2,7 +2,7 @@
 // One batch is one Git commit of file moves and front matter. The trailer is `CAI-Batch: <id>`.
 // Records live in `.state/ingest-batches.json`. Items stay derived. There is no batch table.
 // Revert undoes that commit and updates the record. It does not run the ingest pipeline.
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,22 +54,42 @@ function noHooksDir(): string {
   return noHooks;
 }
 
-function git(repo: string, args: string[]): string {
-  try {
-    const config = ["-c", "core.quotepath=false", "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${noHooksDir()}`];
-    return execFileSync("git", ["-C", repo, ...config, ...args], {
-      encoding: "utf8",
-      env: gitEnv(),
-      timeout: GIT_TIMEOUT_MS,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      // Only the end: `status --porcelain` lines start with a status column that may be a space.
-    }).trimEnd();
-  } catch (e) {
-    const stderr = (e as { stderr?: string }).stderr ?? "";
-    const text = stderr.trim();
-    throw new GitFailure(text === "" ? "Git failed." : text);
-  }
+/**
+ * Run Git without blocking caid's event loop (searches and reads go on while a batch commits).
+ * The child gets `CAI_INGEST_BATCH=1`, so a hook that runs anyway can tell it was started by a batch.
+ */
+function git(repo: string, args: string[]): Promise<string> {
+  const config = ["-c", "core.quotepath=false", "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${noHooksDir()}`];
+  return new Promise((done, fail) => {
+    const child = execFile(
+      "git",
+      ["-C", repo, ...config, ...args],
+      { encoding: "utf8", env: { ...gitEnv(), [BATCH_MARKER]: "1" }, timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (!error) return done(stdout.trimEnd()); // Only the end: `status --porcelain` lines start with a status column that may be a space.
+        const text = (stderr ?? "").trim();
+        fail(new GitFailure(text === "" ? "Git failed." : text));
+      },
+    );
+    child.stdin?.end();
+  });
+}
+
+/** Set in the environment of every Git process a batch starts (re-entrancy marker for hooks). */
+export const BATCH_MARKER = "CAI_INGEST_BATCH";
+
+/** One batch commit or revert at a time per repository: they read HEAD and the index, then change them. */
+const repoLocks = new Map<string, Promise<unknown>>();
+
+function exclusive<T>(repo: string, fn: () => Promise<T>): Promise<T> {
+  const key = canonicalDir(repo);
+  const run = (repoLocks.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => undefined);
+  repoLocks.set(key, tail);
+  void tail.then(() => {
+    if (repoLocks.get(key) === tail) repoLocks.delete(key);
+  });
+  return run;
 }
 
 function canonicalDir(p: string): string {
@@ -94,12 +114,12 @@ function isPlatformRepo(repo: string): boolean {
   return existsSync(join(repo, "blueprint", "00-product-core.md")) && existsSync(join(repo, "engine", "caid", "service.ts"));
 }
 
-function assertWorkspaceRepo(workspaceDir: string): string {
+async function assertWorkspaceRepo(workspaceDir: string): Promise<string> {
   const asked = resolve(workspaceDir);
   if (isPlatformRepo(asked)) throw new IngestBatchError("conflict", "The CAI platform repository is not a workspace.");
   let top: string;
   try {
-    top = git(asked, ["rev-parse", "--show-toplevel"]);
+    top = await git(asked, ["rev-parse", "--show-toplevel"]);
   } catch {
     throw new IngestBatchError("bad-param", "The workspace is not a Git repository.");
   }
@@ -185,35 +205,35 @@ function checkId(id: string): void {
   }
 }
 
-function headCommit(repo: string): string | undefined {
+async function headCommit(repo: string): Promise<string | undefined> {
   try {
-    return git(repo, ["rev-parse", "HEAD"]);
+    return await git(repo, ["rev-parse", "HEAD"]);
   } catch {
     return undefined;
   }
 }
 
-function unstage(repo: string, files: string[]): void {
+async function unstage(repo: string, files: string[]): Promise<void> {
   try {
-    git(repo, ["restore", "--staged", "--", ...files]);
+    await git(repo, ["restore", "--staged", "--", ...files]);
   } catch {
     try {
-      git(repo, ["reset", "-q", "--", ...files]);
+      await git(repo, ["reset", "-q", "--", ...files]);
     } catch {
       // The commit did not run. The index may still hold the staged paths.
     }
   }
 }
 
-function resetTo(repo: string, before: string | undefined): void {
-  const head = headCommit(repo);
+async function resetTo(repo: string, before: string | undefined): Promise<void> {
+  const head = await headCommit(repo);
   if (head === undefined || head === before) return;
-  if (before === undefined) git(repo, ["update-ref", "-d", "HEAD"]);
-  else git(repo, ["reset", "--mixed", before]);
+  if (before === undefined) await git(repo, ["update-ref", "-d", "HEAD"]);
+  else await git(repo, ["reset", "--mixed", before]);
 }
 
 /** A missing path is staged only when Git already tracks it. An untracked move has no old path. */
-function pathsToStage(repo: string, files: string[]): string[] {
+async function pathsToStage(repo: string, files: string[]): Promise<string[]> {
   const present: string[] = [];
   for (const file of files) {
     if (existsSync(join(repo, ...file.split("/")))) {
@@ -221,7 +241,7 @@ function pathsToStage(repo: string, files: string[]): string[] {
       continue;
     }
     try {
-      if (git(repo, ["ls-files", "--", file]) !== "") present.push(file);
+      if ((await git(repo, ["ls-files", "--", file])) !== "") present.push(file);
     } catch {
       // The path is not in the index. The commit records the path that remains.
     }
@@ -229,27 +249,27 @@ function pathsToStage(repo: string, files: string[]): string[] {
   return present;
 }
 
-function commitBatch(repo: string, id: string, files: string[]): string {
-  const staged = git(repo, ["diff", "--cached", "--name-only"]);
+async function commitBatch(repo: string, id: string, files: string[]): Promise<string> {
+  const staged = await git(repo, ["diff", "--cached", "--name-only"]);
   if (staged !== "") throw new IngestBatchError("conflict", "The index has staged changes. The batch changes nothing.");
-  const before = headCommit(repo);
+  const before = await headCommit(repo);
   const messageFile = join(tmpdir(), `cai-batch-${randomBytes(4).toString("hex")}.txt`);
-  const present = pathsToStage(repo, files);
+  const present = await pathsToStage(repo, files);
   let committed = false;
   try {
     writeFileSync(messageFile, `Record ingest batch ${id}.\n\nCAI-Batch: ${id}\n`);
     if (present.length === 0) throw new IngestBatchError("bad-param", "The batch has no file changes to commit.");
-    git(repo, ["add", "-A", "--", ...present]);
-    const added = git(repo, ["diff", "--cached", "--name-only", "--", ...present]);
+    await git(repo, ["add", "-A", "--", ...present]);
+    const added = await git(repo, ["diff", "--cached", "--name-only", "--", ...present]);
     if (added === "") throw new IngestBatchError("bad-param", "The batch has no file changes to commit.");
-    git(repo, ["commit", "-F", messageFile, "--", ...present]);
+    await git(repo, ["commit", "-F", messageFile, "--", ...present]);
     committed = true;
-    const sha = headCommit(repo);
+    const sha = await headCommit(repo);
     if (!sha) throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
     return sha;
   } catch (e) {
-    if (committed) resetTo(repo, before);
-    else unstage(repo, present);
+    if (committed) await resetTo(repo, before);
+    else await unstage(repo, present);
     if (e instanceof IngestBatchError) throw e;
     throw new IngestBatchError("bad-param", "The batch commit failed. The batch file was not written.");
   } finally {
@@ -276,7 +296,7 @@ export function appendPendingBatch(workspaceDir: string, files: readonly string[
 }
 
 /** Commit the given paths and append one batch record. */
-export function recordIngestBatch(workspaceDir: string, input: { id: string; files: string[] }, now = new Date()): IngestBatchRecord & { commit: string } {
+export async function recordIngestBatch(workspaceDir: string, input: { id: string; files: string[] }, now = new Date()): Promise<IngestBatchRecord & { commit: string }> {
   checkId(input.id);
   if (!Array.isArray(input.files) || input.files.length === 0) {
     throw new IngestBatchError("bad-param", "A batch needs at least one file.");
@@ -286,19 +306,21 @@ export function recordIngestBatch(workspaceDir: string, input: { id: string; fil
     const path = normalizeFile(file);
     if (!files.includes(path)) files.push(path);
   }
-  const repo = assertWorkspaceRepo(workspaceDir);
-  const batches = listIngestBatches(repo);
-  if (batches.some((batch) => batch.id === input.id)) {
-    throw new IngestBatchError("conflict", `Batch ${input.id} already exists.`);
-  }
-  const commit = commitBatch(repo, input.id, files);
-  const record = { id: input.id, files, commit, createdAt: now.toISOString() };
-  try {
-    writeBatches(repo, [...batches, record]);
-  } catch (e) {
-    throw new IngestBatchError("conflict", `Commit ${commit} holds batch ${input.id}. The batch file was not written: ${(e as Error).message}`);
-  }
-  return record;
+  const repo = await assertWorkspaceRepo(workspaceDir);
+  return exclusive(repo, async () => {
+    const batches = listIngestBatches(repo);
+    if (batches.some((batch) => batch.id === input.id)) {
+      throw new IngestBatchError("conflict", `Batch ${input.id} already exists.`);
+    }
+    const commit = await commitBatch(repo, input.id, files);
+    const record = { id: input.id, files, commit, createdAt: now.toISOString() };
+    try {
+      writeBatches(repo, [...batches, record]);
+    } catch (e) {
+      throw new IngestBatchError("conflict", `Commit ${commit} holds batch ${input.id}. The batch file was not written: ${(e as Error).message}`);
+    }
+    return record;
+  });
 }
 
 /** A directory entry such as `vault/ops` shares every file under it. */
@@ -324,9 +346,9 @@ function vaultFolder(repo: string): string {
 }
 
 /** True when a vault file, or a file of the batch, has uncommitted changes. `.state` and other workspace files do not count. */
-function vaultDirty(repo: string, files: readonly string[]): boolean {
+async function vaultDirty(repo: string, files: readonly string[]): Promise<boolean> {
   const vault = vaultFolder(repo);
-  const out = git(repo, ["status", "--porcelain", "--untracked-files=all"]);
+  const out = await git(repo, ["status", "--porcelain", "--untracked-files=all"]);
   return out.split("\n").some((line) => {
     if (line.length < 4) return false;
     const path = line.slice(3).trim().replaceAll("\\", "/").replace(/^"|"$/g, "");
@@ -338,20 +360,20 @@ function vaultDirty(repo: string, files: readonly string[]): boolean {
   });
 }
 
-function revertCommit(repo: string, sha: string, before: string | undefined, files: readonly string[]): void {
+async function revertCommit(repo: string, sha: string, before: string | undefined, files: readonly string[]): Promise<void> {
   try {
     // Rename detection stays off. A later file with similar text is not a rename. Directory rename
     // detection is a separate switch: without it, a batch that moved every file out of a folder makes
     // Git move a later batch's new file in that folder back with it, and the revert conflicts.
-    git(repo, ["-c", "merge.directoryRenames=false", "revert", "-X", "no-renames", "--no-edit", sha]);
+    await git(repo, ["-c", "merge.directoryRenames=false", "revert", "-X", "no-renames", "--no-edit", sha]);
   } catch {
     let clean: boolean;
     try {
-      git(repo, ["revert", "--abort"]);
+      await git(repo, ["revert", "--abort"]);
       clean = true;
     } catch {
       // No revert in progress also fails --abort. Then HEAD and the vault are unchanged.
-      clean = headCommit(repo) === before && !vaultDirty(repo, files);
+      clean = (await headCommit(repo)) === before && !(await vaultDirty(repo, files));
     }
     if (!clean) throw new IngestBatchError("conflict", "Git cannot revert that batch, and git revert --abort failed. Check the workspace with git status.");
     throw new IngestBatchError("conflict", "Git cannot revert that batch. Nothing changed.");
@@ -362,32 +384,34 @@ function revertCommit(repo: string, sha: string, before: string | undefined, fil
  * Revert one batch commit when no later record lists the same file.
  * Update that record with `revertedAt`. Do not run the ingest pipeline.
  */
-export function revertIngestBatch(workspaceDir: string, id: string, now = new Date()): IngestBatchRecord {
-  const repo = assertWorkspaceRepo(workspaceDir);
-  const batches = listIngestBatches(repo);
-  const index = batches.findIndex((batch) => batch.id === id);
-  const record = index < 0 ? undefined : batches[index];
-  if (!record) throw new IngestBatchError("not-found", `Batch ${id} does not exist.`);
-  if (record.revertedAt !== undefined) throw new IngestBatchError("conflict", `Batch ${id} is already reverted.`);
-  if (record.commit === null) throw new IngestBatchError("conflict", `Batch ${id} has no commit. Revert changes nothing.`);
-  const later = batches.slice(index + 1).find((batch) => sharesFile(batch.files, record.files));
-  if (later) {
-    const file = sharesFile(later.files, record.files);
-    throw new IngestBatchError("conflict", `Batch ${id} shares ${file} with later batch ${later.id}.`);
-  }
-  if (vaultDirty(repo, record.files)) throw new IngestBatchError("conflict", "The vault has uncommitted changes. Revert changes nothing.");
-  const before = headCommit(repo);
-  revertCommit(repo, record.commit, before, record.files);
-  const updated: IngestBatchRecord = { ...record, revertedAt: now.toISOString() };
-  const next = batches.map((batch) => (batch.id === id ? updated : batch));
-  try {
-    writeBatches(repo, next);
-  } catch (e) {
-    const head = headCommit(repo) ?? "HEAD";
-    throw new IngestBatchError(
-      "conflict",
-      `Commit ${head} reverts batch ${id}. The batch file was not written: ${(e as Error).message} Set revertedAt on that record by hand.`,
-    );
-  }
-  return updated;
+export async function revertIngestBatch(workspaceDir: string, id: string, now = new Date()): Promise<IngestBatchRecord> {
+  const repo = await assertWorkspaceRepo(workspaceDir);
+  return exclusive(repo, async () => {
+    const batches = listIngestBatches(repo);
+    const index = batches.findIndex((batch) => batch.id === id);
+    const record = index < 0 ? undefined : batches[index];
+    if (!record) throw new IngestBatchError("not-found", `Batch ${id} does not exist.`);
+    if (record.revertedAt !== undefined) throw new IngestBatchError("conflict", `Batch ${id} is already reverted.`);
+    if (record.commit === null) throw new IngestBatchError("conflict", `Batch ${id} has no commit. Revert changes nothing.`);
+    const later = batches.slice(index + 1).find((batch) => sharesFile(batch.files, record.files));
+    if (later) {
+      const file = sharesFile(later.files, record.files);
+      throw new IngestBatchError("conflict", `Batch ${id} shares ${file} with later batch ${later.id}.`);
+    }
+    if (await vaultDirty(repo, record.files)) throw new IngestBatchError("conflict", "The vault has uncommitted changes. Revert changes nothing.");
+    const before = await headCommit(repo);
+    await revertCommit(repo, record.commit, before, record.files);
+    const updated: IngestBatchRecord = { ...record, revertedAt: now.toISOString() };
+    const next = batches.map((batch) => (batch.id === id ? updated : batch));
+    try {
+      writeBatches(repo, next);
+    } catch (e) {
+      const head = (await headCommit(repo)) ?? "HEAD";
+      throw new IngestBatchError(
+        "conflict",
+        `Commit ${head} reverts batch ${id}. The batch file was not written: ${(e as Error).message} Set revertedAt on that record by hand.`,
+      );
+    }
+    return updated;
+  });
 }

@@ -28,12 +28,14 @@ import {
   type NodeFilter,
   type NodeInput,
   type NodePatch,
+  type PriorityInput,
   type Store,
   StoreError,
   type StoredChunk,
   type StoredEdge,
   type StoredNode,
   type TextMatch,
+  type UseCount,
   type VectorStore,
 } from "./types.ts";
 
@@ -415,6 +417,45 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  countUses(uses: UseCount[]): Promise<PriorityInput[]> {
+    return this.serial(() => {
+      // One row per node: counts add up, the latest time wins.
+      const merged = new Map<string, { n: number; at: string }>();
+      for (const u of uses) {
+        if (!Number.isInteger(u.count) || u.count < 1) throw new StoreError("bad-input", `Node "${u.id}": a use count must be a whole number of 1 or more.`);
+        const at = timestamp(u.last_seen)!;
+        const prev = merged.get(u.id);
+        merged.set(u.id, prev ? { n: prev.n + u.count, at: prev.at > at ? prev.at : at } : { n: u.count, at });
+      }
+      const out: PriorityInput[] = [];
+      for (const [id, { n, at }] of merged) {
+        const rec = this.data.nodes.get(id);
+        if (!rec) continue;
+        rec.common.use_count = (rec.common.use_count ?? 0) + n;
+        rec.common.last_seen = at;
+        out.push(priorityInput(rec));
+      }
+      return out;
+    });
+  }
+
+  priorityInputs(ids?: string[]): Promise<PriorityInput[]> {
+    return this.serial(() => {
+      const recs = ids ? [...new Set(ids)].map((id) => this.data.nodes.get(id)).filter((r): r is NodeRecord => r !== undefined) : [...this.data.nodes.values()];
+      return recs.map(priorityInput).sort(byId);
+    });
+  }
+
+  setPriorities(rows: { id: string; priority: number }[]): Promise<void> {
+    return this.serial(() => {
+      for (const r of rows) if (!Number.isFinite(r.priority)) throw new StoreError("bad-input", `Node "${r.id}": priority must be a finite number.`);
+      for (const r of rows) {
+        const rec = this.data.nodes.get(r.id);
+        if (rec) rec.common.priority = r.priority;
+      }
+    });
+  }
+
   findNodes(filter: NodeFilter): Promise<StoredNode[]> {
     return this.serial(() => {
       const name = filter.name?.trim().toLowerCase();
@@ -555,18 +596,31 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   // --- chunks and vectors ------------------------------------------------------------------
 
   writeChunk(chunk: ChunkInput): Promise<void> {
-    return this.serial(() => {
+    return this.serial(() => this.addChunks([chunk]));
+  }
+
+  writeChunks(chunks: ChunkInput[]): Promise<void> {
+    return this.serial(() => this.addChunks(chunks));
+  }
+
+  /** Check every chunk first, so a refused batch writes nothing. */
+  private addChunks(chunks: ChunkInput[]): void {
+    const ids = new Set<string>();
+    for (const chunk of chunks) {
       if (!chunk.id || !chunk.node_id) throw new StoreError("bad-input", "A chunk needs an id and a node_id.");
       if (chunk.embedding && chunk.embedding.length !== this.plan.dimensions) {
         throw new StoreError("bad-input", `Chunk "${chunk.id}": the embedding has ${chunk.embedding.length} values; this database uses ${this.plan.dimensions}.`);
       }
-      if (this.data.chunks.has(chunk.id)) throw new StoreError("duplicate-id", `Chunk "${chunk.id}" already exists.`);
+      if (this.data.chunks.has(chunk.id) || ids.has(chunk.id)) throw new StoreError("duplicate-id", `Chunk "${chunk.id}" already exists.`);
+      ids.add(chunk.id);
+    }
+    for (const chunk of chunks) {
       this.data.chunks.set(chunk.id, {
         chunk: {
           id: chunk.id,
           node_id: chunk.node_id,
-          heading_path: [...chunk.heading_path],
-          text_ref: chunk.text_ref,
+          heading_path: [...(chunk.heading_path ?? [])],
+          text_ref: chunk.text_ref ?? "",
           entity_ids: [...(chunk.entity_ids ?? [])],
           entity_types: [...(chunk.entity_types ?? [])],
           domains: [...(chunk.domains ?? [])],
@@ -574,7 +628,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         terms: chunk.terms ?? null,
         embedding: chunk.embedding ? [...chunk.embedding] : undefined,
       });
-    });
+    }
   }
 
   deleteChunks(nodeId: string): Promise<number> {
@@ -716,6 +770,11 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     this.closed = true;
     return this.queue.then(() => undefined);
   }
+}
+
+function priorityInput(rec: NodeRecord): PriorityInput {
+  const n = rec.common;
+  return { id: n.id, layer: n.layer, last_seen: n.last_seen, last_modified: n.last_modified, use_count: n.use_count, priority: n.priority };
 }
 
 function labelAt(map: unknown, key: string | number): string | undefined {

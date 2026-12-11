@@ -423,6 +423,23 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(found.chunks[0]).toMatchObject({ heading_path: ["Big", "Part 7"], matched_by: ["vector"] });
   });
 
+  it("AC-013.9: summaries and chunks of several notes share full provider batches instead of a call per note", async () => {
+    const ws = workspace();
+    for (let i = 0; i < 10; i++) put(join(ws, "vault"), `org/n${i}.md`, note({ title: `N${i}`, note_kind: "note", status: "active", summary: `Note ${i}` }, `# N${i}\n\nText ${i}.`));
+    const { store, model } = await open(ws);
+    const batches: number[] = [];
+    const embed = async (texts: string[]) => {
+      batches.push(texts.length);
+      return texts.map(() => [0.6, 0.8, 0, 0]);
+    };
+    const report = await ingestVault(store, model, ws, { embed });
+    expect(report).toMatchObject({ embedded: true, chunks: 10 });
+    // 10 summaries in one call, 10 chunks in one call (it was 20 calls, one per summary and per note's chunks).
+    expect(batches).toEqual([10, 10]);
+    expect(await store.vectors.nearestNodes([0.6, 0.8, 0, 0], { k: 20 })).toHaveLength(10);
+    expect(await store.vectors.nearestChunks([0.6, 0.8, 0, 0], { k: 20 })).toHaveLength(10);
+  });
+
   it("AC-013.11: a referenced vault outside the workspace, in its own Git repository or in none (A6)", async () => {
     for (const useGit of [true, false]) {
       const outside = tempDir("cai-outside-vault-");
@@ -767,7 +784,9 @@ describe("FEAT-019 embedding in caid", () => {
 
     await ingestVault(store, model, ws, { check });
     expect(recomputePriorities).toHaveBeenCalledTimes(1);
-    expect(recomputePriorities).toHaveBeenCalledWith(store, {});
+    // Only the nodes the run wrote: the note and the entity it defines. caid recomputes every node daily.
+    const noteId = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id"))[0]!.id as string;
+    expect(recomputePriorities).toHaveBeenCalledWith(store, { ids: ["AP-00000001-0001", noteId].sort() });
 
     const cursorPath = join(ws, ".state", "cache", "vault-scan.json");
     const cursor = readFileSync(cursorPath, "utf8");
@@ -786,6 +805,12 @@ describe("FEAT-019 embedding in caid", () => {
     const again = await ingestVault(store, model, ws, { check });
     expect(again.updated).toEqual(["systems/portal.md"]);
     expect(recomputePriorities).toHaveBeenCalledTimes(1);
-    expect(recomputePriorities).toHaveBeenCalledWith(store, {});
+    // The entity's title and summary did not change, so only the note was written.
+    expect(recomputePriorities).toHaveBeenCalledWith(store, { ids: [noteId] });
+
+    // A run that changed nothing writes nothing and recomputes nothing.
+    vi.mocked(recomputePriorities).mockClear();
+    await ingestVault(store, model, ws, { check });
+    expect(recomputePriorities).not.toHaveBeenCalled();
   });
 });

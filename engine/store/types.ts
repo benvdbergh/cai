@@ -183,6 +183,23 @@ export interface StoredChunk {
   domains: string[];
 }
 
+/** Uses of one node to count: `count` more, last seen at `last_seen` (ISO 8601). */
+export interface UseCount {
+  id: string;
+  count: number;
+  last_seen: string;
+}
+
+/** The columns 03 · Priority is computed from. */
+export interface PriorityInput {
+  id: string;
+  layer: Layer;
+  last_seen: string | null;
+  last_modified: string | null;
+  use_count: number;
+  priority: number | null;
+}
+
 export interface NearestOptions {
   k: number;
   domain?: string;
@@ -201,6 +218,8 @@ export interface GraphStore {
   /** Writes the relationship row (core) and the generic Edge row in one transaction. */
   writeEdge(edge: EdgeInput): Promise<void>;
   writeChunk(chunk: ChunkInput): Promise<void>;
+  /** Write several chunks with one statement per kind of row (FEAT-013 ingest, one note at a time). */
+  writeChunks(chunks: ChunkInput[]): Promise<void>;
   /**
    * Replace all of an existing node's columns, including a note's path and front matter and the
    * embedding when one is given (without one the node keeps its embedding), in its typed row (core) and its generic row, in one transaction (FEAT-013). The
@@ -229,6 +248,16 @@ export interface GraphStore {
    * its generic row, with one statement per row, so parallel calls lose no count. Returns the new count.
    */
   countUse(id: string, lastSeen: string): Promise<number>;
+  /**
+   * Count many uses in one write (search usage, flushed in batches): add each row's `count` to
+   * `use_count` and set `last_seen`, in the typed row (core) and the generic row. Unknown IDs are
+   * skipped. Returns the counted nodes with what 03 · Priority needs.
+   */
+  countUses(uses: UseCount[]): Promise<PriorityInput[]>;
+  /** What 03 · Priority needs, for the given nodes or, without IDs, for every node. No props are read. */
+  priorityInputs(ids?: string[]): Promise<PriorityInput[]>;
+  /** Store `priority` on many nodes in one write, in the typed row (core) and the generic row. Unknown IDs are skipped. */
+  setPriorities(rows: { id: string; priority: number }[]): Promise<void>;
   /** Change an edge's relationship row (core) and generic row in one transaction. */
   updateEdge(id: string, patch: EdgePatch): Promise<void>;
   /** Generic rows of the nodes that pass the filter, sorted by ID. */
