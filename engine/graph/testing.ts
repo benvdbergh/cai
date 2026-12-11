@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { type NodeInput, openStore, type Store } from "../store/index.ts";
+import { openMemoryStore } from "../store/memory.ts";
+import type { NodeInput, Store } from "../store/types.ts";
 
 export const DIM = 4;
 export const STORE_OPTIONS = { dimensions: DIM, bufferPoolBytes: 256 * 1024 * 1024 };
@@ -91,10 +92,19 @@ export function testWorkspace(workspaceYaml = "name: graph-test\n"): string {
   return dir;
 }
 
-export async function openTestGraph(): Promise<TestGraph> {
+/**
+ * A test workspace with an empty store. The in-memory store is the default: it is fast and keeps
+ * the store contract (engine/store/contract.ts). Pass `store: "ladybug"` for code that runs named
+ * queries (`readQuery`), backups or migrations, which need the database. The database module loads
+ * only then, so tests on the in-memory store never load the native module.
+ */
+export async function openTestGraph(options: { store?: "memory" | "ladybug" } = {}): Promise<TestGraph> {
   const dir = testWorkspace();
   const model = loadModel(dir);
-  const store = await openStore(dir, model, STORE_OPTIONS);
+  const store =
+    options.store === "ladybug"
+      ? await (await import("../store/ladybug.ts")).openStore(dir, model, STORE_OPTIONS)
+      : await openMemoryStore(model, { dimensions: DIM });
   return {
     dir,
     model,
