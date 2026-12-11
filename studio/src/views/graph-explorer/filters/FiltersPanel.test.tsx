@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { forwardRef, useImperativeHandle, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHandle, GraphCanvasProps } from "../canvas/GraphCanvas.tsx";
@@ -17,7 +17,7 @@ vi.mock("../canvas/GraphCanvas.tsx", () => ({
 }));
 
 const { View } = await import("../View.tsx");
-const { FILTERED_EMPTY_TITLE, RESET_LABEL, SEARCH_LABEL } = await import("./FiltersPanel.tsx");
+const { FILTERED_EMPTY_TITLE, RESET_LABEL, SEARCH_LABEL, asOfErrorText } = await import("./FiltersPanel.tsx");
 
 beforeEach(() => {
   canvas.props = null;
@@ -130,5 +130,48 @@ describe("FEAT-052 filters panel", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("combobox", { name: SEARCH_LABEL })).toBeNull();
+  });
+});
+
+describe("FEAT-052 as-of on live data", () => {
+  const LIVE = { ...FIXTURE, edges: FIXTURE.edges.slice(0, 40) };
+  const THEN = { ...FIXTURE, edges: FIXTURE.edges.slice(0, 10) };
+
+  function setDate(value: string): void {
+    fireEvent.change(within(panel()).getByLabelText("As-of date"), { target: { value } });
+  }
+
+  // covers: AC-052.3
+  it("AC-052.3 re-reads the live graph for a past date and keeps the selection", async () => {
+    const readAsOf = vi.fn(async (_date: string) => THEN);
+    render(<View graph={LIVE} readAsOf={readAsOf} />);
+    const selectable = drawn()[0]!;
+    fireEvent.click(screen.getByRole("combobox", { name: SEARCH_LABEL }));
+    await act(async () => setDate("2025-03-01"));
+    expect(readAsOf).toHaveBeenCalledWith("2025-03-01");
+    const ids = new Set(THEN.edges.map((edge) => edge.id));
+    expect(canvas.props?.graph.edges.every((edge) => ids.has(edge.id))).toBe(true);
+    expect(drawn()).toContain(selectable);
+
+    await act(async () => fireEvent.click(within(panel()).getByRole("button", { name: "Today" })));
+    expect(readAsOf).toHaveBeenCalledTimes(1);
+    expect(canvas.props?.graph.edges.length).toBeGreaterThan(10);
+  });
+
+  it("says when the as-of read fails and keeps the loaded graph", async () => {
+    const readAsOf = vi.fn(async () => {
+      throw new Error("caid said no.");
+    });
+    render(<View graph={LIVE} readAsOf={readAsOf} />);
+    await act(async () => setDate("2025-03-01"));
+    expect(screen.getByText(asOfErrorText("2025-03-01", "caid said no."))).toBeTruthy();
+    expect(canvas.props?.graph.nodes.length).toBeGreaterThan(0);
+  });
+
+  it("filters the loaded edges without a re-read on sample data", async () => {
+    const readAsOf = vi.fn(async () => THEN);
+    render(<View readAsOf={readAsOf} />);
+    await act(async () => setDate("2025-03-01"));
+    expect(readAsOf).not.toHaveBeenCalled();
   });
 });

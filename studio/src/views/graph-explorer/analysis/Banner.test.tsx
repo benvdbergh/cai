@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CanvasHandle, GraphCanvasProps } from "../canvas/GraphCanvas.tsx";
 import { FIXTURE, GATEWAY_ID, LEDGER_ID } from "../fixture.ts";
 import { explorerReducer, initialExplorerState } from "../state.ts";
+import { visibleGraph } from "../visible.ts";
 import type { ExplorerGraph } from "../graph.ts";
 
 const canvas = vi.hoisted(() => ({ props: null as GraphCanvasProps | null }));
@@ -79,8 +80,10 @@ describe("Path and impact in the Graph explorer (FEAT-056)", () => {
     clickNode(LEDGER_ID);
     fireEvent.click(within(banner()).getByRole("button", { name: CLEAR_LABEL }));
     expect(screen.queryByRole("region", { name: BANNER_LABEL })).toBeNull();
-    // The selection highlight: the selected node and its direct neighbors.
-    const neighbors = FIXTURE.edges.filter((e) => e.from === GATEWAY_ID || e.to === GATEWAY_ID).length;
+    // The selection highlight: the selected node and its direct neighbors in the visible graph
+    // (first-load filters hide notes, sources and targets, AC-052.4).
+    const shown = visibleGraph(FIXTURE, initialExplorerState()).edges;
+    const neighbors = shown.filter((e) => e.from === GATEWAY_ID || e.to === GATEWAY_ID).length;
     expect(canvas.props?.emphasis?.edges.size).toBe(neighbors);
   });
 

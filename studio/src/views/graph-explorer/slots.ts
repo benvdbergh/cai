@@ -8,6 +8,7 @@
  * - legend and display: `layouts/Legend.tsx` (FEAT-054)
  * - banner over the graph: `analysis/Banner.tsx` (FEAT-056)
  */
+import type { AsOfRead } from "./filters/useAsOfGraph.ts";
 import type { ImpactSource } from "./analysis/impact.ts";
 import type { ExplorerGraph } from "./graph.ts";
 import type { ExplorerDispatch, ExplorerState } from "./state.ts";
@@ -19,6 +20,8 @@ export interface ExplorerSlotProps {
   visible: ExplorerGraph;
   state: ExplorerState;
   dispatch: ExplorerDispatch;
+  /** The live as-of re-read (FEAT-052), idle on sample data and for today. */
+  asOfRead?: AsOfRead;
   /** Where impact comes from (FEAT-056). Without one, impact asks caid. */
   impact?: ImpactSource;
 }

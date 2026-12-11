@@ -115,4 +115,15 @@ describe("live graph read (FEAT-051)", () => {
     ]);
     expect(graph.nodes.map((n) => n.id)).toEqual(["APP-1"]);
   });
+
+  // covers: AC-052.3
+  it("AC-052.3 passes an as-of date to caid", async () => {
+    const call = vi.fn(async (method: string, path: string) => (path === "/model" ? MODEL : { rows: [] }));
+    await loadExplorerGraph(call, "2025-03-01");
+    expect(call.mock.calls[1]).toEqual([
+      "POST",
+      "/graph/query",
+      { name: EXPLORER_QUERY, params: { ...EXPLORER_PARAMS, as_of: "2025-03-01" } },
+    ]);
+  });
 });

@@ -237,3 +237,13 @@
 .graph-filters .cai-button:disabled {
   opacity: 0.5;
 }
+
+.graph-filters-asof-note,
+.graph-filters-asof-error {
+  margin: 0;
+  font-size: 11px;
+}
+
+.graph-filters-asof-error {
+  color: var(--vscode-errorForeground);
+}
