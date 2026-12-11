@@ -29,6 +29,10 @@ export interface ExplorerNode {
   state: ElementState;
   /** Vault path of a note, or the locator of a source. */
   path?: string;
+  /** The node's confidence, when the read carries it. */
+  confidence?: number | null;
+  /** The node's lifecycle status, such as "active" or "draft", when the read carries it. */
+  status?: string | null;
 }
 
 export interface ExplorerEdge {

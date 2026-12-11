@@ -104,7 +104,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Native settings and workspace switching (FEAT-041, D50)
 - [ ] Graph explorer (D29)
   - [x] 3D canvas, camera and selection on sample data (FEAT-045, spec proposed)
-  - [ ] Node detail panel (FEAT-053)
+  - [x] Node detail panel on sample data (FEAT-053, spec proposed)
   - [ ] Filters and search (FEAT-052)
   - [ ] Local neighborhood (FEAT-055)
   - [ ] Layouts and display (FEAT-054)

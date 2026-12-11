@@ -1,0 +1,209 @@
+.graph-panel {
+  width: 320px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background, #252526));
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  color: var(--vscode-foreground);
+  font-size: 12px;
+}
+
+.graph-panel h2 {
+  margin: 2px 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.graph-panel h2:focus-visible {
+  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 2px;
+}
+
+.graph-panel h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.graph-panel h4 {
+  margin: 8px 0 2px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-panel-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.graph-panel-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.graph-panel-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.graph-panel-close,
+.graph-panel-link {
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.graph-panel-close {
+  width: 24px;
+  height: 24px;
+}
+
+.graph-panel-link {
+  color: var(--vscode-textLink-foreground);
+  padding: 0 4px;
+}
+
+.graph-panel-close:hover,
+.graph-panel-link:hover,
+.graph-panel-edge:hover {
+  background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+.graph-panel-close:focus-visible,
+.graph-panel-link:focus-visible,
+.graph-panel-edge:focus-visible {
+  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: -2px;
+}
+
+.graph-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.graph-panel-actions .cai-button[aria-pressed="true"] {
+  border-color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.graph-panel-report:empty {
+  display: none;
+}
+
+.graph-panel-report {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--vscode-inputValidation-infoBackground, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-widget-border, transparent));
+}
+
+.graph-panel-props {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 3px 8px;
+}
+
+.graph-panel-props > div {
+  display: contents;
+}
+
+.graph-panel-props dt {
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel-props dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.graph-panel-edge {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 2px;
+  border: 0;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.graph-panel-edge-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.graph-panel-edge-title {
+  overflow-wrap: anywhere;
+}
+
+.graph-panel-edge-sub {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-descriptionForeground));
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel-badge-low {
+  border-color: var(--vscode-editorWarning-foreground, #cca700);
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.graph-panel-empty {
+  color: var(--vscode-descriptionForeground);
+}
+
+.graph-panel-files li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.graph-panel-path {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

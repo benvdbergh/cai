@@ -313,6 +313,8 @@ function buildFixture(): ExplorerGraph {
         type: spec.type[1],
         domain: domain.id,
         state: spec.target ? "target" : "baseline",
+        confidence: 0.9,
+        status: spec.target ? "draft" : "active",
       };
       nodes.push(node);
       byTitle.set(spec.title, node);
@@ -343,6 +345,8 @@ function buildFixture(): ExplorerGraph {
       type: "Working item",
       domain: anchor.domain,
       state: "baseline",
+      confidence: 0.7,
+      status: "draft",
     };
     nodes.push(item);
     addEdge(item, phrase, anchor, null, { layer: "working", confidence: 0.7, status: "proposed", validFrom: TODAY });
