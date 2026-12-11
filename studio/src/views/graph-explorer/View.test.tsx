@@ -45,9 +45,17 @@ vi.mock("./canvas/GraphCanvas.tsx", () => ({
   }),
 }));
 
-const { View, CANVAS_LABEL, EMPTY_TITLE, GRAPH_TITLE, LOADING_LABEL, NO_WEBGL_TITLE, SAMPLE_GRAPH_LABEL } = await import(
-  "./View.tsx"
-);
+const {
+  View,
+  LiveView,
+  CANVAS_LABEL,
+  EMPTY_TITLE,
+  GRAPH_TITLE,
+  LOADING_LABEL,
+  NO_WEBGL_TITLE,
+  SAMPLE_GRAPH_LABEL,
+  TRUNCATED_LABEL,
+} = await import("./View.tsx");
 
 beforeEach(() => {
   canvas.props = null;
@@ -186,5 +194,38 @@ describe("Graph explorer", () => {
     const live: ExplorerGraph = { ...FIXTURE };
     render(<View graph={live} />);
     expect(screen.queryByText(SAMPLE_GRAPH_LABEL)).toBeNull();
+  });
+
+  describe("live graph (FEAT-051)", () => {
+    const MODEL = { domains: [{ id: "systems", title: "Systems" }], types: [{ name: "App", label: "Application" }], relations: [] };
+    const row = (id: string) => ({ element: "node", id, kind: "entity", layer: "core", type: "App", type_label: null, domain: "systems", state: "baseline", title: `Live ${id}`, confidence: 1, status: "active", path: null });
+
+    it("AC-051.1 shows the live graph from caid and no sample data label", async () => {
+      const call = vi.fn(async (_method: string, path: string) => (path === "/model" ? MODEL : { rows: [row("APP-1"), row("APP-2")] }));
+      render(<LiveView connection="live" call={call} />);
+      expect(await screen.findByText("Live APP-1")).toBeTruthy();
+      expect(screen.queryByText(SAMPLE_GRAPH_LABEL)).toBeNull();
+      expect(screen.queryByText(TRUNCATED_LABEL)).toBeNull();
+      expect(call).toHaveBeenCalledWith("POST", "/graph/query", expect.objectContaining({ name: "explorer-graph" }));
+    });
+
+    it("AC-051.5 shows that the graph is cut when caid says so", async () => {
+      const call = vi.fn(async (_method: string, path: string) => (path === "/model" ? MODEL : { rows: [row("APP-1")], truncated: true }));
+      render(<LiveView connection="live" call={call} />);
+      expect(await screen.findByText(TRUNCATED_LABEL)).toBeTruthy();
+    });
+
+    it("shows the sample graph, labeled, when caid is offline", () => {
+      render(<LiveView connection="offline" />);
+      expect(screen.getByText(SAMPLE_GRAPH_LABEL)).toBeTruthy();
+    });
+
+    it("shows an error with retry when the read fails", async () => {
+      const call = vi.fn(async () => {
+        throw new Error("caid answered 500.");
+      });
+      render(<LiveView connection="live" call={call} />);
+      expect(await screen.findByRole("button", { name: /retry|try again/i })).toBeTruthy();
+    });
   });
 });
