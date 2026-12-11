@@ -1,6 +1,9 @@
 // The Graph explorer shows the graph itself in 3D (FEAT-045). It is a place to look around, not a saved view.
 import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { Id } from "../../ui/kit/index.tsx";
+import { AnalysisBanner } from "./analysis/Banner.tsx";
+import { sampleImpact, type ImpactSource } from "./analysis/impact.ts";
+import { requestPath } from "./analysis/path.ts";
 import type { CaidCall } from "../../caid/browser.ts";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
@@ -41,6 +44,8 @@ export interface ViewProps {
   graph?: ExplorerGraph;
   /** Select this node on open, such as from Completeness (`?view=graph-explorer&node=<id>`). */
   initialNodeId?: string;
+  /** Where impact comes from (FEAT-056). Defaults to caid for a live graph and to the sample graph otherwise. */
+  impact?: ImpactSource;
 }
 
 export interface LiveViewProps {
@@ -79,7 +84,9 @@ export function View(props: ViewProps = {}): ReactElement {
       </section>
     );
   }
-  return <Explorer graph={graph} sample={props.graph === undefined} initialNodeId={props.initialNodeId} />;
+  return (
+    <Explorer graph={graph} sample={props.graph === undefined} initialNodeId={props.initialNodeId} impact={props.impact} />
+  );
 }
 
 function ExplorerHeader(props: { sample: boolean; truncated?: boolean; children?: ReactElement[] }): ReactElement {
@@ -102,7 +109,12 @@ function ExplorerHeader(props: { sample: boolean; truncated?: boolean; children?
   );
 }
 
-function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?: string }): ReactElement {
+function Explorer(props: {
+  graph: ExplorerGraph;
+  sample: boolean;
+  initialNodeId?: string;
+  impact?: ImpactSource;
+}): ReactElement {
   const { graph } = props;
   const byId = useMemo(() => nodeIndex(graph), [graph]);
   const [state, dispatch] = useReducer(
@@ -135,7 +147,22 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
     canvas.current?.fitWhenSettled();
   }, [state.scope]);
 
-  const slot: ExplorerSlotProps = { graph, visible, state, dispatch };
+  const impact = useMemo(
+    () => props.impact ?? (props.sample ? sampleImpact(graph) : undefined),
+    [props.impact, props.sample, graph],
+  );
+  const slot: ExplorerSlotProps = { graph, visible, state, dispatch, impact };
+  const picking = state.analysis.picking;
+
+  // While a path waits for its second node, a click in the graph picks it instead of selecting (FEAT-056).
+  function onSelect(id: string | null): void {
+    if (picking !== null) {
+      if (id) requestPath(slot, picking, id);
+      else dispatch({ type: "analysis/cancel" });
+      return;
+    }
+    dispatch(id ? { type: "selection/select", id } : { type: "selection/clear" });
+  }
   const selected = state.selection.selectedId ? byId.get(state.selection.selectedId) : undefined;
   const hovered = state.selection.hoverId ? byId.get(state.selection.hoverId) : undefined;
   const domainLabel = (id: string) => graph.domains.find((domain) => domain.id === id)?.label ?? id;
@@ -165,7 +192,7 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
           "=": () => view.zoom(1),
           "-": () => view.zoom(-1),
           f: () => view.fit(),
-          Escape: () => dispatch({ type: "selection/clear" }),
+          Escape: () => dispatch(picking !== null ? { type: "analysis/cancel" } : { type: "selection/clear" }),
         };
     const run = keys[event.key];
     if (!run) return;
@@ -197,7 +224,7 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
                 emphasis={emphasis}
                 selectedId={state.selection.selectedId}
                 display={display}
-                onSelect={(id) => dispatch(id ? { type: "selection/select", id } : { type: "selection/clear" })}
+                onSelect={onSelect}
                 onHover={(id, point) => {
                   setPointer(point);
                   dispatch({ type: "selection/hover", id });
@@ -216,6 +243,9 @@ function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?
             />
           )}
 
+          <div className="graph-slot-top">
+            <AnalysisBanner {...slot} />
+          </div>
           {visible.nodes.length === 0 ? <FilteredEmpty dispatch={dispatch} /> : null}
 
           <div className="graph-slot-left">
