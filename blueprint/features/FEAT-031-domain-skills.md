@@ -1,9 +1,9 @@
 ---
 id: FEAT-031
 title: Domain methods and generated domain skills
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-09
 docs: [01, 03, 04, 05]
 source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07)
 ---

@@ -1,64 +1,47 @@
 ---
 id: FEAT-041
-title: Settings view
-status: proposed
+title: Native CAI settings
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-25
-docs: [01, 02, 05, 06]
-source: Phase 3 task "Settings (including the autonomy matrix and highlight color)" (07)
+last_reviewed: 2026-12-09
+docs: [02, 06]
+source: D50, which replaced the Settings and Workspace views
 ---
 
-# FEAT-041 · Settings view
+# FEAT-041 · Native CAI settings
 
 ## Problem & outcome
 
-The maintainer needs one place to read the workspace settings.
-The Settings view shows each indexed setting beside the default.
-The view shows a diff when a value changes.
-The view does not write `workspace.yaml`.
+The maintainer changes workspace settings in VS Code's own Settings editor, not in a custom Studio view.
+caid reads only `workspace.yaml`, so the Studio writes each change there. The CLI, the MCP server and the Studio then see the same values.
 
 ## Scope
 
 **In:**
 
-1. Show the autonomy matrix with the sixteen rows.
-2. Show the highlight color control.
-3. Show the hosted-provider indicator.
-4. Show the indexed settings and the defaults.
-5. Show the diff against the fixture yaml text.
-6. Show the loading state, the error state, and the empty state.
+1. Declare the workspace settings as native `cai.*` settings in `studio/package.json`.
+2. `CAI: Open settings` and the side panel gear open VS Code Settings filtered to the extension.
+3. When a `cai.*` setting changes, offer Save and Show diff, then write it to its key in `workspace.yaml`, keeping comments. A reset removes the key so the engine default applies, which is also the undo.
+4. Offer to restart caid after a write.
+5. `CAI: Switch workspace` opens a QuickPick with the found workspaces, Open folder, Open `workspace.yaml` and Open CAI settings.
+6. `cai.workspace.path` picks the workspace folder when set.
 
 **Out:**
 
-1. Do not write `workspace.yaml`.
-2. Do not add an engine route.
-3. Do not edit the settings index.
-4. Do not build the Connectors view or the Automations view.
+1. A Settings view, a Workspace view or a workspace wizard.
+2. Reading `workspace.yaml` back into VS Code settings.
+3. Reading `cai.folders.reviews`, `cai.working.extractFromNotes` and `cai.agent.provider` in the engine; they are stored and not read yet. A hand edit to the file stays as it is until that setting changes in VS Code.
+4. Creating, archiving or wiping workspaces from the Studio; the CLI runs the workspace lifecycle (01).
 
 ## Acceptance criteria
 
-- AC-041.1: The matrix shows sixteen action classes. Each class shows the default level.
-- AC-041.2: The `external.write` level stays blocked. Another level does not become selected.
-- AC-041.3: The highlight control shows `theme` by default. A six-digit hex value replaces `theme`.
-- AC-041.4: The preview root sets `--cai-highlight` to the highlight value. The value updates when the control changes.
-- AC-041.5: The diff lists the old value and the new value. The fixture yaml text stays unchanged. The confirm control does not change the fixture text.
-- AC-041.6: The hosted-provider indicator shows when the fixture flag is on. The provider values stay `local` and `none`.
-- AC-041.7: The view shows every indexed key. Each key shows a value and a default.
-- AC-041.8: The loading fixture shows LoadingState. The error fixture shows ErrorState. The empty fixture shows EmptyState.
-- AC-041.9: Discard removes the pending diff. The controls show the fixture values again.
-- AC-041.10: An invalid highlight value stays out of the diff. The preview root keeps the last valid value.
-- AC-041.11: The merge class does not enable `auto`.
-- AC-041.12: The view adds an override only with a match key. The view rejects an override that lifts `external.write`.
-- AC-041.13: The view reads `ports.caid` from the fixture yaml text. The default stays `7421`.
-- AC-041.14: The view text uses American spelling.
-- AC-041.15: The view shows the six Settings regions from the canvas.
+- AC-041.1: Every `cai.*` setting except `cai.autoStart` and `cai.workspace.path` maps to one `workspace.yaml` key. camelCase segments become snake_case, and autonomy classes stay keys of the `autonomy` map.
+- AC-041.2: Changing a setting writes its value to `workspace.yaml` only after the person chooses Save, and keeps the file's comments. Show diff opens the current file beside the proposed one.
+- AC-041.3: Resetting a setting removes its key, and an empty parent map with it.
+- AC-041.4: `cai.autoStart`, `cai.workspace.path` and `studio.highlight_color` never go into `workspace.yaml`.
+- AC-041.5: `CAI: Open settings` opens native Settings filtered to `@ext:cai.cai-studio`.
+- AC-041.6: In an untrusted window, nothing is written.
 
-## Open questions
+## Decisions
 
-- No route writes `workspace.yaml` after the diff. A later task names the write call.
-- 01 states no numeric default for `health.weights.*`.
-- The index omits `backup.dir`, `backup.keep`, `backup.daily`, `embedding.query_prefix`, and `embedding.document_prefix`.
-- The canvas uses short class ids and a nested override path. The view follows FEAT-006.
-- Gap G4 does not set the empty-state copy. The copy in this spec is a proposal.
-- 07 names 23 health checks. 01 lists 21 checks. This view follows 01.
-- 01 and 07 do not list this spec yet.
+- D50: native settings and a QuickPick replace the Settings and Workspace views. caid applies `workspace.yaml` changes after a restart.

@@ -3,7 +3,7 @@ id: "01"
 title: Product
 status: approved
 owner: Product management
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # 01 — Product
@@ -110,6 +110,8 @@ The overall score is a weighted mean of the checks.
 
 **Domain dashboards.** Each domain gets a dashboard generated from the model: its hierarchy and its cross-domain links. Dashboards are not viewpoints. The engine ships generic view kinds (an org chart, a wiki-style browser) that render workspace data. What the user edits in a dashboard is what agents sort new content by.
 
+**Graph explorer.** The whole graph can also be walked freely in 3D, to look around before there is a question. It selects nothing for a stakeholder; what is worth keeping is saved as a viewpoint.
+
 ## Automations
 
 An automation is a versioned workflow with a trigger, steps and an output. Automations rely on graph relations, never on folder shape; write only through caid; support dry-run; ship with a fixture-based test; and run on the OS scheduler. Everyday inbox sorting is part of ingest, not an automation.
@@ -165,4 +167,4 @@ This table is the single authority on what happens automatically (D4). Every act
 
 ## Workspace lifecycle
 
-A job change is a repeatable sequence, available from the Studio and the CLI: **create** the workspace (its own Git repository with an ignored `.state/`), **connect** platforms (credentials in the OS keychain), **model** (propose and approve a first model, add the first stakeholder questions as viewpoints), **ingest** the existing content, **work** in short question-driven cycles, and **retire** (archive with a graph backup, or wipe). Workspaces are isolated from each other; cross-company learnings enter the engine only as generic methods.
+A job change is a repeatable sequence, run from the CLI (the Studio only switches workspaces, D50): **create** the workspace (its own Git repository with an ignored `.state/`), **connect** platforms (credentials in the OS keychain), **model** (propose and approve a first model, add the first stakeholder questions as viewpoints), **ingest** the existing content, **work** in short question-driven cycles, and **retire** (archive with a graph backup, or wipe). Workspaces are isolated from each other; cross-company learnings enter the engine only as generic methods.

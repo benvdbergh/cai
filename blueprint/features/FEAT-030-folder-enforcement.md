@@ -1,9 +1,9 @@
 ---
 id: FEAT-030
 title: Per-folder enforcement
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-09
 docs: [01, 03, 06]
 source: Phase 2 task "Per-folder enforcement" (07)
 ---

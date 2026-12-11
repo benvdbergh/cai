@@ -1,9 +1,9 @@
 ---
 id: FEAT-029
 title: Inbox classification
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-09
 docs: [01, 05]
 source: Phase 2 task "Inbox classification" (07)
 ---

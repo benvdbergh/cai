@@ -1,9 +1,9 @@
 ---
 id: FEAT-028
 title: Session recorder
-status: proposed
+status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-09
 docs: [01, 05, 06]
 source: Phase 2 task "Session recorder" (07)
 ---

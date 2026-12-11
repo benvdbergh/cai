@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # 07 — Roadmap & Delivery
@@ -34,6 +34,7 @@ Each default applies until the product owner decides.
 | Q12 | Should a diagram viewpoint export as an image? | Not in v1 | After v1 |
 | Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
+| Q15 | Which library draws the Graph explorer in 3D? | `3d-force-graph`, bundled in the extension (FEAT-045) | Phase 3 |
 
 ## Open gaps
 
@@ -80,11 +81,11 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 ### Phase 2 — Model and ingest
 
 - [x] Entry: first model reviewed (D48)
-- [x] FEAT-021 to FEAT-031 built (specs still marked proposed)
+- [x] FEAT-021 to FEAT-031 built
 - [x] Applying a model change migrates the live database (FEAT-022)
 - [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
-- [ ] Verify A5 and tune defaults on the real vault (A8)
+- [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
 
@@ -100,8 +101,16 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
-- [ ] Settings and workspace switching (DEV-003)
-- [ ] Graph explorer and workspace wizard (D29)
+- [x] Native settings and workspace switching (FEAT-041, D50)
+- [ ] Graph explorer (D29)
+  - [ ] 3D canvas, camera and selection (FEAT-045)
+  - [ ] Node detail panel (FEAT-053)
+  - [ ] Filters and search (FEAT-052)
+  - [ ] Local neighborhood (FEAT-055)
+  - [ ] Layouts and display (FEAT-054)
+  - [ ] Path and impact (FEAT-056)
+  - [ ] Save filters as a viewpoint (FEAT-057)
+  - [ ] Live graph read in caid (FEAT-051, G5)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate
@@ -128,7 +137,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 | # | Assumption | Status |
 | --- | --- | --- |
 | A1 | The first model comes from the CAI skill and/or an agent reading the vault, reviewed before applying | Open |
-| A5 | Agents run with the vault as their working directory | Does not hold (DEV-002) |
+| A5 | `cai`, `cai-mcp` and caid select the workspace folder (`--workspace`, `CAI_WORKSPACE`, or the nearest folder with `workspace.yaml`); the vault is `connectors.vault.root` inside it by default | Holds (FEAT-033) |
 | A7 | All Jira work items in configured projects become nodes, scoped by JQL | Open |
 | A8 | Thresholds, ranking, autonomy and promotion defaults are tuned on the real vault | Open |
 | A9 | The database extensions download at runtime; local builds via `CAI_LBUG_EXTENSION_DIR` are the fallback | Accepted |
@@ -145,18 +154,20 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026. The Studio now uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (DEV-003, awaiting decision). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 
 Newest first. One line per milestone.
 
+- **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).
 - **Dec 10, 2026.** The Health overview reads `GET /health` instead of its fixture.
+- **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
 - **Dec 9, 2026.** FEAT-050 built: the 21 health checks of 01 run in caid, with `health.thresholds`, `health.weights`, domain cuts and a 30-day trend.
 - **Dec 9, 2026.** Studio backend routes: working list and archive, node create and retire, folder graduation, saved viewpoints and the gap query (D51) are live in caid and wired to their views.
 - **Dec 9, 2026.** FEAT-049 built: extracted items from a meeting note or email are routed to the core, the working layer or the review queue.
 - **Dec 9, 2026.** Blueprint slimmed to high-level intent: detailed specs, settings tables and history removed in favor of the code, the operation registry and Git history.
-- **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (DEV-003); sidebar is a webview; Review queue and Notifications are live.
+- **Dec 9, 2026.** Studio uses native VS Code settings and workspace switching (D50); sidebar is a webview; Review queue and Notifications are live.
 - **Nov 28, 2026.** FEAT-048 approved: a trusted window starts caid.
 - **Nov 25, 2026.** First model review confirmed; Phase 2 in progress with FEAT-021 to FEAT-031 built.
 - **Nov 22, 2026.** Phase 1 reviews done; multi-write graph operations are transactional (D49).
@@ -196,7 +207,7 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D26 | The vault is a configurable connector |
 | D27 | No external framework is named in the product; the vocabulary is neutral |
 | D28 | Starter models, Obsidian, mail connector, PDF extraction and similar: settled as optional or not in v1 |
-| D29 | Autonomy enforcement in Phase 1; Graph explorer and workspace wizard in Phase 3 |
+| D29 | Autonomy enforcement in Phase 1; Graph explorer in Phase 3 (workspace wizard dropped by D50) |
 | D30 | Systems and applications is its own reference domain |
 | D31 | Agents may search Confluence for evidence; still no sync or copy |
 | D32 | Git is not an evidence kind |
@@ -217,4 +228,5 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D47 | No engine hygiene health check for now |
 | D48 | The first model review gates Phase 2, not Phase 1 |
 | D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 |
+| D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |

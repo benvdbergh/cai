@@ -46,6 +46,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .btn-primary:disabled{background:#252526!important;filter:none}
 .tab-x:hover{background:#3a3d3e}
 .act:hover{color:#ffffff}
+.gx-hv:hover{background:#34373a!important}
+.gx-nd:hover{filter:brightness(1.3)}
 ::-webkit-scrollbar{height:10px;width:10px}
 ::-webkit-scrollbar-thumb{background:#424242}
 </style>
@@ -2054,50 +2056,126 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
             </div>
           </sc-if>
           <sc-if value="{{ isGraph }}" hint-placeholder-val="{{ false }}">
-            <div style="padding:16px;max-width:1100px">
-              <h1 style="margin:0 0 4px;font-size:18px;font-weight:600;color:#ffffff">Graph explorer</h1>
-              <p style="margin:0 0 14px;color:#9d9d9d;max-width:760px">Neighborhood of one node. Filter by type, domain, layer, relation, minimum confidence and as-of date. This is not a saved viewpoint.</p>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"><sc-for list="{{ gxNodeOpts }}" as="o" hint-placeholder-count="4"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
-              <div style="display:flex;flex-direction:column;gap:8px;background:#252526;border:1px solid #333;border-radius:8px;padding:10px 12px;margin-bottom:12px">
-                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;color:#9d9d9d;width:110px">Type</span><sc-for list="{{ gxTypeOpts }}" as="o" hint-placeholder-count="4"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;color:#9d9d9d;width:110px">Domain</span><sc-for list="{{ gxDomOpts }}" as="o" hint-placeholder-count="8"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;color:#9d9d9d;width:110px">Relation</span><sc-for list="{{ gxRelOpts }}" as="o" hint-placeholder-count="4"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
-                <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center">
-                  <span style="display:flex;gap:8px;align-items:center"><span style="font-size:12px;color:#9d9d9d">Minimum confidence</span><span style="display:flex;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:2px"><sc-for list="{{ gxMinOpts }}" as="o" hint-placeholder-count="2"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></span></span>
-                  <span style="display:flex;gap:8px;align-items:center"><span style="font-size:12px;color:#9d9d9d">Layer</span><span style="display:flex;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:2px"><sc-for list="{{ gxLayerOpts }}" as="o" hint-placeholder-count="2"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></span></span>
-                  <span style="display:flex;gap:8px;align-items:center"><span style="font-size:12px;color:#9d9d9d">As of</span><span style="display:flex;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:2px"><sc-for list="{{ gxAsOfOpts }}" as="o" hint-placeholder-count="2"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></span></span>
-                </div>
-              </div>
-              <sc-if value="{{ gxHasMsg }}" hint-placeholder-val="{{ false }}"><div role="status" style="background:#1f3326;border:1px solid #2f5a3d;border-radius:6px;padding:8px 12px;color:#a9e3b8;font-size:12px;margin-bottom:12px">{{ gxMsg }}</div></sc-if>
-              <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
-                <div style="flex:1 1 560px;min-width:0">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin-bottom:8px"><span style="font-size:16px;font-weight:600;color:#ffffff;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ gxSelName }}</span><span style="font-size:12px;color:#9d9d9d">{{ gxSelType }}</span></div>
-                  <div style="border:1px solid #333;border-radius:8px;overflow:hidden">
-                    <div style="display:flex;gap:8px;padding:8px 12px;background:#252526;color:#9d9d9d;font-size:12px"><span style="width:36px">Dir</span><span style="width:120px">Relation</span><span style="flex:1">Node</span><span style="width:80px">Confidence</span><span style="width:90px">Status</span></div>
-                    <sc-for list="{{ gxRows }}" as="r" hint-placeholder-count="5">
-                      <div style="display:flex;gap:8px;align-items:center;padding:7px 12px;border-top:1px solid #2b2b2b">
-                        <span style="width:36px;font-size:12px;color:#9d9d9d">{{ r.dir }}</span>
-                        <span style="width:120px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#f0a867">{{ r.rel }}</span>
-                        <span style="flex:1;min-width:0"><button sc-camel-on-click="{{ r.open }}" style="background:none;border:0;padding:0;color:#e6e6e6;text-align:left;font-size:13px">{{ r.other }}</button><span style="display:block;font-size:11px;color:#9d9d9d">{{ r.type }}</span></span>
-                        <span style="width:80px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px">{{ r.confText }}</span>
-                        <span style="width:90px"><span style="{{ r.stStyle }}">{{ r.st }}</span></span>
-                      </div>
-                    </sc-for>
-                  </div>
-                  <sc-if value="{{ gxNone }}" hint-placeholder-val="{{ false }}"><div style="padding:12px;color:#9d9d9d;font-size:12px">No edges match these filters.</div></sc-if>
-                </div>
-                <div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:12px">
-                  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" sc-camel-on-click="{{ gxOpenNote }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:3px 10px;font-size:12px">Open note</button><button class="btn" sc-camel-on-click="{{ gxCopy }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:3px 10px;font-size:12px">Copy node ID</button></div>
-                  <div style="background:#252526;border:1px solid #333;border-radius:8px;padding:10px 12px"><div style="font-size:12px;font-weight:600;color:#ffffff;margin-bottom:4px">Notes</div><sc-for list="{{ gxNotes }}" as="n" hint-placeholder-count="2"><div style="font-size:12px;padding:2px 0"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;color:#c8c8c8">{{ n.path }}</span> <span style="color:#9d9d9d">{{ n.role }}</span></div></sc-for></div>
-                  <div style="background:#252526;border:1px solid #333;border-radius:8px;padding:10px 12px"><div style="font-size:12px;font-weight:600;color:#ffffff;margin-bottom:4px">Sources (HAS_SOURCE)</div><sc-for list="{{ gxSrcs }}" as="n" hint-placeholder-count="2"><div style="font-size:12px;padding:2px 0"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;color:#c8c8c8">{{ n.loc }}</span> <span style="color:#9d9d9d">{{ n.dir }}</span></div></sc-for></div>
-                  <div style="background:#252526;border:1px solid #333;border-radius:8px;padding:10px 12px">
-                    <div style="font-size:12px;font-weight:600;color:#ffffff;margin-bottom:6px">Show path to</div>
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"><sc-for list="{{ gxPathOpts }}" as="o" hint-placeholder-count="3"><button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
-                    <sc-if value="{{ gxHasPath }}" hint-placeholder-val="{{ false }}"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#c8c8c8"><sc-for list="{{ gxPath }}" as="x" hint-placeholder-count="2"><div>{{ x.text }}</div></sc-for></div></sc-if>
-                    <sc-if value="{{ gxNoPath }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#9d9d9d">No path within the current filters.</div></sc-if>
-                  </div>
-                </div>
-              </div>
+            <div style="display:flex;flex-direction:column;height:100%;min-height:560px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid #2b2b2b;flex:none">
+      <h1 style="margin:0;font-size:14px;font-weight:600;color:#ffffff">Graph explorer</h1>
+      <div role="group" aria-label="Scope" style="display:flex;border:1px solid #3c3c3c;border-radius:6px;padding:2px"><sc-for list="{{ gx.scopeOpts }}" as="o" hint-placeholder-count="2"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
+      <sc-if value="{{ gx.isLocal }}" hint-placeholder-val="{{ false }}"><label style="display:flex;gap:6px;align-items:center;font-size:12px;color:#b4b4b4">Depth {{ gx.depth }}<input type="range" min="1" max="4" step="1" value="{{ gx.depth }}" sc-camel-on-change="{{ gx.setDepth }}" style="width:80px;accent-color:var(--cai-hl,#e8934a)"></label></sc-if>
+      <div role="group" aria-label="Layout" style="display:flex;border:1px solid #3c3c3c;border-radius:6px;padding:2px"><sc-for list="{{ gx.layoutOpts }}" as="o" hint-placeholder-count="3"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
+      <span style="flex:1"></span>
+      <span style="font-size:11px;padding:2px 8px;border-radius:999px;border:1px dashed #6a6a6a;color:#b4b4b4">Sample data</span>
+      <button class="gx-hv" sc-camel-on-click="{{ gx.openSave }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:4px 10px;font-size:12px">Save as viewpoint…</button>
+    </div>
+
+    <div style="display:flex;flex:1;min-height:0;position:relative">
+      <div ref="{{ gx.stageRef }}" sc-camel-on-pointer-down="{{ gx.onDown }}" sc-camel-on-wheel="{{ gx.onWheel }}" style="{{ gx.stageStyle }}">
+        <sc-for list="{{ gx.planes }}" as="p" hint-placeholder-count="0"><div style="{{ p.style }}"></div></sc-for>
+        <sc-for list="{{ gx.edges }}" as="e" hint-placeholder-count="0"><div style="{{ e.style }}"><sc-if value="{{ e.arrow }}" hint-placeholder-val="{{ false }}"><span style="{{ e.arrowStyle }}"></span></sc-if></div></sc-for>
+        <sc-for list="{{ gx.edgeLabels }}" as="l" hint-placeholder-count="0"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;{{ l.style }}">{{ l.text }}</div></sc-for>
+        <sc-for list="{{ gx.planeLabels }}" as="p" hint-placeholder-count="0"><div style="{{ p.style }}">{{ p.text }}</div></sc-for>
+        <sc-for list="{{ gx.nodes }}" as="n" hint-placeholder-count="0">
+          <button class="gx-nd" aria-label="{{ n.aria }}" sc-camel-on-click="{{ n.pick }}" sc-camel-on-mouse-enter="{{ n.over }}" sc-camel-on-mouse-leave="{{ n.out }}" style="{{ n.style }}"><span aria-hidden="true" style="{{ n.dotStyle }}"></span></button>
+          <sc-if value="{{ n.showLabel }}" hint-placeholder-val="{{ false }}"><div style="{{ n.labelStyle }}">{{ n.title }}</div></sc-if>
+        </sc-for>
+
+        <sc-if value="{{ gx.empty }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);text-align:center;color:#b4b4b4">No nodes match these filters.<br><button class="gx-hv" sc-camel-on-click="{{ gx.reset }}" style="margin-top:8px;background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:4px 10px">Reset filters</button></div></sc-if>
+
+        <sc-if value="{{ gx.hasTip }}" hint-placeholder-val="{{ false }}"><div style="{{ gx.tipStyle }}"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#f0a867">{{ gx.tipId }}</div><div style="color:#ffffff;font-weight:600">{{ gx.tipTitle }}</div><div style="color:#b4b4b4;font-size:12px">{{ gx.tipMeta }}</div></div></sc-if>
+
+        <sc-if value="{{ gx.hasBanner }}" hint-placeholder-val="{{ false }}">
+          <div role="status" data-ui="1" style="{{ gx.bannerStyle }}">
+            <div style="display:flex;gap:10px;align-items:center"><span style="font-weight:600;color:#ffffff">{{ gx.bannerTitle }}</span><span style="flex:1"></span><button class="gx-hv" sc-camel-on-click="{{ gx.clearMode }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:2px 8px;font-size:12px">Clear</button></div>
+            <sc-for list="{{ gx.bannerLines }}" as="x" hint-placeholder-count="0"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#c8c8c8">{{ x.text }}</div></sc-for>
+          </div>
+        </sc-if>
+
+        <div role="toolbar" aria-label="Camera" data-ui="1" style="{{ gx.camStyle }}">
+          <button class="gx-hv" sc-camel-on-click="{{ gx.back }}" aria-label="Previous node" title="Previous node" style="width:30px;height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4">‹</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.rotL }}" aria-label="Rotate left" title="Rotate left" style="width:30px;height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4">↺</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.rotR }}" aria-label="Rotate right" title="Rotate right" style="width:30px;height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4">↻</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.zoomOut }}" aria-label="Zoom out" title="Zoom out" style="width:30px;height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4">−</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.zoomIn }}" aria-label="Zoom in" title="Zoom in" style="width:30px;height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4">+</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.fit }}" style="height:30px;background:none;border:0;border-radius:5px;color:#d4d4d4;padding:0 8px;font-size:12px">Fit</button>
+          <button class="gx-hv" sc-camel-on-click="{{ gx.toggleOrbit }}" aria-pressed="{{ gx.orbiting }}" style="{{ gx.orbitStyle }}">Orbit</button>
+        </div>
+
+        <div style="font-family:'IBM Plex Mono',ui-monospace,monospace;{{ gx.countStyle }}">{{ gx.counts }}</div>
+      </div>
+
+      <section aria-label="Filters" style="{{ gx.filterWrap }}">
+        <button class="gx-hv" sc-camel-on-click="{{ gx.toggleFilters }}" aria-expanded="{{ gx.filtersOpen }}" style="display:flex;justify-content:space-between;width:100%;padding:8px 10px;background:none;border:0;color:#ffffff;font-weight:600;font-size:12px"><span>Filters and display</span><span>{{ gx.filtersGlyph }}</span></button>
+        <sc-if value="{{ gx.filtersOpen }}" hint-placeholder-val="{{ true }}">
+          <div style="overflow-y:auto;min-height:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:10px">
+            <input aria-label="Find a node" placeholder="Find a node by name or ID" value="{{ gx.query }}" sc-camel-on-change="{{ gx.setQuery }}" style="background:#1e1e1e;border:1px solid #3c3c3c;border-radius:5px;color:#d4d4d4;padding:6px 8px;font-size:12px">
+            <sc-for list="{{ gx.hits }}" as="h" hint-placeholder-count="0"><button class="gx-hv" sc-camel-on-click="{{ h.pick }}" style="text-align:left;background:#1e1e1e;border:0;border-radius:4px;color:#d4d4d4;padding:3px 6px;font-size:12px">{{ h.label }}</button></sc-for>
+
+            <div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d;margin-bottom:2px">Domains</div>
+              <sc-for list="{{ gx.domOpts }}" as="d" hint-placeholder-count="7"><button class="gx-hv" sc-camel-on-click="{{ d.pick }}" aria-pressed="{{ d.on }}" style="{{ d.style }}"><span style="{{ d.dot }}"></span><span style="flex:1;text-align:left">{{ d.label }}</span><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;color:#9d9d9d;font-size:11px">{{ d.count }}</span></button></sc-for>
+            </div>
+
+            <div>
+              <button class="gx-hv" sc-camel-on-click="{{ gx.toggleTypes }}" aria-expanded="{{ gx.typesOpen }}" style="display:flex;justify-content:space-between;width:100%;background:none;border:0;border-radius:4px;padding:0;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d"><span>Types</span><span>{{ gx.typesSummary }}</span></button>
+              <sc-if value="{{ gx.typesOpen }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"><sc-for list="{{ gx.typeOpts }}" as="o" hint-placeholder-count="0"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div></sc-if>
+            </div>
+
+            <div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d;margin-bottom:4px">Show</div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ gx.showOpts }}" as="o" hint-placeholder-count="5"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
+            </div>
+
+            <div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d;margin-bottom:4px">Relation term</div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ gx.termOpts }}" as="o" hint-placeholder-count="6"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div>
+            </div>
+
+            <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;color:#b4b4b4">Minimum confidence {{ gx.minText }}<input type="range" min="0.4" max="1" step="0.05" value="{{ gx.minConf }}" sc-camel-on-change="{{ gx.setMin }}" style="accent-color:var(--cai-hl,#e8934a)"></label>
+
+            <div><div style="font-size:12px;color:#b4b4b4;margin-bottom:4px">As of</div><div style="display:flex;gap:4px"><sc-for list="{{ gx.asOfOpts }}" as="o" hint-placeholder-count="2"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div></div>
+
+            <div><div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d;margin-bottom:4px">Color by</div><div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ gx.colorOpts }}" as="o" hint-placeholder-count="3"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div></div>
+            <div><div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d;margin-bottom:4px">Labels</div><div style="display:flex;gap:4px"><sc-for list="{{ gx.labelOpts }}" as="o" hint-placeholder-count="3"><button sc-camel-on-click="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button></sc-for></div></div>
+            <label style="display:flex;flex-direction:column;gap:2px;font-size:12px;color:#b4b4b4">Spread<input type="range" min="0.6" max="1.8" step="0.1" value="{{ gx.spread }}" sc-camel-on-change="{{ gx.setSpread }}" style="accent-color:var(--cai-hl,#e8934a)"></label>
+            <div style="font-size:11px;color:#9d9d9d;border-top:1px solid #333;padding-top:6px">Circle: entity · square: note or working item · diamond: source. Dashed ring: target. Dashed line: proposed or target edge.</div>
+          </div>
+        </sc-if>
+      </section>
+
+      <sc-if value="{{ gx.hasSel }}" hint-placeholder-val="{{ true }}">
+        <aside aria-label="Node details" style="width:320px;flex:none;background:#252526;border-left:1px solid #333;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box">
+          <div style="display:flex;gap:8px;align-items:flex-start">
+            <div style="flex:1;min-width:0"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#f0a867">{{ gx.sel.id }}</div><h2 style="margin:2px 0;font-size:17px;color:#ffffff;font-weight:600">{{ gx.sel.title }}</h2><div style="display:flex;gap:6px;align-items:center;color:#b4b4b4;font-size:12px"><span style="{{ gx.sel.dot }}"></span>{{ gx.sel.meta }}</div></div>
+            <button class="gx-hv" sc-camel-on-click="{{ gx.closeSel }}" aria-label="Close details" style="background:none;border:0;color:#9d9d9d;border-radius:4px;width:24px;height:24px">✕</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ gx.actions }}" as="a" hint-placeholder-count="5"><button class="gx-hv" sc-camel-on-click="{{ a.pick }}" style="{{ a.style }}">{{ a.label }}</button></sc-for></div>
+          <sc-if value="{{ gx.hasMsg }}" hint-placeholder-val="{{ false }}"><div role="status" style="background:#1f3326;border:1px solid #2f5a3d;border-radius:6px;padding:6px 10px;color:#a9e3b8;font-size:12px">{{ gx.msg }}</div></sc-if>
+          <dl style="margin:0;display:grid;grid-template-columns:90px 1fr;gap:3px 8px;font-size:12px"><sc-for list="{{ gx.props }}" as="p" hint-placeholder-count="4"><dt style="color:#9d9d9d">{{ p.k }}</dt><dd style="margin:0">{{ p.v }}</dd></sc-for></dl>
+          <div>
+            <h3 style="margin:0 0 4px;font-size:12px;color:#ffffff">Edges and linked nodes · {{ gx.edgeCount }}</h3>
+            <sc-for list="{{ gx.groups }}" as="g" hint-placeholder-count="2">
+              <div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#9d9d9d;margin-top:8px">{{ g.label }}</div>
+              <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
+                <button class="gx-hv" sc-camel-on-click="{{ r.pick }}" sc-camel-on-mouse-enter="{{ r.over }}" sc-camel-on-mouse-leave="{{ r.out }}" style="display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid #333;padding:6px 2px;color:#e6e6e6"><span style="{{ r.dot }}"></span><span style="flex:1;min-width:0"><span style="display:block">{{ r.title }}</span><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;display:block;font-size:11px;color:#9d9d9d">{{ r.sub }}</span></span><span style="{{ r.badgeStyle }}">{{ r.badge }}</span></button>
+              </sc-for>
+            </sc-for>
+            <sc-if value="{{ gx.noEdges }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#9d9d9d">No edges match these filters. This node is an orphan in this view.</div></sc-if>
+          </div>
+          <div><h3 style="margin:0 0 4px;font-size:12px;color:#ffffff">Notes</h3><sc-for list="{{ gx.noteRows }}" as="n" hint-placeholder-count="1"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#c8c8c8;overflow-wrap:anywhere">{{ n.text }}</div></sc-for></div>
+          <div><h3 style="margin:0 0 4px;font-size:12px;color:#ffffff">Sources</h3><sc-for list="{{ gx.srcRows }}" as="n" hint-placeholder-count="1"><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#c8c8c8;overflow-wrap:anywhere">{{ n.text }}</div></sc-for></div>
+        </aside>
+      </sc-if>
+
+      <sc-if value="{{ gx.saving }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px">
+          <div role="dialog" aria-label="Save as viewpoint" style="background:#252526;border:1px solid #4a4a4a;border-radius:8px;padding:14px;width:460px;max-width:100%">
+            <h2 style="margin:0 0 4px;font-size:15px;color:#ffffff">Save these filters as a viewpoint</h2>
+            <p style="margin:0 0 8px;font-size:12px;color:#b4b4b4">Saves domains, types, relations, depth, state and layer. Confidence, as-of date, the local start node and the camera are not saved.</p>
+            <div style="font-family:'IBM Plex Mono',ui-monospace,monospace;background:#1e1e1e;border:1px solid #333;border-radius:6px;padding:8px;font-size:11px;color:#7fd18b;white-space:pre-wrap">{{ gx.yaml }}</div>
+            <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end"><button class="gx-hv" sc-camel-on-click="{{ gx.closeSave }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:4px 12px">Cancel</button><button sc-camel-on-click="{{ gx.confirmSave }}" style="background:var(--cai-hl-strong,#b3510a);color:#ffffff;border:0;border-radius:5px;padding:4px 12px;font-weight:600">Write file</button></div>
+          </div>
+        </div>
+      </sc-if>
+    </div>
             </div>
           </sc-if>
           <sc-if value="{{ isSources }}" hint-placeholder-val="{{ false }}">
@@ -2195,9 +2273,274 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 </x-dc>
 
   <script type="text/x-dc" data-dc-script="" data-props="{}">
+// ---- Graph explorer (FEAT-045 and FEAT-051 to FEAT-057): data, layout and view state ----
+const GX_COLORS = { strategy: '#c792ea', markets: '#f27d9b', portfolio: '#e5c453', processes: '#6cc7a0', organisation: '#5aa9e6', data: '#4fd0d6', systems: '#a9a5ff' };
+const GX_TERMS = { influence: 'influence', realisation: 'realization', serving: 'serving', assignment: 'assignment', composition: 'composition', access: 'access', triggering: 'triggering', specialisation: 'specialization' };
+
+function gxBuild(src) {
+  const nodes = [], edges = [], by = {};
+  const add = (n) => { nodes.push(n); by[n.id] = n; };
+  const doms = src.domains.map(d => [d.id, d.short, GX_COLORS[d.id] || '#9da5b4', d.rel]);
+  src.domains.forEach((d, di) => {
+    const types = {}; d.types.forEach(t => { const a = t.split('|'); types[a[0]] = src.typeLabel(a[1]); });
+    d.nodes.map(n => { const a = n.split('|'); return { id: a[0], title: a[1], parent: a[2], target: a[3] === 't' }; })
+      .concat(src.added.filter(n => n.dom === d.id).map(n => ({ id: n.id, title: n.title, parent: n.parent, target: false })))
+      .forEach(n => add({ id: n.id, title: n.title, dom: d.id, di: di, type: types[n.id.slice(0, 2)] || 'Entity', kind: 'entity', layer: 'core', target: n.target, parent: src.moves[n.id] !== undefined ? src.moves[n.id] : n.parent }));
+  });
+  nodes.slice().forEach(n => { if (n.parent && n.parent !== '-' && by[n.parent]) edges.push({ f: n.id, r: doms[n.di][3], t: n.parent, conf: 1, target: n.target, layer: 'core', term: 'composition' }); });
+  src.links.forEach(l => { const a = l.split('|'); if (!by[a[0]] || !by[a[2]]) return; const ok = a[4] === 'c' || src.confirmed.indexOf(l) >= 0; edges.push({ f: a[0], r: a[1], t: a[2], conf: ok ? 0.91 : 0.62, target: a[3] === 't', layer: 'core', term: GX_TERMS[src.terms[a[1]]] || 'association' }); });
+  [['MEM-0139', 'Ledger team prefers gRPC', 'prefers', 'AP-0021'], ['MEM-0151', 'Settlement batch fails when FX rates are stale', 'fails when', 'PS-0041']].forEach(m => { if (!by[m[3]]) return; add({ id: m[0], title: m[1], dom: 'working', di: by[m[3]].di, type: 'Working item', kind: 'working', layer: 'working' }); edges.push({ f: m[0], r: m[2], t: m[3], conf: 0.7, layer: 'working', term: 'working' }); });
+  let nn = 101;
+  Object.keys(src.notes).forEach(k => { if (!by[k]) return; src.notes[k].forEach(v => { const p = v.split('|')[0], id = 'NOTE-' + (nn++); add({ id: id, title: p.split('/').pop(), dom: by[k].dom, di: by[k].di, type: 'Note', kind: 'note', layer: 'core', path: p }); edges.push({ f: id, r: 'DESCRIBES', t: k, conf: 1, layer: 'core', term: 'engine' }); }); });
+  let sn = 201;
+  Object.keys(src.sources).forEach(k => { if (!by[k]) return; src.sources[k].forEach(v => { const p = v.split('|')[0], id = 'SRC-' + (sn++); add({ id: id, title: p, dom: by[k].dom, di: by[k].di, type: 'Source', kind: 'source', layer: 'core', path: p }); edges.push({ f: k, r: 'HAS_SOURCE', t: id, conf: 1, layer: 'core', term: 'engine' }); }); });
+  edges.forEach((e, i) => { e.i = i; });
+  return { doms: doms, nodes: nodes, edges: edges, by: by, p3: gxLayout(nodes, edges, by, 3, doms), p2: gxLayout(nodes, edges, by, 2, doms) };
+}
+
+function gxLayout(nodes, edges, by, dim, doms) {
+  const P = {}, N = doms.length, A = doms.map((d, i) => {
+    if (dim === 2) { const a = i / N * Math.PI * 2; return [Math.cos(a) * 250, Math.sin(a) * 250, 0]; }
+    const y = 1 - (i + 0.5) * 2 / N, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r * 220, y * 220, Math.sin(a) * r * 220];
+  });
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  nodes.forEach(n => { const a = A[n.di]; P[n.id] = [a[0] + rnd() * 90, a[1] + rnd() * 90, dim === 3 ? a[2] + rnd() * 90 : 0]; });
+  for (let it = 0; it < 260; it++) {
+    const cool = 1 - it / 280, F = {};
+    nodes.forEach(n => { const p = P[n.id], a = A[n.di]; F[n.id] = [(a[0] - p[0]) * 0.03 - p[0] * 0.004, (a[1] - p[1]) * 0.03 - p[1] * 0.004, (a[2] - p[2]) * 0.03 - p[2] * 0.004]; });
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = P[nodes[i].id], b = P[nodes[j].id], dx = a[0]-b[0], dy = a[1]-b[1], dz = a[2]-b[2], d2 = Math.max(dx*dx+dy*dy+dz*dz, 60), k = 420 / d2;
+      const fa = F[nodes[i].id], fb = F[nodes[j].id]; fa[0]+=dx*k; fa[1]+=dy*k; fa[2]+=dz*k; fb[0]-=dx*k; fb[1]-=dy*k; fb[2]-=dz*k;
+    }
+    edges.forEach(e => { const a = P[e.f], b = P[e.t], dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2], d = Math.sqrt(dx*dx+dy*dy+dz*dz) || 1, rest = (e.term === 'engine' || e.term === 'working') ? 45 : (e.term === 'composition' ? 70 : 150), k = (d - rest) / d * (e.term === 'composition' ? 0.06 : 0.015);
+      F[e.f][0]+=dx*k; F[e.f][1]+=dy*k; F[e.f][2]+=dz*k; F[e.t][0]-=dx*k; F[e.t][1]-=dy*k; F[e.t][2]-=dz*k; });
+    nodes.forEach(n => { const p = P[n.id], f = F[n.id]; for (let c = 0; c < dim; c++) p[c] += Math.max(-14, Math.min(14, f[c])) * cool; });
+  }
+  const rs = nodes.map(n => Math.hypot(P[n.id][0], P[n.id][1], P[n.id][2])).sort((a, b) => a - b);
+  const sc = 300 / (rs[Math.floor(rs.length * 0.95)] || 300);
+  nodes.forEach(n => { const p = P[n.id]; p[0] *= sc; p[1] *= sc; p[2] *= sc; });
+  return P;
+}
+
+
+const GX_DEFAULTS = { sel: 'AP-0021', scope: 'all', depth: 2, mode: 'force', yaw: 0.55, pitch: -0.28, zoom: 1, panX: 0, panY: 0, off: {}, termOff: {}, typeOff: {}, typesOpen: false, show: { target: false, working: true, notes: false, sources: false, orphans: true }, minConf: 0.4, asOf: 'today', colorBy: 'domain', labels: 'auto', spread: 1, query: '', filtersOpen: true, hover: '', pathTo: '', picking: false, impact: false, hist: [], msg: '', saving: false, orbit: false, W: 760, H: 640 };
+
+class GraphExplorer {
+  constructor(host) {
+    this.host = host;
+    this.stageRef = (el) => { this.stage = el; };
+    this.measure = () => { const el = this.stage; if (el && el.clientWidth && el.clientHeight && (el.clientWidth !== this.state.W || el.clientHeight !== this.state.H)) this.setState({ W: el.clientWidth, H: el.clientHeight }); };
+  }
+  get state() { return Object.assign({}, GX_DEFAULTS, this.host.state.gx); }
+  setState(patch) { this.host.setState({ gx: Object.assign({}, this.state, patch) }); }
+  data(src) {
+    const key = JSON.stringify([src.added, src.moves, src.confirmed]);
+    if (key !== this.key) { this.key = key; this.cache = gxBuild(src); }
+    return this.cache;
+  }
+  stop() { clearInterval(this.spin); }
+
+  vals(data, host) {
+    const s = this.state, G = data, DOMS = data.doms, by = G.by, set = (o) => this.setState(o);
+    const FONT = "'IBM Plex Mono',ui-monospace,monospace";
+    const chip = (on) => 'border:1px solid ' + (on ? 'var(--cai-hl,#e8934a)' : '#4a4a4a') + ';border-radius:999px;padding:2px 8px;font-size:11px;background:' + (on ? '#3a2a1c' : '#2d2d2d') + ';color:' + (on ? '#f0a867' : '#b4b4b4');
+    const seg = (on) => 'border:0;border-radius:4px;padding:3px 9px;font-size:12px;background:' + (on ? '#3a2a1c' : 'transparent') + ';color:' + (on ? '#f0a867' : '#b4b4b4');
+    const opts = (list, cur, key, sty) => list.map(o => ({ label: o[1], on: cur === o[0], style: sty(cur === o[0]), pick: () => set({ [key]: o[0] }) }));
+
+    const nodeOk = (n) => !(n.kind === 'working' ? !s.show.working : s.off[n.dom]) && !(n.target && !s.show.target) && !(n.kind === 'entity' && s.typeOff[n.type]) && !(n.kind === 'note' && !s.show.notes) && !(n.kind === 'source' && !s.show.sources);
+    const edgeOk = (e) => nodeOk(by[e.f]) && nodeOk(by[e.t]) && !(e.target && !s.show.target) && e.conf >= s.minConf - 0.001 && !s.termOff[e.term] && !(s.asOf !== 'today' && (e.layer === 'working' || e.conf < 0.9));
+    let vis = G.edges.filter(edgeOk);
+    const deg = {}; vis.forEach(e => { deg[e.f] = (deg[e.f] || 0) + 1; deg[e.t] = (deg[e.t] || 0) + 1; });
+    let shown = G.nodes.filter(n => nodeOk(n) && (s.show.orphans || deg[n.id]));
+    const sel = s.sel && by[s.sel] ? by[s.sel] : null;
+    if (s.scope === 'local' && sel) {
+      const seen = { [sel.id]: 1 }; let fr = [sel.id];
+      for (let d = 0; d < s.depth; d++) { const nx = []; fr.forEach(x => vis.forEach(e => { const y = e.f === x ? e.t : (e.t === x ? e.f : null); if (y && !seen[y]) { seen[y] = 1; nx.push(y); } })); fr = nx; }
+      shown = shown.filter(n => seen[n.id]);
+    }
+    const isShown = {}; shown.forEach(n => { isShown[n.id] = 1; });
+    vis = vis.filter(e => isShown[e.f] && isShown[e.t]);
+
+    // highlight set: path, impact, or neighborhood of hovered / selected
+    let hiN = null, hiE = {}, bannerTitle = '', bannerLines = [];
+    if (s.pathTo && sel && by[s.pathTo]) {
+      const prev = { [sel.id]: null }; let q = [sel.id];
+      while (q.length && prev[s.pathTo] === undefined) { const nx = []; q.forEach(x => vis.forEach(e => { if (e.layer !== 'core') return; const y = e.f === x ? e.t : (e.t === x ? e.f : null); if (y && prev[y] === undefined) { prev[y] = { from: x, e: e }; nx.push(y); } })); q = nx; }
+      if (prev[s.pathTo] !== undefined) { hiN = { [sel.id]: 1 }; let c = s.pathTo; while (prev[c]) { const e = prev[c].e; hiN[c] = 1; hiE[e.i] = 1; bannerLines.unshift({ text: by[e.f].title + '  —' + e.r + '→  ' + by[e.t].title }); c = prev[c].from; } bannerTitle = 'Shortest path · ' + bannerLines.length + ' hops'; }
+      else bannerTitle = 'No path matches the current filters';
+    } else if (s.impact && sel) {
+      hiN = { [sel.id]: 1 }; let q = [sel.id]; const found = [];
+      while (q.length) { const x = q.shift(); vis.forEach(e => { const bears = ['realization','serving','access','composition'].indexOf(e.term) >= 0; if (bears && e.t === x) { hiE[e.i] = 1; if (!hiN[e.f]) { hiN[e.f] = 1; q.push(e.f); found.push(by[e.f]); } } }); }
+      bannerTitle = 'Impact of ' + sel.title + ' · ' + found.length + ' affected';
+      bannerLines = found.slice(0, 5).map(n => ({ text: n.id + '  ' + n.title })); if (found.length > 5) bannerLines.push({ text: 'and ' + (found.length - 5) + ' more' });
+    } else if (s.picking && sel) { bannerTitle = 'Click a second node to find the path from ' + sel.title; }
+    const focus = (s.hover && isShown[s.hover]) ? s.hover : (sel && isShown[sel.id] ? sel.id : '');
+    if (!hiN && focus && !s.picking) { hiN = { [focus]: 1 }; vis.forEach(e => { if (e.f === focus || e.t === focus) { hiN[e.f] = 1; hiN[e.t] = 1; hiE[e.i] = 1; } }); }
+
+    // projection
+    const flat = s.mode === '2d';
+    const pos = {};
+    const LY = DOMS.map((d, i) => (i - (DOMS.length - 1) / 2) * 100);
+    shown.forEach(n => { const p = (flat ? G.p2 : G.p3)[n.id]; pos[n.id] = s.mode === 'layers' ? [p[0] * 0.95, LY[n.di] + (n.kind === 'entity' ? 0 : -28), p[2] * 0.95] : p; });
+    const yaw = flat ? 0 : s.yaw, pitch = flat ? 0 : s.pitch;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rail = s.filtersOpen ? 244 : 0;
+    const local = s.scope === 'local' && sel;
+    let center = [0, 0, 0], k = Math.max(0.35, Math.min((s.W - rail) / 640, s.H / (s.mode === 'layers' ? 770 : 660))) * s.zoom;
+    if (local && shown.length) {
+      center = [0, 1, 2].map(c => { const v = shown.map(n => pos[n.id][c]); return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2; });
+      const R = Math.max(90, Math.max.apply(null, shown.map(n => Math.hypot(pos[n.id][0] - center[0], pos[n.id][1] - center[1], pos[n.id][2] - center[2]))));
+      k = Math.max(0.35, Math.min(2, Math.min(s.W - rail, s.H) / (2.1 * R))) * s.zoom;
+    }
+    const cx0 = rail + (s.W - rail) / 2 + s.panX, cy0 = s.H / 2 + s.panY;
+    const proj = (p) => {
+      const x = (p[0] - center[0]) * s.spread, y = (p[1] - center[1]) * (s.mode === 'layers' ? 1 : s.spread), z = (p[2] - center[2]) * s.spread;
+      const x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+      const f = flat ? 1 : 1100 / (1100 + z2);
+      return { x: cx0 + x1 * f * k, y: cy0 + y2 * f * k, f: f, z: z2 };
+    };
+    const S = {}; shown.forEach(n => { S[n.id] = proj(pos[n.id]); });
+    const depthA = (z) => flat ? 1 : Math.max(0.45, Math.min(1, 0.78 - z / 900));
+
+    const line = (a, b, color, w, dash, op, zi) => { const dx = b.x - a.x, dy = b.y - a.y; return 'position:absolute;pointer-events:none;left:' + a.x.toFixed(1) + 'px;top:' + a.y.toFixed(1) + 'px;width:' + Math.sqrt(dx*dx+dy*dy).toFixed(1) + 'px;height:0;border-top:' + w + 'px ' + dash + ' ' + color + ';transform-origin:0 0;transform:rotate(' + Math.atan2(dy, dx).toFixed(4) + 'rad);opacity:' + op.toFixed(2) + ';z-index:' + zi; };
+    const edges = vis.map(e => { const a = S[e.f], b = S[e.t], hi = !!hiE[e.i]; const col = hi ? 'var(--cai-hl,#e8934a)' : (e.target ? '#c8c8c8' : '#7d7d85'); const op = hi ? 0.95 : (hiN ? 0.16 : 0.55) * depthA((a.z + b.z) / 2);
+      return { style: line(a, b, col, hi ? 2 : 1, (e.target || e.conf < 0.7 || e.layer === 'working') ? 'dashed' : 'solid', op, hi ? 900 : 1), arrow: hi,
+        arrowStyle: 'position:absolute;left:62%;top:-5px;width:0;height:0;border-left:8px solid var(--cai-hl,#e8934a);border-top:4px solid transparent;border-bottom:4px solid transparent' }; });
+    const edgeLabels = vis.filter(e => hiE[e.i]).slice(0, 9).map(e => { const a = S[e.f], b = S[e.t]; return { text: e.r, style: 'position:absolute;pointer-events:none;z-index:950;left:' + ((a.x + b.x) / 2).toFixed(0) + 'px;top:' + ((a.y + b.y) / 2).toFixed(0) + 'px;transform:translate(-50%,-50%);font-size:9px;color:#f0a867;background:rgba(30,30,30,.82);padding:0 4px;border-radius:3px;white-space:nowrap' }; });
+
+    let planes = [], planeLabels = [];
+    if (s.mode === 'layers') DOMS.forEach((d, i) => {
+      if (!shown.some(n => n.di === i)) return;
+      const c = [[-300, LY[i], -300], [300, LY[i], -300], [300, LY[i], 300], [-300, LY[i], 300]].map(proj);
+      [0, 1, 2, 3].forEach(j => planes.push({ style: line(c[j], c[(j + 1) % 4], d[2], 1, 'solid', 0.2, 0) }));
+      const left = c.reduce((m, p) => p.x < m.x ? p : m, c[0]);
+      planeLabels.push({ text: d[1], style: 'position:absolute;pointer-events:none;z-index:2;left:' + Math.max(rail + 6, left.x - 4).toFixed(0) + 'px;top:' + left.y.toFixed(0) + 'px;transform:translateY(-50%);font-size:11px;font-weight:600;color:' + d[2] });
+    });
+
+    const domColor = (n) => n.kind === 'working' ? '#b4b4b4' : DOMS[n.di][2];
+    const colorOf = (n) => {
+      if (s.colorBy === 'state') return n.layer === 'working' ? '#b4b4b4' : (n.target ? '#e5c453' : '#5aa9e6');
+      if (s.colorBy === 'confidence') { const low = vis.some(e => (e.f === n.id || e.t === n.id) && e.conf < 0.7); return low ? '#e5c453' : '#5aa9e6'; }
+      return domColor(n);
+    };
+    const nodes = shown.map(n => {
+      const p = S[n.id], isSel = sel && sel.id === n.id, hi = !hiN || hiN[n.id];
+      const base = n.kind === 'entity' ? 11 + Math.min(deg[n.id] || 0, 7) * 2.1 : 9;
+      const d = Math.max(6, base * p.f * Math.sqrt(k) * 1.05), box = Math.max(d, 20);
+      const col = colorOf(n), op = (hi ? 1 : 0.22) * depthA(p.z), zi = Math.round(1200 - p.z / 2 + (hi && hiN ? 300 : 0));
+      const ring = isSel ? '0 0 0 3px #1e1e1e,0 0 0 5px var(--cai-hl,#e8934a),0 0 22px 6px color-mix(in srgb,var(--cai-hl,#e8934a) 45%,transparent)' : (hi && hiN ? '0 0 12px 1px ' + col + '66' : 'none');
+      const dot = n.kind === 'entity' ? d : d * 0.9;
+      const showLabel = s.labels === 'all' || (s.labels === 'auto' && (isSel || s.hover === n.id || (hiN && hiN[n.id]) || (!hiN && (deg[n.id] || 0) >= 5)));
+      return { title: n.title, aria: n.id + ' ' + n.title + ', ' + n.type, showLabel: showLabel,
+        style: 'position:absolute;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;left:' + (p.x - box / 2).toFixed(1) + 'px;top:' + (p.y - box / 2).toFixed(1) + 'px;width:' + box.toFixed(1) + 'px;height:' + box.toFixed(1) + 'px;border-radius:50%;z-index:' + zi + ';opacity:' + op.toFixed(2),
+        dotStyle: 'display:block;flex:none;box-sizing:border-box;width:' + dot.toFixed(1) + 'px;height:' + dot.toFixed(1) + 'px;border-radius:' + (n.kind === 'entity' ? '50%' : '2px') + (n.kind === 'source' ? ';transform:rotate(45deg)' : '') + (n.target ? ';background:#1b1b1d;border:2px dashed ' + col : ';background:' + col) + ';box-shadow:' + ring,
+        labelStyle: 'position:absolute;pointer-events:none;left:' + p.x.toFixed(0) + 'px;top:' + (p.y + box / 2 + 3).toFixed(0) + 'px;transform:translateX(-50%);white-space:nowrap;font-size:' + (isSel ? 12 : 11) + 'px;font-weight:' + (isSel ? 600 : 400) + ';color:' + (isSel ? '#ffffff' : '#c8c8c8') + ';text-shadow:0 0 3px #1e1e1e,0 0 6px #1e1e1e;z-index:' + (zi + 1) + ';opacity:' + (hi ? 1 : 0.35),
+        pick: () => {
+          if (this.dragged) return;
+          if (s.picking && sel && n.id !== sel.id) return set({ pathTo: n.id, picking: false, hover: '' });
+          set({ sel: n.id, pathTo: '', impact: false, msg: '', panX: 0, panY: 0, hist: sel && sel.id !== n.id ? s.hist.concat([sel.id]) : s.hist });
+        },
+        over: () => set({ hover: n.id }), out: () => set({ hover: '' }) };
+    });
+
+    const hov = s.hover && isShown[s.hover] ? by[s.hover] : null;
+    const tipStyle = hov ? 'position:absolute;pointer-events:none;z-index:2500;left:' + Math.min(s.W - 220, S[hov.id].x + 16).toFixed(0) + 'px;top:' + Math.max(8, S[hov.id].y - 62).toFixed(0) + 'px;width:200px;background:#252526;border:1px solid #4a4a4a;border-radius:6px;padding:6px 8px' : '';
+
+    let groups = [], noteRows = [], srcRows = [], props = [], edgeCount = 0, selV = {};
+    if (sel) {
+      const mine = G.edges.filter(e => (e.f === sel.id || e.t === sel.id) && edgeOk(e) && e.term !== 'engine');
+      edgeCount = mine.length;
+      const g = {};
+      mine.forEach(e => { const out = e.f === sel.id, o = by[out ? e.t : e.f]; const key = (out ? 'OUT  ' : 'IN   ') + e.r; (g[key] = g[key] || []).push({ title: o.title, sub: o.id + ' · ' + o.type, dot: 'flex:none;width:9px;height:9px;border-radius:50%;background:' + domColor(o),
+        badge: e.layer === 'working' ? 'working' : (e.target ? 'target ' : '') + e.conf.toFixed(2),
+        badgeStyle: 'flex:none;font-size:11px;padding:1px 7px;border-radius:999px;' + (e.conf < 0.7 ? 'background:#4a3a1c;color:#f3c46b' : (e.layer === 'working' ? 'border:1px dashed #6a6a6a;color:#b4b4b4' : 'background:#1f3326;color:#a9e3b8')),
+        pick: () => set({ sel: o.id, hist: s.hist.concat([sel.id]), pathTo: '', impact: false, msg: '', hover: '' }), over: () => set({ hover: o.id }), out: () => set({ hover: '' }) }); });
+      groups = Object.keys(g).map(key => ({ label: key, rows: g[key] }));
+      const notes = G.edges.filter(e => e.r === 'DESCRIBES' && e.t === sel.id).map(e => by[e.f].path);
+      const srcs = G.edges.filter(e => e.r === 'HAS_SOURCE' && e.f === sel.id).map(e => by[e.t].path);
+      noteRows = (sel.kind === 'note' ? [sel.path] : (notes.length ? notes : ['No note linked'])).map(t => ({ text: t }));
+      srcRows = (sel.kind === 'source' ? [sel.path] : (srcs.length ? srcs : ['No source linked'])).map(t => ({ text: t }));
+      props = [['Type', sel.type], ['Layer', sel.layer], ['State', sel.target ? 'target' : 'baseline'], ['Status', sel.layer === 'working' ? 'draft' : 'active'], ['Evidence', notes[0] || srcs[0] || 'none recorded']].map(a => ({ k: a[0], v: a[1] }));
+      selV = { id: sel.id, title: sel.title, meta: sel.type + ' · ' + (sel.kind === 'working' ? 'working layer' : DOMS[sel.di][1]), dot: 'width:9px;height:9px;border-radius:50%;background:' + domColor(sel) };
+    }
+    const abtn = (on) => 'border:1px solid ' + (on ? 'var(--cai-hl,#e8934a)' : '#4a4a4a') + ';background:' + (on ? '#3a2a1c' : '#2d2d2d') + ';color:#d4d4d4;border-radius:5px;padding:3px 9px;font-size:12px';
+    const actions = !sel ? [] : [
+      { label: 'Focus neighborhood', style: abtn(s.scope === 'local'), pick: () => set({ scope: s.scope === 'local' ? 'all' : 'local', panX: 0, panY: 0, zoom: 1 }) },
+      { label: 'Path to…', style: abtn(s.picking || !!s.pathTo), pick: () => set({ picking: true, pathTo: '', impact: false }) },
+      { label: 'Impact', style: abtn(s.impact), pick: () => set({ impact: !s.impact, pathTo: '', picking: false }) },
+      { label: 'Open note', style: abtn(false), pick: () => { if (noteRows[0].text === 'No note linked') return set({ msg: 'No note linked to this node' }); host.openNote(noteRows[0].text); } },
+      { label: 'Copy ID', style: abtn(false), pick: () => { try { navigator.clipboard.writeText(sel.id).catch(() => {}); } catch (e) {} set({ msg: 'Copied ' + sel.id }); } }
+    ];
+
+    const q = s.query.trim().toLowerCase();
+    const hits = q ? G.nodes.filter(n => (n.id + ' ' + n.title).toLowerCase().indexOf(q) >= 0).slice(0, 5).map(n => ({ label: n.title + ' · ' + n.id, pick: () => set({ sel: n.id, query: '', pathTo: '', impact: false, off: Object.assign({}, s.off, { [n.dom]: false }), show: Object.assign({}, s.show, n.kind === 'note' ? { notes: true } : {}, n.kind === 'source' ? { sources: true } : {}, n.target ? { target: true } : {}) }) })) : [];
+    const domOpts = DOMS.map(d => ({ label: d[1], count: G.nodes.filter(n => n.dom === d[0] && n.kind === 'entity').length, on: !s.off[d[0]], dot: 'width:9px;height:9px;border-radius:50%;box-sizing:border-box;border:2px solid ' + d[2] + ';background:' + (s.off[d[0]] ? 'transparent' : d[2]),
+      style: 'display:flex;gap:8px;align-items:center;width:100%;background:none;border:0;border-radius:4px;padding:2px 4px;font-size:12px;color:' + (s.off[d[0]] ? '#8a8a8a' : '#d4d4d4'),
+      pick: () => set({ off: Object.assign({}, s.off, { [d[0]]: !s.off[d[0]] }) }) }));
+    const showOpts = [['target','Target state'],['working','Working layer'],['notes','Notes'],['sources','Sources'],['orphans','Orphans']].map(o => ({ label: o[1], on: s.show[o[0]], style: chip(s.show[o[0]]), pick: () => set({ show: Object.assign({}, s.show, { [o[0]]: !s.show[o[0]] }) }) }));
+    const termOpts = ['composition','realization','serving','access','assignment','influence'].map(t => ({ label: t, on: !s.termOff[t], style: chip(!s.termOff[t]), pick: () => set({ termOff: Object.assign({}, s.termOff, { [t]: !s.termOff[t] }) }) }));
+
+    const domsOn = DOMS.filter(d => !s.off[d[0]]).map(d => d[0]);
+    const typeName = (t) => t.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+    const entities = G.nodes.filter(n => n.kind === 'entity' && domsOn.indexOf(n.dom) >= 0);
+    const typesOn = entities.some(n => s.typeOff[n.type]) ? entities.filter(n => !s.typeOff[n.type]).map(n => typeName(n.type)).filter((t, i, a) => a.indexOf(t) === i) : [];
+    const relsOn = Object.keys(s.termOff).some(t => s.termOff[t]) ? G.edges.filter(e => e.layer === 'core' && e.term !== 'engine' && !s.termOff[e.term]).map(e => e.r).filter((r, i, a) => a.indexOf(r) === i) : [];
+    const yaml = '+ title: Explorer draft\n+ origin: user\n+ layout: graph\n+ scope:\n+   domains: [' + domsOn.join(', ') + ']\n+   types: [' + typesOn.join(', ') + ']\n+   relations: [' + relsOn.join(', ') + ']\n+   depth: ' + (s.scope === 'local' ? s.depth : 1) + '\n+   state: ' + (s.show.target ? 'both' : 'baseline') + '\n+   layer: ' + (s.show.working ? 'core+working' : 'core');
+
+    return {
+      scopeOpts: opts([['all','Whole graph'],['local','Local']], s.scope, 'scope', seg),
+      layoutOpts: [['force','3D force'],['layers','Domain layers'],['2d','2D']].map(o => ({ label: o[1], on: s.mode === o[0], style: seg(s.mode === o[0]), pick: () => set({ mode: o[0], panX: 0, panY: 0, zoom: 1 }) })),
+      isLocal: s.scope === 'local', depth: s.depth, setDepth: (e) => set({ depth: +e.target.value }),
+      stageRef: this.stageRef,
+      stageStyle: 'flex:1;min-width:0;position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:' + (s.picking ? 'crosshair' : 'grab') + ';background:#1b1b1d;isolation:isolate',
+      onDown: (ev) => {
+        if (ev.target.closest && ev.target.closest('[data-ui]')) return;
+        const x0 = ev.clientX, y0 = ev.clientY, a = { yaw: this.state.yaw, pitch: this.state.pitch, panX: this.state.panX, panY: this.state.panY }, pan = ev.shiftKey || this.state.mode === '2d';
+        this.dragged = false;
+        const move = (m) => { const dx = m.clientX - x0, dy = m.clientY - y0; if (Math.abs(dx) + Math.abs(dy) > 5) this.dragged = true; if (!this.dragged) return;
+          this.setState(pan ? { panX: a.panX + dx, panY: a.panY + dy } : { yaw: a.yaw - dx * 0.006, pitch: Math.max(-1.3, Math.min(1.3, a.pitch - dy * 0.006)) }); };
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setTimeout(() => { this.dragged = false; }, 0); };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      },
+      onWheel: (ev) => set({ zoom: Math.max(0.4, Math.min(3, this.state.zoom * (ev.deltaY > 0 ? 0.92 : 1.08))) }),
+      planes: planes, planeLabels: planeLabels, edges: edges, edgeLabels: edgeLabels, nodes: nodes, empty: shown.length === 0,
+      hasTip: !!hov, tipStyle: tipStyle, tipId: hov ? hov.id : '', tipTitle: hov ? hov.title : '', tipMeta: hov ? hov.type + ' · ' + (deg[hov.id] || 0) + ' visible edges' : '',
+      hasBanner: !!bannerTitle, bannerTitle: bannerTitle, bannerLines: bannerLines,
+      bannerStyle: 'position:absolute;z-index:2400;right:10px;top:10px;max-width:' + Math.max(240, s.W - rail - 30) + 'px;min-width:240px;background:rgba(37,37,38,.95);border:1px solid var(--cai-hl,#e8934a);border-radius:8px;padding:8px 10px',
+      clearMode: () => set({ pathTo: '', impact: false, picking: false }),
+      camStyle: 'position:absolute;z-index:2400;bottom:10px;left:' + (rail + (s.W - rail) / 2) + 'px;transform:translateX(-50%);display:flex;gap:2px;background:#252526;border:1px solid #3c3c3c;border-radius:8px;padding:3px;white-space:nowrap',
+      countStyle: 'position:absolute;z-index:2300;right:10px;bottom:54px;font-size:11px;color:#9d9d9d;pointer-events:none',
+      counts: shown.length + ' nodes · ' + vis.length + ' edges · ' + (G.nodes.length - shown.length) + ' hidden',
+      back: () => { if (s.hist.length) set({ sel: s.hist[s.hist.length - 1], hist: s.hist.slice(0, -1), pathTo: '', impact: false }); },
+      rotL: () => set({ yaw: s.yaw + 0.3 }), rotR: () => set({ yaw: s.yaw - 0.3 }),
+      zoomIn: () => set({ zoom: Math.min(3, s.zoom * 1.2) }), zoomOut: () => set({ zoom: Math.max(0.4, s.zoom / 1.2) }),
+      fit: () => set({ zoom: 1, panX: 0, panY: 0 }),
+      orbiting: s.orbit, orbitStyle: 'height:30px;border:0;border-radius:5px;padding:0 8px;font-size:12px;background:' + (s.orbit ? '#3a2a1c' : 'transparent') + ';color:' + (s.orbit ? '#f0a867' : '#d4d4d4'),
+      toggleOrbit: () => { clearInterval(this.spin); if (!s.orbit) this.spin = setInterval(() => this.setState({ yaw: this.state.yaw + 0.012 }), 50); set({ orbit: !s.orbit }); },
+      filterWrap: 'position:absolute;z-index:2600;left:10px;top:10px;width:' + (s.filtersOpen ? 232 : 170) + 'px;max-height:calc(100% - 20px);display:flex;flex-direction:column;background:rgba(37,37,38,.96);border:1px solid #3c3c3c;border-radius:8px',
+      filtersOpen: s.filtersOpen, filtersGlyph: s.filtersOpen ? '−' : '+', toggleFilters: () => set({ filtersOpen: !s.filtersOpen }),
+      query: s.query, setQuery: (e) => set({ query: e.target.value }), hits: hits,
+      typesOpen: s.typesOpen, toggleTypes: () => set({ typesOpen: !s.typesOpen }),
+      typesSummary: (Object.keys(s.typeOff).filter(t => s.typeOff[t]).length ? Object.keys(s.typeOff).filter(t => s.typeOff[t]).length + ' hidden' : 'all') + (s.typesOpen ? ' −' : ' +'),
+      typeOpts: G.nodes.filter(n => n.kind === 'entity' && !s.off[n.dom]).map(n => n.type).filter((t, i, a) => a.indexOf(t) === i).map(t => ({ label: t, on: !s.typeOff[t], style: chip(!s.typeOff[t]), pick: () => set({ typeOff: Object.assign({}, s.typeOff, { [t]: !s.typeOff[t] }) }) })),
+      domOpts: domOpts, showOpts: showOpts, termOpts: termOpts,
+      minConf: s.minConf, minText: s.minConf.toFixed(2), setMin: (e) => set({ minConf: +e.target.value }),
+      asOfOpts: opts([['today','today'],['2026-06-30','2026-06-30']], s.asOf, 'asOf', chip),
+      colorOpts: opts([['domain','Domain'],['state','State'],['confidence','Low confidence']], s.colorBy, 'colorBy', chip),
+      labelOpts: opts([['auto','Auto'],['all','All'],['off','Off']], s.labels, 'labels', chip),
+      spread: s.spread, setSpread: (e) => set({ spread: +e.target.value }),
+      reset: () => set({ off: {}, termOff: {}, typeOff: {}, minConf: 0.4, asOf: 'today', scope: 'all' }),
+      hasSel: !!sel, sel: selV, closeSel: () => set({ sel: '', scope: 'all', pathTo: '', impact: false, picking: false }),
+      actions: actions, hasMsg: !!s.msg, msg: s.msg, props: props, edgeCount: edgeCount, groups: groups, noEdges: !!sel && edgeCount === 0, noteRows: noteRows, srcRows: srcRows,
+      saving: s.saving, yaml: yaml, openSave: () => set({ saving: true }), closeSave: () => set({ saving: false }), confirmSave: () => set({ saving: false, msg: 'Mock: would write model/viewpoints/explorer-draft.yaml' })
+    };
+  }
+}
+
 class Component extends DCLogic {
   constructor(props) {
     super(props);
+    this.gx = new GraphExplorer(this);
     this.state = {
       mode: 'cai',
       tabs: [
@@ -2261,12 +2604,16 @@ class Component extends DCLogic {
       hlOpen: {},
       hlAuto: 'notify',
       fmSel: '', fmFixed: [],
-      gxNode: 'AP-0021', gxDom: 'all', gxRel: 'all', gxType: 'all', gxMin: 0.4, gxWorking: false, gxAsOf: 'today', gxPathTo: '', gxMsg: '', gxConfirmed: [],
+      gx: {}, gxConfirmed: [],
       cnSynced: {}, cnSkipOpen: '', cnMsg: '', cnLinkNode: '',
       wsActive: 'payments-platform', wsArchived: [], wsWiped: [], wsWipe: '', wsWipeName: '', wsWizard: false, wsStep: 0, wsName: '', wsMsg: '',
       autPend: {}, autSaved: {}, hlColorSaved: 'theme', hlDraft: 'theme', setMsg: '', covYamlMsg: '',
     };
   }
+
+  componentDidMount() { window.addEventListener('resize', this.gx.measure); this.gx.measure(); }
+  componentDidUpdate() { this.gx.measure(); }
+  componentWillUnmount() { window.removeEventListener('resize', this.gx.measure); this.gx.stop(); }
 
   renderVals() {
     const s = this.state;
@@ -2803,7 +3150,7 @@ class Component extends DCLogic {
       review: { title: 'Review queue', icon: 'review', desc: '' },
       notifications: { title: 'Notifications', icon: 'notifications', desc: '' },
       working: { title: 'Working memory', icon: 'working', desc: '' },
-      graph: { title: 'Graph explorer', icon: 'graph', desc: 'Search and traverse the graph. Pick a node, follow edges, and switch between as-of dates.' },
+      graph: { title: 'Graph explorer', icon: 'graph', desc: 'The graph in 3D. Filter it, pick a node to read its details, and follow its edges.' },
       coverage: { title: 'Completeness', icon: 'coverage', desc: 'How well the model meets the expectations declared in your vault.' },
       front: { title: 'Front matter', icon: 'front', desc: 'Find and fix notes whose front matter is missing or invalid, in bulk.' },
       sources: { title: 'Connectors', icon: 'sources', desc: 'Per connector status, last sync, skipped items, source link integrity and the vault root.' },
@@ -3860,7 +4207,7 @@ class Component extends DCLogic {
       const exists = this.state.tabs.some(t => t.id === 'graph');
       const tabs = exists ? this.state.tabs : this.state.tabs.concat([{ id: 'graph', title: VIEWS.graph.title, kind: 'graph', icon: ICONS.graph }]);
       const msg = (id && !dmTitleOf[id]) ? ('No core node for ' + id + '. Showing AP-0021 Ledger Service.') : '';
-      this.setState({ tabs: tabs, active: 'graph', gxNode: node, gxPathTo: '', gxMsg: msg, gxDom: 'all', gxRel: 'all', gxType: 'all' });
+      this.setState({ tabs: tabs, active: 'graph', gx: Object.assign({}, this.gx.state, { sel: node, scope: 'local', pathTo: '', impact: false, picking: false, msg: msg, off: {}, termOff: {}, typeOff: {}, panX: 0, panY: 0, zoom: 1 }) });
     };
     const openProblem = (text) => {
       const file = (String(text).match(/vault\/[^\s:,]+/) || [])[0] || '';
@@ -3980,43 +4327,10 @@ class Component extends DCLogic {
       apply: () => this.setState({ fmFixed: (s.fmFixed || []).concat([f.id]), fmSel: '' }),
       openNote: () => openTab('file:' + f.file, f.file.split('/').pop(), 'note', ICONS.file) }));
     const fmErrN = fmLeft.filter(f => f.level === 'error').length, fmWarnN = fmLeft.filter(f => f.level === 'warning').length;
-    const gxConf = { c: 0.91, p: 0.62 };
-    const gxEdgesAll = dmLinks.map(l => l.split('|')).filter(a => a[3] === 'b').map(a => ({ f: a[0], r: a[1], t: a[2], conf: ((s.gxConfirmed || []).indexOf(a.join('|')) >= 0 || a[4] === 'c') ? gxConf.c : gxConf.p, st: ((s.gxConfirmed || []).indexOf(a.join('|')) >= 0 || a[4] === 'c') ? 'confirmed' : 'proposed', key: a.join('|'), layer: 'core' }))
-      .concat(Object.keys(dmParent0).filter(id => dmParent0[id] && dmParent0[id] !== '-' && !dmTargetOf[id] && dmDomOf[id.slice(0, 2)]).map(id => ({ f: id, r: dmDomainById[dmDomOf[id.slice(0, 2)]].rel, t: dmParent0[id], conf: 1, st: 'confirmed', key: id + '|parent', layer: 'core' })))
-      .concat([{ f: 'MEM-0139', r: 'prefers', t: 'AP-0021', conf: 0.7, st: 'working', key: 'MEM-0139|w', layer: 'working' }, { f: 'MEM-0151', r: 'fails when', t: 'PS-0041', conf: 0.7, st: 'working', key: 'MEM-0151|w', layer: 'working' }]);
-    const gxTitle = (id) => dmTitleOf[id] || ({ 'MEM-0139': 'Ledger team prefers gRPC', 'MEM-0151': 'Settlement batch fails when FX rates are stale' })[id] || id;
-    const gxDomOf = (id) => id.indexOf('MEM-') === 0 ? 'working' : (dmDomOf[id.slice(0, 2)] || '');
-    const gxTypeOf = (id) => id.indexOf('MEM-') === 0 ? 'working item' : fmLabel(dmTypeName[id.slice(0, 2)] || '');
-    const gxAsOfOk = (e) => (s.gxAsOf || 'today') === 'today' ? !e.until : true;
-    const gxVisible = gxEdgesAll.filter(e => gxAsOfOk(e) && (e.layer === 'core' || s.gxWorking) && (e.layer === 'working' || e.conf >= (s.gxMin || 0.4)));
-    const gxSel = dmTitleOf[s.gxNode] ? s.gxNode : 'AP-0021';
-    const gxNear = gxVisible.filter(e => e.f === gxSel || e.t === gxSel).map(e => { const out = e.f === gxSel; return Object.assign({ out: out, o: out ? e.t : e.f }, e); });
-    const gxNb = gxNear.filter(e => ((s.gxDom || 'all') === 'all' || gxDomOf(e.o) === s.gxDom) && ((s.gxRel || 'all') === 'all' || e.r === s.gxRel) && ((s.gxType || 'all') === 'all' || gxTypeOf(e.o) === s.gxType));
-    const gxRows = gxNb.map(e => ({ dir: e.out ? 'out' : 'in', rel: e.r, other: e.o + ' ' + gxTitle(e.o), type: gxTypeOf(e.o) + (gxDomOf(e.o) ? '  ·  ' + gxDomOf(e.o) : ''), confText: e.layer === 'working' ? 'working' : e.conf.toFixed(2), st: e.st,
-      open: () => this.setState({ gxNode: dmTitleOf[e.o] ? e.o : s.gxNode, gxPathTo: '' }),
-      stStyle: 'font-size:11px;padding:1px 8px;border-radius:999px;' + (e.st === 'proposed' ? 'background:#4a3a1c;color:#f3c46b' : (e.st === 'working' ? 'background:#2d2d2d;color:#b4b4b4;border:1px dashed #6a6a6a' : 'background:#1f3326;color:#a9e3b8')) }));
-    const gxChip = (on) => 'border:1px solid ' + (on ? '#e8934a' : '#4a4a4a') + ';border-radius:999px;padding:3px 10px;font-size:12px;background:' + (on ? '#3a2a1c' : '#2d2d2d') + ';color:' + (on ? '#f0a867' : '#c8c8c8');
-    const gxNodeOpts = ['AP-0021', 'CA-0031', 'TM-0009', 'PC-0011'].filter(id => dmTitleOf[id]).map(id => ({ label: id + ' ' + dmTitleOf[id], style: gxChip(gxSel === id), pick: () => this.setState({ gxNode: id, gxPathTo: '', gxMsg: '' }) }));
-    const gxTypeNames = ['all'].concat(gxNear.map(e => gxTypeOf(e.o)).filter((t, i, a) => t && a.indexOf(t) === i));
-    const gxTypeOpts = gxTypeNames.map(t => ({ label: t === 'all' ? 'All types' : t, style: gxChip((s.gxType || 'all') === t), pick: () => this.setState({ gxType: t }) }));
-    const gxDomOpts = [{ id: 'all', short: 'All domains' }].concat(dmDomains).map(d => ({ label: d.short, style: gxChip((s.gxDom || 'all') === d.id), pick: () => this.setState({ gxDom: d.id }) }));
-    const gxRelNames = ['all'].concat(gxNear.map(e => e.r).filter((r, i, a) => a.indexOf(r) === i));
-    const gxRelOpts = gxRelNames.map(r => ({ label: r === 'all' ? 'All relations' : r, style: gxChip((s.gxRel || 'all') === r) + ";font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px", pick: () => this.setState({ gxRel: r }) }));
-    const gxSeg = (on) => segStyle(on) + ';flex:none;padding:4px 10px';
-    const gxMinOpts = [0.4, 0.7].map(v => ({ label: v === 0.4 ? 'from 0.4' : 'from 0.7', style: gxSeg((s.gxMin || 0.4) === v), pick: () => this.setState({ gxMin: v }) }));
-    const gxLayerOpts = [['core', false], ['core + working', true]].map(o => ({ label: o[0], style: gxSeg(!!s.gxWorking === o[1]), pick: () => this.setState({ gxWorking: o[1] }) }));
-    const gxAsOfOpts = [['today', 'today'], ['2026-06-30', 'as of 2026-06-30']].map(o => ({ label: o[1], style: gxSeg((s.gxAsOf || 'today') === o[0]), pick: () => this.setState({ gxAsOf: o[0] }) }));
     const gxNotesMap = { 'AP-0021': ['vault/systems/ledger-service.md|primary'], 'CA-0031': ['vault/portfolio/checkout/fraud-screening.md|primary'], 'TM-0009': ['vault/organisation/payments/digital-channels.md|primary'], 'PC-0011': ['vault/processes/order-to-cash/settlement-run.md|primary'] };
     const gxSrcMap = { 'AP-0021': ['confluence/PAY/architecture-v4|linked', 'jira/PAY-2144|pulled'], 'CA-0031': ['confluence/PAY/risk-overview|linked'], 'TM-0009': ['orgchart/digital-channels|pulled'], 'PC-0011': ['confluence/OPS/runbook-settlement|linked'] };
-    const gxNotes = (gxNotesMap[gxSel] || [{ path: 'no note linked', role: '' }]).map(x => { const a = (typeof x === 'string' ? x : x.path + '|' + (x.role || '')).split('|'); return { path: a[0], role: a[1] || '' }; });
-    const gxSrcs = (gxSrcMap[gxSel] || ['none linked|']).map(x => { const a = x.split('|'); return { loc: a[0], dir: a[1] || '' }; });
-    const gxPathOpts = ['OU-0002', 'GL-0004', 'DS-0003', 'AP-0017'].filter(id => id !== gxSel && dmTitleOf[id]).map(id => ({ label: id + ' ' + dmTitleOf[id], style: gxChip(s.gxPathTo === id), pick: () => this.setState({ gxPathTo: id }) }));
-    let gxPath = [];
-    if (s.gxPathTo) {
-      const core = gxVisible.filter(e => e.layer === 'core'); const prev = {}; prev[gxSel] = null; let q = [gxSel];
-      while (q.length && prev[s.gxPathTo] === undefined) { const nx = []; q.forEach(x => core.forEach(e => { const y = e.f === x ? e.t : (e.t === x ? e.f : null); if (y && prev[y] === undefined) { prev[y] = { from: x, e: e }; nx.push(y); } })); q = nx; }
-      if (prev[s.gxPathTo] !== undefined) { let c = s.gxPathTo; while (prev[c]) { gxPath.unshift({ text: prev[c].e.f + ' ' + prev[c].e.r + ' ' + prev[c].e.t }); c = prev[c].from; } }
-    }
+    const gxView = kind === 'graph' ? this.gx.vals(this.gx.data({ domains: dmDomains, links: dmLinks, terms: dmRelTerm, typeLabel: fmLabel, added: s.dmAdded || [], moves: s.dmMoves || {}, confirmed: s.gxConfirmed || [], notes: gxNotesMap, sources: gxSrcMap }), {
+      openNote: (path) => openTab('file:' + path, path.split('/').pop(), 'note', ICONS.file) }) : {};
     const cnDefs = [
       { id: 'vault', name: 'Vault (local file system)', cfg: 'connectors.vault.root: vault/  ·  inbox TO BE SORTED  ·  excluded .obsidian, attachments', mode: 'reads notes, on change', last: '5 seconds ago', status: 'ok', errors: 0, skipped: ['diagrams/payments-flow.png (needs text)', 'decks/q3-review.pptx (needs text)'], integrity: 'not applicable', canSync: true },
       { id: 'confluence', name: 'Confluence (links only)', cfg: 'spaces PAY, OPS, STRAT  ·  agents may search these spaces', mode: 'links only: no sync, no publish, nothing copied', last: 'not synced (by design)', status: 'ok', errors: 0, skipped: [], integrity: '41 page links, 1 gone', canSync: false },
@@ -4159,8 +4473,7 @@ class Component extends DCLogic {
       working, workingCount: workLeft.length, promoMode: s.promoMode,
       checks, modes, modeHint, noteTitle,
       fmTypes, fmRows, fmErrN, fmWarnN, fmClean: fmRows.length === 0,
-      gxSelName: gxSel + ' ' + gxTitle(gxSel), gxSelType: gxTypeOf(gxSel) + (gxDomOf(gxSel) ? '  ·  ' + gxDomOf(gxSel) : ''), gxRows, gxNone: gxRows.length === 0, gxNodeOpts, gxTypeOpts, gxDomOpts, gxRelOpts, gxMinOpts, gxLayerOpts, gxAsOfOpts, gxNotes, gxSrcs, gxPathOpts, gxPath, gxHasPath: gxPath.length > 0, gxNoPath: !!s.gxPathTo && gxPath.length === 0, gxMsg: s.gxMsg, gxHasMsg: !!s.gxMsg,
-      gxCopy: () => this.setState({ gxMsg: 'Copied ' + gxSel + ' to the clipboard.' }), gxOpenNote: () => { const path = (gxNotes[0] || {}).path; if (!path || path === 'no note linked') { this.setState({ gxMsg: 'This node has no note to open.' }); return; } openTab('file:' + path, path.split('/').pop(), 'note', ICONS.file); },
+      gx: gxView,
       cnRows, cnMsg: s.cnMsg, cnHasMsg: !!s.cnMsg, cnLinkNode: s.cnLinkNode || '', cnOnLink: (e) => this.setState({ cnLinkNode: e.target.value }), cnLinkGo,
       wsRows, wsMsg: s.wsMsg, wsHasMsg: !!s.wsMsg, wsWizard: !!s.wsWizard, wsNoWizard: !s.wsWizard,
       wsOpenWizard: () => this.setState({ wsWizard: true, wsStep: 0, wsMsg: '' }), wsCloseWizard: () => this.setState({ wsWizard: false, wsStep: 0 }),

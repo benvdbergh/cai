@@ -19,7 +19,7 @@ Folders that appear when they're first needed:
 |---|---|---|
 | `features/` | One spec per feature, with acceptance criteria ([format](workflows/define-feature.md)) | `FEAT-001`, criteria `AC-001.1` |
 | `decisions/` | Architecture decision records | `ADR-0001` |
-| `deviations/` | Known differences between blueprint and code that the team accepts for now | `DEV-001` |
+| `deviations/` | Known differences between blueprint and code that the team accepts for now | `DEV-nnn` |
 | `prototypes/` | UX prototypes or links to them, named after the feature | `FEAT-001-…` |
 
 ## Which document covers what

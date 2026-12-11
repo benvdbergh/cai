@@ -1,7 +1,7 @@
 ---
 id: FEAT-022
 title: Model proposal from existing content
-status: proposed
+status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-09
 docs: [01, 03, 04, 05, 06]
