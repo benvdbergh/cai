@@ -320,99 +320,97 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       }
     }
 
-    // C-5: the note and its entity are written in one transaction, with their vectors.
-    const domain = await store.graph.atomic(async () => {
-    // The entity a primary note defines: created when missing; its title and summary follow the note (03 · Front matter).
-    if (primary) {
-      const existing = await store.graph.getTypedNode(primary.id);
-      // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
-      if (!existing) {
-        // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
-        await store.graph.writeNode({
-          id: primary.id,
-          kind: "entity",
-          layer: "core",
-          type: primary.type.name,
-          state: "baseline",
-          title: parsed.title,
-          summary: parsed.summary,
-          confidence: 1,
-          status: "active",
-          evidence: [c.path],
-          created_by: WRITER,
-          created_at: now(),
-          last_modified: mtime,
-          ...(vector ? { embedding: vector } : {}),
-        });
-        report.entities_created.push(primary.id);
-        written.add(primary.id);
-      } else if (existing.kind !== "entity") {
-        find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
-        primary = undefined;
-      } else if (vector || existing.title !== parsed.title || (existing.summary ?? undefined) !== parsed.summary || !existing.evidence.includes(c.path)) {
-        await store.graph.replaceNode({
-          ...toInput(existing),
-          title: parsed.title,
-          summary: parsed.summary,
-          evidence: [...existing.evidence.filter((e) => e !== c.from), ...(existing.evidence.includes(c.path) ? [] : [c.path])],
-          last_modified: mtime,
-          ...(vector ? { embedding: vector } : {}),
-        });
-        written.add(primary.id);
-      }
-    }
-    return primary ? primary.type.domain : domainOfFile(model, vault.root, workspace, abs);
-    });
-
     const status = typeof fm?.status === "string" && STATUSES.has(fm.status) ? fm.status : "active";
-    const note: NodeInput = {
-      id,
-      kind: "note",
-      layer: "core",
-      domain,
-      title: parsed.title,
-      summary: parsed.summary,
-      status,
-      confidence: 1,
-      evidence: [c.path],
-      created_by: WRITER,
-      created_at: now(),
-      last_modified: mtime,
-      ...(vector ? { embedding: vector } : {}),
-      note: {
-        path: c.path,
-        content_hash: c.content_hash,
-        note_kind: typeof fm?.note_kind === "string" ? fm.note_kind : undefined,
-        front_matter: fm ?? undefined,
-      },
-    };
+    // C-5: the note and the entity it defines are written in one transaction, with their vectors.
     await store.graph.atomic(async () => {
-    if (previous) {
-      const stored = await store.graph.getTypedNode(previous.id);
-      const generic = await store.graph.getNode(previous.id);
-      // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
-      // An ignore mark lives only in generic props (01 · Items, batches and undo). A rewrite keeps that one key.
-      const ignored = ignoredMark(generic?.props);
-      await store.graph.replaceNode({
-        ...note,
-        ...(ignored ? { props: ignored } : {}),
-        created_at: stored?.created_at ?? undefined,
-        created_by: stored?.created_by ?? WRITER,
-        ...(stored
-          ? {
-              aliases: stored.aliases,
-              last_seen: stored.last_seen ?? undefined,
-              use_count: stored.use_count,
-              priority: stored.priority ?? undefined,
-            }
-          : {}),
-      });
-      if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
-        report.renamed.push({ from: c.from, to: c.path });
-        byPath.delete(c.from);
-      } else report.updated.push(c.path);
-    } else report.added.push(c.path);
-    if (!previous) await store.graph.writeNode(note);
+      // The entity a primary note defines: created when missing; its title and summary follow the note (03 · Front matter).
+      if (primary) {
+        const existing = await store.graph.getTypedNode(primary.id);
+        // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
+        if (!existing) {
+          // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
+          await store.graph.writeNode({
+            id: primary.id,
+            kind: "entity",
+            layer: "core",
+            type: primary.type.name,
+            state: "baseline",
+            title: parsed.title,
+            summary: parsed.summary,
+            confidence: 1,
+            status: "active",
+            evidence: [c.path],
+            created_by: WRITER,
+            created_at: now(),
+            last_modified: mtime,
+            ...(vector ? { embedding: vector } : {}),
+          });
+          report.entities_created.push(primary.id);
+          written.add(primary.id);
+        } else if (existing.kind !== "entity") {
+          find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
+          primary = undefined;
+        } else if (vector || existing.title !== parsed.title || (existing.summary ?? undefined) !== parsed.summary || !existing.evidence.includes(c.path)) {
+          await store.graph.replaceNode({
+            ...toInput(existing),
+            title: parsed.title,
+            summary: parsed.summary,
+            evidence: [...existing.evidence.filter((e) => e !== c.from), ...(existing.evidence.includes(c.path) ? [] : [c.path])],
+            last_modified: mtime,
+            ...(vector ? { embedding: vector } : {}),
+          });
+          written.add(primary.id);
+        }
+      }
+      const domain = primary ? primary.type.domain : domainOfFile(model, vault.root, workspace, abs);
+
+      const note: NodeInput = {
+        id,
+        kind: "note",
+        layer: "core",
+        domain,
+        title: parsed.title,
+        summary: parsed.summary,
+        status,
+        confidence: 1,
+        evidence: [c.path],
+        created_by: WRITER,
+        created_at: now(),
+        last_modified: mtime,
+        ...(vector ? { embedding: vector } : {}),
+        note: {
+          path: c.path,
+          content_hash: c.content_hash,
+          note_kind: typeof fm?.note_kind === "string" ? fm.note_kind : undefined,
+          front_matter: fm ?? undefined,
+        },
+      };
+      if (previous) {
+        const stored = await store.graph.getTypedNode(previous.id);
+        const generic = await store.graph.getNode(previous.id);
+        // Editing or renaming a note keeps what the graph learned about it: aliases, usage and priority (03 · Priority).
+        // An ignore mark lives only in generic props (01 · Items, batches and undo). A rewrite keeps that one key.
+        const ignored = ignoredMark(generic?.props);
+        await store.graph.replaceNode({
+          ...note,
+          ...(ignored ? { props: ignored } : {}),
+          created_at: stored?.created_at ?? undefined,
+          created_by: stored?.created_by ?? WRITER,
+          ...(stored
+            ? {
+                aliases: stored.aliases,
+                last_seen: stored.last_seen ?? undefined,
+                use_count: stored.use_count,
+                priority: stored.priority ?? undefined,
+              }
+            : {}),
+        });
+        if (c.kind === "renamed" && c.from !== undefined && c.from !== c.path) {
+          report.renamed.push({ from: c.from, to: c.path });
+          byPath.delete(c.from);
+        } else report.updated.push(c.path);
+      } else report.added.push(c.path);
+      if (!previous) await store.graph.writeNode(note);
     });
     written.add(id);
     byPath.set(c.path, { id, path: c.path, status });

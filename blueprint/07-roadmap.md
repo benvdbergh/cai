@@ -85,7 +85,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Applying a model change migrates the live database (FEAT-022)
 - [x] Extraction routing to core, working or review (FEAT-049, spec proposed; DEV-004 open)
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
-- [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, one transaction per note, batch Git calls async
+- [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
