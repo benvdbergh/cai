@@ -148,6 +148,28 @@ describe("Studio backend routes", () => {
     expect((await call(caid, "POST", "/graph/query", { name: "gap", params: { domain: 3 } })).status).toBe(400);
   }, 60_000);
 
+  it("explorer-graph (FEAT-051) over HTTP: core baseline by default, target on request, bad params refused, no MCP tool", async () => {
+    const caid = await start(workspace());
+    const platform = await create(caid, "Platform", "Cloud");
+    const app = await create(caid, "App", "Booking");
+    const next = await create(caid, "App", "New booking", "target");
+    expect((await call(caid, "PUT", `/nodes/${app}/edges`, { edges: [{ type: "RUNS_ON", to: platform, confidence: 1 }] })).status).toBe(200);
+    expect((await call(caid, "PUT", `/nodes/${next}/edges`, { edges: [{ type: "RUNS_ON", to: platform, confidence: 1, state: "target" }] })).status).toBe(200);
+
+    const nodesOf = (body: { rows: { element: string; id: string }[] }) => body.rows.filter((r) => r.element === "node").map((r) => r.id).sort();
+    const edgesOf = (body: { rows: { element: string; from: string; to: string }[] }) => body.rows.filter((r) => r.element === "edge").map((r) => [r.from, r.to]);
+    const today = await call(caid, "POST", "/graph/query", { name: "explorer-graph" }); // covers: AC-051.2
+    expect(today.status).toBe(200);
+    expect(nodesOf(today.body)).toEqual([app, platform].sort());
+    expect(edgesOf(today.body)).toEqual([[app, platform]]);
+    expect(today.body.truncated).toBeUndefined();
+    const withTarget = await call(caid, "POST", "/graph/query", { name: "explorer-graph", params: { include_target: true } });
+    expect(nodesOf(withTarget.body)).toEqual([app, next, platform].sort());
+    expect(edgesOf(withTarget.body)).toHaveLength(2);
+    expect((await call(caid, "POST", "/graph/query", { name: "explorer-graph", params: { as_of: "soon" } })).status).toBe(400);
+    expect(listTools().map((t) => t.name)).not.toContain("explorer-graph");
+  }, 60_000);
+
   // Refusal below the coverage target is covered by FEAT-030's own tests (AC-030.3); graduationPreview shares that check.
   it("AC-035.15: graduate previews the settings diff, writes only on dry_run false, and undoes", async () => {
     const dir = workspace();

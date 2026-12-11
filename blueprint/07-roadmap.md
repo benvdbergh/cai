@@ -110,7 +110,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [ ] Layouts and display (FEAT-054)
   - [ ] Path and impact (FEAT-056)
   - [ ] Save filters as a viewpoint (FEAT-057)
-  - [ ] Live graph read in caid (FEAT-051, G5)
+  - [ ] Live graph read in caid (FEAT-051, G5): engine read done as the `explorer-graph` named query; Studio wiring waits on the 3D canvas
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate

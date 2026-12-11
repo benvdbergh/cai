@@ -332,7 +332,7 @@ export const OPERATIONS: Operation[] = [
     path: "/graph/query",
     summary: "Run a read-only named query from the catalog (FEAT-004).",
     body: object({ name: { type: "string", minLength: 1 }, params: anyObject }, ["name"]),
-    response: object({ rows: list(anyObject), truncated: { ...bool, description: "True when the query had more than 500 rows; rows holds the first 500." } }, ["rows"]),
+    response: object({ rows: list(anyObject), truncated: { ...bool, description: "True when the query had more rows than its bound: 500 rows for most queries; explorer-graph keeps at most 5000 nodes and 20000 edges." } }, ["rows"]),
     readOnly: true,
   },
   {

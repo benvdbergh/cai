@@ -16,7 +16,7 @@ import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { gap, GapError, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { EXPLORER_QUERY, ExplorerError, explorerGraph, gap, GapError, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
 import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
@@ -607,6 +607,15 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
           return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
         } catch (e) {
           if (e instanceof GapError) throw new ApiError("bad-param", e.message);
+          throw e;
+        }
+      }
+      // FEAT-051: the Graph explorer's read, with its own bound instead of the row cap.
+      if (body.name === EXPLORER_QUERY) {
+        try {
+          return (await explorerGraph(store, parseExplorerRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as { rows: Record<string, unknown>[]; truncated?: true };
+        } catch (e) {
+          if (e instanceof ExplorerError) throw new ApiError("bad-param", e.message);
           throw e;
         }
       }
