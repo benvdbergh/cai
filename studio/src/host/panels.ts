@@ -10,7 +10,15 @@ import { notePathOf, trustedFile } from "./open-note.ts";
 import { studioPanelKey } from "./route.ts";
 
 /** Views that read the running caid. Fixture-only views stay out of this set. */
-const CAID_VIEWS = new Set(["ingest", "domains", "relation-vocabulary", "review", "notifications", "working-memory"]);
+const CAID_VIEWS = new Set([
+  "ingest",
+  "domains",
+  "relation-vocabulary",
+  "review",
+  "notifications",
+  "working-memory",
+  "graph-explorer",
+]);
 
 const openPanels = new Map<string, vscode.WebviewPanel>();
 const panelSessions = new Set<SessionHandle>();
