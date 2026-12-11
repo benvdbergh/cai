@@ -40,6 +40,7 @@ export function PreviewApp(props: {
   const requested = params.get("view");
   const domain = params.get("domain") ?? undefined;
   const filter = params.get("filter") || undefined;
+  const node = params.get("node") || undefined;
   const load = props.loadView ?? loadView;
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>({ status: "idle" });
@@ -95,13 +96,19 @@ export function PreviewApp(props: {
   if (phase.status === "loading") {
     body = <LoadingState label="Loading the view." />;
   } else if (phase.status === "ready") {
-    const View = phase.View as ComponentType<{ initialDomainId?: string; domainId?: string; initialId?: string }>;
+    const View = phase.View as ComponentType<{
+      initialDomainId?: string;
+      domainId?: string;
+      initialId?: string;
+      initialNodeId?: string;
+    }>;
     // These props match `host/webview.tsx`, so the preview and the VS Code webview open a view the same way.
     body = (
       <View
         initialDomainId={requested === "domains" ? domain : undefined}
         domainId={requested === "completeness" ? filter : undefined}
         initialId={requested === "viewpoints" ? filter : undefined}
+        initialNodeId={requested === "graph-explorer" ? (node ?? filter) : undefined}
       />
     );
   } else if (phase.status === "missing") {

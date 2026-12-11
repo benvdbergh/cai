@@ -1,296 +1,229 @@
-// The Graph explorer shows one node neighborhood and is not a saved viewpoint.
-import { useState, type ReactElement } from "react";
-import { openVaultNote } from "../../caid/browser.ts";
-import { Card, Id, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
+// The Graph explorer shows the graph itself in 3D (FEAT-045). It is a place to look around, not a saved view.
+import { useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { Id } from "../../ui/kit/index.tsx";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
-import {
-  choiceLabels,
-  DEFAULT_FILTERS,
-  domainChoices,
-  FIXTURE,
-  findPath,
-  LEDGER_ID,
-  neighborhoodRows,
-  nodeById,
-  nodeLabel,
-  openIncident,
-  PATH_TARGET_IDS,
-  PICKER_IDS,
-  type Filters,
-  type GraphEdge,
-  type GraphSnapshot,
-} from "./fixture.ts";
+import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
+import { FiltersPanel } from "./filters/FiltersPanel.tsx";
+import { FIXTURE } from "./fixture.ts";
+import { nodeIndex, type ExplorerGraph } from "./graph.ts";
+import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
+import { LayoutControls } from "./layouts/LayoutControls.tsx";
+import { Legend } from "./layouts/Legend.tsx";
+import { ScopeControls } from "./local/ScopeControls.tsx";
+import { DetailPanel } from "./panel/DetailPanel.tsx";
+import type { ExplorerSlotProps } from "./slots.ts";
+import { explorerReducer, initialExplorerState } from "./state.ts";
+import { visibleGraph } from "./visible.ts";
 import "./view.css";
 
 export const GRAPH_TITLE = "Graph explorer";
-export const NOT_VIEWPOINT = "This is not a saved viewpoint.";
-export const LOADING_LABEL = "Loading the neighborhood.";
-export const EMPTY_TITLE = "No edges match these filters.";
-export const EMPTY_DETAIL = "Change a filter to see the neighborhood.";
-export const NO_PATH = "No path within the current filters.";
-export const NO_NOTE = "No note is linked.";
-export const NO_SOURCE = "No source is linked.";
+export const LOADING_LABEL = "Loading the graph.";
+export const EMPTY_TITLE = "The graph has no nodes yet.";
+export const EMPTY_DETAIL = "Nodes show here once ingest has written them to the graph.";
+export const SAMPLE_GRAPH_LABEL = "Sample data";
+export const SAMPLE_GRAPH_DETAIL = "This graph is sample data, not your workspace.";
+export const NO_WEBGL_TITLE = "The 3D view cannot start.";
+export const CANVAS_LABEL =
+  "3D graph. Arrow keys rotate and zoom, Shift with arrow keys pans, F fits, Escape clears the selection.";
 
 export interface ViewProps {
   status?: "loading" | "ready" | "error";
   detail?: string;
   onRetry?: () => void;
-  snapshot?: GraphSnapshot;
+  /** The graph to show. Without one the view shows the sample graph and says so. */
+  graph?: ExplorerGraph;
+  /** Select this node on open, such as from Completeness (`?view=graph-explorer&node=<id>`). */
+  initialNodeId?: string;
 }
 
-function copyNodeId(id: string): void {
-  try {
-    const write = navigator.clipboard?.writeText(id);
-    if (write) void write.catch(() => undefined);
-  } catch {
-    // The status line still reports the ID when the clipboard is closed.
-  }
-}
-
-export function View({
-  status = "ready",
-  detail,
-  onRetry,
-  snapshot: given,
-}: ViewProps = {}): ReactElement {
-  const snapshot = given ?? FIXTURE;
-  const [selectedId, setSelectedId] = useState(LEDGER_ID);
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [pathTo, setPathTo] = useState("");
-  const [message, setMessage] = useState("");
-
+export function View(props: ViewProps = {}): ReactElement {
+  const { status = "ready", detail, onRetry } = props;
   if (status === "loading") return <LoadingState label={LOADING_LABEL} />;
   if (status === "error") {
     const unreachable = caidUnreachableContent();
-    return (
-      <ErrorState
-        title={unreachable.title}
-        detail={detail ?? unreachable.detail}
-        onRetry={() => {
-          onRetry?.();
-        }}
-      />
-    );
+    return <ErrorState title={unreachable.title} detail={detail ?? unreachable.detail} onRetry={() => onRetry?.()} />;
   }
-
-  const selected = nodeById(snapshot, selectedId) ?? snapshot.nodes[0];
-  if (!selected) {
+  const graph = props.graph ?? FIXTURE;
+  if (graph.nodes.length === 0) {
     return (
       <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-        <Page title={GRAPH_TITLE}>
-          <EmptyState title="No node to explore" detail="The graph has no node to open." />
-        </Page>
+        <ExplorerHeader sample={props.graph === undefined} />
+        <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />
       </section>
     );
   }
+  return <Explorer graph={graph} sample={props.graph === undefined} initialNodeId={props.initialNodeId} />;
+}
 
-  const pool = openIncident(snapshot, selected.id, filters);
-  const rows = neighborhoodRows(snapshot, selected.id, filters);
-  const notes = snapshot.notes[selected.id] ?? [];
-  const sources = snapshot.sources[selected.id] ?? [];
-  const hops = pathTo ? findPath(snapshot.edges, selected.id, pathTo, filters.minConfidence, filters.asOf) : [];
-  const types = choiceLabels(pool.map((item) => nodeById(snapshot, item.from === selected.id ? item.to : item.from)?.typeLabel ?? ""));
-  const relations = choiceLabels(pool.map((item) => item.relation));
-  const domains = domainChoices(snapshot.nodes);
-  const pickers = PICKER_IDS.flatMap((id) => {
-    const item = nodeById(snapshot, id);
-    return item ? [item] : [];
-  });
-  const targets = PATH_TARGET_IDS.flatMap((id) => {
-    if (id === selected.id) return [];
-    const item = nodeById(snapshot, id);
-    return item ? [item] : [];
-  });
+function ExplorerHeader(props: { sample: boolean; children?: ReactElement[] }): ReactElement {
+  return (
+    <header className="graph-header">
+      <h1>{GRAPH_TITLE}</h1>
+      {props.children}
+      <span className="graph-spacer" />
+      {props.sample ? (
+        <span className="graph-sample" role="note" title={SAMPLE_GRAPH_DETAIL} aria-label={SAMPLE_GRAPH_DETAIL}>
+          {SAMPLE_GRAPH_LABEL}
+        </span>
+      ) : null}
+    </header>
+  );
+}
 
-  function patch(next: Partial<Filters>): void {
-    setFilters((current) => ({ ...current, ...next }));
+function Explorer(props: { graph: ExplorerGraph; sample: boolean; initialNodeId?: string }): ReactElement {
+  const { graph } = props;
+  const byId = useMemo(() => nodeIndex(graph), [graph]);
+  const [state, dispatch] = useReducer(
+    explorerReducer,
+    props.initialNodeId && byId.has(props.initialNodeId) ? props.initialNodeId : null,
+    initialExplorerState,
+  );
+  const visible = useMemo(() => visibleGraph(graph, state), [graph, state]);
+  const emphasis = useMemo(() => emphasisOf(visible, state), [visible, state]);
+  const canvas = useRef<CanvasHandle>(null);
+  const [orbiting, setOrbiting] = useState(false);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const slot: ExplorerSlotProps = { graph, visible, state, dispatch };
+  const selected = state.selection.selectedId ? byId.get(state.selection.selectedId) : undefined;
+  const hovered = state.selection.hoverId ? byId.get(state.selection.hoverId) : undefined;
+  const domainLabel = (id: string) => graph.domains.find((domain) => domain.id === id)?.label ?? id;
+
+  function toggleOrbit(): void {
+    const next = !orbiting;
+    setOrbiting(next);
+    canvas.current?.setAutoOrbit(next);
   }
 
-  function selectNode(id: string): void {
-    setSelectedId(id);
-    setPathTo("");
-    setMessage("");
-  }
-
-  function openNote(): void {
-    const note = notes[0];
-    if (!note) {
-      setMessage("This node has no note to open.");
-      return;
-    }
-    setMessage(`Open note ${note.path}.`);
-    openVaultNote(note.path);
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    const view = canvas.current;
+    if (!view) return;
+    const keys: Record<string, () => void> = event.shiftKey
+      ? {
+          ArrowLeft: () => view.pan(-1, 0),
+          ArrowRight: () => view.pan(1, 0),
+          ArrowUp: () => view.pan(0, 1),
+          ArrowDown: () => view.pan(0, -1),
+        }
+      : {
+          ArrowLeft: () => view.rotate(-1),
+          ArrowRight: () => view.rotate(1),
+          ArrowUp: () => view.zoom(1),
+          ArrowDown: () => view.zoom(-1),
+          "+": () => view.zoom(1),
+          "=": () => view.zoom(1),
+          "-": () => view.zoom(-1),
+          f: () => view.fit(),
+          Escape: () => dispatch({ type: "selection/clear" }),
+        };
+    const run = keys[event.key];
+    if (!run) return;
+    event.preventDefault();
+    run();
   }
 
   return (
     <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-      <Page
-        title={GRAPH_TITLE}
-        lede="Neighborhood of one node. Filter by type, domain, layer, relation, minimum confidence, and as-of date."
-      >
-        <p className="cai-muted">{NOT_VIEWPOINT}</p>
-        {given === undefined ? <SampleNotice /> : null}
-        <Segmented
-          label="Nodes"
-          value={selected.id}
-          options={pickers.map((item) => ({ id: item.id, label: nodeLabel(item) }))}
-          onChange={selectNode}
-        />
-        <Card>
-          <div className="graph-filters">
-            <Segmented
-              label="Type"
-              value={filters.type}
-              options={[{ id: "all", label: "All types" }, ...types.map((label) => ({ id: label, label }))]}
-              onChange={(id) => patch({ type: id })}
-            />
-            <Segmented
-              label="Domain"
-              value={filters.domain}
-              options={[{ id: "all", label: "All domains" }, ...domains.map((item) => ({ id: item.id, label: item.label }))]}
-              onChange={(id) => patch({ domain: id })}
-            />
-            <Segmented
-              label="Relation"
-              value={filters.relation}
-              options={[{ id: "all", label: "All relations" }, ...relations.map((label) => ({ id: label, label }))]}
-              onChange={(id) => patch({ relation: id })}
-            />
-            <Segmented
-              label="Minimum confidence"
-              value={String(filters.minConfidence)}
-              options={[
-                { id: "0.4", label: "from 0.4" },
-                { id: "0.7", label: "from 0.7" },
-              ]}
-              onChange={(id) => patch({ minConfidence: Number(id) })}
-            />
-            <Segmented
-              label="Layer"
-              value={filters.includeWorking ? "working" : "core"}
-              options={[
-                { id: "core", label: "core" },
-                { id: "working", label: "core + working" },
-              ]}
-              onChange={(id) => patch({ includeWorking: id === "working" })}
-            />
-            <Segmented
-              label="As of"
-              value={filters.asOf}
-              options={[
-                { id: "today", label: "today" },
-                { id: "2026-06-30", label: "as of 2026-06-30" },
-              ]}
-              onChange={(id) => patch({ asOf: id })}
-            />
-          </div>
-        </Card>
-        {message ? <Notice tone="info">{message}</Notice> : null}
-        <div className="graph-layout">
-          <div className="graph-main">
-            <h2 aria-label="Selected node">
-              <Id>{selected.id}</Id> {selected.title}
-            </h2>
-            <p className="cai-muted">
-              {selected.typeLabel} · {selected.domainLabel}
-            </p>
-            <section aria-label="Neighborhood">
-              <div className="graph-columns cai-muted" aria-hidden="true">
-                <span>Dir</span>
-                <span>Relation</span>
-                <span>Node</span>
-                <span>Confidence</span>
-                <span>Status</span>
-              </div>
-              {rows.length === 0 ? (
-                <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />
-              ) : (
-                <ul className="cai-list">
-                  {rows.map((row) => (
-                    <li key={row.edgeId} className="cai-row edge-row">
-                      <span>{row.direction}</span>
-                      <Id>{row.relation}</Id>
-                      <span>
-                        <button type="button" className="cai-button" onClick={() => selectNode(row.otherId)}>
-                          <Id>{row.otherId}</Id> {row.otherTitle}
-                        </button>
-                        <span className="cai-muted graph-meta">
-                          {row.typeLabel} · {row.domainLabel}
-                        </span>
-                      </span>
-                      <Id>{row.confidenceText}</Id>
-                      <Pill tone={row.status === "confirmed" ? "ok" : row.status === "proposed" ? "warn" : "neutral"}>
-                        {row.status}
-                      </Pill>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
-          <div className="graph-side">
-            <Toolbar>
-              <button type="button" className="cai-button" onClick={openNote}>
-                Open note
-              </button>
-              <button
-                type="button"
-                className="cai-button"
-                onClick={() => {
-                  copyNodeId(selected.id);
-                  setMessage(`Copied ${selected.id} to the clipboard.`);
+      <ExplorerHeader sample={props.sample}>
+        <ScopeControls key="scope" {...slot} />
+        <LayoutControls key="layout" {...slot} />
+      </ExplorerHeader>
+      <div className="graph-body">
+        <div className="graph-stage">
+          {unavailable === null ? (
+            <div
+              className="graph-canvas-wrap"
+              tabIndex={0}
+              role="application"
+              aria-label={CANVAS_LABEL}
+              aria-describedby="graph-status"
+              onKeyDown={onKeyDown}
+            >
+              <GraphCanvas
+                key={attempt}
+                ref={canvas}
+                graph={visible}
+                emphasis={emphasis}
+                selectedId={state.selection.selectedId}
+                onSelect={(id) => dispatch(id ? { type: "selection/select", id } : { type: "selection/clear" })}
+                onHover={(id, point) => {
+                  setPointer(point);
+                  dispatch({ type: "selection/hover", id });
                 }}
-              >
-                Copy node ID
-              </button>
-            </Toolbar>
-            <section aria-label="Notes">
-              <Card>
-                <h2>Notes</h2>
-                {notes.length === 0 ? <p className="cai-muted">{NO_NOTE}</p> : null}
-                {notes.map((note) => (
-                  <p key={note.id}>
-                    <Id>{note.path}</Id> <span className="cai-muted">{note.role}</span>
-                  </p>
-                ))}
-              </Card>
-            </section>
-            <section aria-label="Sources">
-              <Card>
-                <h2>Sources (HAS_SOURCE)</h2>
-                {sources.length === 0 ? <p className="cai-muted">{NO_SOURCE}</p> : null}
-                {sources.map((source) => (
-                  <p key={source.id}>
-                    <Id>{source.locator}</Id> <span className="cai-muted">{source.direction}</span>
-                  </p>
-                ))}
-              </Card>
-            </section>
-            <section aria-label="Path">
-              <Card>
-                <h2>Show path to</h2>
-                <Segmented
-                  label="Path target"
-                  value={pathTo}
-                  options={targets.map((item) => ({ id: item.id, label: nodeLabel(item) }))}
-                  onChange={setPathTo}
-                />
-                {hops.map((hop) => (
-                  <p key={hop.id}>
-                    <Id>{hopText(hop)}</Id>
-                  </p>
-                ))}
-                {pathTo && hops.length === 0 ? <p>{NO_PATH}</p> : null}
-              </Card>
-            </section>
+                onUnavailable={setUnavailable}
+              />
+            </div>
+          ) : (
+            <ErrorState
+              title={NO_WEBGL_TITLE}
+              detail={`This window has no WebGL. ${unavailable}`}
+              onRetry={() => {
+                setUnavailable(null);
+                setAttempt((value) => value + 1);
+              }}
+            />
+          )}
+
+          <div className="graph-slot-left">
+            <FiltersPanel {...slot} />
+          </div>
+
+          {hovered ? (
+            <div
+              className="graph-tooltip"
+              role="tooltip"
+              style={pointer ? { left: pointer.x + 14, top: pointer.y + 14 } : undefined}
+            >
+              <Id>{hovered.id}</Id>
+              <strong>{hovered.title}</strong>
+              <span className="cai-muted">
+                {hovered.type} · {domainLabel(hovered.domain)}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="graph-camera" role="toolbar" aria-label="Camera">
+            <CameraButton label="Rotate left" glyph="↺" onClick={() => canvas.current?.rotate(-1)} />
+            <CameraButton label="Rotate right" glyph="↻" onClick={() => canvas.current?.rotate(1)} />
+            <CameraButton label="Pan left" glyph="←" onClick={() => canvas.current?.pan(-1, 0)} />
+            <CameraButton label="Pan right" glyph="→" onClick={() => canvas.current?.pan(1, 0)} />
+            <CameraButton label="Pan up" glyph="↑" onClick={() => canvas.current?.pan(0, 1)} />
+            <CameraButton label="Pan down" glyph="↓" onClick={() => canvas.current?.pan(0, -1)} />
+            <CameraButton label="Zoom out" glyph="−" onClick={() => canvas.current?.zoom(-1)} />
+            <CameraButton label="Zoom in" glyph="+" onClick={() => canvas.current?.zoom(1)} />
+            <button type="button" className="graph-camera-button" onClick={() => canvas.current?.fit()}>
+              Fit
+            </button>
+            <button type="button" className="graph-camera-button" aria-pressed={orbiting} onClick={toggleOrbit}>
+              Orbit
+            </button>
+          </div>
+
+          <div className="graph-footer">
+            <p id="graph-status" className="graph-counts" role="status">
+              {visible.nodes.length} nodes · {visible.edges.length} edges
+              {selected ? (
+                <>
+                  {" · Selected "}
+                  <Id>{selected.id}</Id> {selected.title}
+                </>
+              ) : null}
+            </p>
+            <Legend {...slot} />
           </div>
         </div>
-      </Page>
+        <DetailPanel {...slot} />
+      </div>
     </section>
   );
 }
 
-function hopText(hop: GraphEdge): string {
-  return `${hop.from} ${hop.relation} ${hop.to}`;
+function CameraButton(props: { label: string; glyph: string; onClick: () => void }): ReactElement {
+  return (
+    <button type="button" className="graph-camera-button" aria-label={props.label} title={props.label} onClick={props.onClick}>
+      <span aria-hidden="true">{props.glyph}</span>
+    </button>
+  );
 }
-

@@ -1,269 +1,399 @@
-/** Fictional neighborhood. Core IDs use the form in 03 · IDs. */
+/**
+ * Fictional sample graph for the Graph explorer. The view labels it as sample data (02).
+ * Core IDs use the form in 03 · IDs; the hex digits come from a hash of the title so they stay stable.
+ */
+import type { ExplorerDomain, ExplorerEdge, ExplorerGraph, ExplorerNode } from "./graph.ts";
 
 export const TODAY = "2026-11-25";
-export const AS_OF_SAMPLE = "2026-06-30";
 
-export const LEDGER_ID = "APP-4c91e2aa-10b3";
-export const GATEWAY_ID = "APP-8e11aa20-44c2";
-export const FRAUD_ID = "CAP-7d02aa11-44e8";
-export const SETTLEMENT_CAP_ID = "CAP-11aa22bb-55c3";
-export const CHANNELS_ID = "TEA-91c0bb22-88d1";
-export const SETTLEMENT_RUN_ID = "PRC-22aa10c3-09ef";
-export const PAYMENTS_ID = "ORG-aa10bb33-77c2";
-export const GOAL_ID = "GOL-bb20cc44-11a9";
-export const LEDGER_DB_ID = "DST-cc30dd55-22b0";
-export const LEDGER_ARCHIVE_ID = "DST-aa11bb22-66e3";
-export const PLATFORM_ID = "PLT-dd40ee66-33c1";
-export const PREFERS_ID = "MEM-0139aa01-0001";
+function hex(text: string, digits: number): string {
+  // FNV-1a, twice with different seeds, for 16 stable hex digits.
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+  }
+  return (a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0")).slice(0, digits);
+}
 
-export const PICKER_IDS = [LEDGER_ID, FRAUD_ID, CHANNELS_ID, SETTLEMENT_RUN_ID];
-export const PATH_TARGET_IDS = [PAYMENTS_ID, GOAL_ID, LEDGER_DB_ID, GATEWAY_ID];
+export function sampleId(prefix: string, title: string): string {
+  const digits = hex(`${prefix}:${title}`, 12);
+  return `${prefix}-${digits.slice(0, 8)}-${digits.slice(8, 12)}`;
+}
 
-export interface GraphNode {
-  id: string;
+interface Spec {
+  /** Type prefix and type label. */
+  type: [string, string];
   title: string;
-  typeLabel: string;
-  domain: string;
-  domainLabel: string;
-  layer: "core" | "working";
+  /** Title of the parent in the same domain. */
+  parent?: string;
+  target?: boolean;
 }
 
-export interface GraphEdge {
-  id: string;
-  from: string;
-  to: string;
-  relation: string;
-  layer: "core" | "working";
-  confidence: number;
-  status: "confirmed" | "proposed" | "working";
-  validFrom: string;
-  validTo: string | null;
-}
-
-export interface GraphNote {
-  id: string;
-  path: string;
-  role: string;
-}
-
-export interface GraphSource {
-  id: string;
-  locator: string;
-  direction: string;
-}
-
-export interface GraphSnapshot {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  notes: Record<string, GraphNote[]>;
-  sources: Record<string, GraphSource[]>;
-}
-
-export interface Filters {
-  type: string;
-  domain: string;
-  relation: string;
-  minConfidence: number;
-  includeWorking: boolean;
-  asOf: string;
-}
-
-export interface NeighborhoodRow {
-  edgeId: string;
-  direction: "in" | "out";
-  relation: string;
-  otherId: string;
-  otherTitle: string;
-  typeLabel: string;
-  domain: string;
-  domainLabel: string;
-  confidenceText: string;
-  status: GraphEdge["status"];
-}
-
-export const DEFAULT_FILTERS: Filters = {
-  type: "all",
-  domain: "all",
-  relation: "all",
-  minConfidence: 0.4,
-  includeWorking: false,
-  asOf: "today",
-};
-
-const node = (
-  id: string,
-  title: string,
-  typeLabel: string,
-  domain: string,
-  domainLabel: string,
-  layer: GraphNode["layer"] = "core",
-): GraphNode => ({ id, title, typeLabel, domain, domainLabel, layer });
-
-const edge = (
-  id: string,
-  from: string,
-  to: string,
-  relation: string,
-  confidence: number,
-  status: GraphEdge["status"],
-  validFrom: string,
-  validTo: string | null = null,
-  layer: GraphEdge["layer"] = "core",
-): GraphEdge => ({ id, from, to, relation, layer, confidence, status, validFrom, validTo });
-
-export const FIXTURE: GraphSnapshot = {
-  nodes: [
-    node(LEDGER_ID, "Ledger Service", "Application", "systems", "Systems"),
-    node(GATEWAY_ID, "Payments Gateway", "Application", "systems", "Systems"),
-    node(FRAUD_ID, "Fraud screening", "Capability", "portfolio", "Portfolio"),
-    node(SETTLEMENT_CAP_ID, "Settlement capability", "Capability", "portfolio", "Portfolio"),
-    node(CHANNELS_ID, "Digital Channels", "Team", "organization", "Organization"),
-    node(SETTLEMENT_RUN_ID, "Settlement run", "Process", "processes", "Processes"),
-    node(PAYMENTS_ID, "Payments", "Organizational unit", "organization", "Organization"),
-    node(GOAL_ID, "Grow merchant volume", "Goal", "strategy", "Strategy"),
-    node(LEDGER_DB_ID, "Ledger DB", "Data store", "data", "Data"),
-    node(LEDGER_ARCHIVE_ID, "Ledger archive", "Data store", "data", "Data"),
-    node(PLATFORM_ID, "Kubernetes Prod-EU", "Platform", "platform", "Platform"),
-    node(PREFERS_ID, "Ledger team prefers gRPC", "working item", "working", "Working", "working"),
-  ],
-  edges: [
-    edge("EDG-aa01bb02-0101", LEDGER_ID, LEDGER_DB_ID, "USES", 0.91, "confirmed", "2026-08-01"),
-    edge("EDG-aa01bb02-0102", LEDGER_ID, LEDGER_ARCHIVE_ID, "USES", 0.91, "confirmed", "2025-01-01", "2026-07-01"),
-    edge("EDG-aa01bb02-0103", LEDGER_ID, CHANNELS_ID, "OWNED_BY", 0.91, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0104", SETTLEMENT_RUN_ID, LEDGER_ID, "SUPPORTED_BY", 0.91, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0105", SETTLEMENT_CAP_ID, LEDGER_ID, "REALIZED_BY", 0.62, "proposed", "2026-01-01"),
-    edge("EDG-aa01bb02-0106", LEDGER_ID, PLATFORM_ID, "PART_OF_SYSTEM", 1, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0107", CHANNELS_ID, PAYMENTS_ID, "REPORTS_INTO", 0.91, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0108", GATEWAY_ID, LEDGER_ID, "DEPENDS_ON", 0.91, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0109", GATEWAY_ID, GOAL_ID, "SUPPORTS", 0.62, "proposed", "2026-01-01"),
-    edge("EDG-aa01bb02-0110", FRAUD_ID, CHANNELS_ID, "OWNED_BY", 0.91, "confirmed", "2026-01-01"),
-    edge("EDG-aa01bb02-0111", PREFERS_ID, LEDGER_ID, "prefers", 0.7, "working", "2026-01-01", null, "working"),
-  ],
-  notes: {
-    [LEDGER_ID]: [{ id: "NOTE-1100aa01-0001", path: "vault/systems/ledger-service.md", role: "primary" }],
-    [FRAUD_ID]: [{ id: "NOTE-1100aa01-0002", path: "vault/portfolio/fraud-screening.md", role: "primary" }],
-    [CHANNELS_ID]: [{ id: "NOTE-1100aa01-0003", path: "vault/organization/digital-channels.md", role: "primary" }],
-    [SETTLEMENT_RUN_ID]: [{ id: "NOTE-1100aa01-0004", path: "vault/processes/settlement-run.md", role: "primary" }],
-  },
-  sources: {
-    [LEDGER_ID]: [
-      { id: "SRC-2200bb02-0001", locator: "confluence/PAY/architecture-v4", direction: "linked" },
-      { id: "SRC-2200bb02-0002", locator: "jira/PAY-2144", direction: "pulled" },
+const DOMAINS: readonly (ExplorerDomain & { composition: string; specs: readonly Spec[] })[] = [
+  {
+    id: "strategy",
+    label: "Strategy",
+    composition: "PART_OF",
+    specs: [
+      { type: ["GOL", "Goal"], title: "Grow card revenue" },
+      { type: ["GOL", "Goal"], title: "Lower cost to serve" },
+      { type: ["GOL", "Goal"], title: "Instant payments everywhere", target: true },
+      { type: ["OBJ", "Objective"], title: "Settle same day", parent: "Lower cost to serve" },
+      { type: ["OBJ", "Objective"], title: "Halve fraud losses", parent: "Grow card revenue" },
+      { type: ["OBJ", "Objective"], title: "Open banking partners", parent: "Grow card revenue" },
+      { type: ["OBJ", "Objective"], title: "Real-time ledger", parent: "Instant payments everywhere", target: true },
+      { type: ["CAP", "Capability"], title: "Payment processing" },
+      { type: ["CAP", "Capability"], title: "Fraud detection", parent: "Payment processing" },
+      { type: ["CAP", "Capability"], title: "Settlement", parent: "Payment processing" },
+      { type: ["CAP", "Capability"], title: "Customer onboarding" },
+      { type: ["CAP", "Capability"], title: "Reporting" },
     ],
-    [FRAUD_ID]: [{ id: "SRC-2200bb02-0003", locator: "confluence/PAY/risk-overview", direction: "linked" }],
-    [CHANNELS_ID]: [{ id: "SRC-2200bb02-0004", locator: "orgchart/digital-channels", direction: "pulled" }],
-    [SETTLEMENT_RUN_ID]: [{ id: "SRC-2200bb02-0005", locator: "confluence/OPS/runbook-settlement", direction: "linked" }],
   },
-};
+  {
+    id: "markets",
+    label: "Markets",
+    composition: "PART_OF",
+    specs: [
+      { type: ["MKT", "Market"], title: "Retail Benelux" },
+      { type: ["MKT", "Market"], title: "Retail Nordics" },
+      { type: ["MKT", "Market"], title: "SME Europe" },
+      { type: ["SEG", "Segment"], title: "Students", parent: "Retail Benelux" },
+      { type: ["SEG", "Segment"], title: "Families", parent: "Retail Benelux" },
+      { type: ["SEG", "Segment"], title: "Freelancers", parent: "SME Europe" },
+      { type: ["SEG", "Segment"], title: "Webshops", parent: "SME Europe" },
+      { type: ["CHN", "Channel"], title: "Mobile app" },
+      { type: ["CHN", "Channel"], title: "Web banking" },
+      { type: ["CHN", "Channel"], title: "Partner API", target: true },
+      { type: ["PRD", "Product"], title: "Debit card" },
+      { type: ["PRD", "Product"], title: "Merchant acquiring" },
+    ],
+  },
+  {
+    id: "portfolio",
+    label: "Portfolio",
+    composition: "PART_OF",
+    specs: [
+      { type: ["PGM", "Programme"], title: "Payments modernisation" },
+      { type: ["PGM", "Programme"], title: "Customer 360" },
+      { type: ["PRJ", "Project"], title: "Ledger migration", parent: "Payments modernisation" },
+      { type: ["PRJ", "Project"], title: "Instant payments rollout", parent: "Payments modernisation", target: true },
+      { type: ["PRJ", "Project"], title: "Fraud model refresh", parent: "Payments modernisation" },
+      { type: ["PRJ", "Project"], title: "Single customer view", parent: "Customer 360" },
+      { type: ["PRJ", "Project"], title: "Consent hub", parent: "Customer 360" },
+      { type: ["EPC", "Epic"], title: "Dual-run ledgers", parent: "Ledger migration" },
+      { type: ["EPC", "Epic"], title: "Archive cut-over", parent: "Ledger migration" },
+      { type: ["EPC", "Epic"], title: "Onboarding redesign", parent: "Customer 360" },
+      { type: ["EPC", "Epic"], title: "Partner sandbox", parent: "Instant payments rollout", target: true },
+    ],
+  },
+  {
+    id: "processes",
+    label: "Processes",
+    composition: "PART_OF",
+    specs: [
+      { type: ["PRC", "Process"], title: "Order to cash" },
+      { type: ["PRC", "Process"], title: "Settlement run", parent: "Order to cash" },
+      { type: ["PRC", "Process"], title: "Chargeback handling", parent: "Order to cash" },
+      { type: ["PRC", "Process"], title: "Customer onboarding flow" },
+      { type: ["PRC", "Process"], title: "KYC review", parent: "Customer onboarding flow" },
+      { type: ["PRC", "Process"], title: "Account opening", parent: "Customer onboarding flow" },
+      { type: ["PRC", "Process"], title: "Month-end close" },
+      { type: ["PRC", "Process"], title: "Reconciliation", parent: "Month-end close" },
+      { type: ["PRC", "Process"], title: "Regulatory reporting", parent: "Month-end close" },
+      { type: ["PRC", "Process"], title: "Instant settlement", parent: "Order to cash", target: true },
+      { type: ["EVT", "Event"], title: "Payment received" },
+      { type: ["EVT", "Event"], title: "Fraud alert raised" },
+    ],
+  },
+  {
+    id: "organisation",
+    label: "Organisation",
+    composition: "PART_OF",
+    specs: [
+      { type: ["ORG", "Organisation unit"], title: "Payments" },
+      { type: ["ORG", "Organisation unit"], title: "Risk" },
+      { type: ["ORG", "Organisation unit"], title: "Finance" },
+      { type: ["TEA", "Team"], title: "Ledger team", parent: "Payments" },
+      { type: ["TEA", "Team"], title: "Gateway team", parent: "Payments" },
+      { type: ["TEA", "Team"], title: "Digital Channels", parent: "Payments" },
+      { type: ["TEA", "Team"], title: "Fraud analytics", parent: "Risk" },
+      { type: ["TEA", "Team"], title: "Financial control", parent: "Finance" },
+      { type: ["TEA", "Team"], title: "Platform team" },
+      { type: ["ROL", "Role"], title: "Settlement officer", parent: "Finance" },
+      { type: ["ROL", "Role"], title: "KYC analyst", parent: "Risk" },
+      { type: ["TEA", "Team"], title: "Open banking squad", parent: "Payments", target: true },
+    ],
+  },
+  {
+    id: "data",
+    label: "Data",
+    composition: "PART_OF",
+    specs: [
+      { type: ["DOB", "Data object"], title: "Payment" },
+      { type: ["DOB", "Data object"], title: "Ledger entry", parent: "Payment" },
+      { type: ["DOB", "Data object"], title: "Customer" },
+      { type: ["DOB", "Data object"], title: "Consent", parent: "Customer" },
+      { type: ["DOB", "Data object"], title: "Merchant" },
+      { type: ["DOB", "Data object"], title: "Fraud score", parent: "Payment" },
+      { type: ["DST", "Data store"], title: "Ledger DB" },
+      { type: ["DST", "Data store"], title: "Ledger archive" },
+      { type: ["DST", "Data store"], title: "Customer DB" },
+      { type: ["DST", "Data store"], title: "Analytics lake" },
+      { type: ["DST", "Data store"], title: "Event stream", target: true },
+    ],
+  },
+  {
+    id: "systems",
+    label: "Systems",
+    composition: "PART_OF",
+    specs: [
+      { type: ["APP", "Application"], title: "Ledger Service" },
+      { type: ["APP", "Application"], title: "Payments Gateway" },
+      { type: ["APP", "Application"], title: "Fraud Engine" },
+      { type: ["APP", "Application"], title: "Mobile Banking App" },
+      { type: ["APP", "Application"], title: "Web Banking" },
+      { type: ["APP", "Application"], title: "CRM" },
+      { type: ["APP", "Application"], title: "Onboarding Portal" },
+      { type: ["APP", "Application"], title: "Reporting Suite" },
+      { type: ["APP", "Application"], title: "Instant Payments Hub", target: true },
+      { type: ["API", "Interface"], title: "Ledger gRPC API", parent: "Ledger Service" },
+      { type: ["API", "Interface"], title: "Payments REST API", parent: "Payments Gateway" },
+      { type: ["PLT", "Platform"], title: "Container platform" },
+      { type: ["PLT", "Platform"], title: "Message bus" },
+    ],
+  },
+];
 
-export function nodeById(snapshot: GraphSnapshot, id: string): GraphNode | undefined {
-  return snapshot.nodes.find((item) => item.id === id);
-}
+/** [from title, relation, to title, term, proposed?] across or within domains. */
+const LINKS: readonly [string, string, string, string, boolean?][] = [
+  ["Payment processing", "SUPPORTS", "Grow card revenue", "influence"],
+  ["Settlement", "SUPPORTS", "Settle same day", "influence"],
+  ["Fraud detection", "SUPPORTS", "Halve fraud losses", "influence"],
+  ["Customer onboarding", "SUPPORTS", "Open banking partners", "influence", true],
+  ["Reporting", "SUPPORTS", "Lower cost to serve", "influence"],
+  ["Ledger Service", "REALIZES", "Settlement", "realisation"],
+  ["Payments Gateway", "REALIZES", "Payment processing", "realisation"],
+  ["Fraud Engine", "REALIZES", "Fraud detection", "realisation"],
+  ["Onboarding Portal", "REALIZES", "Customer onboarding", "realisation"],
+  ["Reporting Suite", "REALIZES", "Reporting", "realisation"],
+  ["Instant Payments Hub", "REALIZES", "Real-time ledger", "realisation"],
+  ["Payments Gateway", "DEPENDS_ON", "Ledger Service", "serving"],
+  ["Payments Gateway", "DEPENDS_ON", "Fraud Engine", "serving"],
+  ["Mobile Banking App", "DEPENDS_ON", "Payments Gateway", "serving"],
+  ["Web Banking", "DEPENDS_ON", "Payments Gateway", "serving"],
+  ["Onboarding Portal", "DEPENDS_ON", "CRM", "serving"],
+  ["Reporting Suite", "DEPENDS_ON", "Analytics lake", "serving", true],
+  ["Instant Payments Hub", "DEPENDS_ON", "Ledger Service", "serving"],
+  ["Instant Payments Hub", "DEPENDS_ON", "Message bus", "serving"],
+  ["Ledger Service", "RUNS_ON", "Container platform", "serving"],
+  ["Payments Gateway", "RUNS_ON", "Container platform", "serving"],
+  ["Fraud Engine", "RUNS_ON", "Container platform", "serving"],
+  ["Fraud Engine", "USES", "Message bus", "serving"],
+  ["Ledger Service", "WRITES", "Ledger DB", "access"],
+  ["Ledger Service", "WRITES", "Ledger archive", "access"],
+  ["CRM", "WRITES", "Customer DB", "access"],
+  ["Onboarding Portal", "READS", "Customer DB", "access"],
+  ["Fraud Engine", "READS", "Payment", "access"],
+  ["Fraud Engine", "WRITES", "Fraud score", "access"],
+  ["Reporting Suite", "READS", "Analytics lake", "access"],
+  ["Instant Payments Hub", "WRITES", "Event stream", "access"],
+  ["Ledger DB", "STORES", "Ledger entry", "access"],
+  ["Customer DB", "STORES", "Customer", "access"],
+  ["Customer DB", "STORES", "Consent", "access"],
+  ["Analytics lake", "STORES", "Merchant", "access", true],
+  ["Ledger team", "OWNS", "Ledger Service", "assignment"],
+  ["Gateway team", "OWNS", "Payments Gateway", "assignment"],
+  ["Fraud analytics", "OWNS", "Fraud Engine", "assignment"],
+  ["Digital Channels", "OWNS", "Mobile Banking App", "assignment"],
+  ["Digital Channels", "OWNS", "Web Banking", "assignment"],
+  ["Platform team", "OWNS", "Container platform", "assignment"],
+  ["Platform team", "OWNS", "Message bus", "assignment"],
+  ["Financial control", "OWNS", "Reporting Suite", "assignment"],
+  ["Open banking squad", "OWNS", "Instant Payments Hub", "assignment"],
+  ["Settlement officer", "PERFORMS", "Settlement run", "assignment"],
+  ["KYC analyst", "PERFORMS", "KYC review", "assignment"],
+  ["Ledger Service", "SERVES", "Settlement run", "serving"],
+  ["Ledger Service", "SERVES", "Reconciliation", "serving"],
+  ["Payments Gateway", "SERVES", "Order to cash", "serving"],
+  ["Fraud Engine", "SERVES", "Chargeback handling", "serving"],
+  ["Onboarding Portal", "SERVES", "Account opening", "serving"],
+  ["CRM", "SERVES", "KYC review", "serving"],
+  ["Reporting Suite", "SERVES", "Regulatory reporting", "serving"],
+  ["Instant Payments Hub", "SERVES", "Instant settlement", "serving"],
+  ["Payment received", "TRIGGERS", "Settlement run", "triggering"],
+  ["Fraud alert raised", "TRIGGERS", "Chargeback handling", "triggering"],
+  ["Settlement run", "TRIGGERS", "Reconciliation", "triggering"],
+  ["Settlement run", "REALIZES", "Settlement", "realisation"],
+  ["Account opening", "REALIZES", "Customer onboarding", "realisation"],
+  ["Mobile app", "DEPENDS_ON", "Mobile Banking App", "serving"],
+  ["Web banking", "DEPENDS_ON", "Web Banking", "serving"],
+  ["Partner API", "DEPENDS_ON", "Payments REST API", "serving"],
+  ["Debit card", "SOLD_IN", "Retail Benelux", "association"],
+  ["Debit card", "SOLD_IN", "Retail Nordics", "association"],
+  ["Merchant acquiring", "SOLD_IN", "SME Europe", "association"],
+  ["Students", "USES", "Mobile app", "serving"],
+  ["Families", "USES", "Web banking", "serving"],
+  ["Webshops", "USES", "Merchant acquiring", "serving"],
+  ["Freelancers", "USES", "Partner API", "serving", true],
+  ["Ledger migration", "CHANGES", "Ledger Service", "influence"],
+  ["Archive cut-over", "CHANGES", "Ledger archive", "influence"],
+  ["Dual-run ledgers", "CHANGES", "Ledger DB", "influence"],
+  ["Instant payments rollout", "CHANGES", "Instant Payments Hub", "influence"],
+  ["Fraud model refresh", "CHANGES", "Fraud Engine", "influence"],
+  ["Single customer view", "CHANGES", "CRM", "influence"],
+  ["Consent hub", "CHANGES", "Consent", "influence", true],
+  ["Onboarding redesign", "CHANGES", "Onboarding Portal", "influence"],
+  ["Payments modernisation", "SUPPORTS", "Instant payments everywhere", "influence"],
+  ["Customer 360", "SUPPORTS", "Open banking partners", "influence"],
+  ["Payments", "RESPONSIBLE_FOR", "Payment processing", "assignment"],
+  ["Risk", "RESPONSIBLE_FOR", "Fraud detection", "assignment"],
+  ["Finance", "RESPONSIBLE_FOR", "Reporting", "assignment"],
+  ["Payment", "FLOWS_TO", "Merchant", "flow"],
+  ["Ledger Service", "MIRRORS", "Event stream", "flow", true],
+];
 
-export function nodeLabel(item: GraphNode): string {
-  return `${item.id} ${item.title}`;
-}
+const WORKING: readonly [string, string, string][] = [
+  ["Ledger team prefers gRPC", "prefers", "Ledger Service"],
+  ["Settlement batch fails when FX rates are stale", "fails when", "Settlement run"],
+  ["Gateway timeouts spike at month end", "observed on", "Payments Gateway"],
+];
 
-export function asOfDate(asOf: string): string {
-  return asOf === "today" ? TODAY : asOf;
-}
+const NOTES: readonly [string, string][] = [
+  ["vault/systems/ledger-service.md", "Ledger Service"],
+  ["vault/systems/payments-gateway.md", "Payments Gateway"],
+  ["vault/processes/settlement-run.md", "Settlement run"],
+  ["vault/strategy/payment-processing.md", "Payment processing"],
+];
 
-export function edgeVisible(item: GraphEdge, filters: Pick<Filters, "minConfidence" | "includeWorking" | "asOf">): boolean {
-  if (!filters.includeWorking && item.layer !== "core") return false;
-  if (item.confidence < filters.minConfidence) return false;
-  const date = asOfDate(filters.asOf);
-  if (item.validFrom > date) return false;
-  if (item.validTo !== null && date >= item.validTo) return false;
-  return true;
-}
+const SOURCES: readonly [string, string][] = [
+  ["confluence/PAY/architecture-v4", "Payments Gateway"],
+  ["jira/PAY-2144", "Ledger Service"],
+  ["confluence/FIN/settlement-runbook", "Settlement run"],
+];
 
-export function otherId(item: GraphEdge, selectedId: string): string {
-  return item.from === selectedId ? item.to : item.from;
-}
+function buildFixture(): ExplorerGraph {
+  const nodes: ExplorerNode[] = [];
+  const edges: ExplorerEdge[] = [];
+  const byTitle = new Map<string, ExplorerNode>();
 
-export function openIncident(snapshot: GraphSnapshot, selectedId: string, filters: Filters): GraphEdge[] {
-  return snapshot.edges.filter((item) => {
-    if (item.from !== selectedId && item.to !== selectedId) return false;
-    return edgeVisible(item, filters);
-  });
-}
-
-export function neighborhoodRows(snapshot: GraphSnapshot, selectedId: string, filters: Filters): NeighborhoodRow[] {
-  const rows: NeighborhoodRow[] = [];
-  for (const item of openIncident(snapshot, selectedId, filters)) {
-    if (filters.relation !== "all" && item.relation !== filters.relation) continue;
-    const id = otherId(item, selectedId);
-    const other = nodeById(snapshot, id);
-    if (!other) continue;
-    if (filters.type !== "all" && other.typeLabel !== filters.type) continue;
-    if (filters.domain !== "all" && other.domain !== filters.domain) continue;
-    rows.push({
-      edgeId: item.id,
-      direction: item.from === selectedId ? "out" : "in",
-      relation: item.relation,
-      otherId: id,
-      otherTitle: other.title,
-      typeLabel: other.typeLabel,
-      domain: other.domain,
-      domainLabel: other.domainLabel,
-      confidenceText: item.layer === "working" ? "working" : item.confidence.toFixed(2),
-      status: item.status,
+  function addEdge(
+    from: ExplorerNode,
+    relation: string,
+    to: ExplorerNode,
+    term: string | null,
+    extra: Partial<ExplorerEdge> = {},
+  ): void {
+    const state = from.state === "target" || to.state === "target" ? "target" : "baseline";
+    edges.push({
+      id: sampleId("EDG", `${from.id} ${relation} ${to.id}`),
+      from: from.id,
+      to: to.id,
+      relation,
+      term,
+      layer: "core",
+      state,
+      confidence: 1,
+      status: "confirmed",
+      validFrom: state === "target" ? null : "2025-01-01",
+      validTo: null,
+      ...extra,
     });
   }
-  rows.sort((a, b) => a.relation.localeCompare(b.relation, "en-US") || a.otherTitle.localeCompare(b.otherTitle, "en-US"));
-  return rows;
-}
 
-export function choiceLabels(values: string[]): string[] {
-  return [...new Set(values)].sort((a, b) => a.localeCompare(b, "en-US"));
-}
-
-export function domainChoices(nodes: GraphNode[]): { id: string; label: string }[] {
-  const labels = new Map<string, string>();
-  for (const item of nodes) {
-    if (item.layer !== "core") continue;
-    labels.set(item.domain, item.domainLabel);
-  }
-  return [...labels.entries()]
-    .map(([id, label]) => ({ id, label }))
-    .sort((a, b) => a.label.localeCompare(b.label, "en-US"));
-}
-
-/** Shortest core path under confidence and as-of. Type and domain do not prune it. */
-export function findPath(edges: GraphEdge[], from: string, to: string, minConfidence: number, asOf: string): GraphEdge[] {
-  const open = edges.filter((item) => edgeVisible(item, { minConfidence, includeWorking: false, asOf }));
-  const next = new Map<string, GraphEdge[]>();
-  for (const item of open) {
-    const fromList = next.get(item.from) ?? [];
-    fromList.push(item);
-    next.set(item.from, fromList);
-    const toList = next.get(item.to) ?? [];
-    toList.push(item);
-    next.set(item.to, toList);
-  }
-  const came = new Map<string, GraphEdge>();
-  const seen = new Set<string>([from]);
-  const queue = [from];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (current === undefined) break;
-    if (current === to) break;
-    for (const item of next.get(current) ?? []) {
-      const other = item.from === current ? item.to : item.from;
-      if (seen.has(other)) continue;
-      seen.add(other);
-      came.set(other, item);
-      queue.push(other);
+  for (const domain of DOMAINS) {
+    for (const spec of domain.specs) {
+      const node: ExplorerNode = {
+        id: sampleId(spec.type[0], spec.title),
+        title: spec.title,
+        kind: "entity",
+        layer: "core",
+        type: spec.type[1],
+        domain: domain.id,
+        state: spec.target ? "target" : "baseline",
+      };
+      nodes.push(node);
+      byTitle.set(spec.title, node);
+    }
+    for (const spec of domain.specs) {
+      if (!spec.parent) continue;
+      const child = byTitle.get(spec.title);
+      const parent = byTitle.get(spec.parent);
+      if (child && parent) addEdge(child, domain.composition, parent, "composition");
     }
   }
-  if (!seen.has(to) || from === to) return [];
-  const hops: GraphEdge[] = [];
-  let cursor = to;
-  while (cursor !== from) {
-    const hop = came.get(cursor);
-    if (!hop) return [];
-    hops.unshift(hop);
-    cursor = hop.from === cursor ? hop.to : hop.from;
+
+  for (const [from, relation, to, term, proposed] of LINKS) {
+    const a = byTitle.get(from);
+    const b = byTitle.get(to);
+    if (!a || !b) throw new Error(`Sample link names an unknown node: ${from} -> ${to}`);
+    addEdge(a, relation, b, term, proposed ? { confidence: 0.62, status: "proposed" } : { confidence: 0.91 });
   }
-  return hops;
+
+  for (const [title, phrase, about] of WORKING) {
+    const anchor = byTitle.get(about);
+    if (!anchor) continue;
+    const item: ExplorerNode = {
+      id: sampleId("MEM", title),
+      title,
+      kind: "working",
+      layer: "working",
+      type: "Working item",
+      domain: anchor.domain,
+      state: "baseline",
+    };
+    nodes.push(item);
+    addEdge(item, phrase, anchor, null, { layer: "working", confidence: 0.7, status: "proposed", validFrom: TODAY });
+  }
+
+  for (const [path, about] of NOTES) {
+    const anchor = byTitle.get(about);
+    if (!anchor) continue;
+    const note: ExplorerNode = {
+      id: sampleId("NOTE", path),
+      title: path.split("/").pop() ?? path,
+      kind: "note",
+      layer: "core",
+      type: "Note",
+      domain: anchor.domain,
+      state: "baseline",
+      path,
+    };
+    nodes.push(note);
+    addEdge(note, "DESCRIBES", anchor, "engine");
+  }
+
+  for (const [locator, about] of SOURCES) {
+    const anchor = byTitle.get(about);
+    if (!anchor) continue;
+    const source: ExplorerNode = {
+      id: sampleId("SRC", locator),
+      title: locator,
+      kind: "source",
+      layer: "core",
+      type: "Source",
+      domain: anchor.domain,
+      state: "baseline",
+      path: locator,
+    };
+    nodes.push(source);
+    addEdge(anchor, "HAS_SOURCE", source, "engine");
+  }
+
+  return {
+    domains: DOMAINS.map(({ id, label }) => ({ id, label })),
+    nodes,
+    edges,
+    truncated: false,
+  };
 }
+
+export const FIXTURE: ExplorerGraph = buildFixture();
+
+/** A few sample IDs that tests and the default selection use. */
+export const LEDGER_ID = sampleId("APP", "Ledger Service");
+export const GATEWAY_ID = sampleId("APP", "Payments Gateway");
+export const LEDGER_DB_ID = sampleId("DST", "Ledger DB");
+export const HUB_ID = sampleId("APP", "Instant Payments Hub");

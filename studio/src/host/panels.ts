@@ -71,8 +71,8 @@ function sidebarActiveId(viewId: ViewId, domainId?: string, filter?: string): st
   return viewId;
 }
 
-/** These views take a filter from another view: a domain id, or a viewpoint id. Domains routes its id as a tab. */
-const FILTER_VIEWS = new Set(["completeness", "viewpoints"]);
+/** These views take a filter from another view: a domain id, a viewpoint id, or a node id. Domains routes its id as a tab. */
+const FILTER_VIEWS = new Set(["completeness", "viewpoints", "graph-explorer"]);
 
 export function openStudioView(
   context: vscode.ExtensionContext,
