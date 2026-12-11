@@ -21,6 +21,7 @@ vi.mock("./canvas/GraphCanvas.tsx", () => ({
       zoom: (d) => canvas.calls.push(`zoom ${d}`),
       pan: (r, u) => canvas.calls.push(`pan ${r} ${u}`),
       fit: () => canvas.calls.push("fit"),
+      fitWhenSettled: () => canvas.calls.push("fit settled"),
       setAutoOrbit: (on) => canvas.calls.push(`orbit ${on}`),
     }));
     if (canvas.unavailable) {
@@ -140,9 +141,34 @@ describe("Graph explorer", () => {
     expect(canvas.props?.emphasis).toBeNull();
   });
 
-  it("selects the node named on open, as Completeness links do", () => {
+  // covers: AC-055.4
+  it("AC-055.4 opens a node named by another view in its local view, selected", () => {
     render(<View initialNodeId={LEDGER_ID} />);
     expect(canvas.props?.selectedId).toBe(LEDGER_ID);
+    expect(screen.getByRole("button", { name: "Local" }).getAttribute("aria-pressed")).toBe("true");
+    expect(canvas.props?.graph.nodes.length).toBeLessThan(FIXTURE.nodes.length);
+    expect(canvas.props?.graph.nodes.some((node) => node.id === LEDGER_ID)).toBe(true);
+  });
+
+  // covers: AC-055.1, AC-055.2, AC-055.5
+  it("AC-055.1 AC-055.2 AC-055.5 switches to the local view, changes depth, fits, and keeps the selection", () => {
+    render(<View />);
+    const local = screen.getByRole("button", { name: "Local" }) as HTMLButtonElement;
+    expect(local.disabled).toBe(true);
+    fireEvent.click(nodeButton(LEDGER_ID));
+    expect(local.disabled).toBe(false);
+    fireEvent.click(local);
+    const atTwo = canvas.props?.graph.nodes.length ?? 0;
+    expect(atTwo).toBeLessThan(FIXTURE.nodes.length);
+    expect(canvas.calls).toContain("fit settled");
+    const depth = screen.getByRole("slider");
+    expect((depth as HTMLInputElement).value).toBe("2");
+    fireEvent.change(depth, { target: { value: "1" } });
+    expect(canvas.props?.graph.nodes.length).toBeLessThan(atTwo);
+    fireEvent.click(screen.getByRole("button", { name: "Whole graph" }));
+    expect(canvas.props?.graph.nodes).toHaveLength(FIXTURE.nodes.length);
+    expect(canvas.props?.selectedId).toBe(LEDGER_ID);
+    expect(screen.queryByRole("slider")).toBeNull();
   });
 
   it("ignores an unknown node named on open", () => {
