@@ -633,12 +633,19 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
               <p key={id}>Position for {id} names a missing node.</p>
             ))}
             <div className="vp-toolbar">
-              <button type="button" className="cai-button" aria-pressed={tool === "select"} onClick={() => { setTool("select"); setConnectFrom(""); setPair(null); }}>
-                Select and move
-              </button>
-              <button type="button" className="cai-button" aria-pressed={tool === "connect"} onClick={() => { setTool("connect"); setConnectFrom(""); setPair(null); }}>
-                Connect
-              </button>
+              <Segmented
+                label="Diagram tool"
+                value={tool}
+                options={[
+                  { id: "select", label: "Select and move" },
+                  { id: "connect", label: "Connect" },
+                ]}
+                onChange={(id) => {
+                  setTool(id as "select" | "connect");
+                  setConnectFrom("");
+                  setPair(null);
+                }}
+              />
               {paletteTypes(initial, vp.domains).map((type) => (
                 <button
                   key={type}
@@ -668,12 +675,15 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                   {type}
                 </button>
               ))}
-              <button type="button" className="cai-button" aria-pressed={addState === "baseline"} onClick={() => setAddState("baseline")}>
-                Add as baseline
-              </button>
-              <button type="button" className="cai-button" aria-pressed={addState === "target"} onClick={() => setAddState("target")}>
-                Add as target
-              </button>
+              <Segmented
+                label="New node state"
+                value={addState}
+                options={[
+                  { id: "baseline", label: "Add as baseline" },
+                  { id: "target", label: "Add as target" },
+                ]}
+                onChange={(id) => setAddState(id as "baseline" | "target")}
+              />
               <button
                 type="button"
                 className="cai-button"

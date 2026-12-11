@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { Segmented } from "../../../ui/kit/index.tsx";
 import type { ExplorerSlotProps } from "../slots.ts";
 import { MAX_DEPTH, MIN_DEPTH } from "./state.ts";
 
@@ -16,26 +17,20 @@ export function ScopeControls(props: ExplorerSlotProps): ReactElement {
   const canGoLocal = local || selection.selectedId !== null || scope.centerId !== null;
   return (
     <div className="graph-scope">
-      <div className="cai-segmented" role="group" aria-label={SCOPE_LABEL}>
-        <button
-          type="button"
-          className={local ? "cai-button" : "cai-button-primary"}
-          aria-pressed={!local}
-          onClick={() => dispatch({ type: "scope/whole" })}
-        >
-          {WHOLE_LABEL}
-        </button>
-        <button
-          type="button"
-          className={local ? "cai-button-primary" : "cai-button"}
-          aria-pressed={local}
-          disabled={!canGoLocal}
-          title={canGoLocal ? undefined : LOCAL_NEEDS_SELECTION}
-          onClick={() => dispatch({ type: "scope/local" })}
-        >
-          {LOCAL_LABEL}
-        </button>
-      </div>
+      <Segmented
+        label={SCOPE_LABEL}
+        value={scope.mode}
+        options={[
+          { id: "whole", label: WHOLE_LABEL },
+          {
+            id: "local",
+            label: LOCAL_LABEL,
+            disabled: !canGoLocal,
+            title: canGoLocal ? undefined : LOCAL_NEEDS_SELECTION,
+          },
+        ]}
+        onChange={(id) => dispatch({ type: id === "local" ? "scope/local" : "scope/whole" })}
+      />
       {local ? (
         <label className="graph-scope-depth">
           {DEPTH_LABEL} {scope.depth}

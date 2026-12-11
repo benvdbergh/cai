@@ -62,6 +62,8 @@ export interface SegmentOption {
   label: string;
   tint?: number;
   count?: number;
+  disabled?: boolean;
+  title?: string;
 }
 
 export function Segmented(props: {
@@ -80,8 +82,10 @@ export function Segmented(props: {
           <button
             key={option.id}
             type="button"
-            className={selected ? "cai-button-primary" : "cai-button"}
+            className="cai-segmented-item"
             aria-pressed={selected}
+            disabled={option.disabled}
+            title={option.title}
             aria-label={
               props.prefixNames
                 ? `${props.label} ${option.label}`

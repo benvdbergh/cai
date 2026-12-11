@@ -18,6 +18,7 @@ import { loadExplorerGraph } from "./live/read.ts";
 import { LayoutControls } from "./layouts/LayoutControls.tsx";
 import { Legend } from "./layouts/Legend.tsx";
 import { ScopeControls } from "./local/ScopeControls.tsx";
+import { SaveViewpoint } from "./save/SaveViewpoint.tsx";
 import { DetailPanel } from "./panel/DetailPanel.tsx";
 import type { ExplorerSlotProps } from "./slots.ts";
 import { explorerReducer, initialExplorerState } from "./state.ts";
@@ -49,6 +50,8 @@ export interface ViewProps {
   readAsOf?: ReadAsOf;
   /** Where impact comes from (FEAT-056). Defaults to caid for a live graph and to the sample graph otherwise. */
   impact?: ImpactSource;
+  /** How the view calls caid, such as to save the filters as a viewpoint (FEAT-057). Defaults to the extension host. */
+  call?: CaidCall;
 }
 
 export interface LiveViewProps {
@@ -70,6 +73,7 @@ export function LiveView({ call, connection = "probe", initialNodeId }: LiveView
       graph={live ? loaded.data : undefined}
       initialNodeId={initialNodeId}
       readAsOf={live ? readAsOf : undefined}
+      call={call}
     />
   );
 }
@@ -97,11 +101,18 @@ export function View(props: ViewProps = {}): ReactElement {
       initialNodeId={props.initialNodeId}
       impact={props.impact}
       readAsOf={props.graph === undefined ? undefined : props.readAsOf}
+      call={props.call ?? browserCall}
     />
   );
 }
 
-function ExplorerHeader(props: { sample: boolean; truncated?: boolean; children?: ReactElement[] }): ReactElement {
+function ExplorerHeader(props: {
+  sample: boolean;
+  truncated?: boolean;
+  children?: ReactElement[];
+  /** After the labels, at the end of the header. */
+  actions?: ReactElement;
+}): ReactElement {
   return (
     <header className="graph-header">
       <h1>{GRAPH_TITLE}</h1>
@@ -117,6 +128,7 @@ function ExplorerHeader(props: { sample: boolean; truncated?: boolean; children?
           {SAMPLE_GRAPH_LABEL}
         </span>
       ) : null}
+      {props.actions}
     </header>
   );
 }
@@ -127,6 +139,7 @@ function Explorer(props: {
   initialNodeId?: string;
   impact?: ImpactSource;
   readAsOf?: ReadAsOf;
+  call: CaidCall;
 }): ReactElement {
   const [state, dispatch] = useReducer(
     explorerReducer,
@@ -215,7 +228,11 @@ function Explorer(props: {
 
   return (
     <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-      <ExplorerHeader sample={props.sample} truncated={graph.truncated}>
+      <ExplorerHeader
+        sample={props.sample}
+        truncated={graph.truncated}
+        actions={<SaveViewpoint graph={graph} state={state} live={!props.sample} call={props.call} />}
+      >
         <ScopeControls key="scope" {...slot} />
         <LayoutControls key="layout" {...slot} />
       </ExplorerHeader>

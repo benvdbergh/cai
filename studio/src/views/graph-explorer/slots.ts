@@ -6,6 +6,7 @@
  * - floating left panel: `filters/FiltersPanel.tsx` (FEAT-052)
  * - right side panel: `panel/DetailPanel.tsx` (FEAT-053)
  * - legend and display: `layouts/Legend.tsx` (FEAT-054)
+ * - header action: `save/SaveViewpoint.tsx` (FEAT-057)
  * - banner over the graph: `analysis/Banner.tsx` (FEAT-056)
  */
 import type { AsOfRead } from "./filters/useAsOfGraph.ts";
