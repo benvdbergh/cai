@@ -302,7 +302,7 @@ async function writePlacement(workspace: string, vaultRoot: string, note: PlanNo
 }
 
 async function existingNotes(store: Store): Promise<Map<string, string>> {
-  const rows = await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status");
+  const rows = await store.graph.listNotes();
   const out = new Map<string, string>();
   for (const row of rows) {
     if (row.status === "archived" || typeof row.path !== "string" || typeof row.id !== "string") continue;

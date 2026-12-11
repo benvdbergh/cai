@@ -290,15 +290,21 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
     ).rejects.toThrow("fails half-way");
     expect(await g.getNodes(["TM-1", "TM-2"])).toEqual([]);
     expect(await g.getTypedNode("TM-1")).toBeUndefined();
-    // Calls from outside wait for the operation; a committed one keeps every write.
+    // Writes from outside wait for the operation; reads from outside see it whole or not at all
+    // (they run on a read connection and see the last commit). A committed one keeps every write.
     const op = g.atomic(async () => {
       await g.writeNode({ id: "TM-3", kind: "entity", layer: "core", type: "Team", title: "Ops team" });
       await new Promise((r) => setTimeout(r, 20));
       await g.updateNode("TM-3", { aliases: ["Ops"] });
     });
-    const outside = g.getNode("TM-3");
+    await new Promise((r) => setTimeout(r, 5));
+    const outside = await g.getNode("TM-3");
+    if (outside !== undefined) expect(outside).toMatchObject({ aliases: ["Ops"] });
+    const write = g.writeNode({ id: "TM-4", kind: "entity", layer: "core", type: "Team", title: "Late team" });
     await op;
-    expect(await outside).toMatchObject({ aliases: ["Ops"] });
+    await write;
+    expect(await g.getNode("TM-3")).toMatchObject({ aliases: ["Ops"] });
+    expect(await g.getNode("TM-4")).toBeDefined();
   });
 
   it("an unreadable lock file is held while it is young, and taken over once it is old", async () => {
@@ -383,5 +389,117 @@ describe("storage adapters and generated tables (FEAT-003)", () => {
   it("refuses an invalid model", async () => {
     const dir = workspace({ domains: DOMAINS, types: "- name: Loose\n  prefix: LO\n" });
     await expect(openStore(dir, loadModel(dir), OPTS)).rejects.toMatchObject({ code: "invalid-model" });
+  });
+});
+
+describe("store read path: pushed-down filters, read connections, graph version (B-1, B-2, B-5)", () => {
+  async function seeded(options: OpenOptions = OPTS): Promise<Store> {
+    const dir = workspace({ domains: DOMAINS, types: TYPES, relations: RELATIONS });
+    const store = await openTracked(dir, loadModel(dir), options);
+    const g = store.graph;
+    await g.writeNode({ id: "AP-1", kind: "entity", layer: "core", type: "App", title: "Sales app", props: { vendor: "Acme" } });
+    await g.writeNode({ id: "AP-2", kind: "entity", layer: "core", type: "App", title: "Next sales app", state: "target" });
+    await g.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
+    await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Idea" });
+    await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Sales", domain: "org", note: { path: "org/sales.md", note_kind: "hub" } });
+    await g.writeEdge({ id: "E-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core" });
+    await g.writeEdge({ id: "E-2", type: "OWNED_BY", from: "AP-2", to: "TM-1", layer: "core", state: "target" });
+    await g.writeEdge({ id: "E-3", type: "DESCRIBES", from: "NOTE-1", to: "TM-1", layer: "core", props: { role: "primary" } });
+    await g.writeEdge({ id: "E-4", type: "is about", from: "MEM-1", to: "AP-1", layer: "working" });
+    return store;
+  }
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+  it("findNodes and findEdges filter in the store and can skip props", async () => {
+    const g = (await seeded()).graph;
+    expect(ids(await g.findNodes({ kind: "entity", layer: "core", excludeState: "target" }))).toEqual(["AP-1", "TM-1"]);
+    expect(ids(await g.findNodes({ kind: "entity", type: "App" }))).toEqual(["AP-1", "AP-2"]);
+    expect((await g.findNodes({ type: "App" }, { props: false }))[0]!.props).toEqual({});
+    expect((await g.findNodes({ type: "App" }))[0]!.props).toEqual({ vendor: "Acme" });
+    expect(ids(await g.findEdges({ excludeState: "target", excludeTypes: ["DESCRIBES"] }))).toEqual(["E-1", "E-4"]);
+    expect(ids(await g.findEdges({ types: ["OWNED_BY", "DESCRIBES"], layer: "core" }))).toEqual(["E-1", "E-2", "E-3"]);
+    expect(ids(await g.findEdges({ fromKind: "note", toKind: "entity" }))).toEqual(["E-3"]);
+    expect((await g.findEdges({ type: "DESCRIBES" }))[0]!.props).toEqual({ role: "primary" });
+    expect((await g.findEdges({ type: "DESCRIBES" }, { props: false }))[0]!.props).toEqual({});
+  });
+
+  it("lists notes and typed rows through the store", async () => {
+    const g = (await seeded()).graph;
+    expect(await g.listNotes()).toEqual([{ id: "NOTE-1", path: "org/sales.md", status: null }]);
+    expect(await g.listNotes({ path: "org/other.md" })).toEqual([]);
+    expect(ids(await g.typedNodeRows("App"))).toEqual(["AP-1", "AP-2"]);
+    expect(await g.typedEdgeRows("OWNED_BY")).toEqual([
+      { id: "E-1", from: "AP-1", to: "TM-1", status: null, state: null, valid_to: null },
+      { id: "E-2", from: "AP-2", to: "TM-1", status: null, state: "target", valid_to: null },
+    ]);
+  });
+
+  it("reads do not wait behind a write in progress, and see the last commit", async () => {
+    const g = (await seeded()).graph;
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    const op = g.atomic(async () => {
+      await g.updateNode("AP-1", { aliases: ["Pipeline"] });
+      await held;
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    // The writer is held: these reads finish anyway, without the uncommitted alias.
+    const [node, many, rows] = await Promise.all([g.getNode("AP-1"), g.findNodes({ type: "App" }), g.readQuery("MATCH (n:Node) RETURN count(*) AS n")]);
+    expect(node!.aliases).toEqual([]);
+    expect(many).toHaveLength(2);
+    expect(rows).toEqual([{ n: 5 }]);
+    release();
+    await op;
+    expect((await g.getNode("AP-1"))!.aliases).toEqual(["Pipeline"]);
+  });
+
+  it("many reads at once share the read connections", async () => {
+    const store = await seeded({ ...OPTS, readConnections: 2 });
+    const all = await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? store.graph.getNode("AP-1") : store.vectors.textNodes("sales", { k: 5 }))));
+    expect(all.filter((r) => r === undefined)).toHaveLength(0);
+    expect(ids(all[1] as { id: string }[])).toContain("AP-1");
+  });
+
+  it("with no read connections every read runs on the writer", async () => {
+    const g = (await seeded({ ...OPTS, readConnections: 0 })).graph;
+    expect(ids(await g.findNodes({ type: "App" }))).toEqual(["AP-1", "AP-2"]);
+    expect(await g.readQuery("MATCH (n:Note) RETURN n.id AS id")).toEqual([{ id: "NOTE-1" }]);
+  });
+
+  it("a named query still may not write on a read connection", async () => {
+    const g = (await seeded()).graph;
+    await expect(g.readQuery("MATCH (n:Node {id: 'AP-1'}) SET n.title = 'x' RETURN n.id")).rejects.toMatchObject({ code: "read-only" });
+    expect((await g.getNode("AP-1"))!.title).toBe("Sales app");
+  });
+
+  it("the graph version moves after each write, not after a read or a backup", async () => {
+    const store = await seeded();
+    const g = store.graph;
+    const v0 = g.graphVersion();
+    await g.getNode("AP-1");
+    await g.findEdges({});
+    await g.readQuery("MATCH (n:Node) RETURN count(*) AS n");
+    await store.backup(join(tempDir(), "backup"), "manual");
+    expect(g.graphVersion()).toBe(v0);
+    await g.updateNode("AP-1", { status: "active" });
+    const v1 = g.graphVersion();
+    expect(v1).toBeGreaterThan(v0);
+    await g.atomic(async () => {
+      await g.updateNode("AP-1", { status: "retired" });
+      await g.updateNode("TM-1", { status: "retired" });
+    });
+    expect(g.graphVersion()).toBe(v1 + 1);
+    await expect(g.updateNode("NOPE", { status: "x" })).rejects.toThrow();
+    expect(g.graphVersion()).toBe(v1 + 2);
+  });
+
+  it("reads after close are refused, and close waits for running reads", async () => {
+    const store = await seeded();
+    const reading = store.graph.findNodes({});
+    await store.close();
+    expect(await reading).toHaveLength(5);
+    await expect(store.graph.getNode("AP-1")).rejects.toMatchObject({ code: "closed" });
   });
 });

@@ -27,21 +27,16 @@ export interface NodeView {
   }[];
 }
 
-// A fixed read-only statement over the generic projection; parameters only, no text built from input.
-const EDGES = [
-  "MATCH (a:Node {id: $id})-[e:Edge]->(b:Node)",
-  "RETURN e.id AS id, e.type AS type, e.layer AS layer, e.state AS state, e.confidence AS confidence, e.status AS status, e.props AS props, b.id AS other, 'out' AS direction",
-  "UNION ALL",
-  "MATCH (a:Node {id: $id})<-[e:Edge]-(b:Node)",
-  "RETURN e.id AS id, e.type AS type, e.layer AS layer, e.state AS state, e.confidence AS confidence, e.status AS status, e.props AS props, b.id AS other, 'in' AS direction",
-].join("\n");
-
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
 export async function nodeView(store: Store, id: string, options: NodeViewOptions): Promise<NodeView> {
-  const node = await store.graph.getNode(id);
+  // The node and its edges both ways, read side by side through the store (B-10).
+  const [node, out, inbound] = await Promise.all([store.graph.getNode(id), store.graph.findEdges({ from: id }), store.graph.findEdges({ to: id })]);
   if (!node) throw new ApiError("not-found", `There is no node ${id}.`);
-  const rows = await store.graph.readQuery(EDGES, { id });
+  const rows = [
+    ...out.map((e) => ({ ...e, other: e.to, direction: "out" as const })),
+    ...inbound.map((e) => ({ ...e, other: e.from, direction: "in" as const })),
+  ];
   const others = new Map((await store.graph.getNodes([...new Set(rows.map((r) => r.other as string))])).map((n) => [n.id, n]));
   const shown = (layer: unknown, st: unknown) => (options.include_working || layer !== "working") && (options.include_target || st !== "target");
 
@@ -50,7 +45,7 @@ export async function nodeView(store: Store, id: string, options: NodeViewOption
   for (const r of sorted) {
     const other = others.get(r.other as string);
     if (!other || !shown(r.layer, r.state) || !shown(other.layer, other.state)) continue;
-    const props = typeof r.props === "string" && r.props !== "" ? (JSON.parse(r.props) as Record<string, unknown>) : {};
+    const props = r.props;
     if (r.type === "DESCRIBES" && r.direction === "in") {
       view.notes.push({ id: other.id, title: other.title, path: str(other.props.path), role: str(props.role) });
     } else if (r.type === "HAS_SOURCE" && r.direction === "out") {

@@ -60,21 +60,15 @@ function fakeStore(nodes: StoredNode[], edges: StoredEdge[], typed: { drop?: str
   const graph = {
     findNodes: async () => nodes,
     findEdges: async () => edges,
-    readQuery: async (cypher: string) => {
-      const n = /^MATCH \(n:`([^`]+)`\)/.exec(cypher);
-      if (n) {
-        const table = n[1]!;
-        const rows = nodes.filter((x) => (table === "Note" ? x.kind === "note" : table === "Source" ? x.kind === "source" : x.kind === "entity" && x.layer === "core" && x.type === table));
-        return rows.filter((x) => keep(x.id)).map((x) => ({ id: x.id, title: typed.title?.[x.id] ?? x.title, status: x.status, state: x.state, domain: x.domain }));
-      }
-      const e = /^MATCH \(a\)-\[e:`([^`]+)`\]/.exec(cypher);
-      if (e) {
-        return edges
-          .filter((x) => x.layer === "core" && x.type === e[1] && keep(x.id))
-          .map((x) => ({ id: x.id, from: x.from, to: x.to, status: x.status, state: x.state, valid_to: x.valid_to }));
-      }
-      throw new Error(`unexpected query ${cypher}`);
-    },
+    typedNodeRows: async (table: string) =>
+      nodes
+        .filter((x) => (table === "Note" ? x.kind === "note" : table === "Source" ? x.kind === "source" : x.kind === "entity" && x.layer === "core" && x.type === table))
+        .filter((x) => keep(x.id))
+        .map((x) => ({ id: x.id, title: typed.title?.[x.id] ?? x.title, status: x.status, state: x.state, domain: x.domain })),
+    typedEdgeRows: async (relation: string) =>
+      edges
+        .filter((x) => x.layer === "core" && x.type === relation && keep(x.id))
+        .map((x) => ({ id: x.id, from: x.from, to: x.to, status: x.status, state: x.state, valid_to: x.valid_to })),
   };
   return { graph, vectors: {}, backup: async () => undefined, close: async () => undefined } as unknown as Store;
 }
@@ -296,5 +290,26 @@ describe("FEAT-050 health checks", () => {
     });
     expect(r.checks.map((c) => [c.id, c.band])).toEqual([["broken", "fail"], ["note-coverage", "ok"]]);
     expect(r.checks[0]!.problems[0]!.text).toBe("The check could not run: boom");
+  });
+
+  it("reuses the graph read while the graph version stays the same, and reads again after a write", async () => {
+    const dir = workspace();
+    const base = fakeStore([entity("AP-1")], []);
+    let version = 0;
+    let reads = 0;
+    const graph = base.graph as unknown as Record<string, unknown>;
+    const findNodes = graph.findNodes as () => Promise<StoredNode[]>;
+    graph.findNodes = async () => {
+      reads += 1;
+      return findNodes();
+    };
+    graph.graphVersion = () => version;
+    await run(dir, base);
+    await run(dir, base);
+    expect(reads).toBe(1);
+    version += 1;
+    const r = await run(dir, base);
+    expect(reads).toBe(2);
+    expect(r.counts.core_nodes).toBe(1);
   });
 });

@@ -40,6 +40,78 @@ function vaultRelativeRoot(declared: string, vaultRoot: string, workspaceDir: st
   return rel.split(sep).filter((p) => p !== "").join("/");
 }
 
+/** What the checks read from the graph, kept while the graph version stays the same (B-5). */
+interface GraphSnapshot {
+  version: number | undefined;
+  nodes: StoredNode[];
+  edges: StoredEdge[];
+  byId: Map<string, StoredNode>;
+  describes: Map<string, { to: string; role: unknown }[]>;
+  readQuery: CheckContext["readQuery"];
+  typedNodeRows: CheckContext["typedNodeRows"];
+  typedEdgeRows: CheckContext["typedEdgeRows"];
+  /** Drops the snapshot when no run used it for SNAPSHOT_IDLE_MS, so an idle caid does not hold the graph. */
+  expiry?: NodeJS.Timeout;
+}
+
+const snapshots = new WeakMap<object, GraphSnapshot>();
+const SNAPSHOT_IDLE_MS = 10 * 60_000;
+
+function keep(key: object, snapshot: GraphSnapshot): GraphSnapshot {
+  // The timer holds its snapshot, so the one this replaces must not wait for it.
+  clearTimeout(snapshots.get(key)?.expiry);
+  clearTimeout(snapshot.expiry);
+  snapshot.expiry = setTimeout(() => {
+    if (snapshots.get(key) === snapshot) snapshots.delete(key);
+  }, SNAPSHOT_IDLE_MS);
+  snapshot.expiry.unref();
+  snapshots.set(key, snapshot);
+  return snapshot;
+}
+
+/**
+ * Every node and edge, and the checks' named reads, for one graph version. The status bar and the
+ * Health view ask again and again; while nothing was written the same snapshot answers. The checks
+ * still run on every request, so the vault, the settings and the clock are always read fresh.
+ * The version is taken before the read: a write that lands during it makes the next run read again.
+ */
+async function graphSnapshot(store: Store): Promise<GraphSnapshot> {
+  const version = typeof store.graph.graphVersion === "function" ? store.graph.graphVersion() : undefined;
+  const cached = snapshots.get(store.graph);
+  if (version !== undefined && cached?.version === version) return keep(store.graph, cached);
+  const [nodes, edges] = await Promise.all([store.graph.findNodes({}), store.graph.findEdges({})]);
+  const describes = new Map<string, { to: string; role: unknown }[]>();
+  for (const e of edges) {
+    if (e.type !== "DESCRIBES" || e.layer !== "core" || !isCurrent(e)) continue;
+    const list = describes.get(e.from) ?? [];
+    list.push({ to: e.to, role: e.props.role });
+    describes.set(e.from, list);
+  }
+  const queries = new Map<string, Promise<object[]>>();
+  /** One read per key and snapshot. Each caller gets its own copy of the rows, so a check cannot change what the next run reads. */
+  const once = <T extends object>(key: string, read: () => Promise<T[]>): Promise<T[]> => {
+    let rows = queries.get(key) as Promise<T[]> | undefined;
+    if (!rows) {
+      rows = read();
+      queries.set(key, rows);
+      // A failed read is not kept: the next run tries again.
+      rows.catch(() => queries.delete(key));
+    }
+    return rows.then((r) => r.map((row) => ({ ...row })));
+  };
+  const snapshot: GraphSnapshot = {
+    version,
+    nodes,
+    edges,
+    byId: new Map(nodes.map((n) => [n.id, n])),
+    describes,
+    readQuery: (cypher, params) => once(JSON.stringify(["query", cypher, params ?? {}]), () => store.graph.readQuery(cypher, params)),
+    typedNodeRows: (table) => once(JSON.stringify(["nodes", table]), () => store.graph.typedNodeRows(table)),
+    typedEdgeRows: (relation) => once(JSON.stringify(["edges", relation]), () => store.graph.typedEdgeRows(relation)),
+  };
+  return version === undefined ? snapshot : keep(store.graph, snapshot);
+}
+
 export interface ContextInput {
   store: Store;
   model: ModelLoadResult;
@@ -62,17 +134,7 @@ export async function loadContext(input: ContextInput): Promise<CheckContext> {
   } catch {
     // No readable vault: the file-based checks measure nothing; `cai check` reports the setting.
   }
-  const nodes = await store.graph.findNodes({});
-  const edges = await store.graph.findEdges({});
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-
-  const describes = new Map<string, { to: string; role: unknown }[]>();
-  for (const e of edges) {
-    if (e.type !== "DESCRIBES" || e.layer !== "core" || !isCurrent(e)) continue;
-    const list = describes.get(e.from) ?? [];
-    list.push({ to: e.to, role: e.props.role });
-    describes.set(e.from, list);
-  }
+  const { nodes, edges, byId, describes, readQuery, typedNodeRows, typedEdgeRows } = await graphSnapshot(store);
 
   const notes: NoteInfo[] = [];
   for (const n of nodes) {
@@ -119,7 +181,9 @@ export async function loadContext(input: ContextInput): Promise<CheckContext> {
     sources: nodes.filter((n) => n.kind === "source" && isLive(n)),
     catalogEdges: edges.filter((e) => e.layer === "core" && !ENGINE_RELATIONS.has(e.type) && isCurrent(e)),
     domainRoots,
-    readQuery: (cypher, params) => store.graph.readQuery(cypher, params),
+    readQuery,
+    typedNodeRows,
+    typedEdgeRows,
   };
 }
 
