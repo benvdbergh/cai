@@ -4,13 +4,16 @@ import { Id } from "../../ui/kit/index.tsx";
 import { AnalysisBanner } from "./analysis/Banner.tsx";
 import { sampleImpact, type ImpactSource } from "./analysis/impact.ts";
 import { requestPath } from "./analysis/path.ts";
+import type { CaidCall } from "../../caid/browser.ts";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
+import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
-import { FiltersPanel } from "./filters/FiltersPanel.tsx";
+import { FilteredEmpty, FiltersPanel } from "./filters/FiltersPanel.tsx";
 import { FIXTURE } from "./fixture.ts";
 import { nodeIndex, type ExplorerGraph } from "./graph.ts";
 import { emphasis as emphasisOf } from "./highlight/emphasis.ts";
 import { displayOf } from "./layouts/display.ts";
+import { loadExplorerGraph } from "./live/read.ts";
 import { LayoutControls } from "./layouts/LayoutControls.tsx";
 import { Legend } from "./layouts/Legend.tsx";
 import { ScopeControls } from "./local/ScopeControls.tsx";
@@ -26,6 +29,9 @@ export const EMPTY_TITLE = "The graph has no nodes yet.";
 export const EMPTY_DETAIL = "Nodes show here once ingest has written them to the graph.";
 export const SAMPLE_GRAPH_LABEL = "Sample data";
 export const SAMPLE_GRAPH_DETAIL = "This graph is sample data, not your workspace.";
+export const TRUNCATED_LABEL = "Partial graph";
+export const TRUNCATED_DETAIL =
+  "The graph is larger than one read holds, so only its best-connected part shows. Use the local view to look at one area.";
 export const NO_WEBGL_TITLE = "The 3D view cannot start.";
 export const CANVAS_LABEL =
   "3D graph. Arrow keys rotate and zoom, Shift with arrow keys pans, F fits, Escape clears the selection.";
@@ -42,6 +48,26 @@ export interface ViewProps {
   impact?: ImpactSource;
 }
 
+export interface LiveViewProps {
+  call?: CaidCall;
+  connection?: ConnectionMode;
+  initialNodeId?: string;
+}
+
+/** The Studio tab: reads the live graph from caid (FEAT-051), or shows the sample graph when caid is not running. */
+export function LiveView({ call, connection = "probe", initialNodeId }: LiveViewProps = {}): ReactElement {
+  const loaded = useCaidLoad({ connection, call, load: loadExplorerGraph, fixture: FIXTURE });
+  return (
+    <View
+      status={loaded.status}
+      detail={loaded.status === "error" ? loaded.detail : undefined}
+      onRetry={loaded.reload}
+      graph={loaded.status === "ready" && loaded.source === "live" ? loaded.data : undefined}
+      initialNodeId={initialNodeId}
+    />
+  );
+}
+
 export function View(props: ViewProps = {}): ReactElement {
   const { status = "ready", detail, onRetry } = props;
   if (status === "loading") return <LoadingState label={LOADING_LABEL} />;
@@ -53,7 +79,7 @@ export function View(props: ViewProps = {}): ReactElement {
   if (graph.nodes.length === 0) {
     return (
       <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-        <ExplorerHeader sample={props.graph === undefined} />
+        <ExplorerHeader sample={props.graph === undefined} truncated={graph.truncated} />
         <EmptyState title={EMPTY_TITLE} detail={EMPTY_DETAIL} />
       </section>
     );
@@ -63,12 +89,17 @@ export function View(props: ViewProps = {}): ReactElement {
   );
 }
 
-function ExplorerHeader(props: { sample: boolean; children?: ReactElement[] }): ReactElement {
+function ExplorerHeader(props: { sample: boolean; truncated?: boolean; children?: ReactElement[] }): ReactElement {
   return (
     <header className="graph-header">
       <h1>{GRAPH_TITLE}</h1>
       {props.children}
       <span className="graph-spacer" />
+      {props.truncated ? (
+        <span className="graph-sample graph-truncated" role="status" title={TRUNCATED_DETAIL} aria-label={TRUNCATED_DETAIL}>
+          {TRUNCATED_LABEL}
+        </span>
+      ) : null}
       {props.sample ? (
         <span className="graph-sample" role="note" title={SAMPLE_GRAPH_DETAIL} aria-label={SAMPLE_GRAPH_DETAIL}>
           {SAMPLE_GRAPH_LABEL}
@@ -171,7 +202,7 @@ function Explorer(props: {
 
   return (
     <section className="graph-explorer cai-shell" aria-label={GRAPH_TITLE}>
-      <ExplorerHeader sample={props.sample}>
+      <ExplorerHeader sample={props.sample} truncated={graph.truncated}>
         <ScopeControls key="scope" {...slot} />
         <LayoutControls key="layout" {...slot} />
       </ExplorerHeader>
@@ -215,6 +246,7 @@ function Explorer(props: {
           <div className="graph-slot-top">
             <AnalysisBanner {...slot} />
           </div>
+          {visible.nodes.length === 0 ? <FilteredEmpty dispatch={dispatch} /> : null}
 
           <div className="graph-slot-left">
             <FiltersPanel {...slot} />
@@ -253,7 +285,7 @@ function Explorer(props: {
 
           <div className="graph-footer">
             <p id="graph-status" className="graph-counts" role="status">
-              {visible.nodes.length} nodes · {visible.edges.length} edges
+              {visible.nodes.length} nodes · {visible.edges.length} edges · {graph.nodes.length - visible.nodes.length} hidden
               {selected ? (
                 <>
                   {" · Selected "}

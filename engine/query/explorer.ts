@@ -33,6 +33,8 @@ export interface ExplorerNodeRow {
   title: string;
   confidence: number | null;
   status: string | null;
+  /** Vault path of a note, or the locator of a source; null for other nodes. */
+  path: string | null;
 }
 
 export interface ExplorerEdgeRow {
@@ -84,6 +86,11 @@ export function parseExplorerRequest(params: Record<string, unknown>): ExplorerR
     out.as_of = v;
   }
   return out;
+}
+
+function pathOf(n: StoredNode): string | null {
+  const v = n.kind === "note" ? n.props.path : n.kind === "source" ? n.props.locator : undefined;
+  return typeof v === "string" && v !== "" ? v : null;
 }
 
 /** The instant an as-of value stands for: a bare date means the end of that day (UTC). */
@@ -149,6 +156,7 @@ export async function explorerGraph(store: Pick<Store, "graph">, request: Explor
         title: n.title,
         confidence: n.confidence,
         status: n.status,
+        path: pathOf(n),
       }),
     ),
     ...[...edges].sort(byId).map(

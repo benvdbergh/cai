@@ -1,7 +1,7 @@
 ---
 id: FEAT-051
 title: Graph read for the explorer
-status: in-progress
+status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-11
 docs: [02, 05]
