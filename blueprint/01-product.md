@@ -3,7 +3,7 @@ id: "01"
 title: Product
 status: approved
 owner: Product management
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # 01 — Product
@@ -109,6 +109,8 @@ The overall score is a weighted mean of the checks.
 **Viewpoints.** A viewpoint is a saved view of the graph that answers one stakeholder question. It selects and arranges; it never stores nodes, and it runs as a named query, so no free-form write queries exist. A viewpoint that names its question can drive a question-driven pipeline and is measured by Question readiness. Changing a viewpoint changes no node, edge or type. A diagram viewpoint is also an editor in the Studio; agents do not draw, they change the model through the normal tools.
 
 **Domain dashboards.** Each domain gets a dashboard generated from the model: its hierarchy and its cross-domain links. Dashboards are not viewpoints. The engine ships generic view kinds (an org chart, a wiki-style browser) that render workspace data. What the user edits in a dashboard is what agents sort new content by.
+
+**Graph explorer.** The whole graph can also be walked freely in 3D, to look around before there is a question. It selects nothing for a stakeholder; what is worth keeping is saved as a viewpoint.
 
 ## Automations
 

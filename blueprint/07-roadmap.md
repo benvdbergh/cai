@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-11
 ---
 
 # 07 — Roadmap & Delivery
@@ -34,6 +34,7 @@ Each default applies until the product owner decides.
 | Q12 | Should a diagram viewpoint export as an image? | Not in v1 | After v1 |
 | Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
+| Q15 | Which library draws the Graph explorer in 3D? | `3d-force-graph`, bundled in the extension (FEAT-045) | Phase 3 |
 
 ## Open gaps
 
@@ -102,6 +103,14 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
 - [ ] Graph explorer (D29)
+  - [ ] 3D canvas, camera and selection (FEAT-045)
+  - [ ] Node detail panel (FEAT-053)
+  - [ ] Filters and search (FEAT-052)
+  - [ ] Local neighborhood (FEAT-055)
+  - [ ] Layouts and display (FEAT-054)
+  - [ ] Path and impact (FEAT-056)
+  - [ ] Save filters as a viewpoint (FEAT-057)
+  - [ ] Live graph read in caid (FEAT-051, G5)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate
@@ -145,12 +154,13 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026. The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 
 Newest first. One line per milestone.
 
+- **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).
 - **Dec 10, 2026.** The Health overview reads `GET /health` instead of its fixture.
 - **Dec 9, 2026.** D50: native VS Code settings replace the Settings and Workspace views, and the workspace wizard is dropped; FEAT-021 to FEAT-031 marked implemented.
 - **Dec 9, 2026.** FEAT-050 built: the 21 health checks of 01 run in caid, with `health.thresholds`, `health.weights`, domain cuts and a 30-day trend.

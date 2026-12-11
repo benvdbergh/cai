@@ -8,6 +8,9 @@ appearance are specified in `blueprint/02-ux-design.md`; where the canvas and th
 the blueprint wins. Which canvas items are done or still open is tracked in
 `blueprint/07-roadmap.md` · Design status.
 
+The Graph explorer screen draws its 3D view with a small projection written in the prototype, so it needs no
+library. It illustrates the behavior in FEAT-045 and FEAT-051 to FEAT-057, not the rendering.
+
 Mock data uses short IDs such as `AP-0021` for readability. Real core IDs use the `XYZ-a1b2c3d4-e5f6` format from `blueprint/03-domain-data.md` · IDs (D42).
 
 | File | What it is |
