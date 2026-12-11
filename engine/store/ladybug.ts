@@ -216,7 +216,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private projected = 0;
   /** Bumped when a unit of work on the writer ends (B-5). */
   private version = 0;
-  // The read pool (B-2): connections are opened on demand, up to `poolSize`.
+  // The read pool (B-2): `poolSize` connections, opened with the database.
   private readonly poolSize: number;
   private readers: Conn[] = [];
   private idleReaders: Conn[] = [];
@@ -315,19 +315,28 @@ class LadybugStore implements Store, GraphStore, VectorStore {
   private async acquireReader(): Promise<Conn> {
     const idle = this.idleReaders.pop();
     if (idle) return idle;
-    if (this.readers.length < this.poolSize) {
+    return new Promise((resolve) => this.readerWaiters.push(resolve));
+  }
+
+  /**
+   * Open the read connections. Loading an extension on a connection takes a write transaction,
+   * so this runs only while nothing else uses the database: when the store opens, and after a
+   * migration swapped the database in.
+   */
+  async openReaders(): Promise<void> {
+    while (this.readers.length < this.poolSize) {
       const conn = new lbug.Connection(this.db);
-      this.readers.push(conn);
       try {
         await attachExtensions(conn, this.options);
       } catch (e) {
-        this.readers = this.readers.filter((c) => c !== conn);
         await conn.close().catch(() => undefined);
+        for (const reader of this.readers.splice(0)) await reader.close().catch(() => undefined);
+        this.idleReaders = [];
         throw e;
       }
-      return conn;
+      this.readers.push(conn);
+      this.releaseReader(conn);
     }
-    return new Promise((resolve) => this.readerWaiters.push(resolve));
   }
 
   private releaseReader(conn: Conn): void {
@@ -1185,7 +1194,11 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         }
         this.db = db;
         this.conn = conn;
-        resumeReads();
+        try {
+          await this.openReaders();
+        } finally {
+          resumeReads();
+        }
       }
       this.plan = plan;
       this.useModel(model);
@@ -1369,6 +1382,7 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
       }
     }
     const store = new LadybugStore(db, conn, plan, model, release, stateDir, options);
+    await store.openReaders();
     if (!isNew && tables.size > 0) {
       const key = labelsKey(model);
       const stored = (await runRaw(conn!, "MATCH (s:CaiSchema {key: $k}) RETURN s.value AS value", { k: LABELS_KEY }))[0]?.value;
