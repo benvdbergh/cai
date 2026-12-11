@@ -173,7 +173,7 @@ Enforcement is per folder (D19). A folder becomes enforced when it reaches its c
 
 ## Priority
 
-`priority` is a derived ranking value per node, recomputed after ingest and daily. It decays with age (a longer half-life for core than working) and rises with use, and core has a high floor so stable architecture never fades. The formula and its parameters are workspace settings with defaults in `engine/search/rank.ts`.
+`priority` is a derived ranking value per node. It is recomputed for every node daily, for the nodes an ingest run wrote after that run, and for the nodes a search returned when their use is written (caid buffers uses and writes them every few seconds). It decays with age (a longer half-life for core than working) and rises with use, and core has a high floor so stable architecture never fades. The formula and its parameters are workspace settings with defaults in `engine/search/rank.ts`.
 
 ## Workspace folder layout
 

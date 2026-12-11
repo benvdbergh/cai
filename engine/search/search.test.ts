@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
 import { loadModel } from "../model/load.ts";
-import { type NearestOptions, openStore, type Store, type StoredChunk, type StoredNode } from "../store/index.ts";
-import { computePriority, DEFAULT_RANKING, fuse, recomputePriorities, RRF_K, search, SearchError, searchSettingsFrom } from "./index.ts";
+import { type NearestOptions, openStore, type Store, type StoredChunk, type StoredNode, type UseCount } from "../store/index.ts";
+import { computePriority, DEFAULT_RANKING, fuse, recomputePriorities, RRF_K, search, SearchError, searchSettingsFrom, startUsageRecorder } from "./index.ts";
 
 const NOW = new Date("2026-11-21T00:00:00Z");
 
@@ -41,7 +41,7 @@ function node(id: string, over: Partial<StoredNode> = {}): StoredNode {
 /** A stand-in store: `text` and `vector` are the ranked ID lists the two indexes return. */
 function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = [], chunks: StoredChunk[] = []) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const calls = { text: [] as number[], vector: [] as NearestOptions[] };
+  const calls = { text: [] as number[], vector: [] as NearestOptions[], uses: [] as UseCount[] };
   const store = {
     graph: {
       getNodes: async (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
@@ -50,11 +50,17 @@ function fakeStore(nodes: StoredNode[], text: string[], vector: string[] = [], c
         const n = byId.get(id);
         if (n) Object.assign(n, patch);
       },
-      countUse: async (id: string, lastSeen: string) => {
-        const n = byId.get(id)!;
-        n.use_count += 1;
-        n.last_seen = lastSeen;
-        return n.use_count;
+      countUses: async (uses: UseCount[]) =>
+        uses.flatMap((u) => {
+          const n = byId.get(u.id);
+          if (!n) return [];
+          n.use_count += u.count;
+          n.last_seen = u.last_seen;
+          calls.uses.push(u);
+          return [{ id: n.id, layer: n.layer, last_seen: n.last_seen, last_modified: n.last_modified, use_count: n.use_count, priority: n.priority }];
+        }),
+      setPriorities: async (rows: { id: string; priority: number }[]) => {
+        for (const r of rows) byId.get(r.id)!.priority = r.priority;
       },
       atomic: <T>(fn: () => Promise<T>) => fn(),
     },
@@ -104,11 +110,13 @@ describe("FEAT-008 ranking and filters", () => {
     expect(mem.rank).toBeCloseTo(mem.fused_score * DEFAULT_RANKING.working.layer_weight * mem.priority);
   });
 
-  it("AC-008.2: the vector index is asked for core nodes only by default", async () => {
-    const { store, calls } = fakeStore([node("A")], [], ["A"]);
-    await search(store, { text: "x" }, { embed, now: NOW });
+  it("AC-008.2: the default layer is filtered after the vector index (no projected graph per query); an explicit layer reaches it", async () => {
+    const nodes = [node("A"), node("MEM-1", { layer: "working", type: "working", domain: null, state: null })];
+    const { store, calls } = fakeStore(nodes, [], ["MEM-1", "A"]);
+    expect((await search(store, { text: "x" }, { embed, now: NOW })).nodes.map((h) => h.id)).toEqual(["A"]);
     await search(store, { text: "x", include_working: true }, { embed, now: NOW });
-    expect(calls.vector.map((o) => o.layer)).toEqual(["core", undefined]);
+    await search(store, { text: "x", layer: "working" }, { embed, now: NOW });
+    expect(calls.vector.map((o) => o.layer)).toEqual([undefined, undefined, "working"]);
   });
 
   it("AC-008.2, AC-008.3: hidden working and target rows are filtered before the fusion, so a baseline hit keeps its rank", async () => {
@@ -156,7 +164,7 @@ describe("FEAT-008 ranking and filters", () => {
   it("AC-008.5: the domain filter is passed to the vector index", async () => {
     const { store, calls } = fakeStore([node("A")], [], ["A"]);
     await search(store, { text: "x", domain: "systems" }, { embed, now: NOW });
-    expect(calls.vector[0]).toMatchObject({ domain: "systems", layer: "core" });
+    expect(calls.vector[0]).toMatchObject({ domain: "systems", layer: undefined });
   });
 
   it("AC-008.6: core nodes below confidence.trusted are returned flagged", async () => {
@@ -222,6 +230,47 @@ describe("FEAT-008 ranking and filters", () => {
     expect(note.use_count).toBe(4);
     expect(note.last_seen).toBe(NOW.toISOString());
     expect(note.priority).toBe(1);
+  });
+
+  it("with a usage recorder, search does not write; a flush writes the buffered uses in one batch with their priority", async () => {
+    const a = node("A", { last_modified: new Date(NOW.getTime() - 180 * 86_400_000).toISOString(), priority: null });
+    const { store, calls } = fakeStore([a, node("B")], ["A", "B"]);
+    const usage = startUsageRecorder(store, { now: () => NOW, flushMs: 60_000 });
+    try {
+      await search(store, { text: "x" }, { now: NOW, usage });
+      await search(store, { text: "x", limit: 1 }, { now: NOW, usage });
+      expect(calls.uses).toEqual([]);
+      expect(a.use_count).toBe(0);
+      await usage.flush();
+      expect(calls.uses).toEqual([
+        { id: "B", count: 2, last_seen: NOW.toISOString() },
+        { id: "A", count: 1, last_seen: NOW.toISOString() },
+      ]);
+      expect(a.use_count).toBe(1);
+      expect(a.priority).toBe(computePriority(a, DEFAULT_RANKING, NOW));
+      await usage.flush();
+      expect(calls.uses).toHaveLength(2);
+    } finally {
+      await usage.stop();
+    }
+  });
+
+  it("a failed usage flush keeps its uses for the next one, and stop writes what is left", async () => {
+    const a = node("A");
+    const { store } = fakeStore([a], ["A"]);
+    const errors: unknown[] = [];
+    const usage = startUsageRecorder(store, { now: () => NOW, flushMs: 60_000, onError: (e) => errors.push(e) });
+    const countUses = store.graph.countUses;
+    store.graph.countUses = async () => {
+      throw new Error("store busy");
+    };
+    usage.add(["A"], NOW);
+    await usage.flush();
+    expect(errors).toHaveLength(1);
+    store.graph.countUses = countUses;
+    usage.add(["A"], NOW);
+    await usage.stop();
+    expect(a.use_count).toBe(2);
   });
 
   it("AC-008.9: archived nodes are left out", async () => {
@@ -342,6 +391,11 @@ describe("FEAT-008 on LadybugDB", () => {
     expect((await store.graph.getNode("AP-1"))!.use_count).toBe(5);
     expect((await store.graph.getNode("MEM-1"))!.priority).toBeCloseTo(0.5);
     expect(await recomputePriorities(store, { now })).toBe(0);
+    // Ingest recomputes only the nodes it wrote.
+    const later = new Date(now.getTime() + 30 * 86_400_000);
+    expect(await recomputePriorities(store, { now: later, ids: ["MEM-1"] })).toBe(1);
+    expect((await store.graph.getNode("MEM-1"))!.priority).toBeCloseTo(0.25);
+    expect((await store.graph.getNode("AP-1"))!.priority).toBeCloseTo(0.8);
   });
 
   it("AC-008.12: punctuation and quotes in the text are read as word breaks and change nothing", async () => {

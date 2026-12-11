@@ -393,7 +393,7 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
       for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings);
     });
 
-    batch = commitFiles.length > 0 ? recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;
+    batch = commitFiles.length > 0 ? await recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;
   } catch (e) {
     // FEAT-026 behaviour 11: keep the moved files, append a record with commit null, and report the failure.
     if (commitFiles.length === 0) throw e;
