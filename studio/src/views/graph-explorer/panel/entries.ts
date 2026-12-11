@@ -5,6 +5,7 @@
  * feature lands.
  */
 import type { ExplorerNode } from "../graph.ts";
+import { LOCAL_VIEW_ENTRY } from "../local/entry.ts";
 import type { ExplorerSlotProps } from "../slots.ts";
 
 export interface PanelEntry {
@@ -18,4 +19,4 @@ export interface PanelEntry {
   run: (props: ExplorerSlotProps, node: ExplorerNode) => void;
 }
 
-export const PANEL_ENTRIES: readonly PanelEntry[] = [];
+export const PANEL_ENTRIES: readonly PanelEntry[] = [LOCAL_VIEW_ENTRY];
