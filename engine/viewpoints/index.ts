@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
+import { EngineError } from "../errors.ts";
 
 export const LAYOUTS = ["tree", "list", "graph", "diagram", "matrix", "heatmap"] as const;
 export const GROUP_BY = ["none", "parent", "type", "domain"] as const;
@@ -36,13 +37,11 @@ export interface Viewpoint {
   positions?: Record<string, [number, number]>;
 }
 
-export class ViewpointError extends Error {
-  readonly code: "bad-param" | "not-found";
+export class ViewpointError extends EngineError<"bad-param" | "not-found"> {
   readonly issues: string[];
   constructor(code: ViewpointError["code"], message: string, issues: string[] = []) {
-    super(message);
+    super(code, message, code);
     this.name = "ViewpointError";
-    this.code = code;
     this.issues = issues;
   }
 }

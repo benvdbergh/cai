@@ -278,6 +278,20 @@ describe("caid service skeleton (FEAT-005)", () => {
     expect(readSession(dir)).toEqual({ pid: process.pid, port: 7421, token: "t" });
   });
 
+  it("B-9: a changed workspace.yaml applies on the next request without a restart; an invalid edit keeps the last good settings", async () => {
+    const dir = fixtureWorkspace();
+    const caid = await start(dir);
+    const file = join(dir, "workspace.yaml");
+    const original = readFileSync(file, "utf8");
+    writeFileSync(file, `${original.replace(/^name:.*$/m, "")}\nname: Renamed live workspace\nautonomy:\n  core.write: blocked\n`);
+    expect((await call(caid, "GET", "/workspace")).body.name).toBe("Renamed live workspace");
+    expect(caid.autonomy.settings.levels["core.write"]).toBe("blocked");
+    writeFileSync(file, `${original.replace(/^name:.*$/m, "")}\nname: Broken edit\nautonomy:\n  core.write: sometimes\n`);
+    const reply = await call(caid, "GET", "/workspace");
+    expect(reply.status).toBe(200);
+    expect(reply.body.name).toBe("Renamed live workspace");
+  });
+
   it("AC-006.8: caid refuses to start on invalid autonomy settings, at the workspace step", async () => {
     const dir = fixtureWorkspace();
     writeFileSync(join(dir, "workspace.yaml"), "name: x\nautonomy:\n  external.write: auto\n");

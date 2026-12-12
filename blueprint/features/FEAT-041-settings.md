@@ -3,7 +3,7 @@ id: FEAT-041
 title: Native CAI settings
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-12
 docs: [02, 06]
 source: D50, which replaced the Settings and Workspace views
 ---
@@ -44,4 +44,4 @@ caid reads only `workspace.yaml`, so the Studio writes each change there. The CL
 
 ## Decisions
 
-- D50: native settings and a QuickPick replace the Settings and Workspace views. caid applies `workspace.yaml` changes after a restart.
+- D50: native settings and a QuickPick replace the Settings and Workspace views. caid applies a saved `workspace.yaml` from its next request; `ports.caid`, `embedding.*` and `backup.*` still take a restart (06 · Configuration).

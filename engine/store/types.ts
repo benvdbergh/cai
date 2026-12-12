@@ -1,6 +1,7 @@
 // GraphStore and VectorStore (blueprint/04-architecture.md § Storage architecture; FEAT-003).
 // Code outside engine/store/ uses only these interfaces, never the database itself.
 import type { ModelLoadResult } from "../model/load.ts";
+import { EngineError, type ErrorCode } from "../errors.ts";
 
 /** What a migration changed (FEAT-022 · live database). Names are `Table.column` or `REL (From to To)`. */
 export interface MigrationReport {
@@ -442,11 +443,19 @@ export type StoreErrorCode =
   | "read-only"
   | "closed";
 
-export class StoreError extends Error {
-  readonly code: StoreErrorCode;
+/** Store refusals a caller can fix, as the API error caid answers with. The rest are caid's own failures. */
+const STORE_API_CODES: Partial<Record<StoreErrorCode, ErrorCode>> = {
+  "not-found": "not-found",
+  "duplicate-id": "conflict",
+  "bad-input": "bad-param",
+  "unknown-type": "bad-param",
+  "endpoint-not-allowed": "bad-param",
+  closed: "unavailable",
+};
+
+export class StoreError extends EngineError<StoreErrorCode> {
   constructor(code: StoreErrorCode, message: string) {
-    super(message);
+    super(code, message, STORE_API_CODES[code]);
     this.name = "StoreError";
-    this.code = code;
   }
 }

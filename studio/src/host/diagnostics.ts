@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { LineCounter, parse, parseDocument } from "yaml";
 import { loadModel, type Finding } from "../../../engine/model/load.ts";
+import { toPosix } from "../../../engine/paths.ts";
 import { activeEditorPath } from "./active-file.ts";
 import { DEFAULT_CAID_PORT, locateWorkspace, matchForeign, selectWorkspaceRoot, type LiveServe } from "./lifecycle-core.ts";
 import { listProcessCommands, workspaceFromServeCommand } from "./process-commands.ts";
@@ -239,7 +240,7 @@ function slot(context: vscode.ExtensionContext): HostSlot {
 }
 
 function watchedPath(fsPath: string): boolean {
-  const path = fsPath.replaceAll("\\", "/");
+  const path = toPosix(fsPath);
   return path.endsWith("/workspace.yaml") || /\/model\/[^/]+\.yaml$/.test(path);
 }
 

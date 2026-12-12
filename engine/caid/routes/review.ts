@@ -1,10 +1,9 @@
 // caid handlers for the review queue (FEAT-027): `review.list` and `review.decide`.
 // caid serves them for the operation ids in reviewOperations (engine/api/ops/review.ts).
 // Ignore stays on POST /ingest/items/{id}/decide (FEAT-021). This file does not change that route.
-import { ApiError, type ErrorCode } from "../../api/index.ts";
+import { toApiError } from "../../api/index.ts";
 import { decide, type Action, type AutonomyGate, type Decision } from "../../autonomy/index.ts";
 import type { GraphSettings } from "../../graph/index.ts";
-import { EdgeError } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import {
   BULK_REVIEW_ID,
@@ -20,7 +19,6 @@ import {
 } from "../../review/index.ts";
 import type { MigrationReport, Store } from "../../store/index.ts";
 import { ProposalError } from "../../model/propose/index.ts";
-import { WorkingError } from "../../working/index.ts";
 import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
 import { applyStoredProposal } from "./model.ts";
 
@@ -35,26 +33,9 @@ export interface ReviewRouteContext {
   migrate?: () => Promise<MigrationReport | undefined>;
 }
 
-const API_CODE: Record<string, ErrorCode> = {
-  "bad-param": "bad-param",
-  "bad-proposal": "bad-param",
-  "bad-request": "bad-param",
-  "not-found": "not-found",
-  conflict: "conflict",
-  "not-current": "conflict",
-  "not-working": "conflict",
-  "not-core": "conflict",
-  "not-target": "conflict",
-  "endpoint-is-target": "conflict",
-  "unknown-type": "bad-param",
-};
-
+/** Turn a refusal into its API error (B-8), so the queue answers the same code wherever it is called from. */
 function asApi(e: unknown): never {
-  if (e instanceof ApiError) throw e;
-  if (e instanceof ReviewError || e instanceof EdgeError || e instanceof WorkingError) {
-    throw new ApiError(API_CODE[e.code] ?? "bad-request", e.message);
-  }
-  throw e;
+  throw toApiError(e) ?? e;
 }
 
 function requireFields(body: Record<string, unknown>, allowed: Set<string>): void {

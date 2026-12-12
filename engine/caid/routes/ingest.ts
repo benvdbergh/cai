@@ -1,15 +1,14 @@
 // caid handlers for ingest: scan, plan and apply (FEAT-023), ignoring one item (FEAT-021) and
 // folder graduation (FEAT-030). Batches, the inbox and extraction have their own files.
-import { ApiError } from "../../api/errors.ts";
+import { ApiError, toApiError } from "../../api/errors.ts";
 import type { AutonomyGate, Decision } from "../../autonomy/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
-import { VaultError } from "../../../connectors/vault/index.ts";
-import { IngestBatchError } from "../../ingest/batch/batch.ts";
 import { classifyNoteForPlan } from "../../ingest/plan/classify-adapter.ts";
 import { applyVault, planVault, scanVault, type ApplyAdmit, type ClassifyFn, type PlanNote } from "../../ingest/plan/index.ts";
-import { FolderEnforcementError, graduateFolder, graduationPreview, ungraduateFolder } from "../../ingest/folders/index.ts";
+import { graduateFolder, graduationPreview, ungraduateFolder } from "../../ingest/folders/index.ts";
 import type { Handler, Route } from "../dispatch.ts";
+import { trimFolder } from "../../paths.ts";
 
 export interface IngestRouteDeps {
   workspace: string;
@@ -22,7 +21,7 @@ export interface IngestRouteDeps {
 function readFolder(body: Record<string, unknown>): string | undefined {
   if (body.folder === undefined) return undefined;
   if (typeof body.folder !== "string") throw new ApiError("bad-param", "folder must be a vault path.");
-  const folder = body.folder.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+  const folder = trimFolder(body.folder);
   if (folder.split("/").includes("..")) throw new ApiError("bad-param", "folder must stay inside the vault.");
   return folder === "" ? undefined : folder;
 }
@@ -37,9 +36,7 @@ async function run<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
-    if (e instanceof IngestBatchError) throw new ApiError(e.code, e.message);
-    throw e;
+    throw toApiError(e) ?? e;
   }
 }
 
@@ -125,7 +122,7 @@ export function ingestItemHandlers(c: { store: Store }): Record<string, Route> {
 }
 
 /** Graduate a folder to enforced validation, or undo that (FEAT-030). Users only. */
-export function folderHandlers(c: { store: Store; workspaceDir: string }): Record<string, Route> {
+export function folderHandlers(c: { store: Store; workspaceDir: string; /** Runs after a graduation wrote workspace.yaml. */ settingsWritten?: () => void }): Record<string, Route> {
   const { store } = c;
   return {
     // 00 · Principle 9: a settings write is shown as a diff first and can be undone (`undo: true`).
@@ -139,11 +136,11 @@ export function folderHandlers(c: { store: Store; workspaceDir: string }): Recor
         if (!dryRun) {
           if (undo) ungraduateFolder(c.workspaceDir, folder);
           else await graduateFolder(store, c.workspaceDir, folder);
+          c.settingsWritten?.();
         }
         return { folder: preview.folder, dry_run: dryRun, undo, diff, enforced_folders: preview.after, coverage: preview.coverage };
       } catch (e) {
-        if (e instanceof FolderEnforcementError) throw new ApiError("conflict", e.message);
-        throw e;
+        throw toApiError(e) ?? e;
       }
     },
   };

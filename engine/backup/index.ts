@@ -1,8 +1,8 @@
 // Daily and manual graph backups, retention and restore for a workspace (FEAT-009;
 // 04 · Persistence, 06 · Backup and recovery). The database work is in engine/store.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { parse } from "yaml";
+import { type ConfigDoc, readWorkspaceDoc, section } from "../config/index.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import { type BackupManifest, type BackupTrigger, MANIFEST, type OpenOptions, readManifest, restoreGraph, type Store, StoreError } from "../store/index.ts";
 
@@ -34,14 +34,13 @@ export interface BackupInfo {
 
 /** Read `backup.dir`, `backup.keep` and `backup.daily`; throws an Error that names a bad value. */
 export function readBackupSettings(workspaceDir: string): BackupSettings {
+  return backupSettingsFrom(workspaceDir, readWorkspaceDoc(workspaceDir));
+}
+
+/** `backup.*` from a parsed workspace.yaml; a relative `backup.dir` is under `workspaceDir`. */
+export function backupSettingsFrom(workspaceDir: string, cfg: ConfigDoc): BackupSettings {
   const ws = resolve(workspaceDir);
-  let cfg: Record<string, unknown> = {};
-  const file = join(ws, "workspace.yaml");
-  if (existsSync(file)) {
-    const doc = parse(readFileSync(file, "utf8")) as unknown;
-    if (typeof doc === "object" && doc !== null) cfg = doc as Record<string, unknown>;
-  }
-  const b = (typeof cfg.backup === "object" && cfg.backup !== null ? cfg.backup : {}) as Record<string, unknown>;
+  const b = section(cfg.backup);
   const dir = b.dir ?? DEFAULT_BACKUP_DIR;
   const keep = b.keep ?? DEFAULT_KEEP;
   const daily = b.daily ?? true;

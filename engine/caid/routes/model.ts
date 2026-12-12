@@ -3,7 +3,7 @@
 // levels before they run, and it queues an agent apply (`agentHold` on the operation).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ApiError } from "../../api/errors.ts";
+import { ApiError, toApiError } from "../../api/errors.ts";
 import type { AutonomyGate } from "../../autonomy/index.ts";
 import { mintId } from "../../graph/ids.ts";
 import { applyProposal, parseProposalRequest, proposeFromContent, ProposalError, type ModelProposal } from "../../model/propose/index.ts";
@@ -45,8 +45,7 @@ function restoreModelFiles(workspaceDir: string, files: Map<string, string | und
 }
 
 function asApi(error: unknown): never {
-  if (error instanceof ProposalError) throw new ApiError(error.code, error.message);
-  throw error;
+  throw (error instanceof ProposalError ? toApiError(error) : undefined) ?? error;
 }
 
 function proposalFile(workspaceDir: string, id: string): string {

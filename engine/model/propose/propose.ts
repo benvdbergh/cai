@@ -20,6 +20,9 @@ import {
   type Relation,
   type VocabularyTerm,
 } from "../load.ts";
+import { readWorkspaceDoc, section } from "../../config/index.ts";
+import { EngineError } from "../../errors.ts";
+import { posixRelative } from "../../paths.ts";
 
 /** Two or more notes are enough to add a domain or a type (01 · Model). */
 export const SEVERAL = 2;
@@ -29,12 +32,10 @@ export const PROPOSAL_ORDER = ["domains", "types", "relations", "expectations"] 
 const ENGINE_RELATIONS = new Set(["DESCRIBES", "HAS_SOURCE"]);
 const HIERARCHY_PHRASE = /drill down through ([A-Z][A-Z0-9_]*)/;
 
-export class ProposalError extends Error {
-  readonly code: "bad-param" | "not-found" | "conflict" | "vault-unreadable";
+export class ProposalError extends EngineError<"bad-param" | "not-found" | "conflict" | "vault-unreadable"> {
   constructor(code: ProposalError["code"], message: string) {
-    super(message);
+    super(code, message, code);
     this.name = "ProposalError";
-    this.code = code;
   }
 }
 
@@ -217,10 +218,8 @@ export function parseProposalRequest(body: unknown): ProposalRequest {
 }
 
 function inboxFolder(workspaceDir: string): string {
-  const file = join(workspaceDir, "workspace.yaml");
   try {
-    const doc = asRecord(parse(readFileSync(file, "utf8")));
-    const raw = asRecord(doc?.folders)?.inbox;
+    const raw = section(readWorkspaceDoc(workspaceDir).folders).inbox;
     // `folders.inbox` is one folder or a list; the first one receives new notes.
     const inbox = Array.isArray(raw) ? raw[0] : raw;
     if (typeof inbox === "string" && inbox.trim() !== "") return normalizeFolder(inbox);
@@ -265,7 +264,7 @@ function readSample(workspaceDir: string): { notes: SampleNote[]; vaultRel: stri
   const excluded = [...vault.excluded, inboxFolder(workspaceDir)];
   const notes: SampleNote[] = [];
   for (const file of walkFiles(vault.root)) {
-    const rel = relative(vault.root, file).replaceAll("\\", "/");
+    const rel = posixRelative(vault.root, file);
     if (isSkipped(rel, excluded) || !isTextFile(rel)) continue;
     let text = "";
     try {

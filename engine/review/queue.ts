@@ -4,6 +4,7 @@ import type { ModelLoadResult } from "../model/load.ts";
 import { acceptEdge, type GraphSettings, realize, rejectEdge } from "../graph/index.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
+import { EngineError } from "../errors.ts";
 
 export const REVIEW_KINDS = ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -12,12 +13,10 @@ export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 /** Path id for bulk-accept. It is not a graph id. */
 export const BULK_REVIEW_ID = "bulk";
 
-export class ReviewError extends Error {
-  readonly code: "not-found" | "bad-param" | "conflict";
+export class ReviewError extends EngineError<"not-found" | "bad-param" | "conflict"> {
   constructor(code: ReviewError["code"], message: string) {
-    super(message);
+    super(code, message, code);
     this.name = "ReviewError";
-    this.code = code;
   }
 }
 

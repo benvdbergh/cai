@@ -5,8 +5,9 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { isSkipped, readVaultConfig, type VaultConfig, VaultError } from "./config.ts";
+import { posixRelative, relativeInside, toPosix } from "../../engine/paths.ts";
 
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed";
 
@@ -108,8 +109,8 @@ async function readRegular(config: VaultConfig, path: string): Promise<Buffer | 
 
 /** True when `target` is the root itself or sits outside it. A name like `..hidden` is inside. */
 function outside(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === "" || isAbsolute(rel) || rel.split(sep).includes("..");
+  const rel = relativeInside(root, target);
+  return rel === undefined || rel === "";
 }
 
 /**
@@ -119,7 +120,7 @@ function outside(root: string, target: string): boolean {
  */
 export async function readVaultFile(workspaceDir: string, path: string): Promise<VaultFile> {
   const config = readVaultConfig(workspaceDir);
-  if (path.replaceAll("\\", "/").split("/").includes("..")) {
+  if (toPosix(path).split("/").includes("..")) {
     throw new VaultError(`${path} is not a file inside the vault.`);
   }
   const file = resolve(config.root, path);
@@ -140,7 +141,7 @@ export async function readVaultFile(workspaceDir: string, path: string): Promise
     throw new VaultError(`${path} is not a file in the vault.`);
   }
   const content = await readFile(realFile);
-  const vaultPath = relative(config.root, file).split(sep).join("/");
+  const vaultPath = posixRelative(config.root, file);
   return { path: vaultPath, content, content_hash: sha256(content) };
 }
 

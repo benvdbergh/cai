@@ -7,20 +7,18 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
-import { parse } from "yaml";
-import { AutonomyConfigError, AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
-import { type BackupSettings, CHECK_MS, DAY_MS, migrationBackupDir, readBackupSettings, startDailyBackups, takeBackup } from "../backup/index.ts";
-import { readVaultConfig, VaultError } from "../../connectors/vault/index.ts";
+import { AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
+import { backupSettingsFrom, type BackupSettings, CHECK_MS, DAY_MS, migrationBackupDir, startDailyBackups, takeBackup } from "../backup/index.ts";
+import { readVaultConfig } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
-import { EdgeError, type GraphSettings, readGraphSettings } from "../graph/index.ts";
-import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
+import { type GraphSettings, readGraphSettings } from "../graph/index.ts";
+import { CHECK_IDS, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
-import { EXPLORER_QUERY, ExplorerError, explorerGraph, gap, GapError, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
-import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
-import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom, startUsageRecorder } from "../search/index.ts";
-import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
-import { WorkingError } from "../working/index.ts";
+import { EXPLORER_QUERY, explorerGraph, gap, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, type QueryCatalog, relationVocabulary } from "../query/index.ts";
+import { ACTOR_HEADER, API_VERSION, ApiError, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, toApiError, validate, VERSION_HEADER } from "../api/index.ts";
+import { recomputePriorities, type RankingSettings, search, searchSettingsFrom, startUsageRecorder } from "../search/index.ts";
+import { type MigrationReport, openStore, type OpenOptions, type Store } from "../store/index.ts";
 import { graphHandlers } from "./routes/graph.ts";
 import { folderHandlers, ingestItemHandlers, ingestPlanHandlers } from "./routes/ingest.ts";
 import { ingestBatchHandlers } from "./routes/ingest-batch.ts";
@@ -32,6 +30,8 @@ import { viewpointHandlers } from "./routes/viewpoints.ts";
 import { workingHandlers } from "./routes/working.ts";
 import { notificationHandlers } from "./notifications.ts";
 import { gateOperation, type Handler, type RequestContext, type Route } from "./dispatch.ts";
+import { type ConfigDoc, LiveWorkspaceConfig, readWorkspaceDoc, section, workspaceFile } from "../config/index.ts";
+import { EngineError } from "../errors.ts";
 
 export type { Handler, RequestContext } from "./dispatch.ts";
 
@@ -42,10 +42,10 @@ const HOST = "127.0.0.1";
 export type CaidStep = "workspace" | "model" | "store" | "queries" | "listen";
 
 /** caid refused to start; `step` names the start-up step that failed (FEAT-005 behaviour 2). */
-export class CaidStartError extends Error {
+export class CaidStartError extends EngineError<"start-failed"> {
   readonly step: CaidStep;
   constructor(step: CaidStep, message: string) {
-    super(message);
+    super("start-failed", message);
     this.name = "CaidStartError";
     this.step = step;
   }
@@ -97,87 +97,61 @@ export interface WorkspaceConfig {
   embedding: EmbeddingSettings;
   /** `health.*` (FEAT-050). */
   health: HealthSettings;
+  /** `backup.*` (FEAT-009). */
+  backup: BackupSettings;
 }
 
 /** Read and check `workspace.yaml` as caid's first start-up step does; `cai check` runs it too. */
 export function readWorkspace(dir: string): WorkspaceConfig {
-  const file = join(dir, "workspace.yaml");
+  return workspaceConfigFrom(dir, readWorkspaceFile(dir));
+}
+
+function readWorkspaceFile(dir: string): ConfigDoc {
+  const file = workspaceFile(dir);
   if (!existsSync(file)) throw new CaidStartError("workspace", `${file} does not exist; caid starts only on a workspace folder.`);
-  let doc: unknown;
   try {
-    doc = parse(readFileSync(file, "utf8"));
+    return readWorkspaceDoc(dir, { required: true });
   } catch (e) {
-    throw new CaidStartError("workspace", `workspace.yaml cannot be parsed: ${(e as Error).message}`);
+    throw new CaidStartError("workspace", (e as Error).message);
   }
-  const cfg = (typeof doc === "object" && doc !== null ? doc : {}) as Record<string, unknown>;
-  const ports = (typeof cfg.ports === "object" && cfg.ports !== null ? cfg.ports : {}) as Record<string, unknown>;
-  const port = ports.caid ?? DEFAULT_PORT;
+}
+
+/** The settings caid reads, from a parsed workspace.yaml. A bad value throws CaidStartError at step `workspace`. */
+export function workspaceConfigFrom(dir: string, cfg: ConfigDoc): WorkspaceConfig {
+  const port = section(cfg.ports).caid ?? DEFAULT_PORT;
   if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
     throw new CaidStartError("workspace", `workspace.yaml: ports.caid must be a port number from 1 to 65535, not ${JSON.stringify(port)}.`);
   }
-  const name = typeof cfg.name === "string" && cfg.name.trim() !== "" ? cfg.name : basename(dir);
-  let autonomy: AutonomySettings;
-  try {
-    autonomy = readAutonomySettings(cfg);
-  } catch (e) {
-    if (e instanceof AutonomyConfigError) throw new CaidStartError("workspace", e.message);
-    throw e;
-  }
-  let searchSettings;
-  try {
-    searchSettings = searchSettingsFrom(cfg);
-  } catch (e) {
-    throw new CaidStartError("workspace", (e as Error).message);
-  }
-  let graph: GraphSettings;
-  try {
-    graph = readGraphSettings(cfg);
-  } catch (e) {
-    throw new CaidStartError("workspace", (e as Error).message);
-  }
-  let embedding: EmbeddingSettings;
-  try {
-    embedding = readEmbeddingSettings(cfg);
-  } catch (e) {
-    throw new CaidStartError("workspace", (e as Error).message);
-  }
-  let health: HealthSettings;
-  try {
-    health = readHealthSettings(cfg, CHECK_IDS);
-  } catch (e) {
-    throw new CaidStartError("workspace", (e as Error).message);
-  }
-  return { name, port, autonomy, search: searchSettings, graph, embedding, health };
+  const name = typeof cfg.name === "string" && cfg.name.trim() !== "" ? cfg.name : basename(resolve(dir));
+  // Each module reads its own section; any refusal is a start-up refusal here.
+  const read = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (e) {
+      throw new CaidStartError("workspace", (e as Error).message);
+    }
+  };
+  return {
+    name,
+    port,
+    autonomy: read(() => readAutonomySettings(cfg)),
+    search: read(() => searchSettingsFrom(cfg)),
+    graph: read(() => readGraphSettings(cfg)),
+    embedding: read(() => readEmbeddingSettings(cfg)),
+    health: read(() => readHealthSettings(cfg, CHECK_IDS)),
+    backup: read(() => backupSettingsFrom(dir, cfg)),
+  };
 }
 
-const QUERY_ERRORS: Record<string, ErrorCode> = {
-  "unknown-query": "unknown-query",
-  "bad-param": "bad-param",
-  "no-hierarchy": "no-hierarchy",
-  "too-many-branches": "bad-request",
-};
+/**
+ * Settings caid applies only at start: the port it listens on, the embedding provider and vector
+ * size the database was built with, and the backup schedule. The rest apply on the next request.
+ */
+export const RESTART_SETTINGS = ["ports.caid", "embedding.*", "backup.*"] as const;
 
-const STORE_ERRORS: Partial<Record<string, ErrorCode>> = {
-  "not-found": "not-found",
-  "duplicate-id": "conflict",
-  "bad-input": "bad-param",
-  "unknown-type": "bad-param",
-  "endpoint-not-allowed": "bad-param",
-  closed: "unavailable",
-};
-
-/** Error codes of the graph write rules (FEAT-010 to FEAT-012) as API error codes. */
-const GRAPH_ERRORS: Record<string, ErrorCode> = {
-  "bad-proposal": "bad-param",
-  "bad-request": "bad-param",
-  "not-found": "not-found",
-  "not-target": "conflict",
-  "endpoint-is-target": "conflict",
-  "not-current": "conflict",
-  "not-working": "conflict",
-  "not-core": "conflict",
-  "unknown-type": "bad-param",
-};
+function restartOnlyChanged(a: WorkspaceConfig, b: WorkspaceConfig): boolean {
+  return a.port !== b.port || JSON.stringify(a.embedding) !== JSON.stringify(b.embedding) || JSON.stringify(a.backup) !== JSON.stringify(b.backup);
+}
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
@@ -314,7 +288,7 @@ interface PriorityState {
 export function startDailyPriority(
   store: Store,
   stateFile: string,
-  ranking: RankingSettings,
+  ranking: RankingSettings | (() => RankingSettings),
   options: { checkMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
 ): DailyPriority {
   const now = options.now ?? (() => new Date());
@@ -335,7 +309,7 @@ export function startDailyPriority(
       const at = now();
       const previous = last();
       if (previous !== undefined && at.getTime() - previous < DAY_MS) return;
-      await recomputePriorities(store, { ranking, now: at });
+      await recomputePriorities(store, { ranking: typeof ranking === "function" ? ranking() : ranking, now: at });
       mkdirSync(dirname(stateFile), { recursive: true });
       writeFileSync(stateFile, `${JSON.stringify({ recomputed_at: at.toISOString() } satisfies PriorityState)}\n`);
     })()
@@ -426,13 +400,23 @@ export function capRows(rows: Record<string, unknown>[]): { rows: Record<string,
 /** Start caid on `workspaceDir` (FEAT-005). Resolves once it listens and the session file is written. */
 export async function startCaid(workspaceDir: string, options: CaidOptions = {}): Promise<Caid> {
   const dir = resolve(workspaceDir);
-  const config = readWorkspace(dir);
-  let backups: BackupSettings;
+  // B-9: caid holds one copy of workspace.yaml. It is read again when the file changes, by the
+  // Studio's settings, a hand edit or caid's own graduation write, and applied on the next request.
+  // `applySettings` is set once the handlers exist; a change before that cannot happen.
+  let applySettings: (next: WorkspaceConfig) => void = () => undefined;
+  let live: LiveWorkspaceConfig<WorkspaceConfig>;
   try {
-    backups = readBackupSettings(dir);
+    live = new LiveWorkspaceConfig(dir, (doc) => workspaceConfigFrom(dir, doc), {
+      onChange: (next) => applySettings(next),
+      onError: (e) => console.error(`caid: workspace.yaml was not applied; the previous settings stay. ${e.message}`),
+    });
   } catch (e) {
-    throw new CaidStartError("workspace", (e as Error).message);
+    if (e instanceof CaidStartError) throw e;
+    readWorkspaceFile(dir); // throws the start-up error for a missing or unparsable file
+    throw e;
   }
+  let config = live.settings;
+  const backups: BackupSettings = config.backup;
 
   let model = loadModel(dir);
   if (!model.valid) {
@@ -477,7 +461,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const embedText = embedder ? async (text: string) => (await embedder.embed([text]))[0]! : undefined;
   const embedQuery = embedder ? async (text: string) => (await embedder.embed([text], "query"))[0]! : undefined;
   // B-3: a search counts its hits as uses in memory; they are written in one batch every few seconds and on stop.
-  const usage = startUsageRecorder(store, { ranking: config.search.ranking });
+  const usage = startUsageRecorder(store, { ranking: () => config.search.ranking });
 
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
@@ -503,7 +487,6 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   };
 
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
-  const workspaceDoc = parse(readFileSync(join(dir, "workspace.yaml"), "utf8"));
   // 04 · Schema follows the model: after an applied model change, migrate the live database and
   // rebuild the handlers on the new model. It waits for a running ingest, and ingest waits for it.
   const migrate = async (): Promise<MigrationReport | undefined> => {
@@ -531,7 +514,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     ...graphHandlers({ store, model, settings: config.graph, autonomy }),
     ...workingHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store }),
-    ...folderHandlers({ store, workspaceDir: dir }),
+    ...folderHandlers({ store, workspaceDir: dir, settingsWritten: () => live.reload() }),
     ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
@@ -548,11 +531,11 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate }),
     ...inboxHandlers({
       workspaceDir: dir,
-      workspace: workspaceDoc,
+      workspace: live.doc,
       model,
       resolveVaultRoot: () => readVaultConfig(dir).root,
     }),
-    ...extractHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, workspace: workspaceDoc, ...(embedText ? { embedText } : {}) }),
+    ...extractHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, workspace: live.doc, ...(embedText ? { embedText } : {}) }),
     ...notificationHandlers({
       workspaceDir: dir,
       actionLogPath: autonomy.logPath,
@@ -573,7 +556,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         store,
         model,
         workspaceDir: dir,
-        workspace: workspaceDoc,
+        workspace: live.doc,
         graph: config.graph,
         settings: config.health,
         ...(typeof query.domain === "string" ? { domain: query.domain } : {}),
@@ -583,14 +566,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       return { backup: await takeBackup(store, backups, "manual") };
     },
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
-    "ingest.run": async ({ body }) => {
-      try {
-        return { ingest: await ingest(body.full === true) };
-      } catch (e) {
-        if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
-        throw e;
-      }
-    },
+    "ingest.run": async ({ body }) => ({ ingest: await ingest(body.full === true) }),
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
     search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),
@@ -600,22 +576,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
       if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))));
       // FEAT-011: the baseline-versus-target gap (03 · Baseline and target).
-      if (body.name === "gap") {
-        try {
-          return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
-        } catch (e) {
-          if (e instanceof GapError) throw new ApiError("bad-param", e.message);
-          throw e;
-        }
-      }
+      if (body.name === "gap") return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
       // FEAT-051: the Graph explorer's read, with its own bound instead of the row cap.
       if (body.name === EXPLORER_QUERY) {
-        try {
-          return (await explorerGraph(store, parseExplorerRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as { rows: Record<string, unknown>[]; truncated?: true };
-        } catch (e) {
-          if (e instanceof ExplorerError) throw new ApiError("bad-param", e.message);
-          throw e;
-        }
+        return (await explorerGraph(store, parseExplorerRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as { rows: Record<string, unknown>[]; truncated?: true };
       }
       return capRows(await catalog.run(store.graph, body.name as string, (body.params ?? {}) as Record<string, unknown>));
     },
@@ -630,6 +594,14 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     });
   };
   let routes = buildRoutes();
+  applySettings = (next) => {
+    if (restartOnlyChanged(config, next)) {
+      console.error(`caid: workspace.yaml changed settings that apply after a restart (${RESTART_SETTINGS.join(", ")}); the rest apply now.`);
+    }
+    config = { ...next, port: config.port, embedding: config.embedding, backup: config.backup };
+    autonomy.update(config.autonomy);
+    routes = buildRoutes();
+  };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
@@ -640,6 +612,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         throw new ApiError("unsupported-version", `caid serves API version ${API_VERSION}, not ${JSON.stringify(asked)}.`);
       }
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      // B-9: a changed workspace.yaml applies from this request on (one stat when nothing changed).
+      live.refresh();
       // Studio stop (FEAT-048). Not an MCP tool. Loopback and the session token are already checked.
       if (req.method === "POST" && url.pathname === "/control/stop") {
         send(res, 200, { stopping: true });
@@ -662,24 +636,9 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       }
       send(res, 200, await route.fn(await contextFor(route.op, req, url, route.params)));
     } catch (e) {
-      if (e instanceof ApiError) return send(res, e.status, e.body());
-      if (e instanceof SearchError) return send(res, 400, new ApiError(e.code, e.message).body());
-      if (e instanceof HealthError) return send(res, 400, new ApiError("bad-param", e.message).body());
-      if (e instanceof QueryError) {
-        const code = QUERY_ERRORS[e.code];
-        if (code) return send(res, 400, new ApiError(code, e.message).body());
-      }
-      if (e instanceof EdgeError || e instanceof WorkingError) {
-        const err = new ApiError(GRAPH_ERRORS[e.code] ?? "bad-request", e.message);
-        return send(res, err.status, err.body());
-      }
-      if (e instanceof StoreError) {
-        const code = STORE_ERRORS[e.code];
-        if (code) {
-          const err = new ApiError(code, e.message);
-          return send(res, err.status, err.body());
-        }
-      }
+      // B-8: every engine error carries the API code it answers with; the rest are caid's own failures.
+      const api = toApiError(e);
+      if (api) return send(res, api.status, api.body());
       // The answer stays generic; the cause goes to caid's own stderr so it can be diagnosed.
       console.error(`caid: ${req.method} ${req.url ?? ""} failed: ${(e as Error)?.stack ?? String(e)}`);
       send(res, 500, new ApiError("internal", "caid could not complete the request.").body());
@@ -727,7 +686,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   }
 
   const daily = backups.daily && options.dailyBackups !== false ? startDailyBackups(store, backups) : undefined;
-  const dailyPriority = options.dailyPriority !== false ? startDailyPriority(store, join(dir, ".state", "cache", "priority-recompute.json"), config.search.ranking) : undefined;
+  const dailyPriority = options.dailyPriority !== false ? startDailyPriority(store, join(dir, ".state", "cache", "priority-recompute.json"), () => config.search.ranking) : undefined;
   // 04 · Change detection: when caid was stopped nothing ran, so a start catches up from the diff.
   // It runs behind the listening service; a failure is kept for GET /ingest/run.
   if (options.ingestOnStart !== false) ingest(false).catch(() => undefined);

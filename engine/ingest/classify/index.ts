@@ -1,8 +1,9 @@
 // Domain-first classifier (FEAT-024; 01 · Classification behavior, 03 · Confidence).
 // Propose a domain, then a type in that domain, then a target entity.
 // Return a value. Do not write a file. Do not read the graph.
-import { type Domain, type EntityType, type ModelLoadResult, normalizeRoot } from "../../model/load.ts";
+import type { Domain, EntityType, ModelLoadResult } from "../../model/load.ts";
 import { GraphConfigError, readGraphSettings } from "../../graph/settings.ts";
+import { normalizeRoot, withinFolder } from "../../paths.ts";
 
 export interface Classification {
   domain: string | null;
@@ -175,11 +176,10 @@ function typePhrases(type: EntityType): string[] {
   return phrasesOf([type.name, type.label, type.template ? templateName(type.template) : undefined]);
 }
 
+/** A note path inside a declared root. An empty root holds nothing here. */
 function isUnder(path: string, root: string): boolean {
-  const file = normalizeRoot(path);
   const folder = normalizeRoot(root);
-  if (folder === "") return false;
-  return file === folder || file.startsWith(`${folder}/`);
+  return folder !== "" && withinFolder(normalizeRoot(path), folder);
 }
 
 function placementHit(path: string, root: string, placement: string): boolean {

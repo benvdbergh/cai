@@ -2,6 +2,7 @@
 // § Autonomy levels). Pure decisions from the workspace settings, plus an append-only log.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { ConfigError } from "../errors.ts";
 
 export const LEVELS = ["auto", "notify", "propose", "blocked"] as const;
 export type Level = (typeof LEVELS)[number];
@@ -51,7 +52,7 @@ export interface AutonomySettings {
   bulkLimit: number;
 }
 
-export class AutonomyConfigError extends Error {
+export class AutonomyConfigError extends ConfigError {
   constructor(message: string) {
     super(message);
     this.name = "AutonomyConfigError";
@@ -235,11 +236,21 @@ export interface LogEntry extends Decision {
 
 /** The autonomy gate caid holds: decides an action and appends the decision to the action log. */
 export class AutonomyGate {
-  readonly settings: AutonomySettings;
+  #settings: AutonomySettings;
   readonly logPath: string;
   constructor(settings: AutonomySettings, logPath: string) {
-    this.settings = settings;
+    this.#settings = settings;
     this.logPath = logPath;
+  }
+
+  /** The levels in force. */
+  get settings(): AutonomySettings {
+    return this.#settings;
+  }
+
+  /** Apply changed levels from workspace.yaml; the next decision uses them (B-9). */
+  update(settings: AutonomySettings): void {
+    this.#settings = settings;
   }
 
   check(action: Action): Decision {

@@ -1,6 +1,6 @@
 // Dry-run plan for cold start (FEAT-023; 01 · Cold start, step 2).
 // The plan proposes a domain, type, placement, front matter and links. It does not write.
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import type { VaultConfig } from "../../../connectors/vault/index.ts";
 import { readVaultConfig } from "../../../connectors/vault/index.ts";
 import { mintId } from "../../graph/ids.ts";
@@ -8,7 +8,8 @@ import type { Domain, EntityType, ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { typeForId } from "../ingest.ts";
 import { stringList } from "../parse.ts";
-import { defaultClassify, domainRootOnDisk, fileIsUnder, vaultPrefix } from "./default-classify.ts";
+import { defaultClassify } from "./default-classify.ts";
+import { domainRootOnDisk, relativeInside, trimFolder, vaultPrefix } from "../../paths.ts";
 import { scanVault, type ScanOptions } from "./scan.ts";
 import {
   LEGACY_KEYS,
@@ -132,7 +133,7 @@ function chooseType(model: ModelLoadResult, domainId: string, path: string, clas
   const folder = relativePath.includes("/") ? relativePath.slice(0, relativePath.lastIndexOf("/")) : "";
   const matches = types.filter((type) => {
     if (!type.placement) return false;
-    const place = type.placement.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+    const place = trimFolder(type.placement);
     return folder === place || folder.startsWith(`${place}/`) || relativePath.startsWith(`${place}/`);
   });
   if (matches.length === 1) {
@@ -145,11 +146,11 @@ function chooseType(model: ModelLoadResult, domainId: string, path: string, clas
 function placementFor(domain: Domain | undefined, type: EntityType | null, note: ScanNote, confidence: number, vault: VaultConfig): Scored<string> {
   if (!domain || !type?.placement) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   const root = domainRootOnDisk(domain.root, vault.root, vault.workspace);
-  const place = type.placement.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+  const place = trimFolder(type.placement);
   const name = note.path.split("/").pop() ?? note.path;
   const target = join(root, ...place.split("/").filter((part) => part !== ""), name);
-  if (!fileIsUnder(vault.root, target)) return { value: note.path, confidence, method: "path", evidence: [note.path] };
-  const rel = relative(vault.root, target).split(sep).join("/");
+  const rel = relativeInside(vault.root, target);
+  if (rel === undefined) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   return { value: rel, confidence, method: "placement", evidence: [`placement:${type.placement}`] };
 }
 

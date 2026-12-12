@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { engineAsset } from "../assets.ts";
 import type { ClientErrorCode, ErrorBody, ErrorCode } from "./errors.ts";
 import { ACTOR_HEADER, API_VERSION, fillPath, type Operation, PROFILE_HEADER, VERSION_HEADER } from "./operations.ts";
+import { EngineError } from "../errors.ts";
 
 /** The CLI entry point that `cai serve` runs; the client starts caid with it. */
 export function cliMain(): string {
@@ -16,12 +17,10 @@ export function cliMain(): string {
 export const START_TIMEOUT_MS = 60_000;
 
 /** A failure on the client side: caid is not reachable, would not start, or speaks another version. */
-export class ClientError extends Error {
-  readonly code: ClientErrorCode;
+export class ClientError extends EngineError<ClientErrorCode> {
   constructor(code: ClientErrorCode, message: string) {
-    super(message);
+    super(code, message);
     this.name = "ClientError";
-    this.code = code;
   }
 }
 

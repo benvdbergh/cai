@@ -4,7 +4,7 @@
 // The caller admits each note. The default admits a user and queues an agent.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { readVaultConfig } from "../../../connectors/vault/index.ts";
 import { mintId } from "../../graph/ids.ts";
@@ -16,6 +16,7 @@ import { frontMatterClose } from "../parse.ts";
 import type { NodeInput, Store, StoredNode } from "../../store/index.ts";
 import { planVault, type PlanOptions } from "./plan.ts";
 import type { IngestBatchRecord, LinkProposal, PlanNote, PlanReport } from "./types.ts";
+import { posixRelative } from "../../paths.ts";
 
 export type ApplyAdmit = "execute" | "queue";
 
@@ -210,7 +211,7 @@ function vaultAbs(root: string, rel: string): string {
 }
 
 function repoRel(workspace: string, abs: string): string {
-  return relative(workspace, abs).split(sep).join("/");
+  return posixRelative(workspace, abs);
 }
 
 function reviewMark(note: PlanNote): "ambiguous" | "unclassified" | undefined {

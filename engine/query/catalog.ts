@@ -5,6 +5,7 @@
 import type { ModelLoadResult } from "../model/load.ts";
 import { VOCABULARY } from "../model/load.ts";
 import type { GraphStore } from "../store/index.ts";
+import { EngineError, type ErrorCode } from "../errors.ts";
 
 export type ParamKind = "string" | "number" | "boolean" | "string[]" | "term" | "domain";
 
@@ -30,12 +31,19 @@ export interface QueryTemplate {
 
 export type QueryErrorCode = "invalid-template" | "unknown-query" | "bad-param" | "no-hierarchy" | "too-many-branches";
 
-export class QueryError extends Error {
-  readonly code: QueryErrorCode;
+/** Each catalog refusal as the API error caid answers with; a bad template is caid's own fault. */
+const QUERY_API_CODES: Record<QueryErrorCode, ErrorCode | undefined> = {
+  "invalid-template": undefined,
+  "unknown-query": "unknown-query",
+  "bad-param": "bad-param",
+  "no-hierarchy": "no-hierarchy",
+  "too-many-branches": "bad-request",
+};
+
+export class QueryError extends EngineError<QueryErrorCode> {
   constructor(code: QueryErrorCode, message: string) {
-    super(message);
+    super(code, message, QUERY_API_CODES[code]);
     this.name = "QueryError";
-    this.code = code;
   }
 }
 

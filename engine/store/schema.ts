@@ -3,6 +3,7 @@
 // fingerprint, with no database access.
 import { createHash } from "node:crypto";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { EngineError } from "../errors.ts";
 
 export const SCHEMA_VERSION = 2;
 export const DEFAULT_DIMENSIONS = 768;
@@ -95,10 +96,10 @@ export interface SchemaPlan {
   fingerprint: string;
 }
 
-export class SchemaError extends Error {
+export class SchemaError extends EngineError<"bad-schema"> {
   readonly problems: string[];
   constructor(problems: string[]) {
-    super(`The model cannot be turned into a database schema: ${problems.join(" ")}`);
+    super("bad-schema", `The model cannot be turned into a database schema: ${problems.join(" ")}`);
     this.name = "SchemaError";
     this.problems = problems;
   }

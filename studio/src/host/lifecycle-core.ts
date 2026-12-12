@@ -1,8 +1,9 @@
 // Studio caid lifecycle decisions (FEAT-048). This module does not import VS Code.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parse } from "yaml";
+import { isUnder } from "../../../engine/paths.ts";
 
 export const PARENT_LIMIT = 8;
 export const DEFAULT_CAID_PORT = 7421;
@@ -99,15 +100,8 @@ export function samePath(left: string, right: string): boolean {
   return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
-/** True when file is the root or a path inside the root. */
-export function isInside(root: string, file: string): boolean {
-  const base = resolve(root);
-  const target = resolve(file);
-  const rel = relative(base, target);
-  if (rel === "") return true;
-  if (rel.startsWith("..")) return false;
-  return !isAbsolute(rel);
-}
+/** True when file is the root or a path inside the root (the engine's rule, engine/paths.ts). */
+export const isInside = isUnder;
 
 /**
  * Pick one workspace root.

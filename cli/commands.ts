@@ -14,10 +14,11 @@ import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
 import { loadModel, type ModelLoadResult } from "../engine/model/load.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { parse } from "yaml";
+import { toPosix } from "../engine/paths.ts";
+import { parseWorkspaceText, readWorkspaceDoc, section } from "../engine/config/index.ts";
 
 export { EXIT };
 export type { Io };
@@ -81,9 +82,8 @@ function openOneShot(dir: string, model: ModelLoadResult) {
 
 function vaultRootName(workspaceYaml: string | undefined): string {
   try {
-    const doc = parse(workspaceYaml ?? "") as { connectors?: { vault?: { root?: unknown } } };
-    const root = doc?.connectors?.vault?.root;
-    if (typeof root === "string" && root.trim() !== "" && !isAbsolute(root)) return root.replaceAll("\\", "/").replace(/\/$/, "");
+    const root = section(section(parseWorkspaceText(workspaceYaml ?? "").connectors).vault).root;
+    if (typeof root === "string" && root.trim() !== "" && !isAbsolute(root)) return toPosix(root).replace(/\/$/, "");
   } catch {
     // An unreadable file keeps the default vault folder; check reports it.
   }
@@ -124,7 +124,6 @@ async function check(dir: string, shown: string, io: Io): Promise<number> {
   let errors = 0;
   try {
     readWorkspace(dir);
-    readBackupSettings(dir);
   } catch (e) {
     io.err(`error workspace.yaml: ${(e as Error).message}`);
     errors++;
@@ -350,7 +349,7 @@ const COMMANDS: Record<string, Command> = {
               store,
               model,
               workspaceDir: dir,
-              workspace: parse(readFileSync(join(dir, "workspace.yaml"), "utf8")),
+              workspace: readWorkspaceDoc(dir),
               graph: config.graph,
               settings: config.health,
               ...(domain === undefined ? {} : { domain }),
