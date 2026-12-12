@@ -112,8 +112,8 @@ export async function liveBundle(run: CaidCall): Promise<ViewpointBundle> {
 
 /** The sample bundle in the preview; without samples (samples.ts), the "caid is not running" error. */
 function sampleBundle(): ViewpointBundle {
-  if (!SAMPLES) throw new CaidUnreachableError(CAID_DOWN_DETAIL);
-  return structuredClone(fixtureBundle);
+  if (SAMPLES) return structuredClone(fixtureBundle);
+  throw new CaidUnreachableError(CAID_DOWN_DETAIL);
 }
 
 /** Live when caid answers; the fixture when the view is offline or caid is down. */
