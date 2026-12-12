@@ -41,7 +41,7 @@
     "@types/vscode": "^1.99.0",
     "@vitejs/plugin-react": "^5.0.0",
     "@vscode/vsce": "^4.1.1",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^7.0.0",
     "vitest": "^5.1.2"
