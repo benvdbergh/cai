@@ -107,17 +107,19 @@ type TableEntry = { kind: "head"; title: string; notes: number } | { kind: "row"
 
 /** The sample page in the preview; without samples, the "caid is not running" error. */
 function fixturePage(): Page {
-  if (!SAMPLES) return { ...loadingPage(), status: "error", detail: CAID_DOWN_DETAIL };
-  return {
-    status: "ready",
-    source: "fixture",
-    items: FIXTURE_FILES,
-    batches: FIXTURE_BATCHES,
-    domains: FIXTURE_DOMAINS,
-    folders: FIXTURE_FOLDERS,
-    planNotes: FIXTURE_PLAN_NOTES,
-    needsText: 2,
-  };
+  if (SAMPLES) {
+    return {
+      status: "ready",
+      source: "fixture",
+      items: FIXTURE_FILES,
+      batches: FIXTURE_BATCHES,
+      domains: FIXTURE_DOMAINS,
+      folders: FIXTURE_FOLDERS,
+      planNotes: FIXTURE_PLAN_NOTES,
+      needsText: 2,
+    };
+  }
+  return { ...loadingPage(), status: "error", detail: CAID_DOWN_DETAIL };
 }
 
 function loadingPage(): Page {

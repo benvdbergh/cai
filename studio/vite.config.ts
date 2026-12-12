@@ -56,7 +56,11 @@ function extensionHost(): Plugin {
 /** The extension ships no sample data (src/samples.ts). The preview and the tests keep it. */
 const NO_SAMPLES = { __CAI_SAMPLES__: "false" };
 
-/** Fail the extension build when a fixture's sample data reaches a chunk (S-1 in the C4 review). */
+/**
+ * Fail the extension build when a fixture's sample data reaches a chunk (S-1 in the C4 review).
+ * Rolldown drops a fixture only when its use sits in an `if (SAMPLES) { … }` branch: code after an
+ * `if (!SAMPLES) return` stays in the chunk until the minifier, so this check reports it.
+ */
 function noSamples(): Plugin {
   return {
     name: "no-samples",
@@ -88,7 +92,7 @@ export default defineConfig(({ mode }) => {
         modulePreload: false,
         // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only.
         chunkSizeWarningLimit: 1500,
-        rollupOptions: {
+        rolldownOptions: {
           // Fixture modules only build sample data, so an unused one is dropped whole (src/samples.ts).
           treeshake: { moduleSideEffects: (id: string) => !/[\\/]fixture\.ts$/.test(id) },
           input: {
@@ -125,7 +129,7 @@ export default defineConfig(({ mode }) => {
         outDir: "out",
         emptyOutDir: true,
         sourcemap: false,
-        rollupOptions: {
+        rolldownOptions: {
           external: ["vscode"],
           output: {
             exports: "named",
