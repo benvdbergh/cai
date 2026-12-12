@@ -4,13 +4,23 @@ import type { ModelLoadResult } from "../model/load.ts";
 import { type EdgeResult, type GraphSettings, mintId, proposeEdge, union } from "../graph/index.ts";
 import { computePriority } from "../search/rank.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
+import { EngineError, type ErrorCode } from "../errors.ts";
 
-export class WorkingError extends Error {
-  readonly code: "bad-request" | "not-found" | "not-working" | "unknown-type" | "not-core";
-  constructor(code: WorkingError["code"], message: string) {
-    super(message);
+export type WorkingErrorCode = "bad-request" | "not-found" | "not-working" | "unknown-type" | "not-core";
+
+/** Each working-memory refusal as the API error caid answers with. */
+const WORKING_API_CODES: Record<WorkingErrorCode, ErrorCode> = {
+  "bad-request": "bad-param",
+  "not-found": "not-found",
+  "not-working": "conflict",
+  "unknown-type": "bad-param",
+  "not-core": "conflict",
+};
+
+export class WorkingError extends EngineError<WorkingErrorCode> {
+  constructor(code: WorkingErrorCode, message: string) {
+    super(code, message, WORKING_API_CODES[code]);
     this.name = "WorkingError";
-    this.code = code;
   }
 }
 

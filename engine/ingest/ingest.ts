@@ -4,13 +4,14 @@
 // classifier, the review queue and ingest items come with Phase 2.
 import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
 import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { recomputePriorities, type RankingSettings } from "../search/index.ts";
 import type { NodeInput, Store, StoredNode } from "../store/index.ts";
 import { isTextFile, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
+import { domainRootOnDisk, relativeInside } from "../paths.ts";
 
 /** Embeds texts, one vector per text, in order (05 · Providers). */
 export type Embed = (texts: string[]) => Promise<number[][]>;
@@ -117,27 +118,12 @@ export function typeForId(model: ModelLoadResult, id: string): EntityType | unde
   return model.types.find((t) => id.startsWith(`${t.prefix}-`));
 }
 
-/**
- * A declared root `vault` or `vault/<name>` is that folder under the configured vault root,
- * including when `connectors.vault.root` is `notes/` or an absolute path (03 · Domains, rule 4).
- */
-function domainRootOnDisk(declared: string, vaultRoot: string, workspace: string): string {
-  const norm = declared.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
-  if (norm === "vault" || norm.startsWith("vault/")) {
-    const rest = norm === "vault" ? "" : norm.slice("vault/".length);
-    const parts = rest.split("/").filter((part) => part !== "" && part !== ".");
-    return parts.length === 0 ? vaultRoot : resolve(vaultRoot, ...parts);
-  }
-  return isAbsolute(declared) ? resolve(declared) : resolve(workspace, declared);
-}
-
 /** The domain whose root folder holds the file at `abs`, if any (03 · Domains, rule 4). */
 function domainOfFile(model: ModelLoadResult, vaultRoot: string, workspace: string, abs: string): string | undefined {
   let best: { id: string; depth: number } | undefined;
   for (const d of model.domains) {
-    const root = domainRootOnDisk(d.root, vaultRoot, workspace);
-    const rel = relative(root, abs);
-    if (rel === "" || isAbsolute(rel) || rel.split(sep).includes("..") || resolve(root, rel) !== abs) continue;
+    const rel = relativeInside(domainRootOnDisk(d.root, vaultRoot, workspace), abs);
+    if (rel === undefined || rel === "") continue;
     const depth = d.root.split("/").length;
     if (!best || depth > best.depth) best = { id: d.id, depth };
   }

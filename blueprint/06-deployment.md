@@ -3,7 +3,7 @@ id: "06"
 title: Deployment & Operations
 status: approved
 owner: Engineering / Operations
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 ---
 
 # 06 — Deployment & Operations
@@ -40,7 +40,7 @@ Nothing runs while caid is stopped. Scheduled work (connector syncs, daily and w
 
 ## Configuration
 
-All behavior is configured in the workspace's `workspace.yaml`, which caid reads; it holds keychain entry names but never secrets. In VS Code the same settings appear as native `cai.*` settings (`studio/package.json`); after the person confirms a diff, the Studio writes each change into `workspace.yaml`, and caid applies the keys it reads after a restart (D50). Resetting a setting removes its key again. IDE-only settings such as `cai.autoStart` and `cai.workspace.path` never go into `workspace.yaml`.
+All behavior is configured in the workspace's `workspace.yaml`, which caid reads; it holds keychain entry names but never secrets. In VS Code the same settings appear as native `cai.*` settings (`studio/package.json`); after the person confirms a diff, the Studio writes each change into `workspace.yaml`. caid reads the file again when it changes, whether by the Studio, a hand edit or caid's own folder graduation, and applies it from the next request; `ports.caid`, `embedding.*` and `backup.*` apply only after a restart (D50). An edit with an invalid value is not applied: caid keeps its last good settings and logs why. Resetting a setting removes its key again. IDE-only settings such as `cai.autoStart` and `cai.workspace.path` never go into `workspace.yaml`.
 
 ## Install and upgrade
 

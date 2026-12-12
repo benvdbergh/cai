@@ -10,16 +10,15 @@ import { isLive, loadContext } from "./context.ts";
 import { bandOf, type HealthSettings, thresholdsFor } from "./settings.ts";
 import { readTrend, writeSnapshot } from "./snapshots.ts";
 import type { CheckOutcome, CheckResult, HealthCheckDef, HealthProblem, HealthReport, ScoreRow, Subject } from "./types.ts";
+import { EngineError } from "../errors.ts";
 
 /** At most this many problems are listed per check; `count` has the full number. */
 export const PROBLEM_LIMIT = 50;
 
-export class HealthError extends Error {
-  readonly code: "unknown-domain";
+export class HealthError extends EngineError<"unknown-domain"> {
   constructor(code: "unknown-domain", message: string) {
-    super(message);
+    super(code, message, "bad-param");
     this.name = "HealthError";
-    this.code = code;
   }
 }
 

@@ -81,7 +81,7 @@ async function writeSettings(changes: SettingChange[]): Promise<void> {
     return;
   }
   const next = await vscode.window.showInformationMessage(
-    "CAI saved workspace.yaml. Restart caid to apply it. Reset the setting to undo.",
+    "CAI saved workspace.yaml. caid applies it on its next request; a port, embedding or backup setting applies after a restart. Reset the setting to undo.",
     "Service actions",
   );
   if (next) await vscode.commands.executeCommand(SERVICE_COMMAND);

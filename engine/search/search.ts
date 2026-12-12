@@ -4,6 +4,8 @@
 // `fused_score × layer_weight × priority` (03 · Priority).
 import type { Layer, NodeKind, State, Store, StoredNode, UseCount } from "../store/index.ts";
 import { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type RankingSettings } from "./rank.ts";
+import { EngineError } from "../errors.ts";
+import { toPosix, trimFolder } from "../paths.ts";
 
 export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 100;
@@ -90,10 +92,9 @@ export interface SearchResult {
   chunks: ChunkHit[];
 }
 
-export class SearchError extends Error {
-  readonly code = "bad-param";
+export class SearchError extends EngineError<"bad-param"> {
   constructor(message: string) {
-    super(message);
+    super("bad-param", message, "bad-param");
     this.name = "SearchError";
   }
 }
@@ -130,10 +131,6 @@ function notePath(node: StoredNode): string | undefined {
   return node.kind === "note" && typeof node.props.path === "string" ? node.props.path : undefined;
 }
 
-function normalizeFolder(folder: string): string {
-  return folder.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-}
-
 /** 01 · Understand: default visibility plus the request's filters. */
 function visible(node: StoredNode, req: SearchRequest): boolean {
   // An explicit layer filter asks for that layer; otherwise working items need include_working.
@@ -147,9 +144,9 @@ function visible(node: StoredNode, req: SearchRequest): boolean {
   if (req.min_confidence !== undefined && node.confidence !== null && node.confidence < req.min_confidence) return false;
   if (req.folder !== undefined) {
     const path = notePath(node);
-    const folder = normalizeFolder(req.folder);
+    const folder = trimFolder(req.folder);
     if (path === undefined) return false;
-    if (folder !== "" && !path.replace(/\\/g, "/").startsWith(`${folder}/`)) return false;
+    if (folder !== "" && !toPosix(path).startsWith(`${folder}/`)) return false;
   }
   return true;
 }
@@ -260,9 +257,10 @@ export const USAGE_FLUSH_MS = 5_000;
  */
 export function startUsageRecorder(
   store: Store,
-  options: { ranking?: RankingSettings; flushMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
+  options: { ranking?: RankingSettings | (() => RankingSettings); flushMs?: number; now?: () => Date; onError?: (error: unknown) => void } = {},
 ): UsageRecorder {
-  const ranking = options.ranking ?? DEFAULT_RANKING;
+  // A function is read at each write, so caid's live settings apply (B-9).
+  const ranking = (): RankingSettings => (typeof options.ranking === "function" ? options.ranking() : (options.ranking ?? DEFAULT_RANKING));
   const now = options.now ?? (() => new Date());
   const onError = options.onError ?? ((e: unknown) => console.error(`caid: writing search usage failed: ${(e as Error).message}`));
   let pending = new Map<string, UseCount>();
@@ -276,7 +274,7 @@ export function startUsageRecorder(
     const batch = pending;
     pending = new Map();
     try {
-      await recordUses(store, [...batch.values()], ranking, now());
+      await recordUses(store, [...batch.values()], ranking(), now());
     } catch (e) {
       // Keep the uses for the next flush, merged with any added meanwhile.
       for (const u of batch.values()) add1(u.id, u.count, u.last_seen);

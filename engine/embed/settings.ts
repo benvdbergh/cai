@@ -1,6 +1,7 @@
 // Embedding provider settings (FEAT-019; 05 · Providers, 06 · Settings).
 // v1 is local only (D40): `embedding.provider` is `local`, or `none` to switch embedding off.
 import { DEFAULT_DIMENSIONS } from "../store/schema.ts";
+import { ConfigError } from "../errors.ts";
 
 export const DEFAULT_EMBEDDING_PORT = 11434;
 export const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
@@ -29,7 +30,7 @@ const MODEL_PREFIXES: { match: RegExp; query: string; document: string }[] = [
   { match: /^nomic-embed-text/, query: "search_query: ", document: "search_document: " },
 ];
 
-export class EmbeddingConfigError extends Error {
+export class EmbeddingConfigError extends ConfigError {
   constructor(message: string) {
     super(message);
     this.name = "EmbeddingConfigError";

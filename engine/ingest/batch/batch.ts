@@ -4,11 +4,13 @@
 // Revert undoes that commit and updates the record. It does not run the ingest pipeline.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readVaultConfig } from "../../../connectors/vault/index.ts";
 import { mintId } from "../../graph/ids.ts";
+import { EngineError } from "../../errors.ts";
+import { canonicalPath, samePath, toPosix } from "../../paths.ts";
 
 export const INGEST_BATCHES_FILE = ".state/ingest-batches.json";
 
@@ -21,12 +23,10 @@ export interface IngestBatchRecord {
   revertedAt?: string;
 }
 
-export class IngestBatchError extends Error {
-  readonly code: "not-found" | "conflict" | "bad-param";
+export class IngestBatchError extends EngineError<"not-found" | "conflict" | "bad-param"> {
   constructor(code: "not-found" | "conflict" | "bad-param", message: string) {
-    super(message);
+    super(code, message, code);
     this.name = "IngestBatchError";
-    this.code = code;
   }
 }
 
@@ -82,7 +82,7 @@ export const BATCH_MARKER = "CAI_INGEST_BATCH";
 const repoLocks = new Map<string, Promise<unknown>>();
 
 function exclusive<T>(repo: string, fn: () => Promise<T>): Promise<T> {
-  const key = canonicalDir(repo);
+  const key = canonicalPath(repo);
   const run = (repoLocks.get(key) ?? Promise.resolve()).then(fn, fn);
   const tail = run.catch(() => undefined);
   repoLocks.set(key, tail);
@@ -92,22 +92,6 @@ function exclusive<T>(repo: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function canonicalDir(p: string): string {
-  const resolved = resolve(p);
-  let full = resolved;
-  try {
-    // Windows CI can hand back the 8.3 temp path. realpath makes both sides the long path.
-    full = realpathSync.native(resolved);
-  } catch {
-    // A missing path keeps the resolved form.
-  }
-  const text = full.replaceAll("\\", "/").replace(/\/$/, "");
-  return process.platform === "win32" ? text.toLowerCase() : text;
-}
-
-function sameDir(a: string, b: string): boolean {
-  return canonicalDir(a) === canonicalDir(b);
-}
 
 /** The engine repository holds these two files. A workspace does not. */
 function isPlatformRepo(repo: string): boolean {
@@ -124,7 +108,7 @@ async function assertWorkspaceRepo(workspaceDir: string): Promise<string> {
     throw new IngestBatchError("bad-param", "The workspace is not a Git repository.");
   }
   const root = resolve(top);
-  if (!sameDir(root, asked)) throw new IngestBatchError("bad-param", "The workspace path must be the Git repository root.");
+  if (!samePath(root, asked)) throw new IngestBatchError("bad-param", "The workspace path must be the Git repository root.");
   if (isPlatformRepo(root)) throw new IngestBatchError("conflict", "The CAI platform repository is not a workspace.");
   return root;
 }
@@ -188,7 +172,7 @@ function writeBatches(repo: string, batches: IngestBatchRecord[]): void {
 }
 
 function normalizeFile(file: string): string {
-  const slash = file.replaceAll("\\", "/");
+  const slash = toPosix(file);
   const parts = slash.split("/").filter((part) => part !== "" && part !== ".");
   if (parts.length === 0 || slash.startsWith("/") || /^[A-Za-z]:/.test(slash) || parts.includes("..")) {
     throw new IngestBatchError("bad-param", `The file path "${file}" must stay inside the workspace.`);
@@ -341,8 +325,8 @@ function vaultFolder(repo: string): string {
   } catch {
     return "";
   }
-  const base = canonicalDir(repo);
-  const vault = canonicalDir(root);
+  const base = canonicalPath(repo);
+  const vault = canonicalPath(root);
   return vault.startsWith(`${base}/`) ? vault.slice(base.length + 1) : "";
 }
 
@@ -352,7 +336,7 @@ async function vaultDirty(repo: string, files: readonly string[]): Promise<boole
   const out = await git(repo, ["status", "--porcelain", "--untracked-files=all"]);
   return out.split("\n").some((line) => {
     if (line.length < 4) return false;
-    const path = line.slice(3).trim().replaceAll("\\", "/").replace(/^"|"$/g, "");
+    const path = toPosix(line.slice(3).trim()).replace(/^"|"$/g, "");
     const name = path.includes(" -> ") ? (path.split(" -> ").pop() ?? path) : path;
     if (name === ".state" || name.startsWith(".state/")) return false;
     if (files.some((file) => sameOrUnder(name, file))) return true;

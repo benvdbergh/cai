@@ -3,7 +3,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { readVaultConfig } from "../../../connectors/vault/config.ts";
-import { vaultPrefix } from "../../../engine/ingest/plan/default-classify.ts";
+import { toPosix, vaultPrefix } from "../../../engine/paths.ts";
 
 export interface TrustedFile {
   file: string;
@@ -41,7 +41,7 @@ export function trustedFile(workspace: string, path: string): TrustedFile | unde
   } catch {
     // The vault root is unreadable. The model root can still answer.
   }
-  const rest = /^model\/(.+)$/.exec(path.replaceAll("\\", "/"))?.[1];
+  const rest = /^model\/(.+)$/.exec(toPosix(path))?.[1];
   const model = rest ? existingFile(join(workspace, "model"), rest.split("/")) : undefined;
   return model ? { file: model, readOnly: true } : undefined;
 }

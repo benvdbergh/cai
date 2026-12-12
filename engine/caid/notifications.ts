@@ -6,6 +6,7 @@ import type { LogEntry } from "../autonomy/index.ts";
 import type { IngestReport } from "../ingest/index.ts";
 import { listIngestBatches } from "../ingest/batch/batch.ts";
 import type { Handler } from "./dispatch.ts";
+import { toPosix } from "../paths.ts";
 
 export type NotificationTarget =
   | { kind: "node"; id: string }
@@ -47,7 +48,7 @@ function toNotificationTarget(raw: string): NotificationTarget | undefined {
   }
   if (value.startsWith("NOTE-")) return { kind: "note", id: value };
   if (value.includes("/") || value.includes("\\") || /\.[A-Za-z0-9]{1,8}$/.test(value)) {
-    return { kind: "file", path: value.replaceAll("\\", "/") };
+    return { kind: "file", path: toPosix(value) };
   }
   return { kind: "node", id: value };
 }

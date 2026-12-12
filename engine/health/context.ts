@@ -1,12 +1,13 @@
 // Load what the health checks read, once per run (FEAT-050). Reads only: the graph through
 // GraphStore, the model, workspace.yaml and the vault folder. Never writes.
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { isSkipped, readVaultConfig } from "../../connectors/vault/index.ts";
 import type { GraphSettings } from "../graph/settings.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import type { HealthSettings } from "./settings.ts";
 import type { CheckContext, NoteInfo } from "./types.ts";
+import { domainRootInVault, parentFolder, toPosix } from "../paths.ts";
 
 /** Statuses of an item that is no longer live: archived note, retired entity, rejected item. */
 export const GONE = new Set(["archived", "retired", "rejected"]);
@@ -16,29 +17,6 @@ export const isLive = (n: { status: string | null }) => n.status === null || !GO
 export const isCurrent = (e: StoredEdge) => e.valid_to === null && e.status !== "rejected";
 
 const obj = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
-
-export function folderOfPath(path: string): string {
-  const i = path.lastIndexOf("/");
-  return i < 0 ? "" : path.slice(0, i);
-}
-
-/** True when `path` is `folder` or inside it; the vault root ("") holds everything. */
-export function within(path: string, folder: string): boolean {
-  return folder === "" || path === folder || path.startsWith(`${folder}/`);
-}
-
-/** A domain root as a vault-relative folder, the way ingest places files (03 · Domains, rule 4). */
-function vaultRelativeRoot(declared: string, vaultRoot: string, workspaceDir: string): string | undefined {
-  const norm = declared.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
-  let abs: string;
-  if (norm === "vault" || norm.startsWith("vault/")) {
-    const parts = norm.split("/").slice(1).filter((p) => p !== "" && p !== ".");
-    abs = resolve(vaultRoot, ...parts);
-  } else abs = isAbsolute(declared) ? resolve(declared) : resolve(workspaceDir, declared);
-  const rel = relative(vaultRoot, abs);
-  if (isAbsolute(rel) || rel.split(sep).includes("..")) return undefined;
-  return rel.split(sep).filter((p) => p !== "").join("/");
-}
 
 /** What the checks read from the graph, kept while the graph version stays the same (B-5). */
 interface GraphSnapshot {
@@ -139,13 +117,13 @@ export async function loadContext(input: ContextInput): Promise<CheckContext> {
   const notes: NoteInfo[] = [];
   for (const n of nodes) {
     if (n.kind !== "note" || typeof n.props.path !== "string" || n.props.path === "") continue;
-    const path = n.props.path.replaceAll("\\", "/");
+    const path = toPosix(n.props.path);
     const links = describes.get(n.id) ?? [];
     const primary = links.find((l) => l.role === "primary")?.to;
     notes.push({
       node: n,
       path,
-      folder: folderOfPath(path),
+      folder: parentFolder(path),
       noteKind: typeof n.props.note_kind === "string" ? n.props.note_kind : null,
       frontMatter: obj(n.props.front_matter),
       ignored: n.props.ignored === true,
@@ -159,7 +137,7 @@ export async function loadContext(input: ContextInput): Promise<CheckContext> {
   const domainRoots = new Map<string, string>();
   if (vaultRoot) {
     for (const d of model.domains) {
-      const root = vaultRelativeRoot(d.root, vaultRoot, workspaceDir);
+      const root = domainRootInVault(d.root, vaultRoot, workspaceDir);
       if (root !== undefined) domainRoots.set(d.id, root);
     }
   }

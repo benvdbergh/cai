@@ -3,7 +3,7 @@ id: "04"
 title: Architecture & Technology
 status: approved
 owner: Architecture
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-12
 ---
 
 # 04 — Architecture & Technology
@@ -78,6 +78,8 @@ No automated check enforces the engine side of this table (D47); reviews do.
 - **Schema follows the model.** Applying a model change backs up the graph, builds a new database from the new schema, copies every row and swaps it in; caid then serves the new model. A model changed while caid was stopped migrates on start. A migration never drops data: a table, endpoint pair or column that still holds data blocks it (retire, don't delete).
 - **Persistence.** The live graph is the database; backups are daily or manual. If `.state/` is lost, restore from a backup; derived data rebuilds.
 - **Embedding** is lazy and batched: only changed notes and summaries, packed across notes into full provider batches.
+- **Settings.** The engine, the CLI and the connectors read `workspace.yaml` through one loader (`engine/config/`). caid holds one copy, reads it again when the file changes and applies it from the next request; settings fixed at start (port, embedding, backups) need a restart.
+- **Errors and paths.** Engine errors share one base class that names the API error code caid answers with, so caid maps them in one place. Path handling (separators, "inside this folder", domain roots in the vault) lives in one module, `engine/paths.ts`.
 - **Automations** are versioned workflow files (trigger, steps, outputs, autonomy, tests) that run in caid, independent of any agent's config folder. Steps are deterministic or call a model through the configured provider.
 - **Workspace isolation.** caid holds one active workspace; switching closes the previous database. Nothing is shared across workspaces.
 

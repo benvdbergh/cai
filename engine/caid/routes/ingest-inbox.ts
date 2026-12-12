@@ -1,13 +1,11 @@
 // caid handlers for inbox classification (FEAT-029): `ingest.items.list` (`GET /ingest/items`)
 // and `ingest.items.paste` (`POST /ingest/items`).
-import { isAbsolute, relative, resolve } from "node:path";
-import { ApiError } from "../../api/index.ts";
-import { VaultError } from "../../../connectors/vault/index.ts";
+import { ApiError, toApiError } from "../../api/index.ts";
 import { classifyNote, readClassifySettings, type ClassifySettings } from "../../ingest/classify/index.ts";
 import { type ClassifyFile, InboxError, listInbox, pasteInbox } from "../../ingest/inbox/index.ts";
 import { parseNote } from "../../ingest/parse.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
-import { vaultPrefix } from "../../ingest/plan/default-classify.ts";
+import { vaultPrefix, workspacePathOfVaultPath } from "../../paths.ts";
 import type { Handler, RequestContext } from "../dispatch.ts";
 
 export interface InboxRouteContext {
@@ -35,11 +33,7 @@ function vaultRootOf(c: InboxRouteContext): string {
 }
 
 function notePath(workspaceDir: string | undefined, vaultRoot: string, filePath: string): string {
-  if (!workspaceDir) return filePath;
-  const rel = relative(resolve(workspaceDir), resolve(vaultRoot)).replaceAll("\\", "/");
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return filePath;
-  const prefix = rel.replace(/\/$/, "");
-  return filePath === "" ? prefix : `${prefix}/${filePath}`;
+  return workspaceDir ? workspacePathOfVaultPath(workspaceDir, vaultRoot, filePath) : filePath;
 }
 
 function productionClassify(c: InboxRouteContext): ClassifyFile {
@@ -75,9 +69,7 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (e) {
-    if (e instanceof InboxError) throw new ApiError("bad-param", e.message);
-    if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
-    throw e;
+    throw toApiError(e) ?? e;
   }
 }
 
