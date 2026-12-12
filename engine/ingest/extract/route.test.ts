@@ -2,10 +2,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { feat049Operations } from "../../api/feat-049.ts";
+import { ingestExtractOperations } from "../../api/ops/ingest-extract.ts";
 import { OPERATIONS, validate } from "../../api/index.ts";
 import { type Action, AutonomyGate, decide, readAutonomySettings } from "../../autonomy/index.ts";
-import { extractHandlers } from "../../caid/routes-049.ts";
+import { extractHandlers } from "../../caid/routes/ingest-extract.ts";
 import { DEFAULT_GRAPH_SETTINGS as S } from "../../graph/index.ts";
 import { entities, openTestGraph, type TestGraph } from "../../graph/testing.ts";
 import { decideReviewItem, listReviewItems } from "../../review/index.ts";
@@ -34,8 +34,8 @@ const NOTE = [
   "- [ ] Send the roster note.",
 ].join("\n");
 
-async function withGraph(run: (g: TestGraph) => Promise<void>): Promise<void> {
-  const g = await openTestGraph();
+async function withGraph(run: (g: TestGraph) => Promise<void>, store: "memory" | "ladybug" = "memory"): Promise<void> {
+  const g = await openTestGraph({ store });
   try {
     await run(g);
   } finally {
@@ -180,7 +180,7 @@ describe("FEAT-049 extraction routing", () => {
       const autonomy = new AutonomyGate(readAutonomySettings({}), join(g.dir, ".state", "logs", "actions.jsonl"));
       const handler = extractHandlers({ store: g.store, model: g.model, settings: S, autonomy, workspaceDir: g.dir, workspace: { ingest: { extract: ["actions"] } } })["ingest.extract"]!;
       const call = (body: Record<string, unknown>) => handler({ params: {}, query: {}, body, actor: "agent" });
-      const op = feat049Operations[0]!;
+      const op = ingestExtractOperations[0]!;
 
       const routed = (await call({ path: PATH })) as { items: { kind: string; route: string }[] };
       expect(validate(op.response!, routed)).toEqual([]);
@@ -188,7 +188,7 @@ describe("FEAT-049 extraction routing", () => {
       expect(await call({ path: "private/a.md" })).toEqual({ path: "private/a.md", excluded: true, source: null, dry_run: false, items: [] });
       await expect(call({ path: "../workspace.yaml" })).rejects.toMatchObject({ code: "bad-param" });
       await expect(call({ path: "meetings/missing.md" })).rejects.toMatchObject({ code: "not-found" });
-    });
+    }, "ladybug"); // the route looks the note up with a named query
   });
 
   it("AC-049.10: the registry serves POST /ingest/extract as the extract_note tool", () => {

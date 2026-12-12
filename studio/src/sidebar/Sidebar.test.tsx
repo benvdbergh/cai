@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultSidebarState } from "./model.ts";
+import { sampleSidebarState } from "./sample.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SidebarWebview } from "./SidebarWebview.tsx";
 import type { SidebarState } from "./types.ts";
@@ -15,7 +15,7 @@ afterEach(() => {
 
 function sampleState(overrides: Partial<SidebarState> = {}): SidebarState {
   return {
-    ...defaultSidebarState(),
+    ...sampleSidebarState(),
     ...overrides,
   };
 }
@@ -234,5 +234,19 @@ describe("SidebarWebview", () => {
       domainTitle: undefined,
       filter: undefined,
     });
+  });
+});
+
+describe("SidebarWebview saved state", () => {
+  it("saves collapsed groups and opens with them after the page reloads", () => {
+    let saved: unknown;
+    const hostApi = { postMessage: vi.fn(), getState: () => saved, setState: (next: unknown) => (saved = next) };
+    render(<SidebarWebview hostApi={hostApi} initialState={sampleState()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Workflow" }));
+    expect(saved).toEqual({ collapsed: { workflow: true } });
+    cleanup();
+    render(<SidebarWebview hostApi={hostApi} initialState={sampleState()} />);
+    expect(screen.getByRole("button", { name: "Workflow" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Review queue/ })).toBeNull();
   });
 });

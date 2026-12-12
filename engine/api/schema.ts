@@ -27,6 +27,24 @@ export interface SchemaIssue {
   message: string;
 }
 
+// ---- Builders the operation files share --------------------------------------------------
+
+export const str: JsonSchema = { type: "string" };
+export const nullableStr: JsonSchema = { type: ["string", "null"] };
+export const nullableNum: JsonSchema = { type: ["number", "null"] };
+export const bool: JsonSchema = { type: "boolean" };
+export const int: JsonSchema = { type: "integer" };
+export const anyObject: JsonSchema = { type: "object" };
+export const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
+/** A closed object schema. Every property is required unless `required` says otherwise. */
+export const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties), extra: Partial<JsonSchema> = {}): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+  ...extra,
+});
+
 function typeOf(v: unknown): JsonType {
   if (v === null) return "null";
   if (Array.isArray(v)) return "array";

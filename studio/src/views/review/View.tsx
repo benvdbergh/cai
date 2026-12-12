@@ -11,10 +11,11 @@ import {
 import { DiffBlock, Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
+import { SAMPLES } from "../../samples.ts";
 import { FIXTURE_DOMAINS, FIXTURE_ITEMS, type ReviewItem, type ReviewKind } from "./fixture.ts";
 import "./review.css";
 
-export { FIXTURE_DOMAINS, FIXTURE_ITEMS, type ReviewItem, type ReviewKind } from "./fixture.ts";
+export type { ReviewItem, ReviewKind } from "./fixture.ts";
 
 /** Default for `confidence.trusted` when the workspace payload omits it (03 · Confidence). */
 export const DEFAULT_TRUSTED = 0.7;
@@ -102,11 +103,13 @@ interface ReviewBundle {
   modelError: string;
 }
 
-const FIXTURE_BUNDLE: ReviewBundle = {
-  items: FIXTURE_ITEMS,
-  domains: FIXTURE_DOMAINS,
-  modelError: "",
-};
+const FIXTURE_BUNDLE: ReviewBundle | undefined = SAMPLES
+  ? {
+      items: FIXTURE_ITEMS,
+      domains: FIXTURE_DOMAINS,
+      modelError: "",
+    }
+  : undefined;
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;

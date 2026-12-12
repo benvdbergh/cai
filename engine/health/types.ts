@@ -4,7 +4,7 @@
 // 100, a band, and cuts per domain and per type, so a check never computes a score itself.
 import type { GraphSettings } from "../graph/settings.ts";
 import type { ModelLoadResult } from "../model/load.ts";
-import type { StoredEdge, StoredNode } from "../store/index.ts";
+import type { StoredEdge, StoredNode, TypedEdgeRow, TypedNodeRow } from "../store/index.ts";
 import type { HealthSettings } from "./settings.ts";
 
 export type HealthBand = "ok" | "warn" | "fail";
@@ -82,8 +82,11 @@ export interface CheckContext {
   catalogEdges: StoredEdge[];
   /** Vault-relative folder root per domain id, when the root lies inside the vault. */
   domainRoots: Map<string, string>;
-  /** Read-only statement against the store, for the checks that read typed tables. */
+  /** Read-only statement against the store, for a check that needs a read the store has no method for. */
   readQuery(cypher: string, params?: Record<string, unknown>): Promise<Record<string, unknown>[]>;
+  /** Rows of a typed node table and of a typed relationship table (the store's own reads). */
+  typedNodeRows(table: string): Promise<TypedNodeRow[]>;
+  typedEdgeRows(relation: string): Promise<TypedEdgeRow[]>;
 }
 
 /** One built-in check (01 · Health checks). Each lives in its own file under `checks/`. */

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { LogEntry } from "../autonomy/index.ts";
 import type { IngestReport } from "../ingest/index.ts";
 import { listIngestBatches } from "../ingest/batch/batch.ts";
-import type { Handler } from "./service.ts";
+import type { Handler } from "./dispatch.ts";
 
 export type NotificationTarget =
   | { kind: "node"; id: string }

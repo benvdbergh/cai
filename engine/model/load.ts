@@ -5,6 +5,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
+import domainsSchema from "../../schema/model/domains.schema.json" with { type: "json" };
+import relationsSchema from "../../schema/model/relations.schema.json" with { type: "json" };
+import typesSchema from "../../schema/model/types.schema.json" with { type: "json" };
+import { engineAsset } from "../assets.ts";
 
 export type Severity = "error" | "warning";
 export type ModelFile = "domains.yaml" | "types.yaml" | "relations.yaml" | "expectations.yaml";
@@ -83,19 +87,18 @@ export const VOCABULARY = [
 ] as const;
 export type VocabularyTerm = (typeof VOCABULARY)[number];
 
-const SCHEMA_DIR = new URL("../../schema/model/", import.meta.url);
+interface ItemsSchema {
+  items: { properties: Record<string, unknown> };
+}
 
-function knownKeys(schemaFile: string): Set<string> {
-  const schema = JSON.parse(readFileSync(new URL(schemaFile, SCHEMA_DIR), "utf8")) as {
-    items: { properties: Record<string, unknown> };
-  };
+function knownKeys(schema: ItemsSchema): Set<string> {
   return new Set(Object.keys(schema.items.properties));
 }
 
 const KEYS = {
-  "domains.yaml": knownKeys("domains.schema.json"),
-  "types.yaml": knownKeys("types.schema.json"),
-  "relations.yaml": knownKeys("relations.schema.json"),
+  "domains.yaml": knownKeys(domainsSchema),
+  "types.yaml": knownKeys(typesSchema),
+  "relations.yaml": knownKeys(relationsSchema),
 } as const;
 
 interface Entry {
@@ -352,7 +355,7 @@ function checkDomainReferences(workspaceDir: string, domains: Domain[], types: E
     if (d.overlay && !existsSync(join(workspaceDir, d.overlay))) {
       out.warning("domains.yaml", d.id, "domain.overlay-missing", `Domain "${d.id}" names overlay "${d.overlay}", which does not exist.`);
     }
-    if (d.method && !existsSync(new URL(`../../methods/domains/${d.method}.md`, import.meta.url))) {
+    if (d.method && !existsSync(engineAsset(`methods/domains/${d.method}.md`))) {
       out.warning("domains.yaml", d.id, "domain.method-missing", `Domain "${d.id}" names method "${d.method}", which methods/domains/ does not have.`);
     }
   }

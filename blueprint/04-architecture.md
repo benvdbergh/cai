@@ -28,7 +28,7 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | caid (`engine/`) | The local engine service and only writer of the graph: query, validate, classify, ingest, rank, promote, run checks and automations, host the review queue and connectors. HTTP on loopback |
 | cai-mcp (`mcp/`) | MCP over stdio for any agent; a stateless proxy to caid, one per agent session. Its tools come from the same operation registry as the HTTP API |
 | cai CLI (`cli/`) | The few commands that hooks, the OS scheduler, install and tests need; uses caid or runs one-shot |
-| Studio (`studio/`) | VS Code extension; webviews that call caid |
+| Studio (`studio/`) | VS Code extension; webviews that call caid through the extension host, typed from the operation registry. From the engine it imports only the client surface (`engine/api`, the model loader, the asset resolver); the extension build carries no sample data |
 | Connectors (`connectors/`) | Pull or link knowledge from company platforms, behind one interface, running inside caid |
 | Session recorder | Agent hooks that log which notes a session read or edited, as context for classification |
 | Embedding model | Local, Ollama-compatible, started on demand; replaceable by a hosted API |
@@ -42,7 +42,7 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | --- | --- |
 | Language | TypeScript for engine and extension; connectors may wrap native or Python libraries |
 | Runtime | Node.js 26 LTS for development and CI; code stays within the Node 22 API so it also runs in the VS Code extension host. npm, Vitest (D45) |
-| Storage | One embedded database holding graph, vector index and full-text index, behind two interfaces (GraphStore, VectorStore). LadybugDB is the first implementation |
+| Storage | One embedded database holding graph, vector index and full-text index, behind two interfaces (GraphStore, VectorStore). LadybugDB is the first implementation; an in-memory one serves logic tests, and a shared contract suite keeps the two alike (named queries still need the database) |
 | Queries | Cypher templates from a named catalog |
 | Agent interface | MCP over stdio |
 | Front end | VS Code extension with webviews; Cursor after v1 (D24) |
@@ -71,12 +71,13 @@ No automated check enforces the engine side of this table (D47); reviews do.
 
 - **Ingestion pipeline.** Detect a change, normalize connector input, parse front matter and assign a validation tier, link or classify top-down, reconcile with the graph (add, update, supersede or ignore), resolve declared links into edges, embed what changed. Emitting an event comes later.
 - **Change detection.** Git first, no always-on watcher. caid remembers the last indexed commit and re-ingests only what `git diff` and `git status` report. The check runs when caid starts and on `cai ingest run`; Git hooks that trigger it come later. A moved folder is a set of renames, so IDs survive. A vault outside Git falls back to content hashes. The trade-off: unsaved editor buffers are not seen.
-- **Search.** Full-text and vector search run in parallel over nodes and are fused by reciprocal rank fusion; visibility filters apply before fusion so hidden rows never change shown rows' rank. The same runs over chunks for passages. Final rank multiplies the fused score by layer weight and priority. Search does not traverse.
+- **Search.** Full-text and vector search run in parallel over nodes and are fused by reciprocal rank fusion; visibility filters apply before fusion so hidden rows never change shown rows' rank. The same runs over chunks for passages. Final rank multiplies the fused score by layer weight and priority. Search does not traverse. A hit counts as a use; caid buffers the uses and writes them in one batch every few seconds and on stop, so a search does not wait for the writer.
 - **Query layer.** Graph queries run from a catalog of named, parameterized, read-only Cypher templates; no free-form write queries exist. Templates are written in terms of the relation vocabulary and expanded per workspace, so a company that names its relations differently changes no query.
-- **Transactions.** Typed rows and their generic projections are written in one transaction. A graph operation that takes several writes (reconcile, supersede, realize, promote, merge) is also one transaction (D49).
+- **Transactions.** Typed rows and their generic projections are written in one transaction. A graph operation that takes several writes (reconcile, supersede, realize, promote, merge) is also one transaction (D49). Ingest writes a note in two transactions: the note node with the entity it defines, then, once every changed note is in the graph, its links and chunks. Archiving a note is one transaction. Provider calls and Git commands stay outside transactions.
+- **Reads beside the writer.** Writes go through one connection, one at a time. Reads run on a small pool of read connections next to it, so a health run, the explorer or a search never waits behind ingest. A read sees the last committed state; a graph operation is seen whole or not at all. Reads push their filters into the store and skip the columns they do not use. The store counts its writes as a graph version, so a result derived from the graph, such as the health checks' graph read, is reused until the next write.
 - **Schema follows the model.** Applying a model change backs up the graph, builds a new database from the new schema, copies every row and swaps it in; caid then serves the new model. A model changed while caid was stopped migrates on start. A migration never drops data: a table, endpoint pair or column that still holds data blocks it (retire, don't delete).
 - **Persistence.** The live graph is the database; backups are daily or manual. If `.state/` is lost, restore from a backup; derived data rebuilds.
-- **Embedding** is lazy and batched: only changed notes and summaries.
+- **Embedding** is lazy and batched: only changed notes and summaries, packed across notes into full provider batches.
 - **Automations** are versioned workflow files (trigger, steps, outputs, autonomy, tests) that run in caid, independent of any agent's config folder. Steps are deterministic or call a model through the configured provider.
 - **Workspace isolation.** caid holds one active workspace; switching closes the previous database. Nothing is shared across workspaces.
 

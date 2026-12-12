@@ -6,8 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { validate } from "../../api/schema.ts";
-import { feat026Operations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/feat-026.ts";
-import { ingestBatchHandlers } from "../../caid/routes-026.ts";
+import { ingestBatchOperations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/ops/ingest-batch.ts";
+import { ingestBatchHandlers } from "../../caid/routes/ingest-batch.ts";
 import { gateOperation } from "../../caid/dispatch.ts";
 import { operation } from "../../api/index.ts";
 import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
@@ -77,7 +77,7 @@ function commitPaths(repo: string): string[] {
 }
 
 describe("ingest batches (FEAT-026)", () => {
-  it("records one commit and appends the batch file", () => {
+  it("records one commit and appends the batch file", async () => {
     // covers: AC-026.1
     const repo = fixture();
     put(repo, "vault/inbox/harbor.md", note("Harbor watch", "Harbor watch"));
@@ -89,7 +89,7 @@ describe("ingest batches (FEAT-026)", () => {
     writeFileSync(target, note("Harbor watch", "Harbor watch note"));
     put(repo, "vault/other.md", note("Other berth", "Other berth"));
 
-    const record = recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/inbox/harbor.md", "vault/ops/harbor.md"] });
+    const record = await recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/inbox/harbor.md", "vault/ops/harbor.md"] });
 
     expect(record).toMatchObject({ id: "batch-harbor", files: ["vault/inbox/harbor.md", "vault/ops/harbor.md"] });
     expect(record.commit).toMatch(/^[0-9a-f]{7,64}$/);
@@ -104,10 +104,31 @@ describe("ingest batches (FEAT-026)", () => {
     expect(git(repo, "status", "--porcelain")).toContain("vault/other.md");
   });
 
+  it("runs Git without blocking the event loop, and two batches started together commit one after the other", async () => {
+    const repo = fixture();
+    put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
+    put(repo, "vault/ops/berth.md", note("Berth list", "Berth list"));
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 1);
+    try {
+      const [dock, berth] = await Promise.all([
+        recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] }),
+        recordIngestBatch(repo, { id: "batch-berth", files: ["vault/ops/berth.md"] }),
+      ]);
+      expect(git(repo, "rev-parse", "HEAD")).toBe(berth.commit);
+      expect(git(repo, "rev-parse", "HEAD^")).toBe(dock.commit);
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(0);
+    expect(listIngestBatches(repo).map((batch) => batch.id)).toEqual(["batch-dock", "batch-berth"]);
+    expect(git(repo, "status", "--porcelain", "--", "vault")).toBe("");
+  });
+
   it("lists the batch file and an empty list when the file is absent", async () => {
     // covers: AC-026.2
     const repo = fixture();
-    const listOp = feat026Operations.find((op) => op.id === INGEST_BATCHES_LIST)!;
+    const listOp = ingestBatchOperations.find((op) => op.id === INGEST_BATCHES_LIST)!;
     expect(await list(repo)).toEqual({ batches: [] });
     expect(validate(listOp.response, { batches: [] })).toEqual([]);
 
@@ -117,7 +138,7 @@ describe("ingest batches (FEAT-026)", () => {
     expect(await list(repo)).toEqual({ batches: [seeded] });
 
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     const body = await list(repo);
     expect(body.batches.map((batch) => batch.id)).toEqual(["batch-old", "batch-dock"]);
     expect(body.batches[0]).toEqual(seeded);
@@ -135,9 +156,9 @@ describe("ingest batches (FEAT-026)", () => {
     mkdirSync(dirname(harbor), { recursive: true });
     renameSync(join(repo, "vault", "inbox", "harbor.md"), harbor);
     writeFileSync(harbor, note("Harbor watch", "Harbor watch note"));
-    const first = recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/inbox/harbor.md", "vault/ops/harbor.md"] });
+    const first = await recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/inbox/harbor.md", "vault/ops/harbor.md"] });
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    const second = recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    const second = await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
 
     const result = await revert(repo, "batch-harbor");
 
@@ -155,7 +176,7 @@ describe("ingest batches (FEAT-026)", () => {
     expect(readdirSync(join(repo, ".state", "logs"))).toEqual(["actions.jsonl"]);
     expect(git(repo, "cat-file", "-t", first.commit)).toBe("commit");
     expect(git(repo, "rev-parse", "HEAD")).not.toBe(first.commit);
-    const revertOp = feat026Operations.find((op) => op.id === INGEST_BATCHES_REVERT)!;
+    const revertOp = ingestBatchOperations.find((op) => op.id === INGEST_BATCHES_REVERT)!;
     expect(validate(revertOp.response, result)).toEqual([]);
   });
 
@@ -163,9 +184,9 @@ describe("ingest batches (FEAT-026)", () => {
     // covers: AC-026.4
     const repo = fixture();
     put(repo, "vault/ops/harbor.md", note("Harbor watch", "Harbor watch"));
-    const first = recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/ops/harbor.md"] });
+    const first = await recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/ops/harbor.md"] });
     writeFileSync(join(repo, "vault", "ops", "harbor.md"), note("Harbor watch", "Harbor watch revised"));
-    recordIngestBatch(repo, { id: "batch-revise", files: ["vault/ops/harbor.md"] });
+    await recordIngestBatch(repo, { id: "batch-revise", files: ["vault/ops/harbor.md"] });
     const head = git(repo, "rev-parse", "HEAD");
     const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
     const text = readFileSync(join(repo, "vault", "ops", "harbor.md"), "utf8");
@@ -188,7 +209,7 @@ describe("ingest batches (FEAT-026)", () => {
     // covers: AC-026.5
     const repo = fixture();
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     const head = git(repo, "rev-parse", "HEAD");
     const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
 
@@ -202,7 +223,7 @@ describe("ingest batches (FEAT-026)", () => {
     // covers: AC-026.7
     const repo = fixture();
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     await revert(repo, "batch-dock");
     const head = git(repo, "rev-parse", "HEAD");
 
@@ -219,7 +240,7 @@ describe("ingest batches (FEAT-026)", () => {
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "Add the berth note.");
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     writeFileSync(join(repo, "vault", "ops", "berth.md"), note("Berth list", "Berth list changed"));
     const head = git(repo, "rev-parse", "HEAD");
     const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
@@ -238,7 +259,7 @@ describe("ingest batches (FEAT-026)", () => {
     git(repo, "add", "workspace.yaml");
     git(repo, "commit", "-q", "-m", "Add the workspace file.");
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     writeFileSync(join(repo, "workspace.yaml"), "name: northwind\nvalidation:\n  enforced_folders: [ops]\n");
     writeFileSync(join(repo, "README.md"), "Northwind fixture changed\n");
 
@@ -252,7 +273,7 @@ describe("ingest batches (FEAT-026)", () => {
   it("normalizes batch paths from the file, and a later directory entry blocks the revert", async () => {
     const repo = fixture();
     put(repo, "vault/ops/harbor.md", note("Harbor watch", "Harbor watch"));
-    const first = recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/ops/harbor.md"] });
+    const first = await recordIngestBatch(repo, { id: "batch-harbor", files: ["vault/ops/harbor.md"] });
     const stored = JSON.parse(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")) as IngestBatchRecord[];
     const edited = [
       { ...stored[0]!, files: ["vault/./ops//harbor.md"] },
@@ -267,7 +288,7 @@ describe("ingest batches (FEAT-026)", () => {
     expect(() => listIngestBatches(repo)).toThrow(/Batch record 0/);
   });
 
-  it("ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment", () => {
+  it("ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment", async () => {
     const repo = fixture();
     const other = fixture();
     const otherHead = git(other, "rev-parse", "HEAD");
@@ -278,7 +299,7 @@ describe("ingest batches (FEAT-026)", () => {
     process.env.GIT_INDEX_FILE = join(other, ".git", "index");
     let record: IngestBatchRecord;
     try {
-      record = recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+      record = await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     } finally {
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
@@ -289,7 +310,7 @@ describe("ingest batches (FEAT-026)", () => {
     expect(git(other, "rev-parse", "HEAD")).toBe(otherHead);
   });
 
-  it("runs the batch commit without the workspace hooks", () => {
+  it("runs the batch commit without the workspace hooks", async () => {
     const repo = fixture();
     const hooks = join(repo, "hooks");
     mkdirSync(hooks);
@@ -302,7 +323,7 @@ describe("ingest batches (FEAT-026)", () => {
     rmSync(join(repo, "vault", "ops", "probe.md"));
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
 
-    const record = recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    const record = await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
 
     expect(git(repo, "rev-parse", "HEAD")).toBe(record.commit);
   });
@@ -310,7 +331,7 @@ describe("ingest batches (FEAT-026)", () => {
   it("keeps the revert commit and reports the failure when the batch file cannot be written", async () => {
     const repo = fixture();
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     const head = git(repo, "rev-parse", "HEAD");
     const file = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
     mkdirSync(join(repo, ".state", `ingest-batches.json.${process.pid}.tmp`));
@@ -323,12 +344,12 @@ describe("ingest batches (FEAT-026)", () => {
     expect(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")).toBe(file);
   });
 
-  it("keeps the batch commit when the batch file cannot be written", () => {
+  it("keeps the batch commit when the batch file cannot be written", async () => {
     const repo = fixture();
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
     mkdirSync(join(repo, ".state", `ingest-batches.json.${process.pid}.tmp`), { recursive: true });
 
-    expect(() => recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] })).toThrow(/holds batch batch-dock/);
+    await expect(recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] })).rejects.toThrow(/holds batch batch-dock/);
 
     expect(git(repo, "log", "-1", "--format=%B")).toContain("CAI-Batch: batch-dock");
     expect(existsSync(join(repo, "vault", "ops", "dock.md"))).toBe(true);
@@ -337,7 +358,7 @@ describe("ingest batches (FEAT-026)", () => {
   it("says Nothing changed only when Git left HEAD and the vault as they were", async () => {
     const repo = fixture();
     put(repo, "vault/ops/dock.md", note("Dock list", "Dock list"));
-    recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
+    await recordIngestBatch(repo, { id: "batch-dock", files: ["vault/ops/dock.md"] });
     const head = git(repo, "rev-parse", "HEAD");
     writeFileSync(join(repo, ".git", "index.lock"), "");
 
@@ -356,31 +377,28 @@ describe("ingest batches (FEAT-026)", () => {
     writeFileSync(join(dir, "blueprint", "00-product-core.md"), "marker\n");
     writeFileSync(join(dir, "engine", "caid", "service.ts"), "marker\n");
 
-    expect(() => recordIngestBatch(dir, { id: "batch-platform", files: ["vault/note.md"] })).toThrow(IngestBatchError);
-    try {
-      recordIngestBatch(dir, { id: "batch-platform", files: ["vault/note.md"] });
-    } catch (e) {
-      expect(e).toMatchObject({ code: "conflict", message: "The CAI platform repository is not a workspace." });
-    }
+    await expect(recordIngestBatch(dir, { id: "batch-platform", files: ["vault/note.md"] })).rejects.toThrow(IngestBatchError);
+    await expect(recordIngestBatch(dir, { id: "batch-platform", files: ["vault/note.md"] })).rejects.toMatchObject({
+      code: "conflict",
+      message: "The CAI platform repository is not a workspace.",
+    });
     await expect(revert(dir, "batch-platform")).rejects.toMatchObject({
       code: "conflict",
       message: "The CAI platform repository is not a workspace.",
     });
   });
 
-  it("refuses a batch whose commit is null and changes nothing", () => {
+  it("refuses a batch whose commit is null and changes nothing", async () => {
     const repo = fixture();
     const head = git(repo, "rev-parse", "HEAD");
     const record = appendPendingBatch(repo, ["vault/inbox/pending.md"]);
     const before = readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8");
     expect(listIngestBatches(repo)).toEqual([expect.objectContaining({ id: record.id, commit: null, files: ["vault/inbox/pending.md"] })]);
 
-    expect(() => revertIngestBatch(repo, record.id)).toThrow(IngestBatchError);
-    try {
-      revertIngestBatch(repo, record.id);
-    } catch (e) {
-      expect(e).toMatchObject({ code: "conflict", message: `Batch ${record.id} has no commit. Revert changes nothing.` });
-    }
+    await expect(revertIngestBatch(repo, record.id)).rejects.toMatchObject({
+      code: "conflict",
+      message: `Batch ${record.id} has no commit. Revert changes nothing.`,
+    });
 
     expect(git(repo, "rev-parse", "HEAD")).toBe(head);
     expect(readFileSync(join(repo, ".state", "ingest-batches.json"), "utf8")).toBe(before);

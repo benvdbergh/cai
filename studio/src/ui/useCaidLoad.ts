@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { browserCall, errorText, isCaidDown, type CaidCall } from "../caid/browser.ts";
+import { CAID_DOWN_DETAIL } from "../samples.ts";
 
 export type ConnectionMode = "offline" | "probe" | "live";
 export type CaidLoadStatus = "loading" | "ready" | "error";
@@ -14,21 +15,21 @@ export type CaidLoadResult<T> = LoadState<T> & { reload: () => void };
 /**
  * Load one caid view payload.
  * Fixture fallback is limited to `offline` mode or a verified unreachable error in `probe` mode.
- * Timeouts, HTTP errors, and parse errors always enter `error` state.
+ * Without a fixture (the extension build has none, see samples.ts) those cases enter `error` state
+ * and say that caid is not running. Timeouts, HTTP errors, and parse errors always enter `error` state.
  */
 export function useCaidLoad<T>(input: {
   connection: ConnectionMode;
   call?: CaidCall;
   load: (call: CaidCall) => Promise<T>;
-  fixture: T;
+  /** Sample data for the preview and tests; leave it out in the extension build. */
+  fixture?: T;
   deps?: readonly unknown[];
 }): CaidLoadResult<T> {
   const { connection, call, load, fixture, deps = [] } = input;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState<T>>(() =>
-    connection === "offline"
-      ? { status: "ready", source: "fixture", data: fixture, detail: "" }
-      : { status: "loading", source: "live", data: undefined, detail: "" },
+    connection === "offline" ? fallback(fixture) : { status: "loading", source: "live", data: undefined, detail: "" },
   );
   const reload = useCallback(() => {
     setAttempt((value) => value + 1);
@@ -37,9 +38,7 @@ export function useCaidLoad<T>(input: {
   useEffect(() => {
     if (connection === "offline") {
       setState((current) =>
-        current.status === "ready" && current.source === "fixture" && current.data === fixture
-          ? current
-          : { status: "ready", source: "fixture", data: fixture, detail: "" },
+        current.status === "ready" && current.source === "fixture" && current.data === fixture ? current : fallback(fixture),
       );
       return;
     }
@@ -75,7 +74,7 @@ export function useCaidLoad<T>(input: {
       (error: unknown) => {
         if (cancel) return;
         if (connection === "probe" && !seen.answered && isCaidDown(error)) {
-          setState({ status: "ready", source: "fixture", data: fixture, detail: "" });
+          setState(fallback(fixture));
           return;
         }
         setState({ status: "error", source: "live", data: undefined, detail: errorText(error) });
@@ -87,4 +86,10 @@ export function useCaidLoad<T>(input: {
   }, [connection, call, load, fixture, attempt, ...deps]);
 
   return { ...state, reload };
+}
+
+/** The sample when there is one; otherwise an error that says caid is not running. */
+function fallback<T>(fixture: T | undefined): LoadState<T> {
+  if (fixture === undefined) return { status: "error", source: "live", data: undefined, detail: CAID_DOWN_DETAIL };
+  return { status: "ready", source: "fixture", data: fixture, detail: "" };
 }

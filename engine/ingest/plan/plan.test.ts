@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { validate } from "../../api/schema.ts";
-import { feat023Operations } from "../../api/feat-023.ts";
+import { ingestOperations } from "../../api/ops/ingest.ts";
 import { loadModel, type ModelLoadResult } from "../../model/load.ts";
 import { openStore, type Store } from "../../store/index.ts";
 import { parseNote } from "../parse.ts";
@@ -158,7 +158,7 @@ function readVaultFile(root: string, path: string): string {
 }
 
 function responseOf(id: string) {
-  const op = feat023Operations.find((item) => item.id === id);
+  const op = ingestOperations.find((item) => item.id === id);
   if (!op) throw new Error(`missing ${id}`);
   return op.response;
 }

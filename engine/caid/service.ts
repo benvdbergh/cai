@@ -18,19 +18,22 @@ import { CHECK_IDS, HealthError, type HealthSettings, readHealthSettings, runHea
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { EXPLORER_QUERY, ExplorerError, explorerGraph, gap, GapError, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, QueryError, type QueryCatalog, relationVocabulary } from "../query/index.ts";
 import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, matchPath, nodeView, type Operation, OPERATIONS, PROFILE_HEADER, validate, VERSION_HEADER } from "../api/index.ts";
-import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom } from "../search/index.ts";
+import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom, startUsageRecorder } from "../search/index.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
-import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
-import { studioHandlers, viewpointHandlers } from "./routes-studio.ts";
-import { modelProposalHandlers } from "./routes-022.ts";
-import { feat023Handlers } from "./routes-023.ts";
-import { ingestBatchHandlers } from "./routes-026.ts";
-import { reviewHandlers } from "./routes-027.ts";
-import { inboxHandlers } from "./routes-029.ts";
-import { extractHandlers } from "./routes-049.ts";
+import { graphHandlers } from "./routes/graph.ts";
+import { folderHandlers, ingestItemHandlers, ingestPlanHandlers } from "./routes/ingest.ts";
+import { ingestBatchHandlers } from "./routes/ingest-batch.ts";
+import { extractHandlers } from "./routes/ingest-extract.ts";
+import { inboxHandlers } from "./routes/ingest-inbox.ts";
+import { modelProposalHandlers } from "./routes/model.ts";
+import { reviewHandlers } from "./routes/review.ts";
+import { viewpointHandlers } from "./routes/viewpoints.ts";
+import { workingHandlers } from "./routes/working.ts";
 import { notificationHandlers } from "./notifications.ts";
-import { gateOperation, type Route } from "./dispatch.ts";
+import { gateOperation, type Handler, type RequestContext, type Route } from "./dispatch.ts";
+
+export type { Handler, RequestContext } from "./dispatch.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -162,18 +165,6 @@ const STORE_ERRORS: Partial<Record<string, ErrorCode>> = {
   "endpoint-not-allowed": "bad-param",
   closed: "unavailable",
 };
-
-/** What a handler gets: the checked inputs of one request, and who is calling (FEAT-016). */
-export interface RequestContext {
-  params: Record<string, string>;
-  query: Record<string, unknown>;
-  body: Record<string, unknown>;
-  /** `agent` when cai-mcp calls for an agent (the cai-actor header); otherwise a user action. */
-  actor: "agent" | "user";
-  profile?: string;
-}
-
-export type Handler = (ctx: RequestContext) => Promise<unknown>;
 
 /** Error codes of the graph write rules (FEAT-010 to FEAT-012) as API error codes. */
 const GRAPH_ERRORS: Record<string, ErrorCode> = {
@@ -485,6 +476,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   // `remember` compares stored text with stored text; a search query takes the model's query prefix.
   const embedText = embedder ? async (text: string) => (await embedder.embed([text]))[0]! : undefined;
   const embedQuery = embedder ? async (text: string) => (await embedder.embed([text], "query"))[0]! : undefined;
+  // B-3: a search counts its hits as uses in memory; they are written in one batch every few seconds and on stop.
+  const usage = startUsageRecorder(store, { ranking: config.search.ranking });
 
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
@@ -532,11 +525,13 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     return report;
   };
 
-  // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
+  // One handler per operation in the registry (engine/api/operations.ts), keyed by its id (FEAT-016).
+  // Each component's handlers are in engine/caid/routes/; the rest are below.
   const makeHandlers = (): Record<string, Route> => ({
-    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
-    ...ingestItemHandlers({ store, autonomy }),
-    ...studioHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...graphHandlers({ store, model, settings: config.graph, autonomy }),
+    ...workingHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
+    ...ingestItemHandlers({ store }),
+    ...folderHandlers({ store, workspaceDir: dir }),
     ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
@@ -544,11 +539,11 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       store,
       migrate,
       nodesOfType: async (type) => {
-        const rows = await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' AND n.type = $type RETURN n.id AS id", { type });
-        return rows.map((row) => String(row.id));
+        const nodes = await store.graph.findNodes({ kind: "entity", type }, { props: false });
+        return nodes.map((n) => n.id);
       },
     }),
-    ...feat023Handlers({ workspace: dir, model, store, autonomy }),
+    ...ingestPlanHandlers({ workspace: dir, model, store, autonomy }),
     ...ingestBatchHandlers({ workspaceDir: dir }),
     ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate }),
     ...inboxHandlers({
@@ -583,7 +578,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         settings: config.health,
         ...(typeof query.domain === "string" ? { domain: query.domain } : {}),
       }),
-    "graph.backup": async () => ({ backup: await takeBackup(store, backups, "manual") }),
+    "graph.backup": async () => {
+      await usage.flush();
+      return { backup: await takeBackup(store, backups, "manual") };
+    },
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
     "ingest.run": async ({ body }) => {
       try {
@@ -595,7 +593,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     },
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
-    search: async ({ body }) => search(store, body as never, { ...config.search, ...(embedQuery ? { embed: embedQuery } : {}) }),
+    search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),
     "node.get": async ({ params, query }) =>
       nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
     "graph.query": async ({ body }) => {
@@ -708,6 +706,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       });
     });
   } catch (e) {
+    await usage.stop();
     await store.close();
     throw new CaidStartError("listen", `caid cannot listen on ${HOST}:${port}: ${(e as Error).message}`);
   }
@@ -716,6 +715,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const abandonListen = async (message: string): Promise<never> => {
     rmSync(sessionFile, { force: true });
     await new Promise<void>((ok) => server.close(() => ok()));
+    await usage.stop();
     await store.close();
     throw new CaidStartError("listen", message);
   };
@@ -745,6 +745,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         await ingestQueue;
         await daily?.stop();
         await dailyPriority?.stop();
+        await usage.stop();
         await store.close();
       } finally {
         rmSync(sessionFile, { force: true });

@@ -1,7 +1,26 @@
 // GraphStore and VectorStore (blueprint/04-architecture.md § Storage architecture; FEAT-003).
 // Code outside engine/store/ uses only these interfaces, never the database itself.
 import type { ModelLoadResult } from "../model/load.ts";
-import type { MigrationReport } from "./migrate.ts";
+
+/** What a migration changed (FEAT-022 · live database). Names are `Table.column` or `REL (From to To)`. */
+export interface MigrationReport {
+  from_fingerprint: string;
+  to_fingerprint: string;
+  /** The backup of the database as it was before the migration. */
+  backup?: string;
+  added_tables: string[];
+  /** Tables that had no rows. */
+  removed_tables: string[];
+  added_columns: string[];
+  /** Columns that had no values in a typed table; a typed property's value stays in the generic `props`. */
+  removed_columns: string[];
+  added_pairs: string[];
+  removed_pairs: string[];
+  /** Rows copied into the new database. */
+  nodes: number;
+  edges: number;
+  chunks: number;
+}
 
 export type NodeKind = "entity" | "note" | "source";
 export type Layer = "core" | "working";
@@ -139,12 +158,50 @@ export interface EdgeFilter {
   belowConfidence?: number;
   /** Only edges with numeric confidence at or above this value. */
   minConfidence?: number;
+  /** Only edges of these relations. */
+  types?: string[];
+  /** Leave out edges of these relations. */
+  excludeTypes?: string[];
+  /** Leave out edges in this state; edges with no state stay. */
+  excludeState?: State;
+  /** Only edges whose from node, or to node, is of this kind. */
+  fromKind?: NodeKind;
+  toKind?: NodeKind;
+}
+
+/** A note as the Note table holds it (FEAT-013). */
+export interface NoteRow {
+  id: string;
+  path: string | null;
+  status: string | null;
+}
+
+/** The common columns of a typed row, as the projection-in-sync check compares them (01 · Health checks). */
+export interface TypedNodeRow {
+  id: string;
+  title: string | null;
+  status: string | null;
+  state: string | null;
+  domain: string | null;
+}
+
+export interface TypedEdgeRow {
+  id: string;
+  from: string;
+  to: string;
+  status: string | null;
+  state: string | null;
+  valid_to: string | null;
 }
 
 export interface NodeFilter {
   layer?: Layer;
   kind?: NodeKind;
+  /** Exact `type`: an entity type, a working label, `Note` or `Source`. */
+  type?: string;
   state?: State;
+  /** Leave out nodes in this state; nodes with no state stay. */
+  excludeState?: State;
   /** Case-insensitive exact match on the title or one of the aliases. */
   name?: string;
   /** Leave out nodes with these statuses. */
@@ -153,6 +210,12 @@ export interface NodeFilter {
   unlinked?: boolean;
   /** Fast substring pre-filter on serialized `props`: keep rows containing at least one token. */
   propsContainsAny?: string[];
+}
+
+/** What a list read returns besides the common columns (B-1). */
+export interface ReadOptions {
+  /** False: skip `props` (returned empty), for callers that read only the common columns. Default true. */
+  props?: boolean;
 }
 
 export interface ChunkInput {
@@ -183,6 +246,23 @@ export interface StoredChunk {
   domains: string[];
 }
 
+/** Uses of one node to count: `count` more, last seen at `last_seen` (ISO 8601). */
+export interface UseCount {
+  id: string;
+  count: number;
+  last_seen: string;
+}
+
+/** The columns 03 · Priority is computed from. */
+export interface PriorityInput {
+  id: string;
+  layer: Layer;
+  last_seen: string | null;
+  last_modified: string | null;
+  use_count: number;
+  priority: number | null;
+}
+
 export interface NearestOptions {
   k: number;
   domain?: string;
@@ -201,6 +281,8 @@ export interface GraphStore {
   /** Writes the relationship row (core) and the generic Edge row in one transaction. */
   writeEdge(edge: EdgeInput): Promise<void>;
   writeChunk(chunk: ChunkInput): Promise<void>;
+  /** Write several chunks with one statement per kind of row (FEAT-013 ingest, one note at a time). */
+  writeChunks(chunks: ChunkInput[]): Promise<void>;
   /**
    * Replace all of an existing node's columns, including a note's path and front matter and the
    * embedding when one is given (without one the node keeps its embedding), in its typed row (core) and its generic row, in one transaction (FEAT-013). The
@@ -229,12 +311,28 @@ export interface GraphStore {
    * its generic row, with one statement per row, so parallel calls lose no count. Returns the new count.
    */
   countUse(id: string, lastSeen: string): Promise<number>;
+  /**
+   * Count many uses in one write (search usage, flushed in batches): add each row's `count` to
+   * `use_count` and set `last_seen`, in the typed row (core) and the generic row. Unknown IDs are
+   * skipped. Returns the counted nodes with what 03 · Priority needs.
+   */
+  countUses(uses: UseCount[]): Promise<PriorityInput[]>;
+  /** What 03 · Priority needs, for the given nodes or, without IDs, for every node. No props are read. */
+  priorityInputs(ids?: string[]): Promise<PriorityInput[]>;
+  /** Store `priority` on many nodes in one write, in the typed row (core) and the generic row. Unknown IDs are skipped. */
+  setPriorities(rows: { id: string; priority: number }[]): Promise<void>;
   /** Change an edge's relationship row (core) and generic row in one transaction. */
   updateEdge(id: string, patch: EdgePatch): Promise<void>;
   /** Generic rows of the nodes that pass the filter, sorted by ID. */
-  findNodes(filter: NodeFilter): Promise<StoredNode[]>;
+  findNodes(filter: NodeFilter, options?: ReadOptions): Promise<StoredNode[]>;
   /** Generic rows of the edges that pass the filter, sorted by ID. */
-  findEdges(filter: EdgeFilter): Promise<StoredEdge[]>;
+  findEdges(filter: EdgeFilter, options?: ReadOptions): Promise<StoredEdge[]>;
+  /** Every note's id, vault path and status from the Note table; only the note at `path` when given. */
+  listNotes(filter?: { path?: string }): Promise<NoteRow[]>;
+  /** Every row of a typed node table (an entity type, `Note` or `Source`), common columns only. */
+  typedNodeRows(table: string): Promise<TypedNodeRow[]>;
+  /** Every relationship of a typed relationship table (a catalog relation, DESCRIBES or HAS_SOURCE). */
+  typedEdgeRows(relation: string): Promise<TypedEdgeRow[]>;
   /**
    * Run one read-only statement from the named query catalog (FEAT-004) inside a read-only
    * transaction, with `params` passed as query parameters. Integers come back as numbers and
@@ -243,11 +341,17 @@ export interface GraphStore {
   readQuery(cypher: string, params?: Record<string, unknown>): Promise<Record<string, unknown>[]>;
   /**
    * Run `fn` as one transaction: every store call it makes commits together or not at all, and
-   * no other store call (a backup included) runs in between. For graph operations that take
+   * no other write (and no backup) runs in between. Reads from outside run alongside it on a read
+   * connection and see the graph as it was before it, until it commits. Reads inside it see its writes. For graph operations that take
    * several writes: supersede, realization, promotion and merge (FEAT-010 to FEAT-012). Nested
    * calls join the enclosing transaction. `fn` must not catch a store error and carry on writing.
    */
   atomic<T>(fn: () => Promise<T>): Promise<T>;
+  /**
+   * A number that changes whenever a store call that may write has ended (B-5). Equal numbers mean
+   * nothing was written in between, so a result derived from the graph can be reused.
+   */
+  graphVersion(): number;
   /** Names of the node and relationship tables in the database. */
   tables(): Promise<{ node: string[]; rel: string[] }>;
   /** Names of the vector and full-text indexes in the database. */

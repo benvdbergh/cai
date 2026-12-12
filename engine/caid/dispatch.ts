@@ -3,7 +3,18 @@
 // itself only when its operation sets `gatesItems`.
 import { ApiError, isWrite, type Operation } from "../api/index.ts";
 import { type Action, type AutonomyGate, decide, type Decision } from "../autonomy/index.ts";
-import type { Handler, RequestContext } from "./service.ts";
+
+/** What a handler gets: the checked inputs of one request, and who is calling (FEAT-016). */
+export interface RequestContext {
+  params: Record<string, string>;
+  query: Record<string, unknown>;
+  body: Record<string, unknown>;
+  /** `agent` when cai-mcp calls for an agent (the cai-actor header); otherwise a user action. */
+  actor: "agent" | "user";
+  profile?: string;
+}
+
+export type Handler = (ctx: RequestContext) => Promise<unknown>;
 
 /** What the gate needs from one call, apart from the class and the caller. */
 export type ActionFacts = Omit<Action, "class" | "actor" | "profile">;
