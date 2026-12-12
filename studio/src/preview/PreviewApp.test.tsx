@@ -1,6 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PreviewApp } from "./PreviewApp.tsx";
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("preview", () => {
   it("shows the groups and disabled entries", () => {

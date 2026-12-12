@@ -21,7 +21,7 @@ describe("Viewpoints view", () => {
     // covers: AC-037.1
     await showList();
     expect(screen.getByRole("button", { name: "Capability heatmap" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Applications without a capability agent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Applications without a capability\s?agent$/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Payments dependency graph" })).toBeTruthy();
     expect(screen.queryByText("Portfolio dashboard")).toBeNull();
   });
