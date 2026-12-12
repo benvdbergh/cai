@@ -2,10 +2,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { feat049Operations } from "../../api/feat-049.ts";
+import { ingestExtractOperations } from "../../api/ops/ingest-extract.ts";
 import { OPERATIONS, validate } from "../../api/index.ts";
 import { type Action, AutonomyGate, decide, readAutonomySettings } from "../../autonomy/index.ts";
-import { extractHandlers } from "../../caid/routes-049.ts";
+import { extractHandlers } from "../../caid/routes/ingest-extract.ts";
 import { DEFAULT_GRAPH_SETTINGS as S } from "../../graph/index.ts";
 import { entities, openTestGraph, type TestGraph } from "../../graph/testing.ts";
 import { decideReviewItem, listReviewItems } from "../../review/index.ts";
@@ -180,7 +180,7 @@ describe("FEAT-049 extraction routing", () => {
       const autonomy = new AutonomyGate(readAutonomySettings({}), join(g.dir, ".state", "logs", "actions.jsonl"));
       const handler = extractHandlers({ store: g.store, model: g.model, settings: S, autonomy, workspaceDir: g.dir, workspace: { ingest: { extract: ["actions"] } } })["ingest.extract"]!;
       const call = (body: Record<string, unknown>) => handler({ params: {}, query: {}, body, actor: "agent" });
-      const op = feat049Operations[0]!;
+      const op = ingestExtractOperations[0]!;
 
       const routed = (await call({ path: PATH })) as { items: { kind: string; route: string }[] };
       expect(validate(op.response!, routed)).toEqual([]);

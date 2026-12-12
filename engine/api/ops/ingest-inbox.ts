@@ -1,16 +1,7 @@
-// Inbox classification operations (FEAT-029). Not in the registry until the integrator adds them.
-// GET /ingest/items lists watched files. POST /ingest/items writes pasted text, then lists.
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
-
-const str: JsonSchema = { type: "string" };
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
-const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties)): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
+// Inbox classification operations (FEAT-029). GET /ingest/items lists watched files.
+// POST /ingest/items writes pasted text, then lists.
+import { list, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
 
 const ITEM: JsonSchema = object({
   path: { ...str, description: "Vault path of the file, relative to the vault root." },
@@ -26,8 +17,7 @@ const LIST: JsonSchema = object({
   items: { ...list(ITEM), description: "Inbox items, highest confidence first." },
 });
 
-/** Operations for FEAT-029. Add them to `OPERATIONS` when the routes are wired. */
-export const feat029Operations: Operation[] = [
+export const ingestInboxOperations: Operation[] = [
   {
     id: "ingest.items.list",
     method: "GET",

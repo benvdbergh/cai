@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { ApiError, validate } from "../../api/index.ts";
-import { feat029Operations } from "../../api/feat-029.ts";
+import { ingestInboxOperations } from "../../api/ops/ingest-inbox.ts";
 import { readWorkspace } from "../../caid/index.ts";
-import { inboxHandlers } from "../../caid/routes-029.ts";
-import { listInboxTools } from "../../../mcp/tools-029.ts";
+import { inboxHandlers } from "../../caid/routes/ingest-inbox.ts";
+import { listTools } from "../../../mcp/server.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import { type ClassifyFile, type InboxItem, listInbox, pasteInbox, watchFoldersFrom } from "./index.ts";
 
@@ -199,7 +199,7 @@ describe("FEAT-029 inbox classification", () => {
     put(vault, "TO BE SORTED/high.md", "High note.\n");
     const handlers = inboxHandlers({ vaultRoot: vault, classify: classifyByName() });
     const body = (await handlers["ingest.items.list"]!(user)) as { items: InboxItem[] };
-    const op = feat029Operations.find((o) => o.id === "ingest.items.list");
+    const op = ingestInboxOperations.find((o) => o.id === "ingest.items.list");
     expect(op?.method).toBe("GET");
     expect(op?.path).toBe("/ingest/items");
     expect(validate(op!.response, body)).toEqual([]);
@@ -221,12 +221,12 @@ describe("FEAT-029 inbox classification", () => {
 
   it("AC-029.10: list_ingest_items is the read-only list tool", () => {
     // covers: AC-029.10
-    const list = feat029Operations.find((o) => o.id === "ingest.items.list");
-    const paste = feat029Operations.find((o) => o.id === "ingest.items.paste");
+    const list = ingestInboxOperations.find((o) => o.id === "ingest.items.list");
+    const paste = ingestInboxOperations.find((o) => o.id === "ingest.items.paste");
     expect(list?.tool).toMatchObject({ name: "list_ingest_items", readOnly: true });
     expect(paste?.tool).toBeUndefined();
     expect(paste).toMatchObject({ method: "POST", path: "/ingest/items" });
-    const tools = listInboxTools();
+    const tools = listTools().filter((t) => t.name.endsWith("_ingest_items"));
     expect(tools.map((t) => t.name)).toEqual(["list_ingest_items"]);
     expect(tools[0]?.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
     expect(tools[0]?.inputSchema).toMatchObject({ type: "object", additionalProperties: false });

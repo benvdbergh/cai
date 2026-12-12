@@ -1,25 +1,13 @@
-// Review queue operations (FEAT-027). Register these on the operation registry.
-// This file does not edit operations.ts. The integrator adds `feat027Operations` there.
-import type { Operation } from "./operations.ts";
-import type { JsonSchema } from "./schema.ts";
+// Review queue operations (FEAT-027): `GET /review` and `POST /review/{id}/decide`.
+import { bool, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
+import { confidence } from "./common.ts";
 
-const str: JsonSchema = { type: "string" };
-const nullableStr: JsonSchema = { type: ["string", "null"] };
-const nullableNum: JsonSchema = { type: ["number", "null"] };
-const bool: JsonSchema = { type: "boolean" };
-const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
 const kind: JsonSchema = {
   type: "string",
   enum: ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"],
 };
 const decision: JsonSchema = { type: "string", enum: ["confirm", "reject", "merge", "reassign"] };
-
-const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties)): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
 
 const REVIEW_ITEM: JsonSchema = object({
   id: str,
@@ -33,8 +21,7 @@ const REVIEW_ITEM: JsonSchema = object({
   proposal: { type: ["object", "null"] },
 });
 
-/** `GET /review` and `POST /review/{id}/decide`. Spread into `OPERATIONS` when you wire the route. */
-export const feat027Operations: Operation[] = [
+export const reviewOperations: Operation[] = [
   {
     id: "review.list",
     method: "GET",

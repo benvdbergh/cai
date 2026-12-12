@@ -8,30 +8,10 @@ import lbug from "@ladybugdb/core";
 import { exportGraph } from "./backup.ts";
 import { closeAll, loadExtensions, type OpenOptions, runRaw } from "./ladybug.ts";
 import { ident, type SchemaPlan } from "./schema.ts";
-import { StoreError } from "./types.ts";
+import { type MigrationReport, StoreError } from "./types.ts";
 
 type Row = Record<string, unknown>;
 type Run = (cypher: string) => Promise<Row[]>;
-
-/** What a migration changed (FEAT-022 · live database). Names are `Table.column` or `REL (From to To)`. */
-export interface MigrationReport {
-  from_fingerprint: string;
-  to_fingerprint: string;
-  /** The backup of the database as it was before the migration. */
-  backup?: string;
-  added_tables: string[];
-  /** Tables that had no rows. */
-  removed_tables: string[];
-  added_columns: string[];
-  /** Columns that had no values in a typed table; a typed property's value stays in the generic `props`. */
-  removed_columns: string[];
-  added_pairs: string[];
-  removed_pairs: string[];
-  /** Rows copied into the new database. */
-  nodes: number;
-  edges: number;
-  chunks: number;
-}
 
 export interface MigrateOptions extends OpenOptions {
   /** A new folder for the backup taken before the migration. No backup when omitted. */

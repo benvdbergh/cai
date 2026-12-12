@@ -28,7 +28,7 @@ Folders that appear when they're first needed:
 |---|---|
 | `schema/model/`, `engine/model/`, `engine/store/`, `engine/graph/`, `engine/working/` | 03 Domain & Data |
 | `package.json`, `tsconfig*.json`, module structure, `engine/` mechanisms | 04 Architecture |
-| `engine/api/operations.ts`, `mcp/`, `cli/`, `connectors/` | 05 Interfaces |
+| `engine/api/operations.ts`, `engine/api/ops/`, `mcp/`, `cli/`, `connectors/` | 05 Interfaces |
 | `.github/workflows/`, install, backup, `.state/` layout | 06 Deployment |
 | `studio/`, `design/` | 02 UX & Design |
 | Ingest, review, health, automations, autonomy behavior | 01 Product |

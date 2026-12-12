@@ -5,7 +5,7 @@ import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { fixtureBundle } from "./fixture.ts";
 import type { CatalogEntry, Domain, GraphEdge, GraphNode, Viewpoint, ViewpointBundle } from "./types.ts";
 
-// Viewpoint operations in engine/api/studio-ops.ts (FEAT-037).
+// Viewpoint operations in engine/api/ops/viewpoints.ts (FEAT-037).
 export const VIEWPOINT_ROUTES = ["GET /viewpoints", "PUT /viewpoints/{id}", "DELETE /viewpoints/{id}", "POST /viewpoints/{id}/run"];
 
 const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {});
@@ -13,7 +13,7 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strs = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 const text = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 
-/** The viewpoint document `PUT /viewpoints/{id}` takes (engine/api/studio-ops.ts). */
+/** The viewpoint document `PUT /viewpoints/{id}` takes (engine/api/ops/viewpoints.ts). */
 export type ViewpointDocument = OperationArgs<"viewpoints.save">["viewpoint"];
 
 /** A caid viewpoint document (03 · Viewpoint definition) in the view's shape. */

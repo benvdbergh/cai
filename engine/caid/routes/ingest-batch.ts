@@ -3,10 +3,10 @@
 // `ingest.revert` reverts one batch commit when no later batch lists the same file.
 // caid checks a revert as `nodes.organize` with the number of files in the batch (behaviour 10).
 // Revert does not run the ingest pipeline.
-import { ApiError } from "../api/index.ts";
-import { INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../api/feat-026.ts";
-import { IngestBatchError, listIngestBatches, revertIngestBatch } from "../ingest/batch/batch.ts";
-import type { Route } from "./dispatch.ts";
+import { ApiError } from "../../api/index.ts";
+import { INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/ops/ingest-batch.ts";
+import { IngestBatchError, listIngestBatches, revertIngestBatch } from "../../ingest/batch/batch.ts";
+import type { Route } from "../dispatch.ts";
 
 export interface IngestBatchRouteContext {
   /** Workspace folder. It is the Git repository root. */

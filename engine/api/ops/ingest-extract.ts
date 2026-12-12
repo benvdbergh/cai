@@ -1,17 +1,7 @@
-// Extraction routing operation (FEAT-049; 01 · Where extracted content goes).
+// Extraction routing (FEAT-049; 01 · Where extracted content goes).
 // POST /ingest/extract reads one vault note, extracts its items and routes them.
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
-
-const str: JsonSchema = { type: "string" };
-const nullableStr: JsonSchema = { type: ["string", "null"] };
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
-const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties)): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
+import { list, nullableStr, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
 
 const ROUTED_ITEM: JsonSchema = object({
   kind: { type: "string", enum: ["decision", "entity", "action"] },
@@ -37,7 +27,7 @@ const SOURCE: JsonSchema = {
 };
 
 /** Operations for FEAT-049. */
-export const feat049Operations: Operation[] = [
+export const ingestExtractOperations: Operation[] = [
   {
     id: "ingest.extract",
     method: "POST",

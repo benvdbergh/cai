@@ -1,29 +1,20 @@
-// Ingest batch operations (FEAT-026). Not registered in OPERATIONS yet.
-// The integrator adds these entries, the handlers in engine/caid/routes-026.ts,
-// and the tool binding in mcp/tools-026.ts.
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
+// Ingest batch operations: list applied batches and revert one (FEAT-026; 01 · Items, batches and undo).
+import { list, object, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
 
-const str: JsonSchema = { type: "string", minLength: 1 };
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
-const object = (properties: Record<string, JsonSchema>, required: string[]): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
+const nonEmpty: JsonSchema = { type: "string", minLength: 1 };
 
 /** One applied batch, as `.state/ingest-batches.json` stores it. `revertedAt` is set only after revert. */
 export const INGEST_BATCH: JsonSchema = object(
   {
-    id: { ...str, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
-    files: list({ ...str, description: "A workspace path, with forward slashes." }),
+    id: { ...nonEmpty, description: "The batch id. The commit trailer is CAI-Batch: <id>." },
+    files: list({ ...nonEmpty, description: "A workspace path, with forward slashes." }),
     commit: {
       type: ["string", "null"],
       description: "The Git commit of that batch. Null when apply stored the batch and did not commit.",
     },
-    createdAt: { ...str, description: "When the batch was recorded, as an ISO-8601 time." },
-    revertedAt: { ...str, description: "When the batch was reverted. Absent until then." },
+    createdAt: { ...nonEmpty, description: "When the batch was recorded, as an ISO-8601 time." },
+    revertedAt: { ...nonEmpty, description: "When the batch was reverted. Absent until then." },
   },
   ["id", "files", "commit", "createdAt"],
 );
@@ -31,7 +22,7 @@ export const INGEST_BATCH: JsonSchema = object(
 export const INGEST_BATCHES_LIST = "ingest.batches";
 export const INGEST_BATCHES_REVERT = "ingest.revert";
 
-export const feat026Operations: Operation[] = [
+export const ingestBatchOperations: Operation[] = [
   {
     id: INGEST_BATCHES_LIST,
     method: "GET",
@@ -44,13 +35,13 @@ export const feat026Operations: Operation[] = [
     method: "POST",
     path: "/ingest/batches/{id}/revert",
     summary: "Revert one ingest batch commit when no later batch lists the same file (FEAT-026).",
-    pathParams: { id: { ...str, description: "The batch id to revert." } },
+    pathParams: { id: { ...nonEmpty, description: "The batch id to revert." } },
     body: object({}, []),
     response: object(
       {
         batch: INGEST_BATCH,
         status: { type: "string", enum: ["queued"] },
-        decision: object({ class: str, level: str, reason: str }, ["class", "level", "reason"]),
+        decision: object({ class: nonEmpty, level: nonEmpty, reason: nonEmpty }, ["class", "level", "reason"]),
       },
       [],
     ),

@@ -1,7 +1,26 @@
 // GraphStore and VectorStore (blueprint/04-architecture.md § Storage architecture; FEAT-003).
 // Code outside engine/store/ uses only these interfaces, never the database itself.
 import type { ModelLoadResult } from "../model/load.ts";
-import type { MigrationReport } from "./migrate.ts";
+
+/** What a migration changed (FEAT-022 · live database). Names are `Table.column` or `REL (From to To)`. */
+export interface MigrationReport {
+  from_fingerprint: string;
+  to_fingerprint: string;
+  /** The backup of the database as it was before the migration. */
+  backup?: string;
+  added_tables: string[];
+  /** Tables that had no rows. */
+  removed_tables: string[];
+  added_columns: string[];
+  /** Columns that had no values in a typed table; a typed property's value stays in the generic `props`. */
+  removed_columns: string[];
+  added_pairs: string[];
+  removed_pairs: string[];
+  /** Rows copied into the new database. */
+  nodes: number;
+  edges: number;
+  chunks: number;
+}
 
 export type NodeKind = "entity" | "note" | "source";
 export type Layer = "core" | "working";

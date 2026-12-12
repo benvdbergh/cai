@@ -2,18 +2,17 @@
 // Reads one vault note, extracts its items (FEAT-025) and routes them (01 · Where extracted content goes).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { ApiError } from "../api/index.ts";
-import { decide, type Action, type AutonomyGate } from "../autonomy/index.ts";
-import { isSkipped, normalizeFolder, readVaultConfig, VaultError } from "../../connectors/vault/index.ts";
-import type { GraphSettings } from "../graph/index.ts";
-import { classifyNote, readClassifySettings } from "../ingest/classify/index.ts";
-import { extractCandidates, type ExtractedItem, routeExtraction } from "../ingest/extract/index.ts";
-import { isTextFile, parseNote } from "../ingest/parse.ts";
-import type { ModelLoadResult } from "../model/load.ts";
-import type { Store } from "../store/index.ts";
-import { WorkingError } from "../working/index.ts";
-import { gate, queued } from "./dispatch.ts";
-import type { Handler, RequestContext } from "./service.ts";
+import { ApiError } from "../../api/index.ts";
+import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
+import { isSkipped, normalizeFolder, readVaultConfig, VaultError } from "../../../connectors/vault/index.ts";
+import type { GraphSettings } from "../../graph/index.ts";
+import { classifyNote, readClassifySettings } from "../../ingest/classify/index.ts";
+import { extractCandidates, type ExtractedItem, routeExtraction } from "../../ingest/extract/index.ts";
+import { isTextFile, parseNote } from "../../ingest/parse.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
+import type { Store } from "../../store/index.ts";
+import { WorkingError } from "../../working/index.ts";
+import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
 
 export interface ExtractRouteContext {
   store: Store;

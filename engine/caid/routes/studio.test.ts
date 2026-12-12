@@ -4,9 +4,9 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { operation } from "../api/index.ts";
-import { listTools } from "../../mcp/server.ts";
-import { type Caid, startCaid } from "./index.ts";
+import { operation } from "../../api/index.ts";
+import { listTools } from "../../../mcp/server.ts";
+import { type Caid, startCaid } from "../index.ts";
 
 const STORE = { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 };
 const temps: string[] = [];

@@ -268,3 +268,48 @@ describe("FEAT-017 cai-mcp starts caid on demand", () => {
     await expect(client.session()).rejects.toMatchObject({ code: "caid-start-failed", message: expect.stringMatching(/ports\.caid/) });
   }, 40_000);
 });
+
+// The tools of single features, as cai-mcp lists them from the registry.
+describe("feature tools in the cai-mcp list", () => {
+  const tool = (name: string) => listTools().find((t) => t.name === name);
+  const call = (name: string, args: Record<string, unknown>) => toolMap().get(name)!.call(args);
+
+  it("AC-022.7: the only model tool is propose_model_change, and apply has no tool", () => {
+    // covers: AC-022.7
+    const modelTools = listTools().filter((t) => ["model.propose", "model.apply"].includes(call(t.name, {}).op.id));
+    expect(modelTools.map((t) => t.name)).toEqual(["propose_model_change"]);
+    expect(tool("propose_model_change")?.annotations.readOnlyHint).toBe(false);
+    expect(OPERATIONS.find((op) => op.id === "model.apply")?.tool).toBeUndefined();
+    expect(OPERATIONS.find((op) => op.id === "model.propose")?.actionClass).toBe("proposals.queue");
+    expect(OPERATIONS.find((op) => op.id === "model.apply")?.actionClass).toBe("model.change");
+    const { op, args } = call("propose_model_change", { remove_types: [] });
+    expect(op.id).toBe("model.propose");
+    expect(args).toEqual({ remove_types: [] });
+  });
+
+  it("AC-023.11: the ingest tools are ingest_plan and ingest_apply", () => {
+    // covers: AC-023.11
+    const plan = tool("ingest_plan")!;
+    const apply = tool("ingest_apply")!;
+    expect(plan.annotations.readOnlyHint).toBe(true);
+    expect(plan.inputSchema.properties?.dry_run).toBeUndefined();
+    expect(apply.annotations.readOnlyHint).toBe(false);
+    expect(apply.inputSchema.properties?.dry_run).toMatchObject({ type: "boolean", default: true });
+    expect(call("ingest_apply", {}).op.path).toBe("/ingest/apply");
+    expect(call("ingest_plan", {}).op.path).toBe("/ingest/plan");
+    expect(listTools().some((t) => t.name === "ingest_scan")).toBe(false);
+  });
+
+  it("AC-026.6: revert_ingest_batch maps to POST /ingest/batches/{id}/revert", () => {
+    // covers: AC-026.6
+    const revert = tool("revert_ingest_batch")!;
+    expect(revert.annotations.readOnlyHint).toBe(false);
+    expect(revert.annotations.destructiveHint).toBe(true);
+    const { op } = call("revert_ingest_batch", { id: "batch-harbor" });
+    expect(op.method).toBe("POST");
+    expect(op.path).toBe("/ingest/batches/{id}/revert");
+    expect(op.id).toBe("ingest.revert");
+    expect(validate(revert.inputSchema, { id: "batch-harbor" })).toEqual([]);
+    expect(validate(revert.inputSchema, {})).not.toEqual([]);
+  });
+});

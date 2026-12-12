@@ -2,14 +2,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { feat027Operations } from "../api/feat-027.ts";
+import { reviewOperations } from "../api/ops/review.ts";
 import { validate } from "../api/schema.ts";
 import { ApiError } from "../api/index.ts";
 import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
-import { reviewHandlers } from "../caid/routes-027.ts";
+import { reviewHandlers } from "../caid/routes/review.ts";
 import { DEFAULT_GRAPH_SETTINGS as S, proposeEdge } from "../graph/index.ts";
 import { entities, type TestGraph, openTestGraph } from "../graph/testing.ts";
-import { reviewTools } from "../../mcp/tools-027.ts";
+import { listTools } from "../../mcp/server.ts";
 import { decideReviewItem, listReviewItems } from "./index.ts";
 
 async function withGraph(run: (g: TestGraph) => Promise<void>): Promise<void> {
@@ -24,13 +24,14 @@ async function withGraph(run: (g: TestGraph) => Promise<void>): Promise<void> {
 describe("review queue (FEAT-027)", () => {
   it("lists tools and refuses ignore in the decide schema", () => {
     // covers: AC-027.10
+    const reviewTools = () => listTools().filter((tool) => tool.name.endsWith("_review_item") || tool.name.endsWith("_review_items"));
     expect(reviewTools().map((tool) => tool.name).sort()).toEqual(["list_review_items", "resolve_review_item"]);
     expect(reviewTools().find((tool) => tool.name === "list_review_items")?.annotations.readOnlyHint).toBe(true);
-    const decide = feat027Operations.find((op) => op.id === "review.decide");
+    const decide = reviewOperations.find((op) => op.id === "review.decide");
     expect(decide?.path).toBe("/review/{id}/decide");
     expect(validate(decide!.body!, { decision: "ignore" }).length).toBeGreaterThan(0);
     expect(validate(decide!.body!, { decision: "confirm" })).toEqual([]);
-    expect(feat027Operations.find((op) => op.id === "review.list")?.path).toBe("/review");
+    expect(reviewOperations.find((op) => op.id === "review.list")?.path).toBe("/review");
   });
 
   it("lists a core edge below confidence.trusted and marks a cross-domain edge", async () => {

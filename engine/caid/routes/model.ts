@@ -1,14 +1,14 @@
 // caid handlers for model proposal (FEAT-022): `model.propose` and `model.apply`.
-// The integrator spreads these into the caid handler map. caid checks both against the autonomy
+// caid spreads these into its handler map. caid checks both against the autonomy
 // levels before they run, and it queues an agent apply (`agentHold` on the operation).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ApiError } from "../api/errors.ts";
-import type { AutonomyGate } from "../autonomy/index.ts";
-import { mintId } from "../graph/ids.ts";
-import { applyProposal, parseProposalRequest, proposeFromContent, ProposalError, type ModelProposal } from "../model/propose/index.ts";
-import { type MigrationReport, type Store, StoreError } from "../store/index.ts";
-import type { Route } from "./dispatch.ts";
+import { ApiError } from "../../api/errors.ts";
+import type { AutonomyGate } from "../../autonomy/index.ts";
+import { mintId } from "../../graph/ids.ts";
+import { applyProposal, parseProposalRequest, proposeFromContent, ProposalError, type ModelProposal } from "../../model/propose/index.ts";
+import { type MigrationReport, type Store, StoreError } from "../../store/index.ts";
+import type { Route } from "../dispatch.ts";
 
 export interface ProposalRouteContext {
   workspaceDir: string;

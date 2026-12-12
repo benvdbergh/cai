@@ -21,16 +21,19 @@ import { ACTOR_HEADER, API_VERSION, ApiError, type ErrorCode, type JsonSchema, m
 import { recomputePriorities, type RankingSettings, search, SearchError, searchSettingsFrom, startUsageRecorder } from "../search/index.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store, StoreError } from "../store/index.ts";
 import { WorkingError } from "../working/index.ts";
-import { graphWriteHandlers, ingestItemHandlers } from "./graph-routes.ts";
-import { studioHandlers, viewpointHandlers } from "./routes-studio.ts";
-import { modelProposalHandlers } from "./routes-022.ts";
-import { feat023Handlers } from "./routes-023.ts";
-import { ingestBatchHandlers } from "./routes-026.ts";
-import { reviewHandlers } from "./routes-027.ts";
-import { inboxHandlers } from "./routes-029.ts";
-import { extractHandlers } from "./routes-049.ts";
+import { graphHandlers } from "./routes/graph.ts";
+import { folderHandlers, ingestItemHandlers, ingestPlanHandlers } from "./routes/ingest.ts";
+import { ingestBatchHandlers } from "./routes/ingest-batch.ts";
+import { extractHandlers } from "./routes/ingest-extract.ts";
+import { inboxHandlers } from "./routes/ingest-inbox.ts";
+import { modelProposalHandlers } from "./routes/model.ts";
+import { reviewHandlers } from "./routes/review.ts";
+import { viewpointHandlers } from "./routes/viewpoints.ts";
+import { workingHandlers } from "./routes/working.ts";
 import { notificationHandlers } from "./notifications.ts";
-import { gateOperation, type Route } from "./dispatch.ts";
+import { gateOperation, type Handler, type RequestContext, type Route } from "./dispatch.ts";
+
+export type { Handler, RequestContext } from "./dispatch.ts";
 
 export const DEFAULT_PORT = 7421;
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -162,18 +165,6 @@ const STORE_ERRORS: Partial<Record<string, ErrorCode>> = {
   "endpoint-not-allowed": "bad-param",
   closed: "unavailable",
 };
-
-/** What a handler gets: the checked inputs of one request, and who is calling (FEAT-016). */
-export interface RequestContext {
-  params: Record<string, string>;
-  query: Record<string, unknown>;
-  body: Record<string, unknown>;
-  /** `agent` when cai-mcp calls for an agent (the cai-actor header); otherwise a user action. */
-  actor: "agent" | "user";
-  profile?: string;
-}
-
-export type Handler = (ctx: RequestContext) => Promise<unknown>;
 
 /** Error codes of the graph write rules (FEAT-010 to FEAT-012) as API error codes. */
 const GRAPH_ERRORS: Record<string, ErrorCode> = {
@@ -534,11 +525,13 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     return report;
   };
 
-  // One handler per operation in engine/api/operations.ts, keyed by its id (FEAT-016).
+  // One handler per operation in the registry (engine/api/operations.ts), keyed by its id (FEAT-016).
+  // Each component's handlers are in engine/caid/routes/; the rest are below.
   const makeHandlers = (): Record<string, Route> => ({
-    ...graphWriteHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
-    ...ingestItemHandlers({ store, autonomy }),
-    ...studioHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
+    ...graphHandlers({ store, model, settings: config.graph, autonomy }),
+    ...workingHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
+    ...ingestItemHandlers({ store }),
+    ...folderHandlers({ store, workspaceDir: dir }),
     ...viewpointHandlers({ store, model, workspaceDir: dir }),
     ...modelProposalHandlers({
       workspaceDir: dir,
@@ -550,7 +543,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         return nodes.map((n) => n.id);
       },
     }),
-    ...feat023Handlers({ workspace: dir, model, store, autonomy }),
+    ...ingestPlanHandlers({ workspace: dir, model, store, autonomy }),
     ...ingestBatchHandlers({ workspaceDir: dir }),
     ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate }),
     ...inboxHandlers({

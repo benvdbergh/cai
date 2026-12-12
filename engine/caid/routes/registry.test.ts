@@ -3,21 +3,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AutonomyGate } from "../autonomy/index.ts";
-import { operation, OPERATIONS } from "../api/index.ts";
-import type { GraphSettings } from "../graph/index.ts";
-import type { ModelLoadResult } from "../model/load.ts";
-import type { Store } from "../store/index.ts";
-import { help, PLANNED, run } from "../../cli/commands.ts";
-import { listTools } from "../../mcp/server.ts";
-import type { Route } from "./dispatch.ts";
-import type { Caid } from "./index.ts";
-import { startCaid } from "./index.ts";
-import { modelProposalHandlers } from "./routes-022.ts";
-import { feat023Handlers } from "./routes-023.ts";
-import { ingestBatchHandlers } from "./routes-026.ts";
-import { reviewHandlers } from "./routes-027.ts";
-import { inboxHandlers } from "./routes-029.ts";
+import type { AutonomyGate } from "../../autonomy/index.ts";
+import { operation, OPERATIONS } from "../../api/index.ts";
+import type { GraphSettings } from "../../graph/index.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
+import type { Store } from "../../store/index.ts";
+import { help, PLANNED, run } from "../../../cli/commands.ts";
+import { listTools } from "../../../mcp/server.ts";
+import type { Route } from "../dispatch.ts";
+import type { Caid } from "../index.ts";
+import { startCaid } from "../index.ts";
+import { modelProposalHandlers } from "./model.ts";
+import { ingestPlanHandlers } from "./ingest.ts";
+import { ingestBatchHandlers } from "./ingest-batch.ts";
+import { reviewHandlers } from "./review.ts";
+import { inboxHandlers } from "./ingest-inbox.ts";
 
 const IDS = [
   "model.propose",
@@ -84,7 +84,7 @@ describe("Phase 2 operation registration", () => {
 
     const handlers = {
       ...modelProposalHandlers({ workspaceDir: "ws", autonomy: {} as AutonomyGate, nodesOfType: async () => [] }),
-      ...feat023Handlers({ workspace: "ws", model: {} as ModelLoadResult, store: {} as Store, autonomy: {} as AutonomyGate }),
+      ...ingestPlanHandlers({ workspace: "ws", model: {} as ModelLoadResult, store: {} as Store, autonomy: {} as AutonomyGate }),
       ...ingestBatchHandlers({ workspaceDir: "ws" }),
       ...reviewHandlers({ store: {} as Store, model: {} as ModelLoadResult, settings: {} as GraphSettings, autonomy: {} as AutonomyGate }),
       ...inboxHandlers({

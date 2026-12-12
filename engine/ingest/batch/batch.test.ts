@@ -6,8 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { validate } from "../../api/schema.ts";
-import { feat026Operations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/feat-026.ts";
-import { ingestBatchHandlers } from "../../caid/routes-026.ts";
+import { ingestBatchOperations, INGEST_BATCHES_LIST, INGEST_BATCHES_REVERT } from "../../api/ops/ingest-batch.ts";
+import { ingestBatchHandlers } from "../../caid/routes/ingest-batch.ts";
 import { gateOperation } from "../../caid/dispatch.ts";
 import { operation } from "../../api/index.ts";
 import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
@@ -128,7 +128,7 @@ describe("ingest batches (FEAT-026)", () => {
   it("lists the batch file and an empty list when the file is absent", async () => {
     // covers: AC-026.2
     const repo = fixture();
-    const listOp = feat026Operations.find((op) => op.id === INGEST_BATCHES_LIST)!;
+    const listOp = ingestBatchOperations.find((op) => op.id === INGEST_BATCHES_LIST)!;
     expect(await list(repo)).toEqual({ batches: [] });
     expect(validate(listOp.response, { batches: [] })).toEqual([]);
 
@@ -176,7 +176,7 @@ describe("ingest batches (FEAT-026)", () => {
     expect(readdirSync(join(repo, ".state", "logs"))).toEqual(["actions.jsonl"]);
     expect(git(repo, "cat-file", "-t", first.commit)).toBe("commit");
     expect(git(repo, "rev-parse", "HEAD")).not.toBe(first.commit);
-    const revertOp = feat026Operations.find((op) => op.id === INGEST_BATCHES_REVERT)!;
+    const revertOp = ingestBatchOperations.find((op) => op.id === INGEST_BATCHES_REVERT)!;
     expect(validate(revertOp.response, result)).toEqual([]);
   });
 
