@@ -3,15 +3,15 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
-import { entities, STORE_OPTIONS, testWorkspace } from "../graph/testing.ts";
-import { DEFAULT_GRAPH_SETTINGS, proposeEdge, rejectEdge } from "../graph/index.ts";
-import { loadModel } from "../model/load.ts";
-import { openStore } from "../store/index.ts";
-import { type Caid, CaidStartError, startCaid } from "./index.ts";
-import { ingestItemHandlers } from "./graph-routes.ts";
-import { gateOperation } from "./dispatch.ts";
-import { operation } from "../api/index.ts";
+import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
+import { entities, STORE_OPTIONS, testWorkspace } from "../../graph/testing.ts";
+import { DEFAULT_GRAPH_SETTINGS, proposeEdge, rejectEdge } from "../../graph/index.ts";
+import { loadModel } from "../../model/load.ts";
+import { openStore } from "../../store/index.ts";
+import { type Caid, CaidStartError, startCaid } from "../index.ts";
+import { ingestItemHandlers } from "./ingest.ts";
+import { gateOperation } from "../dispatch.ts";
+import { operation } from "../../api/index.ts";
 
 const temps: string[] = [];
 const running: Caid[] = [];
@@ -202,7 +202,7 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
       });
       expect((await store.graph.getTypedNode("NOTE-1"))?.props.ignored).toBeUndefined();
       const autonomy = new AutonomyGate(readAutonomySettings({}), join(dir, ".state", "logs", "actions.jsonl"));
-      const decision = await gateOperation(operation("ingest.decide"), ingestItemHandlers({ store, autonomy })["ingest.decide"]!, autonomy)({
+      const decision = await gateOperation(operation("ingest.decide"), ingestItemHandlers({ store })["ingest.decide"]!, autonomy)({
         params: { id: "NOTE-1" },
         query: {},
         body: { decision: "ignore" },

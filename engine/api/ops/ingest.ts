@@ -1,23 +1,33 @@
-// FEAT-023 operations. caid registers them with feat023Handlers when the integrator wires the routes.
-// They stay out of OPERATIONS until that wiring, so this slice does not change the live registry.
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
+// Ingest operations: the change run (FEAT-013), ignoring an item (FEAT-021), scan, plan and apply
+// (FEAT-023) and folder graduation (FEAT-030). Batches, the inbox and extraction have their own files.
+import { bool, int, list, nullableStr, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
+import { nodeId, QUEUED_FIELDS } from "./common.ts";
 
-const str: JsonSchema = { type: "string" };
-const nullableStr: JsonSchema = { type: ["string", "null"] };
-const bool: JsonSchema = { type: "boolean" };
-const int: JsonSchema = { type: "integer" };
-const anyValue: JsonSchema = {};
-
-const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties), extra: Partial<JsonSchema> = {}): JsonSchema => ({
+/** The report of one ingestion run (FEAT-013). */
+const INGEST_REPORT: JsonSchema = {
   type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-  ...extra,
-});
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
+  required: ["mode", "full", "added", "updated", "renamed", "archived", "needs_text", "relinked", "unlinked", "entities_created", "edges_added", "edges_closed", "chunks", "embedded", "findings"],
+  properties: {
+    mode: { type: "string", enum: ["git", "hash"] },
+    full: bool,
+    added: list(str),
+    updated: list(str),
+    renamed: list(object({ from: str, to: str })),
+    archived: list(str),
+    needs_text: list(str),
+    relinked: list(str),
+    unlinked: list(str),
+    entities_created: list(str),
+    edges_added: { type: "integer" },
+    edges_closed: { type: "integer" },
+    chunks: { type: "integer" },
+    embedded: bool,
+    findings: list(object({ path: str, severity: { type: "string", enum: ["error", "warning"] }, rule: str, message: str })),
+  },
+};
 
+const anyValue: JsonSchema = {};
 const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
 const scored = (value: JsonSchema): JsonSchema => object({ value, confidence, evidence: list(str), method: str });
 const counts = object({ linked: int, planned: int, review: int });
@@ -118,8 +128,48 @@ const applyResponse = object(
   ["dry_run", "applied", "plan", "batch", "written", "notes_created", "entities_created", "links_created", "link_findings", "queued"],
 );
 
-/** Cold-start operations (FEAT-023). Merge them into the registry with their handlers. */
-export const feat023Operations: Operation[] = [
+export const ingestOperations: Operation[] = [
+  {
+    id: "ingest.run",
+    method: "POST",
+    path: "/ingest/run",
+    summary: "Run the vault change check and ingest what changed; full re-reads every file (FEAT-013).",
+    body: object({ full: { type: "boolean", default: false, description: "Re-read every file instead of only the changes." } }, []),
+    response: object({ ingest: INGEST_REPORT }),
+  },
+  {
+    id: "ingest.last",
+    method: "GET",
+    path: "/ingest/run",
+    summary: "The last ingestion run: its report or its error, and when it finished (FEAT-013).",
+    response: object({ ingest: { type: ["object", "null"], required: ["finished_at"] } }),
+  },
+  {
+    id: "ingest.decide",
+    method: "POST",
+    path: "/ingest/items/{id}/decide",
+    summary: "Ignore one ingest item. A user call sets props.ignored on the generic note. An agent call is queued (FEAT-021).",
+    pathParams: { id: nodeId },
+    body: object(
+      {
+        decision: {
+          type: "string",
+          enum: ["ignore"],
+          description: "Ignore this note. Confirm, reject, merge and reassign are not accepted yet.",
+        },
+      },
+      ["decision"],
+    ),
+    response: object({ id: str, ignored: bool, ...QUEUED_FIELDS }, []),
+    tool: {
+      name: "decide_ingest_item",
+      description:
+        "Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet.",
+      readOnly: false,
+    },
+    actionClass: "review.decide",
+    agentHold: "An agent ignore waits until 01 names a class for it.",
+  },
   {
     id: "ingest.scan",
     method: "POST",
@@ -156,5 +206,31 @@ export const feat023Operations: Operation[] = [
     },
     actionClass: "ingest.apply",
     gatesItems: true,
+  },
+  {
+    id: "ingest.folders.graduate",
+    method: "POST",
+    path: "/ingest/folders/graduate",
+    summary:
+      "Graduate a vault folder to enforced validation once its coverage meets ingest.coverage_target (FEAT-030), or undo that. A dry run by default: it answers the validation.enforced_folders diff and writes nothing. Users only.",
+    body: object(
+      {
+        folder: { type: "string", minLength: 1, description: "Vault folder, relative to the vault root." },
+        dry_run: { type: "boolean", default: true, description: "Answer the settings diff without writing." },
+        undo: { type: "boolean", default: false, description: "Remove the folder from enforced validation instead." },
+      },
+      ["folder"],
+    ),
+    response: object(
+      {
+        folder: str,
+        dry_run: { type: "boolean" },
+        undo: { type: "boolean" },
+        diff: { ...list(str), description: "Lines of the workspace.yaml change to validation.enforced_folders." },
+        enforced_folders: { ...list(str), description: "The setting after the change." },
+        coverage: { type: ["number", "null"] },
+      },
+      ["folder", "dry_run", "undo", "diff", "enforced_folders", "coverage"],
+    ),
   },
 ];

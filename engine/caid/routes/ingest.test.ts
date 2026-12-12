@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ApiError } from "../api/errors.ts";
-import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
-import { loadModel } from "../model/load.ts";
-import { openStore, type Store } from "../store/index.ts";
-import { parseNote } from "../ingest/parse.ts";
-import { feat023Handlers } from "./routes-023.ts";
+import { ApiError } from "../../api/errors.ts";
+import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
+import { loadModel } from "../../model/load.ts";
+import { openStore, type Store } from "../../store/index.ts";
+import { parseNote } from "../../ingest/parse.ts";
+import { ingestPlanHandlers } from "./ingest.ts";
 
 const OPTS = { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 };
 const temps: string[] = [];
@@ -44,7 +44,7 @@ describe("FEAT-023 routes", () => {
     execFileSync("git", ["config", "user.email", "tester@ferry.example"], { cwd: root, stdio: "ignore" });
     const store = await openStore(root, model, OPTS);
     stores.push(store);
-    const handlers = feat023Handlers({
+    const handlers = ingestPlanHandlers({
       workspace: root,
       model,
       store,

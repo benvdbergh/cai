@@ -1,29 +1,25 @@
-// caid handlers for graph writes (FEAT-010 to FEAT-012; 05 · HTTP API and MCP tools):
-// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `working.remember` (`POST /working`),
-// `working.promote` (`POST /working/{id}/promote`, promote or merge with `merge_into`) and
-// `ingest.decide` (`POST /ingest/items/{id}/decide`, ignore only).
+// caid handlers for graph writes (FEAT-010, FEAT-035; 05 · HTTP API and MCP tools):
+// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `nodes.create` (`POST /nodes`) and
+// `nodes.retire` (`POST /nodes/{id}/retire`).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
-// Requests are already checked against their schemas (FEAT-016). caid checks remember and ignore
-// against the autonomy levels (FEAT-006) before they run; edges and promote check each step here.
-import { ApiError } from "../api/index.ts";
-import { decide, type Action, type AutonomyGate, type Decision } from "../autonomy/index.ts";
-import { type EdgeProposal, type GraphSettings, proposeEdge, wouldSupersede } from "../graph/index.ts";
-import type { ModelLoadResult } from "../model/load.ts";
-import type { Store } from "../store/index.ts";
-import { liveCoreEntity, mergeWorking, parseRememberRequest, promote, remember, workingNode } from "../working/index.ts";
-import { gate, queued, type Route } from "./dispatch.ts";
+// Requests are already checked against their schemas (FEAT-016). caid checks create and retire
+// against the autonomy levels (FEAT-006) before they run; edges check each step here.
+import { ApiError } from "../../api/index.ts";
+import { decide, type Action, type AutonomyGate, type Decision } from "../../autonomy/index.ts";
+import { createEntity, type EdgeProposal, type GraphSettings, proposeEdge, retireNode, type RetireStatus, wouldSupersede } from "../../graph/index.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
+import type { Store } from "../../store/index.ts";
+import { gate, queued, type Route } from "../dispatch.ts";
 
 export interface GraphRouteContext {
   store: Store;
   model: ModelLoadResult;
   settings: GraphSettings;
   autonomy: AutonomyGate;
-  /** Embeds a text for remember's similarity check (FEAT-019); absent when embedding is off. */
-  embedText?: (text: string) => Promise<number[]>;
 }
 
-export function graphWriteHandlers(c: GraphRouteContext): Record<string, Route> {
-  const { store, model, settings, autonomy, embedText } = c;
+export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
+  const { store, model, settings, autonomy } = c;
   return {
     "edges.set": async (ctx) => {
       const id = ctx.params.id!;
@@ -106,80 +102,36 @@ export function graphWriteHandlers(c: GraphRouteContext): Record<string, Route> 
       return { results };
     },
 
-    "working.remember": {
-      facts: (ctx) => ({ targets: [], summary: `remember ${String(ctx.body.title)}` }),
-      run: async (ctx) => remember(store, model, settings, parseRememberRequest(ctx.body), embedText ? { embed: embedText } : {}),
-    },
-
-    "working.promote": async (ctx) => {
-      const id = ctx.params.id!;
-      const body = ctx.body;
-      // Only a live working node can be promoted or merged, queued or not (404 or 409 otherwise).
-      await workingNode(store, id);
-      if (typeof body.merge_into === "string") {
-        if (body.type !== undefined || body.confidence !== undefined) throw new ApiError("bad-param", "promote takes either merge_into, or type and confidence.");
-        await liveCoreEntity(store, body.merge_into);
-        const decision = gate(autonomy, ctx, { class: "working.merge", targets: [id, body.merge_into], summary: `merge ${id} into ${body.merge_into}` });
-        if (decision.outcome === "queue") {
-          await store.graph.updateNode(id, { props: { merge_proposal: { into: body.merge_into, by: ctx.actor } } });
-          return queued(decision);
-        }
-        return mergeWorking(store, model, settings, id, body.merge_into);
-      }
-      if (typeof body.type !== "string" || typeof body.confidence !== "number") throw new ApiError("bad-param", "promote needs type and confidence, or merge_into.");
-      const type = model.types.find((t) => t.name === body.type);
-      const decision = gate(autonomy, ctx, {
-        class: "working.promote",
-        domain: type?.domain,
-        target_type: body.type,
-        confidence: body.confidence,
-        targets: [id],
-        summary: `promote ${id} to ${body.type}`,
-      });
-      if (decision.outcome === "queue") {
-        await store.graph.updateNode(id, { props: { promotion_proposal: { type: body.type, confidence: body.confidence, by: ctx.actor } } });
-        return queued(decision);
-      }
-      return promote(
-        store,
-        model,
-        settings,
-        {
-          id,
-          type: body.type,
-          confidence: body.confidence,
+    "nodes.create": {
+      facts: (ctx) => {
+        const type = model.types.find((t) => t.name === ctx.body.type);
+        return {
+          domain: type?.domain,
+          target_type: typeof ctx.body.type === "string" ? ctx.body.type : undefined,
+          confidence: typeof ctx.body.confidence === "number" ? ctx.body.confidence : 1,
+          targets: [],
+          summary: `create ${String(ctx.body.type)} ${String(ctx.body.title)}`,
+        };
+      },
+      run: async ({ body, actor }) =>
+        createEntity(store, model, settings, {
+          type: body.type as string,
+          title: body.title as string,
+          summary: body.summary as string | undefined,
+          state: body.state as "baseline" | "target" | undefined,
+          confidence: body.confidence as number | undefined,
+          evidence: body.evidence as string[] | undefined,
           props: body.props as Record<string, unknown> | undefined,
-          created_by: typeof body.created_by === "string" ? body.created_by : undefined,
-        },
-        undefined,
-        embedText ? { embed: embedText } : undefined,
-      );
+          created_by: typeof body.created_by === "string" ? body.created_by : actor,
+        }),
     },
-  };
-}
-
-/** Ignore one ingest item (01 · Items, batches and undo). Confirm, reject, merge and reassign come later. */
-export function ingestItemHandlers(c: Pick<GraphRouteContext, "store" | "autonomy">): Record<string, Route> {
-  const { store } = c;
-  const note = async (id: string) => {
-    const node = await store.graph.getNode(id);
-    if (!node) throw new ApiError("not-found", `Node "${id}" does not exist.`);
-    if (node.kind !== "note") throw new ApiError("conflict", `Node "${id}" is a ${node.kind}, not a note.`);
-    return node;
-  };
-  return {
-    // 01 gives ignore to the user and names no class for an agent ignore, so the operation holds an agent call.
-    "ingest.decide": {
-      facts: async (ctx) => {
-        const id = ctx.params.id!;
-        return { domain: (await note(id)).domain ?? undefined, targets: [id], summary: `ignore ingest item ${id}` };
+    "nodes.retire": {
+      facts: async ({ params }) => {
+        const node = await store.graph.getNode(params.id!);
+        if (!node) throw new ApiError("not-found", `Node "${params.id}" does not exist.`);
+        return { domain: node.domain ?? undefined, target_type: node.type, targets: [node.id], summary: `retire ${node.id}` };
       },
-      run: async (ctx) => {
-        const id = ctx.params.id!;
-        await note(id);
-        await store.graph.updateNode(id, { props: { ignored: true } });
-        return { id, ignored: true };
-      },
+      run: async ({ params, body }) => retireNode(store, params.id!, (body.status as RetireStatus | undefined) ?? "deprecated"),
     },
   };
 }

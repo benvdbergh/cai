@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 ---
 
 # 07 — Roadmap & Delivery
@@ -116,6 +116,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Save filters as a viewpoint (FEAT-057, spec proposed): writes through caid's viewpoint route after the diff; the sample graph shows the diff only
   - [x] Live graph read in caid (FEAT-051, G5)
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
+- [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
+- [ ] Rest of the module cleanup before Phase 4: one domain error base, one workspace config loader, shared path helpers (codebase optimization review, B-8, B-9, C-10)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate

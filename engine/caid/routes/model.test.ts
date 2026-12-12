@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { feat022Operations } from "../api/feat-022.ts";
-import { validate } from "../api/schema.ts";
-import { AutonomyGate, readAutonomySettings } from "../autonomy/index.ts";
-import { loadModel } from "../model/load.ts";
-import type { RequestContext } from "./service.ts";
-import { modelProposalHandlers } from "./routes-022.ts";
-import { gateOperation } from "./dispatch.ts";
-import { operation } from "../api/index.ts";
-import { type MigrationReport, StoreError } from "../store/index.ts";
+import { modelOperations } from "../../api/ops/model.ts";
+import { validate } from "../../api/schema.ts";
+import { AutonomyGate, readAutonomySettings } from "../../autonomy/index.ts";
+import { loadModel } from "../../model/load.ts";
+import type { RequestContext } from "../service.ts";
+import { modelProposalHandlers } from "./model.ts";
+import { gateOperation } from "../dispatch.ts";
+import { operation } from "../../api/index.ts";
+import { type MigrationReport, StoreError } from "../../store/index.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -49,8 +49,8 @@ function handlers(dir: string, nodes: Record<string, string[]> = {}, levels: Rec
   return Object.fromEntries(Object.entries(routes).map(([id, route]) => [id, gateOperation(operation(id), route, autonomy)]));
 }
 
-const proposeOp = feat022Operations.find((op) => op.id === "model.propose")!;
-const applyOp = feat022Operations.find((op) => op.id === "model.apply")!;
+const proposeOp = modelOperations.find((op) => op.id === "model.propose")!;
+const applyOp = modelOperations.find((op) => op.id === "model.apply")!;
 
 describe("model proposal handlers (FEAT-022)", () => {
   it("AC-022.7: an agent can propose and cannot apply, and apply has no MCP tool", async () => {

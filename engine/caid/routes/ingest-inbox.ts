@@ -1,14 +1,14 @@
 // caid handlers for inbox classification (FEAT-029): `ingest.items.list` (`GET /ingest/items`)
 // and `ingest.items.paste` (`POST /ingest/items`).
 import { isAbsolute, relative, resolve } from "node:path";
-import { ApiError } from "../api/index.ts";
-import { VaultError } from "../../connectors/vault/index.ts";
-import { classifyNote, readClassifySettings, type ClassifySettings } from "../ingest/classify/index.ts";
-import { type ClassifyFile, InboxError, listInbox, pasteInbox } from "../ingest/inbox/index.ts";
-import { parseNote } from "../ingest/parse.ts";
-import type { ModelLoadResult } from "../model/load.ts";
-import { vaultPrefix } from "../ingest/plan/default-classify.ts";
-import type { Handler, RequestContext } from "./service.ts";
+import { ApiError } from "../../api/index.ts";
+import { VaultError } from "../../../connectors/vault/index.ts";
+import { classifyNote, readClassifySettings, type ClassifySettings } from "../../ingest/classify/index.ts";
+import { type ClassifyFile, InboxError, listInbox, pasteInbox } from "../../ingest/inbox/index.ts";
+import { parseNote } from "../../ingest/parse.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
+import { vaultPrefix } from "../../ingest/plan/default-classify.ts";
+import type { Handler, RequestContext } from "../dispatch.ts";
 
 export interface InboxRouteContext {
   /** Absolute path of the vault root. Omit it to resolve the root on each call. */

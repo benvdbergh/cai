@@ -4,7 +4,6 @@
 // It does not import the database, so a test that uses only this store never loads the native module.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
-import type { MigrationReport } from "./migrate.ts";
 import {
   type Column,
   DEFAULT_DIMENSIONS,
@@ -28,6 +27,7 @@ import {
   type NodeFilter,
   type NodeInput,
   type NodePatch,
+  type MigrationReport,
   type NoteRow,
   type PriorityInput,
   type ReadOptions,

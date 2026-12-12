@@ -20,7 +20,7 @@ How CAI talks to agents, the Studio, the command line, company platforms and mod
 
 ## HTTP API and MCP tools
 
-The operation registry, `engine/api/operations.ts`, is the source of truth for every endpoint: its request and response schemas, its MCP tool (if any) and its autonomy action class. A new endpoint with a tool entry appears in cai-mcp without further changes. FEAT-016 defines payload, error and pagination conventions.
+The operation registry, `engine/api/operations.ts` (its entries grouped by component in `engine/api/ops/`), is the source of truth for every endpoint: its request and response schemas, its MCP tool (if any) and its autonomy action class. A new endpoint with a tool entry appears in cai-mcp without further changes. FEAT-016 defines payload, error and pagination conventions.
 
 Rules for the contract:
 

@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import lbug from "@ladybugdb/core";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { exportGraph } from "./backup.ts";
-import { JSON_KEY, jsonColumns, migrateDatabase, type MigrationReport } from "./migrate.ts";
+import { JSON_KEY, jsonColumns, migrateDatabase } from "./migrate.ts";
 import { acquireLock } from "./lock.ts";
 import {
   type Column,
@@ -38,6 +38,7 @@ import {
   type NodeFilter,
   type NodeInput,
   type NodePatch,
+  type MigrationReport,
   type NoteRow,
   type ReadOptions,
   type PriorityInput,

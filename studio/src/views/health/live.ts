@@ -1,4 +1,4 @@
-// Map caid's health report (`GET /health`, FEAT-050; engine/api/health.ts HEALTH_REPORT) to the view's snapshot.
+// Map caid's health report (`GET /health`, FEAT-050; engine/api/ops/health.ts HEALTH_REPORT) to the view's snapshot.
 import type { HealthBand, HealthCheck, HealthSnapshot, OpenTarget, ScoreRow } from "./types.ts";
 
 const rec = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {});

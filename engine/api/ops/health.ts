@@ -1,20 +1,10 @@
 // The health operation (FEAT-050; 01 · Keep quality visible: health checks; 05: agents get a
 // health tool). Read-only: a failing check never blocks reading.
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
+import { int, list, nullableStr, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
 
-const str: JsonSchema = { type: "string" };
-const nullableStr: JsonSchema = { type: ["string", "null"] };
-const int: JsonSchema = { type: "integer" };
 const score: JsonSchema = { type: "integer", minimum: 0, maximum: 100 };
 const band: JsonSchema = { type: "string", enum: ["ok", "warn", "fail"] };
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
-const object = (properties: Record<string, JsonSchema>, required: string[] = Object.keys(properties)): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
 
 const TARGET: JsonSchema = {
   type: ["object", "null"],

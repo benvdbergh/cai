@@ -1,11 +1,11 @@
 // caid handlers for the review queue (FEAT-027): `review.list` and `review.decide`.
-// Register `reviewHandlers` next to the operation ids in feat027Operations.
+// caid serves them for the operation ids in reviewOperations (engine/api/ops/review.ts).
 // Ignore stays on POST /ingest/items/{id}/decide (FEAT-021). This file does not change that route.
-import { ApiError, type ErrorCode } from "../api/index.ts";
-import { decide, type Action, type AutonomyGate, type Decision } from "../autonomy/index.ts";
-import type { GraphSettings } from "../graph/index.ts";
-import { EdgeError } from "../graph/index.ts";
-import type { ModelLoadResult } from "../model/load.ts";
+import { ApiError, type ErrorCode } from "../../api/index.ts";
+import { decide, type Action, type AutonomyGate, type Decision } from "../../autonomy/index.ts";
+import type { GraphSettings } from "../../graph/index.ts";
+import { EdgeError } from "../../graph/index.ts";
+import type { ModelLoadResult } from "../../model/load.ts";
 import {
   BULK_REVIEW_ID,
   checkReviewDecision,
@@ -17,13 +17,12 @@ import {
   type ReviewItem,
   type ReviewKind,
   ReviewError,
-} from "../review/index.ts";
-import type { MigrationReport, Store } from "../store/index.ts";
-import { ProposalError } from "../model/propose/index.ts";
-import { WorkingError } from "../working/index.ts";
-import { gate, queued } from "./dispatch.ts";
-import type { Handler, RequestContext } from "./service.ts";
-import { applyStoredProposal } from "./routes-022.ts";
+} from "../../review/index.ts";
+import type { MigrationReport, Store } from "../../store/index.ts";
+import { ProposalError } from "../../model/propose/index.ts";
+import { WorkingError } from "../../working/index.ts";
+import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
+import { applyStoredProposal } from "./model.ts";
 
 export interface ReviewRouteContext {
   store: Store;
@@ -143,7 +142,7 @@ function firstQueue(autonomy: AutonomyGate, ctx: RequestContext, actions: Omit<A
   return undefined;
 }
 
-/** Handlers keyed by feat027Operations ids. caid serves them when the integrator registers both. */
+/** Handlers keyed by the ids in reviewOperations (engine/api/ops/review.ts). */
 export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
   const { store, model, settings, autonomy } = c;
   const inFlightList = new Map<string, Promise<ReviewItem[]>>();

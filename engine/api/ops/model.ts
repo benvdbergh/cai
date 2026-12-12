@@ -1,17 +1,10 @@
-// Operation entries for model proposal (FEAT-022). The integrator adds these to OPERATIONS
-// and wires the handlers. This file does not change the registry.
-import { VOCABULARY } from "../model/load.ts";
-import type { JsonSchema } from "./schema.ts";
-import type { Operation } from "./operations.ts";
+// Model operations: read the model, propose a model change and apply it (FEAT-022).
+import { VOCABULARY } from "../../model/load.ts";
+import { list, object, str, type JsonSchema } from "../schema.ts";
+import type { Operation } from "../types.ts";
 
-const str: JsonSchema = { type: "string" };
-const list = (items: JsonSchema): JsonSchema => ({ type: "array", items });
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
+const FINDING: JsonSchema = { type: "object", required: ["severity", "file", "item", "rule", "message"] };
+
 
 const vocabulary: JsonSchema = { type: "string", enum: VOCABULARY };
 const domain: JsonSchema = object(
@@ -103,24 +96,46 @@ const proposalResponse: JsonSchema = object(
   ["status"],
 );
 
-const proposeBody: JsonSchema = object({
-  remove_types: list({ type: "string", minLength: 1 }),
-  retype: list(object({ type: { type: "string", minLength: 1 }, name: str, domain: str }, ["type"])),
-  relation: object(
-    {
-      type: { type: "string", minLength: 1 },
-      from: list({ type: "string", minLength: 1 }),
-      to: list({ type: "string", minLength: 1 }),
-      cardinality: { type: "string", enum: ["one", "many"] },
-      vocabulary,
-      inverse: { type: "boolean" },
-    },
-    ["type", "from", "to", "cardinality", "vocabulary"],
-  ),
-});
+const proposeBody: JsonSchema = object(
+  {
+    remove_types: list({ type: "string", minLength: 1 }),
+    retype: list(object({ type: { type: "string", minLength: 1 }, name: str, domain: str }, ["type"])),
+    relation: object(
+      {
+        type: { type: "string", minLength: 1 },
+        from: list({ type: "string", minLength: 1 }),
+        to: list({ type: "string", minLength: 1 }),
+        cardinality: { type: "string", enum: ["one", "many"] },
+        vocabulary,
+        inverse: { type: "boolean" },
+      },
+      ["type", "from", "to", "cardinality", "vocabulary"],
+    ),
+  },
+  [],
+);
 
-/** Registry entries for `POST /model/propose` and `POST /model/apply`. */
-export const feat022Operations: Operation[] = [
+export const modelOperations: Operation[] = [
+  {
+    id: "model.get",
+    method: "GET",
+    path: "/model",
+    summary: "The loaded model: domains, entity types, relations, unmapped relations and findings.",
+    response: object({
+      domains: list({ type: "object", required: ["id", "root"] }),
+      types: list({ type: "object", required: ["name", "prefix", "domain", "label"] }),
+      relations: list({ type: "object", required: ["type", "from", "to", "cardinality"] }),
+      unmapped: list(str),
+      vocabulary: list({ type: "object", required: ["term", "reads_as", "impact", "relations"] }),
+      findings: list(FINDING),
+    }),
+    tool: {
+      name: "get_model",
+      description:
+        "Get the workspace model: its domains (each with a folder root and optional hierarchy relation), entity types with their domain, ID prefix and label, relations with their vocabulary term, and model findings. Read it before creating or classifying anything.",
+      readOnly: true,
+    },
+  },
   {
     id: "model.propose",
     method: "POST",
