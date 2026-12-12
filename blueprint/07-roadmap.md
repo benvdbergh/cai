@@ -43,7 +43,7 @@ Each default applies until the product owner decides.
 | G2 | Versioning scheme and release cadence (the distribution shape is D52) | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream, workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream (spec FEAT-058, proposed), workspace activation. Placement needs the product owner | Phase 2 |
 
 ## Phases
 
@@ -118,6 +118,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [ ] Rest of the module cleanup before Phase 4: one domain error base, one workspace config loader, shared path helpers (codebase optimization review, B-8, B-9, C-10)
+- [ ] Event stream for live views (FEAT-058, spec proposed): `GET /events` on caid, one subscription in the extension host, replaces polling (G5)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate
