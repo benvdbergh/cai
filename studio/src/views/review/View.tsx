@@ -8,11 +8,13 @@ import {
   openVaultNote,
   type CaidCall,
 } from "../../caid/browser.ts";
-import { DiffBlock, Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
+import { Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { SAMPLES } from "../../samples.ts";
-import { FIXTURE_DOMAINS, FIXTURE_ITEMS, type ReviewItem, type ReviewKind } from "./fixture.ts";
+import { FIXTURE_DOMAINS, FIXTURE_ITEMS, FIXTURE_TYPE_DOMAINS, type ReviewItem, type ReviewKind } from "./fixture.ts";
+import { ChangePanel } from "./ChangePanel.tsx";
+import { modelFileLines, panelFor, type Tone } from "./panel.ts";
 import "./review.css";
 
 export type { ReviewItem, ReviewKind } from "./fixture.ts";
@@ -26,7 +28,6 @@ export const DEFAULT_BULK_THRESHOLD = 0.85;
 
 const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
 export const BULK_WHY = "Bulk accept counts edges, promotions, merges, and realizations. It skips notes and model proposals.";
-export const EDIT_WHY = "Edit is not available. No review call stores a new type, folder, or link.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
 
@@ -45,6 +46,8 @@ export interface ReviewCaller {
   list: () => Promise<ReviewItem[]>;
   decide: (id: string, body: DecideBody) => Promise<DecideResponse>;
   domains: () => Promise<string[]>;
+  /** Type name → domain id. Optional: without it a promotion shows the type alone. */
+  typeDomains?: () => Promise<Record<string, string>>;
   applyModel?: (id: string) => Promise<{ status: string; version?: number }>;
 }
 
@@ -72,16 +75,6 @@ export class CaidHttpError extends Error {
   }
 }
 
-const KIND_LABEL: Record<ReviewKind, string> = {
-  edge: "Edge",
-  unlinked_note: "Unlinked note",
-  unclassified: "Unclassified",
-  ambiguous: "Classification",
-  promotion: "Promotion",
-  merge: "Merge",
-  model_proposal: "Model proposal",
-  realization: "Realization",
-};
 
 type KindFilter = "all" | ReviewKind;
 
@@ -100,6 +93,8 @@ const CHIP_ORDER: { id: KindFilter; label: string }[] = [
 interface ReviewBundle {
   items: ReviewItem[];
   domains: string[];
+  /** Type name → domain id, for a promotion's new node (FEAT-059). */
+  typeDomains: Record<string, string>;
   modelError: string;
 }
 
@@ -107,6 +102,7 @@ const FIXTURE_BUNDLE: ReviewBundle | undefined = SAMPLES
   ? {
       items: FIXTURE_ITEMS,
       domains: FIXTURE_DOMAINS,
+      typeDomains: FIXTURE_TYPE_DOMAINS,
       modelError: "",
     }
   : undefined;
@@ -134,13 +130,6 @@ function byConfidence(a: ReviewItem, b: ReviewItem): number {
 
 export function isBulkEligible(item: ReviewItem, trusted: number): boolean {
   return BULK_KINDS.has(item.kind) && typeof item.confidence === "number" && item.confidence >= trusted;
-}
-
-function band(confidence: number | null, trusted: number): { label: string; className: string } {
-  if (confidence === null) return { label: "No confidence", className: "cai-muted" };
-  if (confidence < FLOOR) return { label: "Below floor", className: "cai-band-fail" };
-  if (confidence < trusted) return { label: "Needs review", className: "cai-band-warn" };
-  return { label: "Trusted", className: "cai-band-ok" };
 }
 
 function candidatesOf(item: ReviewItem): { domain: string; confidence: number }[] {
@@ -186,10 +175,20 @@ function primaryAction(item: ReviewItem): { label: string; decision: DecideBody[
   return null;
 }
 
-function displayKind(item: ReviewItem): string {
-  if (item.kind === "edge" && text(item.proposal?.supersedes)) return "Supersede";
-  return KIND_LABEL[item.kind];
-}
+/** The list row's mark: start node, edge, end node, in the panel's colors (FEAT-059). */
+const GLYPH: Record<string, [Tone | "none", Tone | "none", Tone | "none"]> = {
+  "New edge": ["ctx", "add", "ctx"],
+  "Edge confidence": ["ctx", "chg", "ctx"],
+  Supersede: ["ctx", "del", "add"],
+  "New node": ["none", "none", "add"],
+  Merge: ["del", "chg", "chg"],
+  Realization: ["chg", "chg", "none"],
+  Classification: ["ctx", "pick", "add"],
+  Unclassified: ["ctx", "pick", "pick"],
+  "Unlinked note": ["ctx", "pick", "pick"],
+  "Model proposal": ["ctx", "add", "add"],
+};
+
 
 function sourceLine(item: ReviewItem): string {
   if (item.path) return item.path;
@@ -197,10 +196,6 @@ function sourceLine(item: ReviewItem): string {
   if (!first) return "";
   if (first.length <= 96) return first;
   return `${first.slice(0, 93)}...`;
-}
-
-function sourceCount(count: number): string {
-  return count === 1 ? "1 source" : `${count} sources`;
 }
 
 function evidenceParts(line: string): { ref: string; text: string } {
@@ -213,76 +208,6 @@ function fillClass(confidence: number, trusted: number): string {
   if (confidence >= trusted) return "review-fill-ok";
   if (confidence < FLOOR) return "review-fill-fail";
   return "review-fill-warn";
-}
-
-function diffLines(item: ReviewItem): string[] {
-  if (item.kind === "model_proposal") return modelDiff(item);
-  if (item.kind === "edge") return edgeDiff(item);
-  if (item.kind === "promotion") {
-    const type = text(item.proposal?.type) ?? "entity";
-    return [`+ A core ${type} is created.`, "- The working item is archived."];
-  }
-  if (item.kind === "merge") {
-    const into = text(item.proposal?.into) ?? "the core node";
-    return [`~ The working item merges into ${into}.`, "- The working item is archived."];
-  }
-  if (item.kind === "realization") {
-    return ["~ The element state changes from target to baseline.", "~ The engine stamps valid_from."];
-  }
-  return ["~ Reassign writes the domain on the note.", "~ The file stays unchanged."];
-}
-
-function edgeDiff(item: ReviewItem): string[] {
-  const relation = text(item.proposal?.type) ?? "edge";
-  const from = text(item.proposal?.from);
-  const to = text(item.proposal?.to);
-  const ends = from && to ? ` ${relation} from ${from} to ${to}.` : ` ${relation}.`;
-  const lines = [`+ The write goes to the graph.${ends}`, "~ The confidence becomes 1.", "~ Front matter stays unchanged."];
-  const old = text(item.proposal?.supersedes);
-  if (old) lines.unshift(`- The old edge ${old} closes.`);
-  if (item.cross_domain) lines.push("~ The edge is cross-domain.");
-  return lines;
-}
-
-function modelDiff(item: ReviewItem): string[] {
-  const lines: string[] = [];
-  const groups: [string, string, string][] = [
-    ["domains", "id", "model/domains.yaml"],
-    ["types", "name", "model/types.yaml"],
-    ["relations", "type", "model/relations.yaml"],
-  ];
-  for (const [key, field, file] of groups) {
-    const raw = item.proposal?.[key];
-    if (!Array.isArray(raw)) continue;
-    for (const entry of raw) {
-      const row = asRecord(entry);
-      if (row?.action !== "add") continue;
-      const name = text(row[field]);
-      if (name) lines.push(`+ ${file}: ${name}`);
-    }
-  }
-  if (lines.length === 0) {
-    const id = text(item.proposal?.id);
-    lines.push(id ? `~ Proposal ${id}.` : "~ Model proposal.");
-  }
-  lines.push("~ The model version increases by one.");
-  return lines;
-}
-
-function whyText(item: ReviewItem): string {
-  if (item.kind === "edge") return "This edge waits for a decision. Accept writes the graph. Front matter stays unchanged.";
-  if (item.kind === "model_proposal") return "Apply writes the model files. A held proposal stays in the queue.";
-  if (item.kind === "promotion") return "Promote creates the core node from the stored type. The working item is archived.";
-  if (item.kind === "merge") return "Merge archives the working item into the stored core node.";
-  if (item.kind === "realization") return "Confirm flips the target element to baseline. The engine stamps valid_from.";
-  if (item.kind === "unlinked_note") return "Reassign writes the domain on the note. The file stays unchanged. This screen does not link the note.";
-  if (item.kind === "unclassified") return "Classify writes the domain on the note. Confirm does not link the note.";
-  return "Assign domain writes the domain on the note. Confirm does not link the note.";
-}
-
-function layerText(kind: ReviewKind): string {
-  if (kind === "promotion" || kind === "merge" || kind === "model_proposal") return "working";
-  return "core";
 }
 
 function reviewErrorText(error: unknown): string {
@@ -307,7 +232,22 @@ function parseDomains(body: unknown): string[] {
   return ids;
 }
 
+function parseTypeDomains(body: unknown): Record<string, string> {
+  const types = asRecord(body)?.types;
+  const map: Record<string, string> = {};
+  if (!Array.isArray(types)) return map;
+  for (const entry of types) {
+    const row = asRecord(entry);
+    const name = text(row?.name);
+    const domain = text(row?.domain);
+    if (name && domain) map[name] = domain;
+  }
+  return map;
+}
+
 function makeCaller(run: CaidCall): ReviewCaller {
+  let model: Promise<unknown> | undefined;
+  const readModel = () => (model ??= run("GET", "/model"));
   return {
     async list() {
       return parseItems(await run("GET", "/review"));
@@ -316,7 +256,10 @@ function makeCaller(run: CaidCall): ReviewCaller {
       return (await run("POST", `/review/${encodeURIComponent(id)}/decide`, body)) as DecideResponse;
     },
     async domains() {
-      return parseDomains(await run("GET", "/model"));
+      return parseDomains(await readModel());
+    },
+    async typeDomains() {
+      return parseTypeDomains(await readModel());
     },
     async applyModel(id) {
       const body = asRecord(await run("POST", "/model/apply", { id }));
@@ -337,13 +280,14 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
     const active = callerRef.current ?? makeCaller(run);
     const items = await active.list();
     if (items.length === 0) {
-      return { items: [], domains: [], modelError: "" };
+      return { items: [], domains: [], typeDomains: {}, modelError: "" };
     }
     try {
       const domains = await active.domains();
-      return { items, domains, modelError: "" };
+      const typeDomains = active.typeDomains ? await active.typeDomains().catch(() => ({})) : {};
+      return { items, domains, typeDomains, modelError: "" };
     } catch (error) {
-      return { items, domains: [], modelError: `Could not load domains: ${caidErrorText(error)}` };
+      return { items, domains: [], typeDomains: {}, modelError: `Could not load domains: ${caidErrorText(error)}` };
     }
   }, []);
 
@@ -446,13 +390,9 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
   const action = selected ? primaryAction(selected) : null;
   const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected)) : "";
-  const score = selected ? band(selected.confidence, trusted) : null;
-
-  const domainName = selected ? text(selected.proposal?.domain) : undefined;
-  const typeName = selected && selected.kind !== "edge" ? text(selected.proposal?.type) : undefined;
-  const relationName = selected && selected.kind === "edge" ? text(selected.proposal?.type) : undefined;
-  const termName = selected ? text(selected.proposal?.vocabulary) : undefined;
-  const proposedBy = selected ? (text(selected.proposal?.by) ?? "Not recorded") : "";
+  const panel = selected
+    ? panelFor(selected, { trusted, floor: FLOOR, typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {}, chosenDomain })
+    : null;
 
   return (
     <section className="review-queue" aria-label="Review queue">
@@ -553,6 +493,8 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                   const on = selected?.id === item.id;
                   const line = sourceLine(item);
                   const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
+                  const row = panelFor(item, { trusted, floor: FLOOR, typeDomains: {}, chosenDomain: "" });
+                  const glyph = GLYPH[row.kindLabel] ?? GLYPH["New edge"]!;
                   return (
                     <li key={item.id}>
                       <button
@@ -561,13 +503,18 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                         aria-current={on ? "true" : undefined}
                         onClick={() => setSelectedId(item.id)}
                       >
+                        <span className="review-glyph" aria-hidden="true">
+                          <span className={`g-${glyph[0]}`} />
+                          <span className={`review-glyph-bar g-${glyph[1]}`} />
+                          <span className={`g-${glyph[2]}`} />
+                        </span>
                         <span className="review-row-main">
                           <span className="review-kicker">
-                            <span className="review-kind">{displayKind(item)}</span>
+                            <span className="review-kind">{row.kindLabel}</span>
                             <span className="review-id">{item.target_id}</span>
                             {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
                           </span>
-                          <span className="review-title">{item.title ?? item.target_id}</span>
+                          <span className="review-title">{row.title}</span>
                           {line !== "" ? <span className="review-source">{line}</span> : null}
                         </span>
                         <span className="review-score">
@@ -593,153 +540,93 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
             ) : null}
           </div>
           <div className="review-detail" aria-label="Review item">
-            {selected && action && score ? (
+            {selected && action && panel ? (
               <div className="review-detail-body">
-                <div>
-                  <div className="review-kind">{displayKind(selected)}</div>
-                  <h2>{selected.title ?? selected.target_id}</h2>
-                </div>
-                <div className="review-meta">
-                  {domainName ? <span className="review-meta-chip">domain {domainName}</span> : null}
-                  {typeName ? <span className="review-meta-chip">type {typeName}</span> : null}
-                  {relationName ? <span className="review-meta-chip">relation {relationName}</span> : null}
-                  {termName ? <span className="review-meta-term">{termName}</span> : null}
-                  {selected.kind === "realization" ? <span className="review-meta-state">target to baseline</span> : null}
-                </div>
-                {NOTE_KINDS.has(selected.kind) ? (
-                  <div className="review-candidates">
-                    {candidatesOf(selected).length > 0 ? (
-                      <>
-                        <p className="review-label">Candidate domains</p>
-                        {candidatesOf(selected).map((row) => (
-                          <div key={row.domain} className="review-cand">
-                            <span>{row.domain}</span>
-                            <span className="review-bar" aria-hidden="true">
-                              <span className={fillClass(row.confidence, trusted)} style={{ width: `${Math.round(row.confidence * 100)}%` }} />
-                            </span>
-                            <span>{row.confidence.toFixed(2)}</span>
-                          </div>
-                        ))}
-                      </>
-                    ) : null}
-                    <Field label="Reassign">
-                      <select
-                        className="cai-input"
-                        aria-label="Domain"
-                        value={chosenDomain}
-                        onChange={(event) => setDomainChoice((current) => ({ ...current, [selected.id]: event.target.value }))}
-                      >
-                        {chosenDomain === "" ? (
-                          <option value="" disabled>
-                            Choose a domain
-                          </option>
-                        ) : null}
-                        {domainOptions(selected, currentDomains).map((domain) => (
-                          <option key={domain} value={domain}>
-                            {domain}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                ) : null}
-                <div className="review-stats">
-                  <div className="review-stat">
-                    <span>Confidence</span>
-                    <strong>{confidenceText(selected.confidence)}</strong>
-                    <p>{score.label}</p>
-                  </div>
-                  <div className="review-stat">
-                    <span>Evidence</span>
-                    <strong>{sourceCount(selected.evidence.length)}</strong>
-                  </div>
-                  <div className="review-stat">
-                    <span>Layer</span>
-                    <strong>{layerText(selected.kind)}</strong>
-                  </div>
-                  <div className="review-stat">
-                    <span>Proposed by</span>
-                    <strong>{proposedBy}</strong>
-                  </div>
-                </div>
-                <div>
-                  <p className="review-label">Why this was proposed</p>
-                  <p className="review-why">{whyText(selected)}</p>
-                  <DiffBlock lines={diffLines(selected)} />
-                </div>
-                <div>
-                  <p className="review-label">Evidence</p>
-                  {selected.evidence.map((line) => {
-                    const parts = evidenceParts(line);
-                    return (
-                      <div key={line} className="review-evidence">
-                        <div className="review-evidence-ref cai-ref">{parts.ref}</div>
-                        {parts.text !== "" ? <div className="review-evidence-text">{parts.text}</div> : null}
+                <ChangePanel
+                  model={panel!}
+                  queueId={selected.id}
+                  evidence={selected.evidence.map(evidenceParts)}
+                  files={selected.kind === "model_proposal" ? modelFileLines(selected) : undefined}
+                  chosenDomain={chosenDomain}
+                  onPickDomain={NOTE_KINDS.has(selected.kind) ? (domain) => setDomainChoice((current) => ({ ...current, [selected.id]: domain })) : undefined}
+                  domainField={
+                    NOTE_KINDS.has(selected.kind) ? (
+                      <div className="rq-domain">
+                        <Field label="Other domain">
+                          <select
+                            className="cai-input"
+                            aria-label="Domain"
+                            value={chosenDomain}
+                            onChange={(event) => setDomainChoice((current) => ({ ...current, [selected.id]: event.target.value }))}
+                          >
+                            {chosenDomain === "" ? (
+                              <option value="" disabled>
+                                Choose a domain
+                              </option>
+                            ) : null}
+                            {domainOptions(selected, currentDomains).map((domain) => (
+                              <option key={domain} value={domain}>
+                                {domain}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
                       </div>
-                    );
-                  })}
-                </div>
-                <div className="review-actions">
-                  <button
-                    type="button"
-                    className="cai-button-primary"
-                    disabled={busy || (action.decision === "reassign" && chosenDomain === "")}
-                    onClick={() => {
-                      if (selected.kind === "model_proposal") {
-                        void onApply(selected);
-                        return;
-                      }
-                      if (action.decision === "reassign") {
-                        void commit(
-                          selected.id,
-                          { decision: "reassign", domain: chosenDomain },
-                          (items) => (selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id)),
-                          selected.kind === "unlinked_note"
-                            ? `The domain of ${selected.target_id} is now ${chosenDomain}. The note stays in the queue until a link exists.`
-                            : `The domain of ${selected.target_id} is now ${chosenDomain}.`,
-                        );
-                        return;
-                      }
-                      void commit(selected.id, { decision: action.decision }, (items) => items.filter((row) => row.id !== selected.id));
-                    }}
-                  >
-                    {action.label}
-                  </button>
-                  <button type="button" className="cai-button" disabled aria-describedby="review-edit-why" title={EDIT_WHY}>
-                    Edit
-                  </button>
-                  {selected.path ? (
-                    <button
-                      type="button"
-                      className="cai-button"
-                      onClick={() => {
-                        const target = { id: selected.target_id, path: selected.path };
-                        if (onOpenNote) onOpenNote(target);
-                        else if (!openVaultNote(selected.path ?? "")) pushLog(setLog, "The note opens only in VS Code.");
-                      }}
-                    >
-                      Open the note
-                    </button>
-                  ) : null}
-                  {selected.kind !== "unlinked_note" ? (
-                    <button
-                      type="button"
-                      className="cai-button review-reject"
-                      disabled={busy}
-                      onClick={() => void commit(selected.id, { decision: "reject" }, (items) => items.filter((row) => row.id !== selected.id))}
-                    >
-                      Reject
-                    </button>
-                  ) : null}
-                </div>
-                <p id="review-edit-why" className="review-foot">
-                  {EDIT_WHY}
-                </p>
-                <p className="review-foot">
-                  Accepting an edge writes the graph. The confidence becomes 1. Front matter stays unchanged. A lower item stays in the list.
-                  Confirm realization flips the element to baseline. The engine stamps valid_from. Apply increases the model version by one. A held
-                  proposal stays in the queue. Reject keeps the record.
-                </p>
+                    ) : null
+                  }
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        className="cai-button-primary"
+                        disabled={busy || (action.decision === "reassign" && chosenDomain === "")}
+                        onClick={() => {
+                          if (selected.kind === "model_proposal") {
+                            void onApply(selected);
+                            return;
+                          }
+                          if (action.decision === "reassign") {
+                            void commit(
+                              selected.id,
+                              { decision: "reassign", domain: chosenDomain },
+                              (items) => (selected.kind === "unlinked_note" ? items : items.filter((row) => row.id !== selected.id)),
+                              selected.kind === "unlinked_note"
+                                ? `The domain of ${selected.target_id} is now ${chosenDomain}. The note stays in the queue until a link exists.`
+                                : `The domain of ${selected.target_id} is now ${chosenDomain}.`,
+                            );
+                            return;
+                          }
+                          void commit(selected.id, { decision: action.decision }, (items) => items.filter((row) => row.id !== selected.id));
+                        }}
+                      >
+                        {action.label}
+                      </button>
+                      {selected.path ? (
+                        <button
+                          type="button"
+                          className="cai-button"
+                          onClick={() => {
+                            const target = { id: selected.target_id, path: selected.path };
+                            if (onOpenNote) onOpenNote(target);
+                            else if (!openVaultNote(selected.path ?? "")) pushLog(setLog, "The note opens only in VS Code.");
+                          }}
+                        >
+                          Open the note
+                        </button>
+                      ) : null}
+                      {selected.kind !== "unlinked_note" ? (
+                        <button
+                          type="button"
+                          className="cai-button review-reject"
+                          disabled={busy}
+                          onClick={() => void commit(selected.id, { decision: "reject" }, (items) => items.filter((row) => row.id !== selected.id))}
+                        >
+                          Reject
+                        </button>
+                      ) : null}
+                    </>
+                  }
+                />
               </div>
             ) : (
               <p className="review-empty-filter">No items of this kind.</p>

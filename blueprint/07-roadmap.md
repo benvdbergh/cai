@@ -103,6 +103,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
+  - [x] Item panel draws each change as a small graph (FEAT-059)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
@@ -163,12 +164,13 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 
 Newest first. One line per milestone.
 
+- **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
 - **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).

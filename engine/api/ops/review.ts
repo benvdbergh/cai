@@ -19,6 +19,20 @@ const REVIEW_ITEM: JsonSchema = object({
   title: nullableStr,
   path: nullableStr,
   proposal: { type: ["object", "null"] },
+  proposed_by: { ...nullableStr, description: "Who stored the item: created_by of the edge or node." },
+  recorded_at: { ...nullableStr, description: "When the edge was recorded or the node was created." },
+  nodes: {
+    type: "array",
+    description: "Every node the item names: edge ends, the retired edge's ends, the merge target and the item's own node.",
+    items: object({ id: str, kind: str, layer: str, type: str, domain: nullableStr, state: nullableStr, title: str }),
+  },
+  previous_confidence: { ...nullableNum, description: "Edge items: the confidence before the latest automated raise." },
+  replaces: { ...object({ id: str, type: str, from: str, to: str }), type: ["object", "null"], description: "Successor edges: the current edge that accept retires." },
+  follows: {
+    type: "array",
+    description: "Merge items: the working edges that move to the merge target.",
+    items: object({ id: str, relation: str, direction: { type: "string", enum: ["out", "in"] }, other: str }),
+  },
 });
 
 export const reviewOperations: Operation[] = [

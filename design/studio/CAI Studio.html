@@ -813,75 +813,108 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 
             <div style="flex:1 1 360px;min-width:0;padding:16px">
               <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ true }}">
-                <div style="display:flex;flex-direction:column;gap:14px">
-                  <div>
-                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ sel.kind }}</div>
-                    <h2 style="margin:4px 0 0;font-size:16px;font-weight:600;color:#ffffff">{{ sel.title }}</h2>
+                <!-- Item panel (FEAT-059): the change as a small graph. Green added on accept, red dashed removed or retired, amber changed, grey unchanged. -->
+                <div style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+                  <div style="display:flex;flex-direction:column;gap:4px">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                      <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ sel.rv.kindLabel }}</span>
+                      <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.id }}</span>
+                    </div>
+                    <h2 style="margin:0;font-size:17px;line-height:1.3;font-weight:600;color:#ffffff">{{ sel.rv.plainTitle }}</h2>
+                    <div style="font-size:12px;color:#9d9d9d">{{ sel.rv.meta }}</div>
+                  </div>
+                  <div style="background:#181818;border:1px solid #3c3c3c;border-radius:10px;padding:22px 16px 12px;display:flex;flex-direction:column;gap:14px">
+                    <sc-if value="{{ sel.rv.g.isPair }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) 130px minmax(0,1fr);align-items:center">
+                        <div style="{{ sel.rv.g.a.style }}"><span style="font-size:11px;color:#9d9d9d">{{ sel.rv.g.a.meta }}</span><span style="{{ sel.rv.g.a.titleStyle }}">{{ sel.rv.g.a.title }}</span><span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.rv.g.a.id }}</span><sc-if value="{{ sel.rv.g.a.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ sel.rv.g.a.badgeStyle }}">{{ sel.rv.g.a.badge }}</span></sc-if></div>
+                        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 4px"><span style="{{ sel.rv.g.e.labelStyle }}">{{ sel.rv.g.e.label }}</span><div style="display:flex;align-items:center;width:100%"><span style="{{ sel.rv.g.e.lineStyle }}"></span><span style="{{ sel.rv.g.e.headStyle }}"></span></div><sc-if value="{{ sel.rv.g.e.note }}" hint-placeholder-val="{{ true }}"><span style="{{ sel.rv.g.e.noteStyle }}">{{ sel.rv.g.e.note }}</span></sc-if></div>
+                        <div style="{{ sel.rv.g.b.style }}"><span style="font-size:11px;color:#9d9d9d">{{ sel.rv.g.b.meta }}</span><span style="{{ sel.rv.g.b.titleStyle }}">{{ sel.rv.g.b.title }}</span><span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.rv.g.b.id }}</span><sc-if value="{{ sel.rv.g.b.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ sel.rv.g.b.badgeStyle }}">{{ sel.rv.g.b.badge }}</span></sc-if></div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ sel.rv.g.isFan }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center">
+                        <div style="{{ sel.rv.g.a.style }}"><span style="font-size:11px;color:#9d9d9d">{{ sel.rv.g.a.meta }}</span><span style="{{ sel.rv.g.a.titleStyle }}">{{ sel.rv.g.a.title }}</span><span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.rv.g.a.id }}</span><sc-if value="{{ sel.rv.g.a.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ sel.rv.g.a.badgeStyle }}">{{ sel.rv.g.a.badge }}</span></sc-if></div>
+                        <div style="display:flex;flex-direction:column;gap:10px;padding-left:10px;margin-left:6px;border-left:2px solid #3c3c3c">
+                          <sc-for list="{{ sel.rv.g.rows }}" as="w" hint-placeholder-count="2">
+                            <div style="display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center">
+                              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:4px"><span style="{{ w.e.labelStyle }}">{{ w.e.label }}</span><div style="display:flex;align-items:center;width:100%"><span style="{{ w.e.lineStyle }}"></span><span style="{{ w.e.headStyle }}"></span></div><sc-if value="{{ w.e.note }}" hint-placeholder-val="{{ true }}"><span style="{{ w.e.noteStyle }}">{{ w.e.note }}</span></sc-if></div>
+                              <button class="btn" sc-camel-on-click="{{ w.pick }}" style="{{ w.n.style }}"><span style="font-size:11px;color:#9d9d9d">{{ w.n.meta }}</span><span style="{{ w.n.titleStyle }}">{{ w.n.title }}</span><sc-if value="{{ w.n.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ w.n.badgeStyle }}">{{ w.n.badge }}</span></sc-if></button>
+                            </div>
+                          </sc-for>
+                        </div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ sel.rv.hasFollows }}" hint-placeholder-val="{{ false }}">
+                      <div style="border-top:1px dashed #3c3c3c;padding-top:10px;display:flex;flex-direction:column;gap:4px;font-size:12px">
+                        <span style="color:#9d9d9d">Its relations follow to Customer Portal</span>
+                        <sc-for list="{{ sel.rv.follows }}" as="f" hint-placeholder-count="2"><div><span style="color:#f48771;text-decoration:line-through">{{ f.from }}</span> <span style="color:#73c991;font-weight:600">{{ f.to }}</span> <span style="font-family:'IBM Plex Mono',ui-monospace,monospace">{{ f.rel }}</span> {{ f.other }}</div></sc-for>
+                      </div>
+                    </sc-if>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#9d9d9d;border-top:1px solid #3c3c3c;padding-top:8px">
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #73c991"></span>added on accept</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px dashed #f48771"></span>removed or retired</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #e2c08d"></span>changed</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #6b6b6b"></span>unchanged</span>
+                    </div>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <span style="padding:2px 10px;border-radius:999px;background:#2d2d2d;color:#d4d4d4;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">domain {{ sel.dom }}</span>
-                    <span style="padding:2px 10px;border-radius:999px;background:#2d2d2d;color:#d4d4d4;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">type {{ sel.type }}</span>
-                    <sc-if value="{{ sel.hasPair }}" hint-placeholder-val="{{ true }}">
-                      <span style="padding:2px 10px;border-radius:999px;background:#3a2a1c;color:#f0a867;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.pair }}</span>
-                    </sc-if>
-                    <sc-if value="{{ sel.hasTerm }}" hint-placeholder-val="{{ true }}">
-                      <span style="padding:2px 10px;border-radius:999px;background:#1f3326;color:#a9e3b8;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.term }}</span>
-                    </sc-if>
-                    <sc-if value="{{ sel.hasState }}" hint-placeholder-val="{{ true }}">
-                      <span style="padding:2px 10px;border-radius:999px;border:1px dashed #e8934a;color:#f0a867;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.state }}</span>
-                    </sc-if>
+                    <sc-if value="{{ sel.hasPair }}" hint-placeholder-val="{{ true }}"><span style="padding:2px 10px;border-radius:999px;background:#2d2d2d;color:#d4d4d4;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.pair }}</span></sc-if>
+                    <sc-if value="{{ sel.hasTerm }}" hint-placeholder-val="{{ true }}"><span style="padding:2px 10px;border-radius:999px;background:#2d2d2d;color:#d4d4d4;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.term }}</span></sc-if>
                   </div>
                   <sc-if value="{{ sel.isClass }}" hint-placeholder-val="{{ false }}">
-                    <div style="background:#252526;border:1px solid #333;border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
-                      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d">Candidate domains</div>
-                      <sc-for list="{{ sel.cands }}" as="c" hint-placeholder-count="3">
-                        <div style="display:flex;gap:10px;align-items:center">
-                          <span style="width:96px;font-size:12px;color:#d4d4d4;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ c.d }}</span>
-                          <span style="flex:1;height:6px;background:#3c3c3c;border-radius:3px;overflow:hidden"><span style="{{ c.barStyle }}"></span></span>
-                          <span style="width:36px;text-align:right;font-size:12px;color:#e6e6e6;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ c.confText }}</span>
-                        </div>
-                      </sc-for>
-                      <label style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:#9d9d9d">Reassign
-                        <sc-raw-select value="{{ sel.reassign }}" sc-camel-on-change="{{ rvSetReassign }}" style="background:#1e1e1e;color:#d4d4d4;border:1px solid #3c3c3c;border-radius:4px;padding:4px 8px;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">
-                          <sc-for list="{{ sel.doms }}" as="o" hint-placeholder-count="7">
-                            <option value="{{ o.d }}">{{ o.d }}</option>
-                          </sc-for>
-                        </sc-raw-select>
-                      </label>
-                      <div style="font-size:12px;color:#c8c8c8">Accept will reassign to <span style="color:#f0a867;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.reassign }}</span>.</div>
-                    </div>
+                    <label style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:#9d9d9d">Other domain
+                      <sc-raw-select value="{{ sel.reassign }}" sc-camel-on-change="{{ rvSetReassign }}" style="background:#1e1e1e;color:#d4d4d4;border:1px solid #3c3c3c;border-radius:4px;padding:4px 8px;font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace">
+                        <sc-for list="{{ sel.doms }}" as="o" hint-placeholder-count="7">
+                          <option value="{{ o.d }}">{{ o.d }}</option>
+                        </sc-for>
+                      </sc-raw-select>
+                    </label>
                   </sc-if>
-                  <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px">
-                    <div style="background:#252526;border:1px solid #333;border-radius:6px;padding:8px 10px"><div style="font-size:11px;color:#9d9d9d">Confidence</div><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:15px;color:#ffffff">{{ sel.confText }}</div><div style="font-size:11px;color:#9d9d9d">{{ sel.band }}</div></div>
-                    <div style="background:#252526;border:1px solid #333;border-radius:6px;padding:8px 10px"><div style="font-size:11px;color:#9d9d9d">Evidence</div><div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:15px;color:#ffffff">{{ sel.evCount }} sources</div><div style="font-size:11px;color:#9d9d9d">min_evidence 2</div></div>
-                    <div style="background:#252526;border:1px solid #333;border-radius:6px;padding:8px 10px"><div style="font-size:11px;color:#9d9d9d">Layer</div><div style="font-size:14px;color:#ffffff">{{ sel.layer }}</div></div>
-                    <div style="background:#252526;border:1px solid #333;border-radius:6px;padding:8px 10px"><div style="font-size:11px;color:#9d9d9d">Proposed by</div><div style="font-size:14px;color:#ffffff">{{ sel.by }}</div></div>
+                  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font-size:12px;font-weight:600;color:#ffffff">{{ sel.rv.accHead }}</span>
+                      <sc-for list="{{ sel.rv.onAccept }}" as="x" hint-placeholder-count="2"><span style="font-size:12px;padding-left:10px;border-left:2px solid #73c991">{{ x }}</span></sc-for>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font-size:12px;font-weight:600;color:#ffffff">Reject</span>
+                      <sc-for list="{{ sel.rv.onReject }}" as="x" hint-placeholder-count="2"><span style="font-size:12px;padding-left:10px;border-left:2px solid #6b6b6b">{{ x }}</span></sc-for>
+                    </div>
                   </div>
-                  <div>
-                    <div style="font-size:12px;color:#9d9d9d;margin-bottom:6px">Why this was proposed</div>
-                    <div style="color:#d4d4d4">{{ sel.why }}</div>
-                    <sc-if value="{{ sel.hasDiff }}" hint-placeholder-val="{{ false }}">
-                      <div style="margin-top:8px;background:#1e1e1e;border:1px solid #333;border-radius:6px;padding:8px 10px;font-family:IBM Plex Mono,ui-monospace,monospace;font-size:12px">
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span style="color:#9d9d9d">{{ sel.rv.confLabel }}</span><span style="color:#ffffff;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ sel.rv.confText }}</span></div>
+                    <div style="position:relative;height:8px;border-radius:4px;background:#333333">
+                      <span style="{{ sel.rv.fillStyle }}"></span>
+                      <sc-if value="{{ sel.rv.hasAfter }}" hint-placeholder-val="{{ true }}"><span style="{{ sel.rv.afterStyle }}"></span></sc-if>
+                      <sc-for list="{{ sel.rv.marks }}" as="m" hint-placeholder-count="2"><span style="{{ m.style }}"></span></sc-for>
+                    </div>
+                    <div style="position:relative;height:16px;font-size:11px;color:#9d9d9d">
+                      <sc-for list="{{ sel.rv.marks }}" as="m" hint-placeholder-count="2"><span style="{{ m.labelStyle }}">{{ m.label }}</span></sc-for>
+                      <sc-if value="{{ sel.rv.hasAfter }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:0;right:0;white-space:nowrap;color:#73c991">accept → 1.00</span></sc-if>
+                    </div>
+                  </div>
+                  <sc-if value="{{ sel.hasDiff }}" hint-placeholder-val="{{ false }}">
+                    <details style="font-size:12px">
+                      <summary style="cursor:pointer;color:#f0a867">Show the write as a diff</summary>
+                      <div style="margin-top:6px;background:#1e1e1e;border:1px solid #333;border-radius:6px;padding:8px 10px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px">
                         <sc-for list="{{ sel.diff }}" as="d" hint-placeholder-count="3"><div style="{{ d.style }}">{{ d.text }}</div></sc-for>
                       </div>
-                    </sc-if>
-                  </div>
+                    </details>
+                  </sc-if>
                   <div>
-                    <div style="font-size:12px;color:#9d9d9d;margin-bottom:6px">Evidence</div>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;color:#9d9d9d;margin-bottom:6px"><span>Evidence</span><span style="color:#73c991">{{ sel.rv.evText }}</span></div>
                     <sc-for list="{{ sel.evidence }}" as="e" hint-placeholder-count="2">
-                      <div style="padding:8px 10px;background:#252526;border-left:2px solid #b3510a;margin-bottom:6px;border-radius:0 4px 4px 0">
+                      <div style="padding:8px 10px;background:#252526;border:1px solid #333;margin-bottom:6px;border-radius:6px">
                         <div style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#f0a867">{{ e.ref }}</div>
                         <div style="font-size:12px;color:#c8c8c8">{{ e.text }}</div>
                       </div>
                     </sc-for>
                   </div>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #3c3c3c">
                     <button class="btn-primary" sc-camel-on-click="{{ acceptSel }}" style="background:#b3510a;color:#ffffff;border:0;border-radius:6px;padding:7px 16px;font-size:13px;font-weight:600">{{ sel.acceptLabel }}</button>
-                    <button class="btn" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:6px;padding:7px 16px;font-size:13px">Edit</button>
                     <sc-if value="{{ sel.canOpen }}" hint-placeholder-val="{{ true }}"><button class="btn" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:6px;padding:7px 16px;font-size:13px">Open the note</button></sc-if>
                     <button class="btn" sc-camel-on-click="{{ rejectSel }}" style="background:#2d2d2d;color:#f0a0a0;border:1px solid #4a4a4a;border-radius:6px;padding:7px 16px;font-size:13px">Reject</button>
                   </div>
-                  <div style="font-size:12px;color:#9d9d9d">Accepting an edge writes it to the graph at the shown confidence. Items still waiting stay in this queue at their confidence. Realization flips a target element to baseline and the engine stamps valid_from. Applying a model proposal bumps the model version. Rejection keeps the record so the connector does not propose it again.</div>
                 </div>
               </sc-if>
             </div>
@@ -2698,8 +2731,82 @@ class Component extends DCLogic {
       Edge: ['+ edge written to the graph at this confidence']
     };
     const rvAcceptWord = { Edge: 'Accept edge', Node: 'Accept node', Merge: 'Merge nodes', Supersede: 'Accept and retire old edge', Promotion: 'Promote to core', Realisation: 'Confirm realization', Classification: 'Assign domain', Unclassified: 'Classify', 'Model proposal': 'Apply' };
+    // ---- Review item panel (FEAT-059): the change as a small graph ----
+    const rvTint = { add: 'rgba(115,201,145,.13)', del: 'rgba(244,135,113,.10)', chg: 'rgba(226,192,141,.12)' };
+    const rvCol = { add: '#73c991', del: '#f48771', chg: '#e2c08d', ctx: '#6b6b6b', pick: '#4a4a4a' };
+    const rvNode = (st, meta, title, id, badge) => ({
+      meta: meta, title: title, id: id || '', badge: badge || '',
+      style: 'box-sizing:border-box;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left;font:inherit;color:inherit;border:' +
+        (st === 'add' ? '1.5px solid #73c991' : st === 'del' ? '1.5px dashed #f48771' : st === 'chg' ? '1.5px solid #e2c08d' : st === 'work' ? '1.5px dashed #9d9d9d' : st === 'target' ? '1.5px dashed #d4d4d4' : st === 'pick' ? '1.5px dashed #4a4a4a' : '1px solid #3c3c3c') +
+        ';background:' + (rvTint[st] || (st === 'ctx' ? '#252526' : 'transparent')),
+      titleStyle: 'font-size:14px;font-weight:600;color:#ffffff;overflow-wrap:anywhere' + (st === 'del' ? ';text-decoration:line-through' : ''),
+      badgeStyle: 'align-self:flex-start;margin-top:4px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;color:' + (rvCol[st] && st !== 'ctx' && st !== 'pick' ? rvCol[st] : '#a0a0a0') + ';background:' + (rvTint[st] || '#2d2d2d')
+    });
+    const rvEdge = (st, label, note, noteSt) => {
+      const c = rvCol[st] || rvCol.ctx; const ns = noteSt || st;
+      return {
+        label: label, note: note || '',
+        labelStyle: "font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;font-weight:600;text-align:center;overflow-wrap:anywhere;color:" + (st === 'ctx' ? '#d4d4d4' : c),
+        lineStyle: 'flex:1;border-top:2px ' + (st === 'del' || st === 'pick' ? 'dashed ' : 'solid ') + c,
+        headStyle: 'width:0;height:0;border-left:8px solid ' + c + ';border-top:5px solid transparent;border-bottom:5px solid transparent',
+        noteStyle: "font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;color:" + (ns === 'ctx' ? '#a0a0a0' : rvCol[ns]) + ';background:' + (rvTint[ns] || '#2d2d2d')
+      };
+    };
+    const rvSpec = {
+      'RV-0311': { label: 'New edge', title: 'Add Payments Gateway DEPENDS_ON Ledger Service', layout: 'pair', a: rvNode('ctx', 'Application · systems', 'Payments Gateway', 'AP-0021'), e: rvEdge('add', 'DEPENDS_ON', 'new'), b: rvNode('ctx', 'Application · systems', 'Ledger Service', 'AP-0030'), after: true },
+      'RV-0312': { label: 'New node', title: 'Create Application: Fraud Scoring', layout: 'pair', a: rvNode('add', 'Application · systems', 'Fraud Scoring', 'new ID on accept', '+ core node'), e: rvEdge('add', 'OWNED_BY', 'new'), b: rvNode('ctx', 'Team · organisation', 'Risk team', 'TM-0012') },
+      'RV-0313': { label: 'Merge', title: 'Merge Client Portal into Customer Portal', layout: 'pair', a: rvNode('del', 'Application · systems', 'Client Portal', 'AP-0233', 'merged away'), e: rvEdge('chg', 'merge into'), b: rvNode('chg', 'Application · systems', 'Customer Portal', 'AP-0017', '+ alias'), follows: [{ from: 'Client Portal', to: 'Customer Portal', rel: 'OWNED_BY', other: 'Digital Channels' }, { from: 'Client Portal', to: 'Customer Portal', rel: 'USES', other: 'Ledger Service' }], sim: true },
+      'RV-0314': { label: 'Supersede', title: 'Move Billing Engine from VM Cluster A to Kubernetes Prod-EU', layout: 'fan', a: rvNode('ctx', 'Application · systems', 'Billing Engine', 'AP-0052'), rows: [{ e: rvEdge('del', 'HOSTED_ON', 'retires'), n: rvNode('ctx', 'Platform · systems', 'VM Cluster A', 'PL-0003') }, { e: rvEdge('add', 'HOSTED_ON', 'new'), n: rvNode('ctx', 'Platform · systems', 'Kubernetes Prod-EU', 'PL-0007') }], after: true },
+      'RV-0315': { label: 'New node', title: 'Create ProcessStep: Settlement runs nightly at 02:00', layout: 'pair', a: rvNode('work', 'Working item', 'Settlement runs nightly at 02:00', 'MEM-0142', 'archived'), e: rvEdge('add', 'promote'), b: rvNode('add', 'ProcessStep · processes', 'Settlement runs nightly at 02:00', 'new ID on accept', '+ core node') },
+      'RV-0316': { label: 'Edge confidence', title: 'Confirm Ledger Service OWNED_BY Core Payments', layout: 'pair', a: rvNode('ctx', 'Application · systems', 'Ledger Service', 'AP-0030'), e: rvEdge('ctx', 'OWNED_BY', '0.45 → 0.58', 'chg'), b: rvNode('ctx', 'Team · organisation', 'Core Payments', 'TM-0004'), after: true, prev: 0.45 },
+      'RV-0317': { label: 'New node', title: 'Create Capability: Dispute Handling', layout: 'pair', a: rvNode('add', 'Capability · portfolio', 'Dispute Handling', 'new ID on accept', '+ core node'), e: rvEdge('add', 'SUPPORTED_BY', 'new'), b: rvNode('ctx', 'Application · systems', 'Payments Gateway', 'AP-0021') },
+      'RV-0318': { label: 'Realization', title: 'Mark Fraud Scoring as live', layout: 'pair', a: rvNode('target', 'Application · target', 'Fraud Scoring', 'AP-0044', 'target'), e: rvEdge('chg', 'realize'), b: rvNode('chg', 'Application · baseline', 'Fraud Scoring', 'AP-0044', 'baseline') },
+      'RV-0319': { label: 'Realization', title: 'Mark Partial refunds as live', layout: 'pair', a: rvNode('target', 'FeaturePRD · target', 'Partial refunds', 'FP-0118', 'target'), e: rvEdge('chg', 'realize'), b: rvNode('chg', 'FeaturePRD · baseline', 'Partial refunds', 'FP-0118', 'baseline') },
+      'RV-0322': { label: 'New edge', title: 'Add Fraud screening REALISED_BY Fraud Scoring', layout: 'pair', a: rvNode('ctx', 'Capability · portfolio', 'Fraud screening', 'CA-0031'), e: rvEdge('add', 'REALISED_BY', 'new'), b: rvNode('ctx', 'Application · systems', 'Fraud Scoring', 'AP-0044'), after: true },
+      'RV-0324': { label: 'Model proposal', title: 'Add type Partner to Customers and markets', layout: 'pair', a: rvNode('ctx', 'Type · markets', 'Customer', 'prefix CU'), e: rvEdge('add', 'WORKS_WITH', 'association', 'ctx'), b: rvNode('add', 'Type · markets', 'Partner', 'prefix PT', '+ new type') }
+    };
+    const rvOutcome = {
+      Edge: [['The write goes to the graph: confidence → 1.00', 'Front matter stays unchanged'], ['Edge marked rejected', 'The record stays']],
+      Supersede: [['New edge confidence → 1.00', 'Old edge closes, the engine stamps valid_to'], ['New edge marked rejected', 'Old edge stays current']],
+      Node: [['Core node and its relation written', 'Note created from the type template'], ['Nothing is written', 'The record stays']],
+      Promotion: [['Core node created', 'Working item archived'], ['Stays in working memory', 'Returns only when evidence grows']],
+      Merge: [['Client Portal becomes an alias', 'Its relations move', 'The other node is retired'], ['Both stay separate', 'Proposal cleared']],
+      Realisation: [['State target → baseline', 'The engine stamps valid_from'], ['Stays target', 'Candidate cleared']],
+      Classification: [['Domain written on the note', 'File unchanged'], ['Classification cleared', 'Note stays unlinked']],
+      Unclassified: [['Front matter written once a domain is chosen', 'File moves under the domain root'], ['Stays in the Inbox', 'Ignore from the Inbox']],
+      'Model proposal': [['Model files written', 'Model version 14 → 15'], ['Model unchanged', 'Proposal kept as rejected']]
+    };
+    const rvPanel = (r) => {
+      const sp = rvSpec[r.id];
+      let g;
+      if (r.cands) {
+        const chosen = rvChoice(r);
+        g = { isPair: false, isFan: true, a: rvNode(r.kind === 'Unclassified' ? 'pick' : 'ctx', 'Note · ' + (r.source || ''), r.title.split(':')[0], '', r.kind === 'Unclassified' ? 'no domain' : ''),
+          rows: r.cands.map(c => { const on = c.d === chosen; return { e: rvEdge(on ? 'add' : 'pick', on ? 'assign' : '', c.c.toFixed(2), on ? 'add' : 'ctx'), n: rvNode(on ? 'add' : 'pick', 'Domain', c.d, '', on ? 'chosen' : ''), pickable: true, pick: () => this.setState({ rvReassign: Object.assign({}, s.rvReassign, { [r.id]: c.d }) }) }; }) };
+      } else if (sp) {
+        g = { isPair: sp.layout === 'pair', isFan: sp.layout === 'fan', a: sp.a, e: sp.e, b: sp.b, rows: (sp.rows || []).map(x => Object.assign({ pickable: false, pick: () => {} }, x)) };
+      } else {
+        g = { isPair: false, isFan: true, a: rvNode('chg', r.type || r.kind, r.title, r.id), rows: [] };
+      }
+      const o = rvOutcome[r.kind] || [['Accepted', ''], ['Rejected', '']];
+      const pct = (v) => Math.round(v * 100) + '%';
+      const fill = r.conf >= 0.7 ? '#73c991' : r.conf < 0.4 ? '#f48771' : '#e2c08d';
+      const marks = sp && sp.sim ? [{ at: 0.9, label: 'threshold 0.90' }] : [{ at: 0.4, label: 'floor 0.40' }, { at: 0.7, label: 'trusted 0.70' }];
+      return {
+        g: g, kindLabel: sp ? sp.label : (r.kind === 'Classification' ? 'Classification' : r.kind), plainTitle: sp ? sp.title : (r.kind === 'Classification' ? 'Pick a domain for ' + r.title.split(':')[0] : r.kind === 'Unclassified' ? 'Classify ' + r.title.split(':')[0] : r.title),
+        meta: 'Proposed by ' + r.by, follows: (sp && sp.follows) || [], hasFollows: !!(sp && sp.follows),
+        accHead: r.kind === 'Promotion' ? 'Promote' : r.kind === 'Model proposal' ? 'Apply' : r.kind === 'Merge' ? 'Merge' : 'Accept', onAccept: o[0].filter(Boolean), onReject: o[1].filter(Boolean),
+        confLabel: sp && sp.sim ? 'Similarity' : 'Confidence',
+        confText: (sp && sp.prev ? sp.prev.toFixed(2) + ' → ' : '') + r.conf.toFixed(2) + ' · ' + (sp && sp.sim ? 'above threshold' : r.conf >= 0.7 ? 'trusted' : r.conf >= 0.4 ? 'needs review' : 'below floor'),
+        fillStyle: 'position:absolute;left:0;top:0;bottom:0;border-radius:4px;width:' + pct(r.conf) + ';background:' + fill,
+        hasAfter: !!(sp && sp.after),
+        afterStyle: 'position:absolute;top:0;bottom:0;left:' + pct(r.conf) + ';right:0;box-sizing:border-box;border:1.5px dashed #73c991;border-left:0;border-radius:0 4px 4px 0',
+        marks: marks.map(m => ({ label: m.label, style: 'position:absolute;top:-3px;left:' + pct(m.at) + ';width:2px;height:14px;background:#d4d4d4;opacity:.55', labelStyle: 'position:absolute;top:0;white-space:nowrap;left:' + pct(m.at) + (m.at >= 0.85 ? ';transform:translateX(-100%)' : '') })),
+        evText: r.ev + (r.ev === 1 ? ' source' : ' sources') + (r.kind === 'Promotion' ? ' · needs 2' : '')
+      };
+    };
     const sel = selected ? {
-      kind: selected.kind, title: selected.title, confText: selected.conf.toFixed(2),
+      id: selected.id, kind: selected.kind, title: selected.title, confText: selected.conf.toFixed(2),
       band: selected.conf >= 0.7 ? 'Trusted' : (selected.conf >= 0.4 ? 'Needs review' : 'Below floor'),
       evCount: selected.ev, layer: selected.layer, by: selected.by, why: selected.why, evidence: selected.evidence,
       dom: selected.dom, type: selected.type, canOpen: selected.kind !== 'Model proposal', acceptLabel: rvAcceptWord[selected.kind] || 'Accept', hasDiff: !!rvDiffs[selected.kind], diff: (rvDiffs[selected.kind] || []).map(t => ({ text: t, style: 'color:' + (t.charAt(0) === '+' ? '#7fd18b' : (t.charAt(0) === '-' ? '#f48771' : '#f3c46b')) })),
@@ -2714,6 +2821,7 @@ class Component extends DCLogic {
       reassign: rvChoice(selected),
       doms: rvDomains.map(d => ({ d: d }))
     } : {};
+    if (selected) Object.assign(sel, { rv: rvPanel(selected) });
     const rvSetReassign = (e) => { if (selected) this.setState({ rvReassign: Object.assign({}, s.rvReassign, { [selected.id]: String(e.target.value).replace('organization', 'organisation') }) }); };
     const resolveSel = () => {
       if (!selected) return;
