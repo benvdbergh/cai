@@ -20,7 +20,7 @@ import {
 import type { MigrationReport, Store } from "../../store/index.ts";
 import { ProposalError } from "../../model/propose/index.ts";
 import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
-import { applyStoredProposal } from "./model.ts";
+import { applyStoredProposal, loadStoredProposal } from "./model.ts";
 
 export interface ReviewRouteContext {
   store: Store;
@@ -114,6 +114,29 @@ function actionsFor(item: ReviewItem, decision: string, domain: string | undefin
   return [review, ...follow];
 }
 
+/**
+ * A model proposal item stores only the proposal id. Add the stored changes, so the item panel can draw
+ * the new types and relations and show the model-file diff (FEAT-059).
+ */
+function withModelChanges(workspaceDir: string, item: ReviewItem): ReviewItem {
+  if (item.kind !== "model_proposal" || typeof item.proposal?.id !== "string") return item;
+  const stored = loadStoredProposal(workspaceDir, item.proposal.id);
+  if (!stored) return item;
+  return {
+    ...item,
+    proposal: {
+      ...item.proposal,
+      status: stored.status,
+      version: stored.version,
+      domains: stored.domains.filter((d) => d.action === "add"),
+      types: stored.types.filter((t) => t.action === "add"),
+      relations: stored.relations.filter((r) => r.action === "add"),
+      expectations: stored.expectations,
+      affected_nodes: stored.affected_nodes,
+    },
+  };
+}
+
 /** Run each class in order. The first queued class stops the write. A refusal throws. */
 function firstQueue(autonomy: AutonomyGate, ctx: RequestContext, actions: Omit<Action, "actor" | "profile">[]): Decision | undefined {
   for (const action of actions) {
@@ -146,7 +169,7 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           inFlightList.set(key, pending);
         }
         const items = await pending;
-        return { items };
+        return { items: c.workspaceDir ? items.map((item) => withModelChanges(c.workspaceDir!, item)) : items };
       } catch (e) {
         asApi(e);
       }

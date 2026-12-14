@@ -883,6 +883,36 @@ export interface CaidOperations {
         title: string | null;
         path: string | null;
         proposal: Record<string, unknown> | null;
+        /** Who stored the item: created_by of the edge or node. */
+        proposed_by: string | null;
+        /** When the edge was recorded or the node was created. */
+        recorded_at: string | null;
+        /** Every node the item names: edge ends, the retired edge's ends, the merge target and the item's own node. */
+        nodes: {
+          id: string;
+          kind: string;
+          layer: string;
+          type: string;
+          domain: string | null;
+          state: string | null;
+          title: string;
+        }[];
+        /** Edge items: the confidence before the latest automated raise. */
+        previous_confidence: number | null;
+        /** Successor edges: the current edge that accept retires. */
+        replaces: {
+          id: string;
+          type: string;
+          from: string;
+          to: string;
+        } | null;
+        /** Merge items: the working edges that move to the merge target. */
+        follows: {
+          id: string;
+          relation: string;
+          direction: "out" | "in";
+          other: string;
+        }[];
       }[];
     };
   };

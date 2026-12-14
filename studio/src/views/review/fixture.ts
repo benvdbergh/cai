@@ -18,9 +18,40 @@ export interface ReviewItem {
   title: string | null;
   path: string | null;
   proposal: Record<string, unknown> | null;
+  /** FEAT-059 detail. Optional so an older caid still renders. */
+  proposed_by?: string | null;
+  recorded_at?: string | null;
+  nodes?: ReviewNodeRef[];
+  previous_confidence?: number | null;
+  replaces?: { id: string; type: string; from: string; to: string } | null;
+  follows?: { id: string; relation: string; direction: "out" | "in"; other: string }[];
+}
+
+/** A node a review item names (FEAT-059). */
+export interface ReviewNodeRef {
+  id: string;
+  kind: string;
+  layer: string;
+  type: string;
+  domain: string | null;
+  state: string | null;
+  title: string;
 }
 
 export const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "processes", "systems"];
+
+export const FIXTURE_TYPE_DOMAINS: Record<string, string> = { ProcessStep: "processes", Application: "systems", Partner: "markets", Customer: "markets" };
+
+const ref = (id: string, type: string, domain: string | null, title: string, extra: Partial<ReviewNodeRef> = {}): ReviewNodeRef => ({
+  id,
+  kind: "entity",
+  layer: "core",
+  type,
+  domain,
+  state: "baseline",
+  title,
+  ...extra,
+});
 
 export const FIXTURE_ITEMS: ReviewItem[] = [
   {
@@ -29,7 +60,7 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
     target_id: "EDG-a1b2c3d4-e5f6",
     confidence: 0.58,
     evidence: ["vault/systems/payments-gateway.md: The gateway calls the ledger."],
-    cross_domain: true,
+    cross_domain: false,
     title: "XYZ-a1b2c3d4-e5f6 DEPENDS_ON SRV-b2c3d4e5-f6a7",
     path: null,
     proposal: {
@@ -38,6 +69,32 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
       to: "SRV-b2c3d4e5-f6a7",
       domain: "systems",
     },
+    proposed_by: "agent: vault scan",
+    recorded_at: "2026-12-12T09:30:00Z",
+    nodes: [ref("XYZ-a1b2c3d4-e5f6", "Application", "systems", "Payments Gateway"), ref("SRV-b2c3d4e5-f6a7", "Platform", "systems", "Ledger Service")],
+    previous_confidence: null,
+    replaces: null,
+    follows: [],
+  },
+  {
+    id: "edge:EDG-9b5380e1-a4c2",
+    kind: "edge",
+    target_id: "EDG-9b5380e1-a4c2",
+    confidence: 0.58,
+    evidence: [
+      "orgchart/core-payments: Maintains ledger-service. New since the last sync.",
+      "confluence/PAY/ledger-overview: Names Payments Platform as the owner.",
+    ],
+    cross_domain: true,
+    title: "SRV-b2c3d4e5-f6a7 OWNED_BY TEA-2d3e4f5a-6b7c",
+    path: null,
+    proposal: { type: "OWNED_BY", from: "SRV-b2c3d4e5-f6a7", to: "TEA-2d3e4f5a-6b7c" },
+    proposed_by: "connector: org chart",
+    recorded_at: "2026-12-14T08:00:00Z",
+    nodes: [ref("SRV-b2c3d4e5-f6a7", "Platform", "systems", "Ledger Service"), ref("TEA-2d3e4f5a-6b7c", "Team", "organization", "Core Payments")],
+    previous_confidence: 0.45,
+    replaces: null,
+    follows: [],
   },
   {
     id: "edge:EDG-c3d4e5f6-a7b8",
@@ -55,6 +112,16 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
       supersedes: "EDG-d4e5f6a7-b8c9",
       domain: "systems",
     },
+    proposed_by: "agent: vault scan",
+    recorded_at: "2026-12-14T11:00:00Z",
+    nodes: [
+      ref("APP-d4e5f6a7-b8c9", "Application", "systems", "Billing engine"),
+      ref("APP-c3d4e5f6-a7b8", "Platform", "systems", "Kubernetes Prod-EU"),
+      ref("APP-0a1b2c3d-4e5f", "Platform", "systems", "VM Cluster A"),
+    ],
+    previous_confidence: null,
+    replaces: { id: "EDG-d4e5f6a7-b8c9", type: "HOSTED_ON", from: "APP-d4e5f6a7-b8c9", to: "APP-0a1b2c3d-4e5f" },
+    follows: [],
   },
   {
     id: "note:NOTE-e5f6a7b8-c9d0",
@@ -115,9 +182,15 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
     confidence: 0.93,
     evidence: ["APP-d0e1f2a3-b4c5: Customer portal already exists."],
     cross_domain: false,
-    title: "Client portal matches APP-d0e1f2a3-b4c5",
+    title: "Client portal",
     path: null,
     proposal: { into: "APP-d0e1f2a3-b4c5", similarity: 0.93, domain: "systems", by: "resolver" },
+    nodes: [
+      ref("MEM-c9d0e1f2-a3b4", "fact", null, "Client portal", { layer: "working", state: null }),
+      ref("APP-d0e1f2a3-b4c5", "Application", "systems", "Customer Portal"),
+      ref("SRV-b2c3d4e5-f6a7", "Platform", "systems", "Ledger Service"),
+    ],
+    follows: [{ id: "EDG-e1f2a3b4-c5d6", relation: "uses", direction: "out", other: "SRV-b2c3d4e5-f6a7" }],
   },
   {
     id: "model:MEM-e1f2a3b4-c5d6",
@@ -133,7 +206,8 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
       domain: "markets",
       by: "classifier",
       types: [{ action: "add", name: "Partner", prefix: "PTN", domain: "markets", label: "Partner" }],
-      relations: [{ action: "add", type: "WORKS_WITH", vocabulary: "association" }],
+      relations: [{ action: "add", type: "WORKS_WITH", from: ["Customer"], to: ["Partner"], vocabulary: "association" }],
+      version: 15,
     },
   },
   {
@@ -146,5 +220,6 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
     title: "Fraud scoring APP-f2a3b4c5-d6e7 is live",
     path: null,
     proposal: { domain: "systems", type: "Application", by: "connector" },
+    nodes: [ref("APP-f2a3b4c5-d6e7", "Application", "systems", "Fraud scoring", { state: "target" })],
   },
 ];

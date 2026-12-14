@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { OFFLINE_FIXTURE_LABEL } from "../../ui/kit/index.tsx";
-import { BULK_WHY, CaidDown, CaidHttpError, EDIT_WHY, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
+import { BULK_WHY, CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
 
 afterEach(() => {
   cleanup();
@@ -47,14 +47,14 @@ describe("Review queue view", () => {
   it("lists every queue kind from fixtures when caid is down", async () => {
     // covers: AC-038.1
     render(<View caller={caller({ list: async () => { throw new CaidDown(); } })} />);
-    expect(await screen.findByText(/XYZ-a1b2c3d4-e5f6/)).toBeTruthy();
-    for (const label of ["Edge", "Unlinked note", "Unclassified", "Classification", "Promotion", "Merge", "Model proposal", "Realization", "Supersede"]) {
+    expect(await screen.findByText(/EDG-a1b2c3d4-e5f6/)).toBeTruthy();
+    for (const label of ["New edge", "Edge confidence", "Unlinked note", "Unclassified", "Classification", "New node", "Merge", "Model proposal", "Realization", "Supersede"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
-    expect(screen.getByRole("button", { name: "All 9" }).textContent).toBe("All 9");
-    expect(screen.getByText("9 open · sorted by confidence")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All 10" }).textContent).toBe("All 10");
+    expect(screen.getByText("10 open · sorted by confidence")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept all above confidence 0.85 (2)" })).toBeTruthy();
-    expect(screen.getByText("Cross-domain")).toBeTruthy();
+    expect(screen.getAllByText("Cross-domain").length).toBeGreaterThan(0);
     expect(screen.getByRole("status").textContent).toContain(OFFLINE_FIXTURE_LABEL);
   });
 
@@ -133,7 +133,7 @@ describe("Review queue view", () => {
         })}
       />,
     );
-    expect(await screen.findByText("~ Front matter stays unchanged.")).toBeTruthy();
+    expect(await screen.findByText("Front matter stays unchanged")).toBeTruthy();
   });
 
   it("labels a successor edge Accept and retire the old edge", async () => {
@@ -250,12 +250,12 @@ describe("Review queue view", () => {
     expect((button("Reassign") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("says why Edit and bulk accept are inactive", async () => {
+  it("leaves out Edit and says why bulk accept is inactive", async () => {
+    // covers: AC-059.14
     const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", confidence: 1, path: "inbox/loose-note.md" });
     render(<View caller={caller({ items: [note] })} />);
-    const edit = await screen.findByRole("button", { name: "Edit" });
-    expect((edit as HTMLButtonElement).disabled).toBe(true);
-    expect(document.getElementById(edit.getAttribute("aria-describedby") ?? "")?.textContent).toBe(EDIT_WHY);
+    expect(await screen.findByRole("button", { name: "Reassign" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect((button("Accept all above confidence 0.85 (0)") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(BULK_WHY)).toBeTruthy();
   });
@@ -336,8 +336,8 @@ describe("Review queue view", () => {
       expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", min_confidence: 0.8 });
     });
     expect(await screen.findByText("Low gateway edge")).toBeTruthy();
-    expect(screen.getAllByText("High note stays").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("High model stays").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/High note stays/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/High model stays/).length).toBeGreaterThan(0);
     expect(screen.queryByText("Trusted gateway edge")).toBeNull();
   });
 
@@ -494,12 +494,12 @@ describe("Review queue view", () => {
       />,
     );
     expect(await screen.findByRole("button", { name: "Confirm realization" })).toBeTruthy();
-    expect(screen.getByText("target to baseline")).toBeTruthy();
-    expect(screen.getAllByText(longTitle).some((node) => node.className.includes("review-title"))).toBe(true);
+    expect(screen.getByText("target → baseline")).toBeTruthy();
+    expect(screen.getAllByText(`Mark ${longTitle} as live`).some((node) => node.className.includes("review-title"))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /Gateway edge/ }));
     expect(button("Accept edge")).toBeTruthy();
     fireEvent.click(button("Edge 1"));
-    expect(screen.queryByText(longTitle)).toBeNull();
+    expect(screen.queryByText(`Mark ${longTitle} as live`)).toBeNull();
     expect(screen.getAllByText("Gateway edge").length).toBeGreaterThan(0);
     expect(document.querySelector(".review-split")).toBeTruthy();
   });
@@ -542,7 +542,7 @@ describe("Review queue view", () => {
     expect(ref.className).toContain("cai-ref");
     expect(screen.getByText("Epic merged.").className).toContain("review-evidence-text");
     expect(screen.getByText("Epic merged.").className).not.toContain("cai-ref");
-    const changed = screen.getAllByText(/Front matter stays unchanged/).find((node) => node.className.includes("cai-diff-change"));
-    expect(changed).toBeTruthy();
+    const outcome = screen.getAllByText(/Front matter stays unchanged/).find((node) => node.closest(".rq-outcome-accept"));
+    expect(outcome).toBeTruthy();
   });
 });

@@ -193,7 +193,8 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
       return { ...none, outcome: "ignore", edge_id: same.id, queued: layer === "core" && current < settings.trusted, reason: "An identical edge exists with equal or higher confidence." };
     }
     const confidence = Math.max(current, p.confidence);
-    await store.graph.updateEdge(same.id, { confidence, evidence });
+    // Keep the value before a raise, so the review queue can show the change (FEAT-059).
+    await store.graph.updateEdge(same.id, { confidence, evidence, ...(confidence > current && same.confidence !== null ? { props: { previous_confidence: current } } : {}) });
     return { ...none, outcome: "update", edge_id: same.id, queued: layer === "core" && confidence < settings.trusted, reason: "The edge exists; its evidence and confidence were updated." };
   }
 
