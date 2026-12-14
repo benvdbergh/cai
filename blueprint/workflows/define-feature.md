@@ -41,6 +41,7 @@ Before anyone builds something new, write down what it is, why it matters and ho
 
    Acceptance criteria are observable from outside the code and numbered after the feature (`AC-012.1`, `AC-012.2`). Use the terms from the glossary in 03.
    - Extending an approved feature: add new criteria with the next free numbers; propose changes to existing ones under *Open questions* instead of editing them.
+   - **A feature with a screen** (a new view or a redesign): follow *Designing a view* in 02 before writing criteria. Name the decision the screen serves in *Problem & outcome*, put the facts caid must add in *Scope*, write the change drawing, what each action does and the missing-data fallback as criteria, and record the rest of the data gaps under *Open questions*. Never write a criterion about a field the user does not need.
 5. Add the feature to the capability map in 01 and to *Next* in 07. Don't reorder existing priorities.
 6. Open a pull request titled `FEAT-nnn: <name>` (or give the text in your final message if you can't). Summarise: classification, affected documents, dependencies or conflicts, open questions for the product owner.
 
