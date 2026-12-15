@@ -51,7 +51,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 - AC-010.12: Given a queued edge or a queued successor, when a person accepts it, then its confidence is 1 in both tables, it is no longer queued, and the edge a successor replaces is closed; accepting a closed edge is refused.
 - AC-010.13: Given a graph operation that fails part-way, when it ends, then none of its writes are kept; calls from outside see it whole or not at all.
 
-> **Changed by FEAT-060 (D53).** AC-010.2 (floor drops an edge), AC-010.3 (keep the higher confidence) AC-010.11 (a supersede at the default level runs at notify) and AC-010.12 (accept sets confidence 1) no longer hold: at the default level an agent's supersede is stored as a proposal and the current edge stays (notify runs it, blocked refuses it); weak edges are kept, a different confidence on a current edge is a proposed change, and accept applies the proposal's values. A rejected proposal is deleted. Tests cover the new behaviour under AC-060.n.
+> **Changed by FEAT-060 (D53).** AC-010.2 (floor drops an edge), AC-010.3 (keep the higher confidence) AC-010.11 (a supersede at the default level runs at notify) and AC-010.12 (accept sets confidence 1) no longer hold: at the default level an agent's supersede is stored as a proposal and the current edge stays (notify runs it, blocked refuses it); weak edges are kept, a different confidence on a current edge is a proposed change, and accept applies the proposal's values. A rejected proposal is kept as rejected, and an accepted change keeps the replaced version as superseded. Tests cover the new behaviour under AC-060.n.
 
 ## Decisions
 

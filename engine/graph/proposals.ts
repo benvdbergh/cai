@@ -1,10 +1,11 @@
 // Node proposals (FEAT-060): a suggested change to a core entity is a proposed copy in the graph that
 // holds the full new set of values and names the original (`props.proposes`). Accept writes the values
-// onto the original, which keeps its ID (03 · IDs); reject deletes the copy and leaves no record.
+// onto the original, which keeps its ID (03 · IDs), and keeps the replaced values as a superseded copy;
+// reject keeps the proposal with status `rejected`. Default reads leave both out.
 // Edge proposals live with the edge rules in edges.ts.
 import type { ModelLoadResult } from "../model/load.ts";
 import { computePriority } from "../search/rank.ts";
-import { PROPOSED, type State, type Store, type StoredNode } from "../store/index.ts";
+import { PROPOSED, REJECTED, SUPERSEDED, type State, type Store, type StoredNode } from "../store/index.ts";
 import { EdgeError } from "./edges.ts";
 import { mintId, union } from "./ids.ts";
 
@@ -19,7 +20,9 @@ export interface NodeProposalValues {
 }
 
 /** Props that mark a node as a proposal; they go when it is accepted. */
-const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale", "previous"];
+const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale"];
+/** Props that belong to one version only; a superseded copy does not take them from the original. */
+const VERSION_PROPS = ["accepted_at", "previous_version", "rejected_at", "superseded_by"];
 
 function checkValues(v: NodeProposalValues): void {
   const bad = (m: string) => new EdgeError("bad-request", m);
@@ -27,6 +30,11 @@ function checkValues(v: NodeProposalValues): void {
   if (v.confidence !== undefined && !(typeof v.confidence === "number" && v.confidence >= 0 && v.confidence <= 1)) throw bad("confidence must be from 0 to 1.");
   if (v.state !== undefined && v.state !== "baseline" && v.state !== "target") throw bad('state must be "baseline" or "target".');
   if (v.props !== undefined && (typeof v.props !== "object" || v.props === null || Array.isArray(v.props))) throw bad("props must be an object.");
+}
+
+/** Props without the marks of one version (accept, reject, supersede). */
+function versionless(props: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(props).filter(([k]) => !VERSION_PROPS.includes(k)));
 }
 
 /** Typed properties without the proposal marks. */
@@ -67,6 +75,7 @@ export async function proposeNodeChange(
     const original = await store.graph.getNode(request.id);
     if (!original) throw new EdgeError("not-found", `Node "${request.id}" does not exist.`);
     if (original.status === PROPOSED) throw new EdgeError("not-current", `Node "${request.id}" is itself a proposal; edit it instead.`);
+    if (original.status === REJECTED || original.status === SUPERSEDED) throw new EdgeError("not-current", `Node "${request.id}" is ${original.status}, not current.`);
     if (original.layer !== "core" || original.kind !== "entity") throw new EdgeError("not-core", `Node "${request.id}" is not a core entity.`);
     const type = model.types.find((t) => t.name === original.type);
     if (!type) throw new EdgeError("unknown-type", `Type "${original.type}" is not declared in the model.`);
@@ -76,7 +85,7 @@ export async function proposeNodeChange(
     );
     const base = open ?? original;
     const at = new Date().toISOString();
-    const props = { ...ownProps(base.props), ...v.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
+    const props = { ...versionless(ownProps(base.props)), ...v.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
     const values = {
       title: v.title?.trim() ?? base.title,
       summary: v.summary === undefined ? (base.summary ?? undefined) : (v.summary ?? undefined),
@@ -172,7 +181,9 @@ export async function editNodeProposal(
 
 /**
  * A person accepts a proposed node (FEAT-060). A change (`props.proposes`) is written onto the original,
- * which keeps its ID, aliases and history; the copy is deleted. A new node becomes active.
+ * which keeps its ID, aliases, edges and history. The values it replaces are kept as a superseded copy
+ * (status `superseded`, `props.superseded_by` the original) that `props.previous_version` names; the
+ * proposal, now merged into the original, is deleted. A new node becomes active.
  */
 export async function acceptNode(store: Store, model: ModelLoadResult, id: string, at = new Date().toISOString()): Promise<{ node_id: string }> {
   return store.graph.atomic(async () => {
@@ -185,6 +196,13 @@ export async function acceptNode(store: Store, model: ModelLoadResult, id: strin
     }
     const original = await store.graph.getNode(originalId);
     if (!original) throw new EdgeError("not-found", `Node "${originalId}", which the proposal changes, no longer exists.`);
+    // Keep the version the proposal replaces, so the accept can be undone (00 · principle 9).
+    const type = model.types.find((t) => t.name === original.type);
+    const previousId = mintId(type?.prefix ?? original.id.split("-")[0]!);
+    const { declared, marks } = split(model, original.type, { ...versionless(original.props), superseded_by: original.id });
+    const old = inputOf(original);
+    await store.graph.writeNode({ ...old, id: previousId, aliases: [], status: SUPERSEDED, last_modified: at, props: declared });
+    await store.graph.updateNode(previousId, { props: marks });
     await rewrite(
       store,
       model,
@@ -201,8 +219,7 @@ export async function acceptNode(store: Store, model: ModelLoadResult, id: strin
         ...original.props,
         ...ownProps(node.props),
         accepted_at: at,
-        // Keep the values the proposal replaced, so the accept can be undone (00 · principle 9).
-        previous: { title: original.title, summary: original.summary, state: original.state, confidence: original.confidence, props: ownProps(original.props) },
+        previous_version: previousId,
       },
     );
     await store.graph.deleteNode(node.id);
@@ -210,10 +227,13 @@ export async function acceptNode(store: Store, model: ModelLoadResult, id: strin
   });
 }
 
-/** A person rejects a proposed node: it is deleted and leaves no record (FEAT-060). */
-export async function rejectNode(store: Store, id: string): Promise<void> {
+/**
+ * A person rejects a proposed node: it is kept with status `rejected` and the moment in
+ * `props.rejected_at` (FEAT-060). Default reads leave it out.
+ */
+export async function rejectNode(store: Store, id: string, at = new Date().toISOString()): Promise<void> {
   await store.graph.atomic(async () => {
     await proposedNode(store, id);
-    await store.graph.deleteNode(id);
+    await store.graph.updateNode(id, { status: REJECTED, props: { rejected_at: at } });
   });
 }

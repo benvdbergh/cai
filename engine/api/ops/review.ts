@@ -93,7 +93,7 @@ export const reviewOperations: Operation[] = [
     tool: {
       name: "resolve_review_item",
       description:
-        "Decide one review item. confirm of an edge or node proposal applies its proposed values, confidence included. reject of a proposal deletes it. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
+        "Decide one review item. confirm of an edge or node proposal applies its proposed values, confidence included. reject of a proposal keeps it as rejected, out of the queue and default reads. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
       readOnly: false,
     },
     actionClass: "review.decide",

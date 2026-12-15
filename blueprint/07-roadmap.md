@@ -174,7 +174,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
-- **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and confidence means strength (D53).
+- **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and keeps the replaced version as superseded, reject keeps the proposal as rejected, and confidence means strength (D53).
 - **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
 - **Dec 14, 2026.** 02 describes the user at the screen and gains principles and a *Designing a view* checklist (show the change, say what actions do, audit the data, drop what the user does not need, name data gaps), taken from the Review queue redesign; 00 sharpens the user.
 - **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
@@ -217,7 +217,7 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D15 | The CLI is an operational set only; agents use MCP |
 | D16 | Hub notes are exempt from entity-link checks; member lists are generated |
 | D17 | Review decisions are stored in the graph |
-| D18 | Front matter is authoritative for the links it declares; rejections are not revived (a rejected proposal is deleted since D53) |
+| D18 | Front matter is authoritative for the links it declares; rejections are not revived (a rejected proposal stays rejected under D53) |
 | D19 | Validation is enforced per folder |
 | D20 | Default search returns core baseline and flags low confidence |
 | D21 | Impact direction per vocabulary term is fixed; relations may be `inverse` |
@@ -251,4 +251,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
-| D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused. In effect since FEAT-060 was approved on Dec 15, 2026 |
+| D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |

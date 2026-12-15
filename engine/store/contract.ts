@@ -310,6 +310,11 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       expect(await ids({ kind: "entity", layer: "core", excludeStatus: ["archived", "proposed"] })).toEqual(["TM-1"]);
       expect(await ids({ kind: "note", unlinked: true })).toEqual(["NOTE-2"]);
       expect(await ids({ propsContainsAny: ["s-41", "s-42"] })).toEqual(["MEM-1"]);
+      // Rejected and superseded nodes are kept but left out of default reads (FEAT-060).
+      await store.graph.updateNode("TM-2", { status: "rejected" });
+      await store.graph.updateNode("TM-3", { status: "superseded" });
+      expect(await ids({ kind: "entity", layer: "core" })).toEqual(["TM-1"]);
+      expect(await ids({ kind: "entity", layer: "core", proposals: "include" })).toEqual(["TM-1", "TM-2", "TM-3"]);
       // A rejected or closed link does not count.
       await store.graph.updateEdge("EDG-1", { status: "rejected" });
       expect(await ids({ kind: "note", unlinked: true })).toEqual(["NOTE-1", "NOTE-2"]);
@@ -333,6 +338,12 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       expect(await ids({ excludeStatus: ["proposed"], proposals: "include" })).toEqual(["EDG-1", "EDG-2"]);
       expect(await ids({ belowConfidence: 0.5, proposals: "include" })).toEqual(["EDG-0", "EDG-2"]);
       expect(await ids({ minConfidence: 0.5 })).toEqual(["EDG-1"]);
+      // Rejected and superseded edges are kept but left out of default reads too.
+      await store.graph.updateEdge("EDG-0", { status: "rejected" });
+      await store.graph.updateEdge("EDG-2", { status: "superseded" });
+      expect(await ids({})).toEqual(["EDG-1"]);
+      expect(await ids({ proposals: "only" })).toEqual([]);
+      expect(await ids({ proposals: "include" })).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
     });
 
     it("deleteEdge and deleteNode remove a proposal from both rows (FEAT-060)", async () => {

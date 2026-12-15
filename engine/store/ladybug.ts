@@ -42,6 +42,7 @@ import {
   type NoteRow,
   type ReadOptions,
   type PriorityInput,
+  NOT_IN_EFFECT,
   PROPOSED,
   type ProposalFilter,
   type Store,
@@ -186,7 +187,7 @@ function paramValue(col: Column, v: unknown): unknown {
  * removing every target element leaves the baseline, labels included, unchanged (03 · Baseline and target).
  */
 const HIERARCHY_EDGE =
-  "e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed']) AND (e.state IS NULL OR e.state = 'baseline')";
+  "e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed', 'superseded']) AND (e.state IS NULL OR e.state = 'baseline')";
 
 /** CaiSchema key of the label inputs the stored `type_label` values were computed from. */
 const LABELS_KEY = "labels";
@@ -982,7 +983,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     if (nodeProposals) where.push(nodeProposals);
     if (filter.unlinked) {
       where.push(
-        "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed']) }",
+        "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed', 'superseded']) }",
       );
     }
     if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
@@ -1588,8 +1589,9 @@ export async function closeAll(conn?: InstanceType<typeof lbug.Connection>, db?:
   await db?.close().catch(() => undefined);
 }
 
-/** The WHERE clause of a proposals filter on `alias` (FEAT-060): proposals are left out by default. */
+/** The WHERE clause of a proposals filter on `alias` (FEAT-060): items not in effect are left out by default. */
 function proposalClause(alias: string, filter: ProposalFilter = "exclude"): string | undefined {
   if (filter === "include") return undefined;
-  return filter === "only" ? `${alias}.status = '${PROPOSED}'` : `(${alias}.status IS NULL OR ${alias}.status <> '${PROPOSED}')`;
+  if (filter === "only") return `${alias}.status = '${PROPOSED}'`;
+  return `(${alias}.status IS NULL OR NOT ${alias}.status IN [${NOT_IN_EFFECT.map((s) => `'${s}'`).join(", ")}])`;
 }

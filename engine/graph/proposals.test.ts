@@ -84,15 +84,20 @@ describe("proposals (FEAT-060)", () => {
     expect(await acceptNode(g.store, g.model, p.node_id)).toEqual({ node_id });
     expect(await g.store.graph.getNode(node_id)).toMatchObject({ title: "CRM Cloud", summary: "Customer system", confidence: 0.8, status: "active", evidence: ["vault/m.md"], props: { vendor: "Globex" } });
     expect((await g.store.graph.getTypedNode(node_id))!.props.vendor).toBe("Globex");
-    expect((await g.store.graph.getNode(node_id))!.props.previous).toMatchObject({ title: "CRM", confidence: 0.9, props: { vendor: "Acme" } });
     expect(await g.store.graph.getNode(p.node_id)).toBeUndefined();
+    // AC-060.16: the replaced values are kept as a superseded version, out of default reads.
+    const previousId = (await g.store.graph.getNode(node_id))!.props.previous_version as string;
+    expect(await g.store.graph.getNode(previousId)).toMatchObject({ title: "CRM", confidence: 0.9, status: "superseded", props: { superseded_by: node_id } });
+    expect((await g.store.graph.getTypedNode(previousId))!.props.vendor).toBe("Acme");
+    expect((await g.store.graph.findNodes({ type: "App" })).map((n) => n.id)).toEqual([node_id]);
   });
 
-  it("AC-060.7: rejecting a node proposal deletes it and leaves the original unchanged", async () => {
+  it("AC-060.7: a rejected node proposal is kept as rejected, out of default reads, and leaves the original unchanged", async () => {
     const { node_id } = await createEntity(g.store, g.model, S, { type: "App", title: "CRM" });
     const p = await proposeNodeChange(g.store, g.model, { id: node_id, values: { title: "Other" }, created_by: "agent" });
     await rejectNode(g.store, p.node_id);
-    expect(await g.store.graph.getNode(p.node_id)).toBeUndefined();
+    expect(await g.store.graph.getNode(p.node_id)).toMatchObject({ status: "rejected", title: "Other", props: { proposes: node_id } });
+    expect((await g.store.graph.findNodes({ type: "App" })).map((n) => n.id)).toEqual([node_id]);
     expect((await g.store.graph.getNode(node_id))!.title).toBe("CRM");
   });
 

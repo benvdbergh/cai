@@ -122,17 +122,17 @@ describe("review queue (FEAT-027)", () => {
     });
   });
 
-  it("reject of an edge deletes the proposal and leaves no record", async () => {
-    // covers: AC-027.5, AC-060.7
+  it("reject of an edge keeps it as rejected, leaves the queue, and is not proposed again", async () => {
+    // covers: AC-027.5, AC-060.7, AC-060.15
     await withGraph(async (g) => {
       await entities(g.store, ["PR-1", "AP-1"]);
       const edge = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.5 });
       await decideReviewItem(g.store, g.model, S, { id: `edge:${edge.edge_id}`, decision: "reject" });
       expect(await listReviewItems(g.store, S)).toEqual([]);
-      expect(await g.store.graph.getEdge(edge.edge_id!)).toBeUndefined();
-      // Nothing is kept, so the same proposal can come back (FEAT-060 open question: repeat proposals).
+      expect(await g.store.graph.getEdge(edge.edge_id!)).toMatchObject({ status: "rejected" });
       const again = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.6 });
-      expect(again).toMatchObject({ outcome: "add", queued: true });
+      expect(again).toMatchObject({ outcome: "ignore", edge_id: edge.edge_id });
+      expect(await listReviewItems(g.store, S)).toEqual([]);
     });
   });
 

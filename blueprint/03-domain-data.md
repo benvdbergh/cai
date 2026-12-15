@@ -123,11 +123,11 @@ The engine contains no company type: every typed table is generated from `model/
 
 Every node shares the common columns (identity, kind, layer, type and label, derived domain, state, title, summary, aliases, confidence, status, evidence, writer, timestamps and ranking values); every edge shares its own (endpoints, type, layer, state, confidence, validity, evidence, writer). The exact lists are in `engine/store/`. The meaning that matters:
 
-- `status` is draft, active, deprecated or archived, or `proposed` for a proposal (D53).
+- `status` is draft, active, deprecated or archived; `proposed` for a proposal, `rejected` for a rejected one, and `superseded` for the version an accepted change replaced (D53).
 - `evidence` names vault file paths, source locators or session IDs, never Git (D32).
 - `last_modified` changes with content and drives staleness (D10); `last_seen` and `use_count` change with use; `priority` is derived.
 - An edge is current while `valid_to` is empty. `valid_from`/`valid_to` say when a fact held in the world; `recorded_at` says when the graph learned it. Both are engine-managed.
-- An edge's status is `proposed` while it waits for a person, otherwise empty (`rejected` remains only on edges rejected before proposals existed). Confidence says how strong and established the relation is, not whether a person has seen it.
+- An edge's status is `proposed` while it waits for a person, `rejected` once a person rejects it, `superseded` for the version an accepted change replaced, otherwise empty. Default reads leave out proposed, rejected and superseded nodes and edges. Confidence says how strong and established the relation is, not whether a person has seen it.
 - A proposal that changes a current item names it (`proposes`). Proposals are left out of every read unless it asks for them.
 
 ## IDs
@@ -149,7 +149,7 @@ Front matter describes the note and declares its links. It is an input to the gr
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
 - Links made in the graph are written back to the note as `entity_id`.
-- A rejected proposal is deleted and keeps no record (D53). An edge rejected before proposals existed stays rejected; automation never revives it, but a person re-adding the link does.
+- A rejected proposal stays rejected (D53), like an edge rejected before proposals existed: automation never proposes it again, but a person re-adding the link revives it.
 - Legacy keys are read once on first ingest and then removed.
 
 ## Confidence

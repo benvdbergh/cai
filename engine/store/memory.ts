@@ -30,6 +30,7 @@ import {
   type MigrationReport,
   type NoteRow,
   type PriorityInput,
+  NOT_IN_EFFECT,
   PROPOSED,
   type ProposalFilter,
   type ReadOptions,
@@ -260,7 +261,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   private hierarchyEdges(relation: string): EdgeRecord[] {
     return [...this.data.edges.values()].filter(
       ({ edge: e }) =>
-        e.type === relation && e.layer === "core" && e.valid_to === null && e.status !== "rejected" && e.status !== PROPOSED && (e.state === null || e.state === "baseline"),
+        e.type === relation && e.layer === "core" && e.valid_to === null && (e.status === null || !NOT_IN_EFFECT.includes(e.status)) && (e.state === null || e.state === "baseline"),
     );
   }
 
@@ -504,7 +505,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   /** True when the node has a current, non-rejected outgoing core DESCRIBES edge. */
   private isLinked(id: string): boolean {
     for (const { edge: e } of this.data.edges.values()) {
-      if (e.from === id && e.type === "DESCRIBES" && e.layer === "core" && e.valid_to === null && e.status !== "rejected" && e.status !== PROPOSED && this.data.nodes.has(e.to)) return true;
+      if (e.from === id && e.type === "DESCRIBES" && e.layer === "core" && e.valid_to === null && (e.status === null || !NOT_IN_EFFECT.includes(e.status)) && this.data.nodes.has(e.to)) return true;
     }
     return false;
   }
@@ -895,8 +896,8 @@ export function openMemoryStore(model: ModelLoadResult, options: MemoryStoreOpti
   }
 }
 
-/** True when an item with `status` passes a proposals filter (FEAT-060): proposals are left out by default. */
+/** True when an item with `status` passes a proposals filter (FEAT-060): items not in effect are left out by default. */
 function proposalMatches(status: string | null, filter: ProposalFilter = "exclude"): boolean {
   if (filter === "include") return true;
-  return filter === "only" ? status === PROPOSED : status !== PROPOSED;
+  return filter === "only" ? status === PROPOSED : status === null || !NOT_IN_EFFECT.includes(status);
 }

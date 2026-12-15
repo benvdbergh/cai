@@ -3,7 +3,8 @@
 import type { QueryTemplate } from "./catalog.ts";
 
 // Proposed edges and nodes (FEAT-060) wait for a person: no named query returns them.
-const NOT_PROPOSED = (alias: string) => `(${alias}.status IS NULL OR ${alias}.status <> 'proposed')`;
+// Proposed, rejected and superseded items are not in effect (FEAT-060).
+const NOT_PROPOSED = (alias: string) => `(${alias}.status IS NULL OR NOT ${alias}.status IN ['proposed', 'rejected', 'superseded'])`;
 const NEIGHBOUR_FILTER = `WHERE ${NOT_PROPOSED("e")} AND ${NOT_PROPOSED("b")} AND ($include_working OR (e.layer = 'core' AND b.layer = 'core'))`;
 const NEIGHBOUR_COLUMNS = "b.id AS id, b.title AS title, b.kind AS kind, b.type AS type, b.domain AS domain, b.layer AS layer, e.type AS relation";
 

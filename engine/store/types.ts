@@ -147,6 +147,16 @@ export interface EdgePatch {
 
 /** The status of a proposed node or edge: a suggestion that waits for a person (FEAT-060). */
 export const PROPOSED = "proposed";
+/** The status of a proposal a person rejected; kept as a record (FEAT-060). Also a rejected edge from before FEAT-060. */
+export const REJECTED = "rejected";
+/** The status of a kept previous version of a node or edge that an accepted change replaced (FEAT-060). */
+export const SUPERSEDED = "superseded";
+/** Statuses of items that are not in effect: default reads leave them out (FEAT-060). */
+export const NOT_IN_EFFECT: readonly string[] = [PROPOSED, REJECTED, SUPERSEDED];
+/**
+ * Which items that are not in effect a read returns (FEAT-060). `exclude` (the default) leaves out
+ * proposed, rejected and superseded items; `include` returns them all; `only` returns open proposals only.
+ */
 export type ProposalFilter = "exclude" | "include" | "only";
 
 export interface EdgeFilter {
@@ -161,7 +171,7 @@ export interface EdgeFilter {
   excludeStatus?: string[];
   /** Only edges with null confidence or confidence strictly below this value. */
   belowConfidence?: number;
-  /** Proposed edges (status `proposed`, FEAT-060): left out by default, kept with `include`, the only ones with `only`. */
+  /** Proposed, rejected and superseded edges (FEAT-060): left out by default, kept with `include`; `only` returns open proposals. */
   proposals?: ProposalFilter;
   /** Only edges with numeric confidence at or above this value. */
   minConfidence?: number;
@@ -213,7 +223,7 @@ export interface NodeFilter {
   name?: string;
   /** Leave out nodes with these statuses. */
   excludeStatus?: string[];
-  /** Proposed nodes (status `proposed`, FEAT-060): left out by default, kept with `include`, the only ones with `only`. */
+  /** Proposed, rejected and superseded nodes (FEAT-060): left out by default, kept with `include`; `only` returns open proposals. */
   proposals?: ProposalFilter;
   /** True: only nodes with no current non-rejected outgoing DESCRIBES edge in core. */
   unlinked?: boolean;
