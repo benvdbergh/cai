@@ -103,7 +103,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
-  - [ ] Edit a proposal before accepting it (FEAT-061, spec proposed; needs FEAT-060)
+  - [ ] Edit a proposal before accepting it (FEAT-061, spec approved; needs FEAT-060)
   - [x] Item panel draws each change as a small graph (FEAT-059)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views

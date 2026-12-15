@@ -1,7 +1,7 @@
 ---
 id: FEAT-061
 title: Edit a proposal before accepting it
-status: proposed
+status: approved
 owner: Ben (product owner)
 last_reviewed: 2026-12-15
 docs: [02, 05, 07]
