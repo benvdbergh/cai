@@ -303,20 +303,20 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       };
       chips.unshift("cardinality one");
       onAccept = [`The new edge becomes current at confidence ${conf}`, "The old edge closes, the engine stamps valid_to", "Front matter stays unchanged"];
-      onReject = ["The proposal is deleted", "Old edge stays current"];
+      onReject = ["Kept as rejected; it won't be suggested again", "Old edge stays current"];
       acceptHead = "Accept";
     } else if (item.previous_confidence !== null && item.previous_confidence !== undefined) {
       kindLabel = "Edge confidence";
       title = from && to ? `Confirm ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Confirm ${relation}`);
       graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "ctx", note: `${fix2(item.previous_confidence)} → ${conf}`, noteTone: "chg" }, b: graphNode(item, to, "ctx") };
-      onAccept = [`The edge's confidence becomes ${conf}`, "Front matter stays unchanged"];
-      onReject = ["The proposal is deleted", "The edge stays as it is"];
+      onAccept = [`The edge's confidence becomes ${conf}`, "The old values are kept as a previous version", "Front matter stays unchanged"];
+      onReject = ["Kept as rejected; it won't be suggested again", "The edge stays as it is"];
     } else {
       kindLabel = "New edge";
       title = from && to ? `Add ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Add ${relation}`);
       graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "add", note: "new", noteTone: "add" }, b: graphNode(item, to, "ctx") };
       onAccept = [`The write goes to the graph at confidence ${conf}`, "Front matter stays unchanged"];
-      onReject = ["The proposal is deleted"];
+      onReject = ["Kept as rejected; it won't be suggested again"];
     }
   } else if (item.kind === "node") {
     const orig = rec(item.original);
@@ -330,14 +330,14 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       title = was === name ? `Change ${name}` : `Rename ${was} to ${name}`;
       graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: text(orig.id) ?? "", tone: "chg", badge: "changed" }] };
       const changes = nodeChanges(orig, p);
-      onAccept = [...(changes.length > 0 ? changes : ["No values change"]), "The node keeps its ID"];
-      onReject = ["The proposal is deleted", "The node stays as it is"];
+      onAccept = [...(changes.length > 0 ? changes : ["No values change"]), "The node keeps its ID", "The old values are kept as a previous version"];
+      onReject = ["Kept as rejected; it won't be suggested again", "The node stays as it is"];
     } else {
       kindLabel = "New node";
       title = `Add ${type} ${name}`;
       graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: item.target_id, tone: "add", badge: "new" }] };
       onAccept = [`The node is written to the graph at confidence ${conf}`];
-      onReject = ["The proposal is deleted"];
+      onReject = ["Kept as rejected; it won't be suggested again"];
     }
     if (text(p.state) === "target") chips.push("target");
   } else if (item.kind === "promotion") {
