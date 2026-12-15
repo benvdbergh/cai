@@ -26,7 +26,7 @@ Outcome: in the item panel the person edits a proposal, then accepts it. They ca
 - Edges: a relation choice that offers only the catalog relations allowed between the two ends' types, and notes which relations work in the other direction; a swap-direction control; a node picker with search for each end; baseline or target; confidence as an absolute value from 0 to 1.
 - Nodes: title, summary, state, confidence and the typed properties of its type.
 - The change graph and the accept and reject descriptions follow the edited values before anything is saved.
-- Saving the edit stores it on the proposal (FEAT-060 edit operation). Accept then applies the proposal's values, with no fixed confidence.
+- Saving the edit stores it on the proposal (FEAT-060 edit operation). Accept applies the proposal's values, including its confidence, once FEAT-060 replaces "accept sets confidence to 1" (D49, AC-010.12, AC-027.4). This feature is built after FEAT-060.
 - A refusal from the catalog check is shown on the field it concerns, and the proposal stays as it was.
 
 **Out:**
