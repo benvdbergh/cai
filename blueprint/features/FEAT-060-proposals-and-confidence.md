@@ -58,6 +58,7 @@ Outcome: confidence means strength only. Every suggestion, for a new item or a c
 ## Blueprint changes on approval
 
 - 00 principle 6 "Confidence over gates": confidence says how established an item is; weak items are kept and filtered, not refused.
+- 00 principles 7 ("Core items are retired, not deleted") and 9 ("undone after"): a proposal is not yet a core item, so rejecting one deletes it and cannot be undone. Both principles keep holding for current items.
 - 03 § Confidence, § Columns (an edge's status and how confirmed it is) and § Front matter (a rejected proposal blocks automated revival).
 - 01: default visibility, the review queue, agent guidance ("set confidence honestly (never inflate it to skip review)") and the autonomy table.
 - 07: D53 replaces D49. D18's rule that a rejected proposal stays rejected no longer holds for automated proposals.
