@@ -12,7 +12,7 @@ What the product does and the business rules behind it. Each section serves one 
 
 ## Understand: search and grounded answers
 
-**Default visibility.** Default search returns core, baseline nodes across all domains (D20). Low-confidence nodes are returned but flagged; low-confidence edges, working items and target elements are left out unless the caller asks for them. Callers can filter by domain, kind, layer, type, folder, confidence and a point in time.
+**Default visibility.** Default search returns core, baseline nodes across all domains (D20). Proposals are never returned (D53). Low-confidence nodes are returned but flagged; low-confidence edges, working items and target elements are left out unless the caller asks for them. Confidence says how strong and established an item is, so a low-confidence item is kept and filtered like any other property. Callers can filter by domain, kind, layer, type, folder, confidence and a point in time.
 
 **Ranking.** Results are ordered by relevance, layer and priority. Priority rises with use and falls with age; core items keep a floor so stable architecture does not decay, while unused working items fade without disappearing.
 
@@ -89,7 +89,7 @@ One workflow serves two situations: fitting a large existing pile into a new wor
 
 ## Review queue
 
-The review queue is a query over the graph, not a separate store. It holds edges waiting for a decision, unlinked and unclassified notes, ambiguous classifications, promotion and merge proposals, model proposals and realization candidates (evidence that a target element now exists). Decisions are confirm, reject, merge or reassign, written to the graph, with bulk accept above a chosen confidence. A rejected proposal is never revived by automated classification.
+The review queue is a query over the graph, not a separate store. It holds proposed nodes and edges (D53): a suggested new item, or a proposed copy of a current item with the full new set of values. A person can edit a proposal before accepting it. Accepting applies its values, whatever its confidence. A change to a node, or to an edge whose relation and ends stay the same, is written onto the original, which keeps its ID; a new relation or end closes the original edge. Rejecting deletes the proposal and keeps no record. The queue also holds unlinked and unclassified notes, ambiguous classifications, promotion and merge proposals, model proposals and realization candidates (evidence that a target element now exists). Decisions are confirm, reject, merge or reassign, written to the graph, with bulk accept above a chosen confidence. A rejected classification, promotion or merge is never revived by automated classification.
 
 ## Keep quality visible: health checks
 
@@ -140,7 +140,7 @@ Each domain has one top-down skill, assembled by `cai sync-agents` from three pa
 
 ### Cross-reference procedure
 
-When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by node ID; set confidence honestly (never inflate it to skip review); store one edge per fact in the catalog's direction. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
+When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by entity ID (a note links to its entity through front matter); set confidence to how strong and established the relation is, from a passing mention in a note to an organization-wide practice; to change an existing item, propose the full new values with evidence; store one edge per fact in the catalog's direction. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
 
 ### Autonomy levels
 
@@ -156,11 +156,11 @@ This table is the single authority on what happens automatically (D4). Every act
 | Action class | Default |
 | --- | --- |
 | Edit notes; create, rename or move nodes and notes (up to the bulk limit) | auto |
-| Write to the core through MCP | auto; low-confidence items wait in the review queue |
+| Write to the core through MCP | propose: the write is stored as a proposal in the review queue |
 | Write working items; classify and queue proposals | auto |
 | Apply ingest items without a person deciding | propose |
 | Decide queued edges; retire a node; edit a viewpoint | notify |
-| Supersede a core edge | notify when confident, propose otherwise |
+| Supersede a core edge | propose |
 | Promote a working item; realize a target element; model changes; hard delete; bulk changes above the limit | propose |
 | Merge a working node into a core node | propose, never auto |
 | External writes of any kind | blocked in v1 |

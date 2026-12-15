@@ -1344,7 +1344,7 @@ export interface CaidOperations {
 export type OperationId = keyof CaidOperations;
 
 export interface OperationRoute {
-  method: "GET" | "POST" | "PUT" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   query: readonly string[];
   body: boolean;

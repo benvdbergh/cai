@@ -1,7 +1,7 @@
 ---
 id: FEAT-060
 title: Proposals as proposed copies; confidence as strength
-status: proposed
+status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-15
 docs: [00, 01, 03, 05, 07]
@@ -55,7 +55,7 @@ Outcome: confidence means strength only. Every suggestion, for a new item or a c
 - AC-060.13: Given an agent's edge write and `core.write` set to `auto`, when the edge is written at any confidence, then it is current; set to `propose`, then it is a proposal.
 - AC-060.14: Given an agent on MCP, when it proposes a new confidence for an existing edge with evidence, then the review queue lists the change.
 
-## Blueprint changes on approval
+## Blueprint changes (made with the build)
 
 - 00 principle 6 "Confidence over gates": confidence says how established an item is; weak items are kept and filtered, not refused.
 - 00 principles 7 ("Core items are retired, not deleted") and 9 ("undone after"): a proposal is not yet a core item, so rejecting one deletes it and cannot be undone. Both principles keep holding for current items.
@@ -63,6 +63,14 @@ Outcome: confidence means strength only. Every suggestion, for a new item or a c
 - 01: default visibility, the review queue, agent guidance ("set confidence honestly (never inflate it to skip review)") and the autonomy table.
 - 07: D53 replaces D49. D18's rule that a rejected proposal stays rejected no longer holds for automated proposals.
 - FEAT-010 (AC-010.2, .3, .5, .12), FEAT-027 (AC-027.1, .4, .8) and FEAT-059 (AC-059.2, .6, .7) describe the old rules; their criteria are revised when this is built.
+
+## Notes from the build
+
+- Proposed edges and nodes carry status `proposed`; a change names its original in `proposes`. Default reads leave them out.
+- Automated pipelines (ingest, extraction routing, promotion) that write a core edge below `confidence.trusted`, or below a current edge's confidence, store a proposal. Their confidence is the classifier's certainty, so the threshold still decides there.
+- `core.write` and `edge.supersede` default to `propose` for agents, so an agent's core write waits in the queue unless the workspace sets another level.
+- On its first start after the upgrade, caid marks each current edge that waited in the old review queue (below `confidence.trusted`, never accepted) as a proposal, once.
+- MCP: `propose_change` proposes new values for a current node or edge; `edit_proposal` edits a proposal (FEAT-061 uses it).
 
 ## Open questions
 

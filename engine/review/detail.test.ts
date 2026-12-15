@@ -38,14 +38,21 @@ describe("review item detail (FEAT-059)", () => {
     });
   });
 
-  it("keeps the confidence before an automated raise", async () => {
+  it("AC-060.11: a proposed change shows the original's values beside the proposed ones", async () => {
     // covers: AC-059.2
     await withGraph(async (g) => {
       await entities(g.store, ["PR-1", "AP-1"]);
-      await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.45, evidence: ["a.md"] });
+      const current = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.9, evidence: ["a.md"], by_person: true });
       await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.58, evidence: ["b.md"] });
       const [item] = await listReviewItems(g.store, S);
-      expect(item).toMatchObject({ confidence: 0.58, previous_confidence: 0.45 });
+      expect(item).toMatchObject({
+        kind: "edge",
+        confidence: 0.58,
+        previous_confidence: 0.9,
+        proposal: { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.58, proposes: current.edge_id },
+        original: { id: current.edge_id, type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.9, evidence: ["a.md"] },
+        replaces: null,
+      });
     });
   });
 

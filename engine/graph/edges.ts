@@ -568,7 +568,7 @@ export async function wouldSupersede(store: Store, model: ModelLoadResult, p: Ed
 export async function convertLegacyQueue(store: Store, trusted: number): Promise<string[]> {
   return store.graph.atomic(async () => {
     const legacy = (await store.graph.findEdges({ layer: "core", current: true, belowConfidence: trusted })).filter(
-      (e) => e.status === null && typeof e.props.accepted_at !== "string",
+      (e) => e.status === null && e.confidence !== null && typeof e.props.accepted_at !== "string",
     );
     for (const e of legacy) await store.graph.updateEdge(e.id, { status: PROPOSED });
     return legacy.map((e) => e.id);

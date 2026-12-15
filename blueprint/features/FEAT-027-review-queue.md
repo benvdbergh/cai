@@ -33,6 +33,8 @@ source: Phase 2 task "Review queue" (07)
 - AC-027.9: Given `review.decide` at propose, when an agent confirms an edge, then the answer is queued and the edge stays. When a user confirms it, the edge leaves the queue. Given `review.decide` blocked for a domain, an agent confirm there is refused.
 - AC-027.10: Given a target node without a realization candidate, when the queue is listed, then the target node is absent. Reassign of an edge is refused. Ignore is refused. Reassign of an ambiguous note writes the domain.
 
+> **Changed by FEAT-060 (D53).** The queue lists proposals (status `proposed`), not edges below `confidence.trusted` (AC-027.1). Confirm applies the proposed confidence instead of 1 (AC-027.4), and reject deletes the proposal (AC-027.5). A new `node` kind lists proposed nodes.
+
 ## Open questions
 
 - **Reassign.** 01 names reassign. The call writes the chosen domain on the note. It does not link the note.
