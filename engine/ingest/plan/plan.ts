@@ -9,7 +9,7 @@ import type { Store } from "../../store/index.ts";
 import { typeForId } from "../ingest.ts";
 import { stringList } from "../parse.ts";
 import { defaultClassify } from "./default-classify.ts";
-import { domainRootOnDisk, relativeInside, trimFolder, vaultPrefix } from "../../paths.ts";
+import { domainRootOnDisk, isUnder, relativeInside, trimFolder, vaultPrefix } from "../../paths.ts";
 import { scanVault, type ScanOptions } from "./scan.ts";
 import {
   LEGACY_KEYS,
@@ -144,10 +144,17 @@ function chooseType(model: ModelLoadResult, domainId: string, path: string, clas
 }
 
 function placementFor(domain: Domain | undefined, type: EntityType | null, note: ScanNote, confidence: number, vault: VaultConfig): Scored<string> {
-  if (!domain || !type?.placement) return { value: note.path, confidence, method: "path", evidence: [note.path] };
+  if (!domain) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   const root = domainRootOnDisk(domain.root, vault.root, vault.workspace);
-  const place = trimFolder(type.placement);
   const name = note.path.split("/").pop() ?? note.path;
+  if (!type?.placement) {
+    // A type without a placement hint files a note from outside its domain root at that root (01 · Where extracted content goes).
+    if (isUnder(root, join(vault.root, ...note.path.split("/")))) return { value: note.path, confidence, method: "path", evidence: [note.path] };
+    const atRoot = relativeInside(vault.root, join(root, name));
+    if (atRoot === undefined) return { value: note.path, confidence, method: "path", evidence: [note.path] };
+    return { value: atRoot, confidence, method: "domain-root", evidence: [`root:${domain.root}`] };
+  }
+  const place = trimFolder(type.placement);
   const target = join(root, ...place.split("/").filter((part) => part !== ""), name);
   const rel = relativeInside(vault.root, target);
   if (rel === undefined) return { value: note.path, confidence, method: "path", evidence: [note.path] };

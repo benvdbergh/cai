@@ -146,6 +146,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
       /** When true, or when omitted, write nothing. False runs the ingest.apply gate. */
       dry_run?: boolean;
     };
@@ -384,6 +386,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
     };
     response: {
       plan: {
@@ -511,6 +515,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
     };
     response: {
       scan: {

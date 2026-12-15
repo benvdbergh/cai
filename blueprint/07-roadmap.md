@@ -89,6 +89,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
 - [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
+- [x] Apply files a linked note outside its domain root at that root, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13, AC-023.14)
 - [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
 - [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
