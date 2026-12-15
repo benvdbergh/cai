@@ -240,6 +240,26 @@ function modelGraph(item: ReviewItem): { graph: ChangeGraph; title: string } {
 }
 
 /** Build the panel for one queue item. */
+function shown(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "none";
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : fix2(v);
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+/** One line per value a node proposal changes, such as `title: Old → New` (FEAT-060, FEAT-061). */
+export function nodeChanges(orig: Record<string, unknown>, proposed: Record<string, unknown>): string[] {
+  const lines: string[] = [];
+  for (const key of ["title", "summary", "state", "confidence"]) {
+    if (key in proposed && shown(orig[key]) !== shown(proposed[key])) lines.push(`${key}: ${shown(orig[key])} → ${shown(proposed[key])}`);
+  }
+  const before = rec(orig.props) ?? {};
+  const after = rec(proposed.props) ?? {};
+  for (const key of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+    if (shown(before[key]) !== shown(after[key])) lines.push(`${key}: ${shown(before[key])} → ${shown(after[key])}`);
+  }
+  return lines;
+}
+
 export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
   const p = item.proposal ?? {};
   const meta = metaLine(item, ctx.now);
@@ -263,7 +283,8 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     const fromRef = nodeOf(item, from);
     const toRef = nodeOf(item, to);
     const conf = item.confidence !== null ? fix2(item.confidence) : "none";
-    after = 1;
+    // FEAT-060: accept applies the proposal's own confidence.
+    after = item.confidence;
     chips = fromRef?.domain && toRef?.domain ? [`${fromRef.domain} → ${toRef.domain}`] : [];
     if (item.cross_domain) chips.push("cross-domain");
     if (text(p.vocabulary)) chips.push(text(p.vocabulary)!);
@@ -281,22 +302,44 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
         ],
       };
       chips.unshift("cardinality one");
-      onAccept = [`The write goes to the graph: new edge confidence ${conf} → 1.00`, "The old edge closes, the engine stamps valid_to", "Front matter stays unchanged"];
-      onReject = ["New edge marked rejected", "Old edge stays current"];
+      onAccept = [`The new edge becomes current at confidence ${conf}`, "The old edge closes, the engine stamps valid_to", "Front matter stays unchanged"];
+      onReject = ["Kept as rejected; it won't be suggested again", "Old edge stays current"];
       acceptHead = "Accept";
     } else if (item.previous_confidence !== null && item.previous_confidence !== undefined) {
       kindLabel = "Edge confidence";
       title = from && to ? `Confirm ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Confirm ${relation}`);
       graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "ctx", note: `${fix2(item.previous_confidence)} → ${conf}`, noteTone: "chg" }, b: graphNode(item, to, "ctx") };
-      onAccept = [`The write goes to the graph: confidence ${conf} → 1.00`, "Front matter stays unchanged"];
-      onReject = ["Edge marked rejected", "The record stays"];
+      onAccept = [`The edge's confidence becomes ${conf}`, "The old values are kept as a previous version", "Front matter stays unchanged"];
+      onReject = ["Kept as rejected; it won't be suggested again", "The edge stays as it is"];
     } else {
       kindLabel = "New edge";
       title = from && to ? `Add ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Add ${relation}`);
       graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "add", note: "new", noteTone: "add" }, b: graphNode(item, to, "ctx") };
-      onAccept = [`The write goes to the graph: confidence ${conf} → 1.00`, "Counts as trusted in views", "Front matter stays unchanged"];
-      onReject = ["Edge marked rejected", "The record stays"];
+      onAccept = [`The write goes to the graph at confidence ${conf}`, "Front matter stays unchanged"];
+      onReject = ["Kept as rejected; it won't be suggested again"];
     }
+  } else if (item.kind === "node") {
+    const orig = rec(item.original);
+    const type = text(p.type) ?? "node";
+    const name = text(p.title) ?? item.title ?? item.target_id;
+    const conf = item.confidence !== null ? fix2(item.confidence) : "none";
+    after = item.confidence;
+    if (orig) {
+      kindLabel = "Node change";
+      const was = text(orig.title) ?? name;
+      title = was === name ? `Change ${name}` : `Rename ${was} to ${name}`;
+      graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: text(orig.id) ?? "", tone: "chg", badge: "changed" }] };
+      const changes = nodeChanges(orig, p);
+      onAccept = [...(changes.length > 0 ? changes : ["No values change"]), "The node keeps its ID", "The old values are kept as a previous version"];
+      onReject = ["Kept as rejected; it won't be suggested again", "The node stays as it is"];
+    } else {
+      kindLabel = "New node";
+      title = `Add ${type} ${name}`;
+      graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: item.target_id, tone: "add", badge: "new" }] };
+      onAccept = [`The node is written to the graph at confidence ${conf}`];
+      onReject = ["Kept as rejected; it won't be suggested again"];
+    }
+    if (text(p.state) === "target") chips.push("target");
   } else if (item.kind === "promotion") {
     const type = text(p.type) ?? "entity";
     const domain = text(p.domain) ?? ctx.typeDomains[type];
@@ -378,7 +421,13 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
 
   const value = item.confidence;
   const marks = label === "Similarity" ? [{ at: 0.9, label: "threshold 0.90" }] : [{ at: ctx.floor, label: `floor ${fix2(ctx.floor)}` }, { at: ctx.trusted, label: `trusted ${fix2(ctx.trusted)}` }];
-  const previous = item.kind === "edge" && typeof item.previous_confidence === "number" ? item.previous_confidence : null;
+  const origConfidence = rec(item.original)?.confidence;
+  const previous =
+    item.kind === "edge" && typeof item.previous_confidence === "number"
+      ? item.previous_confidence
+      : item.kind === "node" && typeof origConfidence === "number"
+        ? origConfidence
+        : null;
   const confidence: ConfidenceBar | null =
     value === null ? null : { label, value, previous, after, band: label === "Similarity" ? (value >= 0.9 ? "above threshold" : "below threshold") : band(value, ctx), marks };
   const count = item.evidence.length;

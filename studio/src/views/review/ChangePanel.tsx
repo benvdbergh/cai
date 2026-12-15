@@ -126,10 +126,12 @@ export interface ChangePanelProps {
   onPickDomain?: (domain: string) => void;
   /** The domain field for a note. */
   domainField?: ReactNode;
+  /** The Edit form, while the person edits a proposal (FEAT-061). */
+  editor?: ReactNode;
   actions: ReactNode;
 }
 
-export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onPickDomain, domainField, actions }: ChangePanelProps) {
+export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onPickDomain, domainField, editor, actions }: ChangePanelProps) {
   return (
     <div className="rq-panel">
       <header className="rq-head">
@@ -164,6 +166,8 @@ export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onP
           ))}
         </ul>
       </div>
+
+      {editor}
 
       {model.chips.length > 0 ? (
         <div className="rq-chips">

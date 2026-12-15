@@ -986,6 +986,60 @@ button.rq-node:focus-visible {
   background: var(--vscode-editor-background);
 }
 
+/* Edit form for a proposed edge (FEAT-061). */
+.rq-edit {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--rq-line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.rq-edit-end {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rq-line);
+  border-radius: 4px;
+}
+
+.rq-edit-end legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.rq-edit-current {
+  margin: 0 0 6px;
+}
+
+.rq-edit-search,
+.rq-edit-relation,
+.rq-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.rq-edit-relation > p,
+.rq-edit-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.rq-edit-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rq-edit-error {
+  color: var(--vscode-errorForeground);
+}
+
 /* List row glyph: the change in miniature. */
 .review-glyph {
   display: flex;

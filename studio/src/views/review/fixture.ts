@@ -1,5 +1,6 @@
 export type ReviewKind =
   | "edge"
+  | "node"
   | "unlinked_note"
   | "unclassified"
   | "ambiguous"
@@ -25,6 +26,8 @@ export interface ReviewItem {
   previous_confidence?: number | null;
   replaces?: { id: string; type: string; from: string; to: string } | null;
   follows?: { id: string; relation: string; direction: "out" | "in"; other: string }[];
+  /** FEAT-060: the current item an edge or node proposal changes. Null for a new item. */
+  original?: Record<string, unknown> | null;
 }
 
 /** A node a review item names (FEAT-059). */
@@ -41,6 +44,14 @@ export interface ReviewNodeRef {
 export const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "processes", "systems"];
 
 export const FIXTURE_TYPE_DOMAINS: Record<string, string> = { ProcessStep: "processes", Application: "systems", Partner: "markets", Customer: "markets" };
+
+/** Catalog relations for the Edit form in samples (FEAT-061). */
+export const FIXTURE_RELATIONS: { type: string; from: string[]; to: string[] }[] = [
+  { type: "DEPENDS_ON", from: ["Application", "Platform"], to: ["Application", "Platform"] },
+  { type: "HOSTED_ON", from: ["Application"], to: ["Platform"] },
+  { type: "OWNED_BY", from: ["Application", "Platform"], to: ["Team"] },
+  { type: "SUPPORTS", from: ["Application"], to: ["ProcessStep"] },
+];
 
 const ref = (id: string, type: string, domain: string | null, title: string, extra: Partial<ReviewNodeRef> = {}): ReviewNodeRef => ({
   id,

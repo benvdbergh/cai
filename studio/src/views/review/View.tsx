@@ -12,8 +12,26 @@ import { Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { SAMPLES } from "../../samples.ts";
-import { FIXTURE_DOMAINS, FIXTURE_ITEMS, FIXTURE_TYPE_DOMAINS, type ReviewItem, type ReviewKind } from "./fixture.ts";
+import { FIXTURE_DOMAINS, FIXTURE_ITEMS, FIXTURE_RELATIONS, FIXTURE_TYPE_DOMAINS, type ReviewItem, type ReviewKind, type ReviewNodeRef } from "./fixture.ts";
 import { ChangePanel } from "./ChangePanel.tsx";
+import { EditEdgeForm, type EditField } from "./EditEdgeForm.tsx";
+import { EditNodeForm } from "./EditNodeForm.tsx";
+import {
+  edgeDraftOf,
+  edgeEditBody,
+  isChanged,
+  isNodeValid,
+  isValid,
+  nodeDraftOf,
+  nodeEditBody,
+  nodeRefOfHit,
+  parseRelations,
+  previewItem,
+  previewNodeItem,
+  type CatalogRelation,
+  type EdgeDraft,
+  type NodeDraft,
+} from "./edit.ts";
 import { modelFileLines, panelFor, type Tone } from "./panel.ts";
 import "./review.css";
 
@@ -26,8 +44,8 @@ export const DEFAULT_TRUSTED = 0.7;
 export const BULK_THRESHOLDS = [0.8, 0.85, 0.9] as const;
 export const DEFAULT_BULK_THRESHOLD = 0.85;
 
-const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
-export const BULK_WHY = "Bulk accept counts edges, promotions, merges, and realizations. It skips notes and model proposals.";
+const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
+export const BULK_WHY = "Bulk accept counts edges, nodes, promotions, merges, and realizations. It skips notes and model proposals.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
 
@@ -49,6 +67,12 @@ export interface ReviewCaller {
   /** Type name → domain id. Optional: without it a promotion shows the type alone. */
   typeDomains?: () => Promise<Record<string, string>>;
   applyModel?: (id: string) => Promise<{ status: string; version?: number }>;
+  /** Catalog relations from GET /model, for the Edit form (FEAT-061). */
+  relations?: () => Promise<CatalogRelation[]>;
+  /** Nodes to pick as an edge end in the Edit form. */
+  searchNodes?: (text: string) => Promise<ReviewNodeRef[]>;
+  /** Store an edit on a proposal (FEAT-060 `PATCH /proposals/{id}`). Answers the proposal's id after the edit. */
+  editProposal?: (id: string, body: Record<string, unknown>) => Promise<{ id: string; replaced: string | null }>;
 }
 
 export interface ViewProps {
@@ -81,6 +105,7 @@ type KindFilter = "all" | ReviewKind;
 const CHIP_ORDER: { id: KindFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "edge", label: "Edge" },
+  { id: "node", label: "Node" },
   { id: "merge", label: "Merge" },
   { id: "promotion", label: "Promotion" },
   { id: "realization", label: "Realization" },
@@ -95,6 +120,8 @@ interface ReviewBundle {
   domains: string[];
   /** Type name → domain id, for a promotion's new node (FEAT-059). */
   typeDomains: Record<string, string>;
+  /** Catalog relations for the Edit form (FEAT-061). */
+  relations: CatalogRelation[];
   modelError: string;
 }
 
@@ -103,6 +130,7 @@ const FIXTURE_BUNDLE: ReviewBundle | undefined = SAMPLES
       items: FIXTURE_ITEMS,
       domains: FIXTURE_DOMAINS,
       typeDomains: FIXTURE_TYPE_DOMAINS,
+      relations: FIXTURE_RELATIONS,
       modelError: "",
     }
   : undefined;
@@ -165,6 +193,7 @@ function primaryAction(item: ReviewItem): { label: string; decision: DecideBody[
       decision: "confirm",
     };
   }
+  if (item.kind === "node") return { label: item.original ? "Accept change" : "Accept node", decision: "confirm" };
   if (item.kind === "promotion") return { label: "Promote to core", decision: "confirm" };
   if (item.kind === "merge") return { label: "Merge nodes", decision: "merge" };
   if (item.kind === "realization") return { label: "Confirm realization", decision: "confirm" };
@@ -181,6 +210,7 @@ const GLYPH: Record<string, [Tone | "none", Tone | "none", Tone | "none"]> = {
   "Edge confidence": ["ctx", "chg", "ctx"],
   Supersede: ["ctx", "del", "add"],
   "New node": ["none", "none", "add"],
+  "Node change": ["none", "none", "chg"],
   Merge: ["del", "chg", "chg"],
   Realization: ["chg", "chg", "none"],
   Classification: ["ctx", "pick", "add"],
@@ -208,6 +238,19 @@ function fillClass(confidence: number, trusted: number): string {
   if (confidence >= trusted) return "review-fill-ok";
   if (confidence < FLOOR) return "review-fill-fail";
   return "review-fill-warn";
+}
+
+/** The edit field a catalog refusal names (FEAT-060 `details[].path`), or undefined. */
+export function refusalField(error: unknown): EditField | undefined {
+  const details = asRecord(asRecord(asRecord(error)?.body)?.error)?.details;
+  if (!Array.isArray(details)) return undefined;
+  for (const d of details) {
+    const path = text(asRecord(d)?.path);
+    if (path === "/type") return "type";
+    if (path === "/from") return "from";
+    if (path === "/to") return "to";
+  }
+  return undefined;
 }
 
 function reviewErrorText(error: unknown): string {
@@ -261,6 +304,18 @@ function makeCaller(run: CaidCall): ReviewCaller {
     async typeDomains() {
       return parseTypeDomains(await readModel());
     },
+    async relations() {
+      return parseRelations(await readModel());
+    },
+    async searchNodes(text) {
+      const body = asRecord(await run("POST", "/search", { text, include_target: true, limit: 10 }));
+      const nodes = Array.isArray(body?.nodes) ? body.nodes : [];
+      return nodes.flatMap((hit) => nodeRefOfHit(hit) ?? []);
+    },
+    async editProposal(id, body) {
+      const answer = asRecord(await run("PATCH", `/proposals/${encodeURIComponent(id)}`, body));
+      return { id: text(answer?.id) ?? id, replaced: text(answer?.replaced) ?? null };
+    },
     async applyModel(id) {
       const body = asRecord(await run("POST", "/model/apply", { id }));
       return { status: text(body?.status) ?? "applied", version: typeof body?.version === "number" ? body.version : undefined };
@@ -280,14 +335,15 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
     const active = callerRef.current ?? makeCaller(run);
     const items = await active.list();
     if (items.length === 0) {
-      return { items: [], domains: [], typeDomains: {}, modelError: "" };
+      return { items: [], domains: [], typeDomains: {}, relations: [], modelError: "" };
     }
     try {
       const domains = await active.domains();
       const typeDomains = active.typeDomains ? await active.typeDomains().catch(() => ({})) : {};
-      return { items, domains, typeDomains, modelError: "" };
+      const relations = active.relations ? await active.relations().catch(() => []) : [];
+      return { items, domains, typeDomains, relations, modelError: "" };
     } catch (error) {
-      return { items, domains: [], typeDomains: {}, modelError: `Could not load domains: ${caidErrorText(error)}` };
+      return { items, domains: [], typeDomains: {}, relations: [], modelError: `Could not load domains: ${caidErrorText(error)}` };
     }
   }, []);
 
@@ -305,6 +361,9 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   const [domainChoice, setDomainChoice] = useState<Record<string, string>>({});
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** The Edit form's draft and the item it belongs to (FEAT-061). Nothing is stored until save. */
+  const [editing, setEditing] = useState<{ itemId: string; draft: EdgeDraft } | { itemId: string; node: NodeDraft } | null>(null);
+  const [refusal, setRefusal] = useState<{ field: EditField; message: string } | null>(null);
 
   useEffect(() => {
     setItemsOverride(null);
@@ -342,6 +401,46 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
       if (done) pushLog(setLog, done);
     } catch (error) {
       pushLog(setLog, reviewErrorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function stopEditing() {
+    setEditing(null);
+    setRefusal(null);
+  }
+
+  async function onSaveEdit(item: ReviewItem, draft: EdgeDraft | { node: NodeDraft }) {
+    const node = "node" in draft ? draft.node : null;
+    const edge = "node" in draft ? null : draft;
+    const body = node ? nodeEditBody(item, node) : edgeEditBody(item, edge!);
+    const preview = (row: ReviewItem) => (node ? previewNodeItem(row, node) : previewItem(row, edge!));
+    if (isFixture) {
+      applyFixture((items) => items.map((row) => (row.id === item.id ? preview(row) : row)), "caid is down. The edit was not stored.");
+      stopEditing();
+      return;
+    }
+    if (!activeCaller.editProposal) {
+      pushLog(setLog, "This caid cannot store an edit yet.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await activeCaller.editProposal(item.target_id, body);
+      stopEditing();
+      await reloadLive();
+      setSelectedId(`${node ? "node" : "edge"}:${saved.id}`);
+      pushLog(
+        setLog,
+        node
+          ? `The proposal for ${node.title} is saved${node.confidence !== null ? ` at ${node.confidence.toFixed(2)}` : ""}.`
+          : `The proposal now reads ${edge!.from.title} ${edge!.type} ${edge!.to.title} at ${edge!.confidence.toFixed(2)}.`,
+      );
+    } catch (error) {
+      const field = node ? "type" : refusalField(error);
+      if (field) setRefusal({ field, message: reviewErrorText(error) });
+      else pushLog(setLog, reviewErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -390,8 +489,15 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
   const action = selected ? primaryAction(selected) : null;
   const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected)) : "";
-  const panel = selected
-    ? panelFor(selected, { trusted, floor: FLOOR, typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {}, chosenDomain })
+  const relations = loaded.status === "ready" ? loaded.data.relations : [];
+  const mine = selected && editing?.itemId === selected.id ? editing : null;
+  const draft = mine && "draft" in mine ? mine.draft : null;
+  const nodeDraft = mine && "node" in mine ? mine.node : null;
+  const startDraft = selected ? edgeDraftOf(selected) : undefined;
+  const startNode = selected ? nodeDraftOf(selected) : undefined;
+  const shownItem = selected && draft ? previewItem(selected, draft) : selected && nodeDraft ? previewNodeItem(selected, nodeDraft) : selected;
+  const panel = shownItem
+    ? panelFor(shownItem, { trusted, floor: FLOOR, typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {}, chosenDomain })
     : null;
 
   return (
@@ -574,7 +680,50 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                       </div>
                     ) : null
                   }
+                  editor={
+                    nodeDraft ? (
+                      <EditNodeForm
+                        draft={nodeDraft}
+                        onChange={(next) => {
+                          setRefusal(null);
+                          setEditing({ itemId: selected.id, node: next });
+                        }}
+                        refusal={refusal?.message ?? null}
+                      />
+                    ) : draft ? (
+                      <EditEdgeForm
+                        draft={draft}
+                        relations={relations}
+                        onChange={(next) => {
+                          setRefusal(null);
+                          setEditing({ itemId: selected.id, draft: next });
+                        }}
+                        search={isFixture ? undefined : activeCaller.searchNodes}
+                        refusal={refusal}
+                      />
+                    ) : null
+                  }
                   actions={
+                    draft || nodeDraft ? (
+                      <>
+                        <button
+                          type="button"
+                          className="cai-button-primary"
+                          disabled={
+                            busy ||
+                            (draft
+                              ? !isChanged(selected, draft) || !isValid(draft, relations)
+                              : Object.keys(nodeEditBody(selected, nodeDraft!)).length === 0 || !isNodeValid(nodeDraft!))
+                          }
+                          onClick={() => void onSaveEdit(selected, draft ?? { node: nodeDraft! })}
+                        >
+                          Save changes
+                        </button>
+                        <button type="button" className="cai-button" onClick={stopEditing}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
                     <>
                       <button
                         type="button"
@@ -624,7 +773,21 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                           Reject
                         </button>
                       ) : null}
+                      {startDraft || startNode ? (
+                        <button
+                          type="button"
+                          className="cai-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setRefusal(null);
+                            setEditing(startDraft ? { itemId: selected.id, draft: startDraft } : { itemId: selected.id, node: startNode! });
+                          }}
+                        >
+                          Edit
+                        </button>
+                      ) : null}
                     </>
+                    )
                   }
                 />
               </div>
