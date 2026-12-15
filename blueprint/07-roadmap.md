@@ -87,6 +87,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
+- [ ] Proposals as proposed copies; confidence as strength (FEAT-060, spec proposed)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -170,6 +171,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 15, 2026.** Confidence means strength and accepting applies the proposed values (D53); FEAT-060 spec proposed.
 - **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
@@ -240,7 +242,8 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D46 | No engine hygiene lint for now |
 | D47 | No engine hygiene health check for now |
 | D48 | The first model review gates Phase 2, not Phase 1 |
-| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 |
+| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 (the confidence part is superseded by D53) |
 | D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
+| D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused (FEAT-060) |
