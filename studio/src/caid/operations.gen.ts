@@ -43,6 +43,17 @@ export interface CaidOperations {
           reason: string;
         };
       }[];
+      /** Note links this call made current, and how each was written back to its note's front matter. */
+      front_matter?: {
+        edge_id: string;
+        /** The note's vault path. */
+        path: string;
+        to: string;
+        /** primary writes entity_id; supporting adds to related_entity_ids. */
+        role: "primary" | "supporting";
+        outcome: "written" | "unchanged" | "skipped";
+        reason?: string;
+      }[];
     };
   };
   /** POST /graph/backup: Take a manual graph backup (FEAT-009). */
@@ -927,6 +938,17 @@ export interface CaidOperations {
         outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized";
       }[];
       status?: "queued";
+      /** Note links this call made current, and how each was written back to its note's front matter. */
+      front_matter?: {
+        edge_id: string;
+        /** The note's vault path. */
+        path: string;
+        to: string;
+        /** primary writes entity_id; supporting adds to related_entity_ids. */
+        role: "primary" | "supporting";
+        outcome: "written" | "unchanged" | "skipped";
+        reason?: string;
+      }[];
     };
   };
   /** GET /review: List the review queue. The list is a query over the graph (FEAT-027). */

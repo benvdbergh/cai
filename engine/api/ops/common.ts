@@ -18,6 +18,24 @@ export const QUEUED_FIELDS: Record<string, JsonSchema> = {
   decision: object({ class: str, level: str, reason: str }),
 };
 
+/** Note links a write made current, written back to the note's front matter (03 · Front matter, D18). */
+export const FRONT_MATTER_WRITES: JsonSchema = {
+  ...list(
+    object(
+      {
+        edge_id: str,
+        path: { ...str, description: "The note's vault path." },
+        to: str,
+        role: { type: "string", enum: ["primary", "supporting"], description: "primary writes entity_id; supporting adds to related_entity_ids." },
+        outcome: { type: "string", enum: ["written", "unchanged", "skipped"] },
+        reason: str,
+      },
+      ["edge_id", "path", "to", "role", "outcome"],
+    ),
+  ),
+  description: "Note links this call made current, and how each was written back to its note's front matter.",
+};
+
 /** The outcome of one reconciled edge (FEAT-010, FEAT-060), or a queued decision. `queued` means it is stored as a proposal. */
 export const EDGE_RESULT: JsonSchema = object(
   {

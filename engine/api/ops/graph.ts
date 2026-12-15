@@ -2,7 +2,7 @@
 // backups (FEAT-004, FEAT-008 to FEAT-010, FEAT-013, FEAT-035; 05 · HTTP API and MCP tools).
 import { anyObject, bool, list, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence, EDGE_RESULT, evidence, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId } from "./common.ts";
+import { confidence, EDGE_RESULT, evidence, FRONT_MATTER_WRITES, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId } from "./common.ts";
 
 /** The generic projection of a node (03 · Columns), as every endpoint returns it. */
 export const NODE: JsonSchema = object(
@@ -167,7 +167,7 @@ export const graphOperations: Operation[] = [
         ),
       ),
     }),
-    response: object({ results: list(EDGE_RESULT) }),
+    response: object({ results: list(EDGE_RESULT), front_matter: FRONT_MATTER_WRITES }, ["results"]),
     tool: {
       name: "set_edges",
       description:

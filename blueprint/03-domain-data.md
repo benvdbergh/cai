@@ -163,7 +163,7 @@ Front matter describes the note and declares its links. It is an input to the gr
 
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
-- Links made in the graph are written back to the note as `entity_id`.
+- Links made in the graph are written back to the note: `entity_id` for a primary link, a `related_entity_ids` entry for any other.
 - A rejected proposal stays rejected (D53), like an edge rejected before proposals existed: automation never proposes it again, but a person re-adding the link revives it.
 - Legacy keys are read once on first ingest and then removed.
 
