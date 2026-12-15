@@ -87,7 +87,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
-- [ ] Proposals as proposed copies; confidence as strength (FEAT-060, spec proposed)
+- [x] Proposals as proposed copies; confidence as strength (FEAT-060)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -123,6 +123,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
 - [ ] Event stream for live views (FEAT-058, spec proposed): `GET /events` on caid, one subscription in the extension host, replaces polling (G5)
 - [ ] Status bar and diagnostics (FEAT-046)
+- [x] User-centred design guidance: the user at the screen, design principles and the *Designing a view* checklist in 02
+- [ ] Re-check the Ingest, Working memory and Health overview designs against *Designing a view* in 02
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate
 
@@ -172,7 +174,9 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
-- **Dec 15, 2026.** Confidence means strength and accepting applies the proposed values (D53, effective when FEAT-060 is approved); FEAT-060 spec proposed.
+- **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and keeps the replaced version as superseded, reject keeps the proposal as rejected, and confidence means strength (D53).
+- **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
+- **Dec 14, 2026.** 02 describes the user at the screen and gains principles and a *Designing a view* checklist (show the change, say what actions do, audit the data, drop what the user does not need, name data gaps), taken from the Review queue redesign; 00 sharpens the user.
 - **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
@@ -213,7 +217,7 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D15 | The CLI is an operational set only; agents use MCP |
 | D16 | Hub notes are exempt from entity-link checks; member lists are generated |
 | D17 | Review decisions are stored in the graph |
-| D18 | Front matter is authoritative for the links it declares; rejections are not revived |
+| D18 | Front matter is authoritative for the links it declares; rejections are not revived (a rejected proposal stays rejected under D53) |
 | D19 | Validation is enforced per folder |
 | D20 | Default search returns core baseline and flags low confidence |
 | D21 | Impact direction per vocabulary term is fixed; relations may be `inverse` |
@@ -243,8 +247,8 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D46 | No engine hygiene lint for now |
 | D47 | No engine hygiene health check for now |
 | D48 | The first model review gates Phase 2, not Phase 1 |
-| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 (the confidence part ends when D53 takes effect) |
+| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 (the confidence part is replaced by D53) |
 | D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
-| D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused. Takes effect when FEAT-060 is approved; until then the current confidence rules stand |
+| D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |

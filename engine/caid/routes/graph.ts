@@ -1,15 +1,31 @@
 // caid handlers for graph writes (FEAT-010, FEAT-035; 05 · HTTP API and MCP tools):
-// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `nodes.create` (`POST /nodes`) and
-// `nodes.retire` (`POST /nodes/{id}/retire`).
+// `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `nodes.create` (`POST /nodes`),
+// `nodes.retire` (`POST /nodes/{id}/retire`), and the proposals of FEAT-060: `proposals.change`
+// (`POST /proposals`, propose_change) and `proposals.edit` (`PATCH /proposals/{id}`, edit_proposal).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016). caid checks create and retire
 // against the autonomy levels (FEAT-006) before they run; edges check each step here.
 import { ApiError } from "../../api/index.ts";
-import { decide, type Action, type AutonomyGate, type Decision } from "../../autonomy/index.ts";
-import { createEntity, type EdgeProposal, type GraphSettings, proposeEdge, retireNode, type RetireStatus, wouldSupersede } from "../../graph/index.ts";
+import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
+import {
+  createEntity,
+  editEdgeProposal,
+  editNodeProposal,
+  type EdgeProposal,
+  type EdgeProposalEdit,
+  type GraphSettings,
+  type NodeProposalValues,
+  ProposalEditRefused,
+  proposeEdge,
+  proposeEdgeChange,
+  proposeNodeChange,
+  retireNode,
+  type RetireStatus,
+  wouldSupersede,
+} from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
-import { gate, queued, type Route } from "../dispatch.ts";
+import { gate, type Route } from "../dispatch.ts";
 
 export interface GraphRouteContext {
   store: Store;
@@ -29,7 +45,7 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
       // Gate every edge before any write (FEAT-010 behaviour 9, FEAT-006 behaviour 6). A later refusal
       // must not leave an earlier edge persisted, and must not log core.write as executed.
       type ActionBody = Omit<Action, "actor" | "profile">;
-      type Step = { proposal: EdgeProposal; actions: ActionBody[]; write: true } | { proposal: EdgeProposal; actions: ActionBody[]; write: false; queuedDecision: Decision };
+      type Step = { proposal: EdgeProposal; actions: ActionBody[]; write: true };
       const steps: Step[] = [];
       const pending: EdgeProposal[] = [];
       let refusal: ActionBody | undefined;
@@ -51,16 +67,14 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
           refusal = writeAction;
           break;
         }
-        // Below confidence.trusted the stored edge is itself the review-queue entry (03 · Edge confidence);
-        // only a configured propose level holds the write back.
-        if (decision.outcome === "queue" && decision.level === "propose") {
-          steps.push({ proposal, actions: [writeAction], write: false, queuedDecision: decision });
-          continue;
-        }
+        // FEAT-060: a propose level stores the edge as a proposal that waits in the review queue; auto and
+        // notify write it. A working edge is never a proposal. A user's write applies.
+        let propose = proposal.layer !== "working" && ctx.actor === "agent" && decision.outcome === "queue";
+        const actions: ActionBody[] = [writeAction];
         // 01 · Autonomy levels: superseding a core edge is its own action class (FEAT-006, FEAT-010 behaviour 9).
         // Edges earlier in this request count too: they are not in the graph until the write below.
-        const replaces = await wouldSupersede(store, model, proposal);
-        if (replaces.length > 0 || conflictsWithPending(model, proposal, pending)) {
+        const replaces = propose ? [] : await wouldSupersede(store, model, proposal);
+        if (!propose && (replaces.length > 0 || conflictsWithPending(model, proposal, pending))) {
           const supAction: ActionBody = {
             class: "edge.supersede",
             domain: from.domain ?? undefined,
@@ -75,18 +89,12 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
             refusal = supAction;
             break;
           }
-          // Below confidence.trusted the successor is stored with props.supersedes and the old edge stays
-          // current: that stored edge is the review-queue entry. At or above it, a queued supersede is held back.
-          if (sup.outcome === "queue" && proposal.confidence >= settings.trusted) {
-            steps.push({ proposal, actions: [writeAction, supAction], write: false, queuedDecision: sup });
-            continue;
-          }
-          steps.push({ proposal, actions: [writeAction, supAction], write: true });
-          pending.push(proposal);
-          continue;
+          if (sup.outcome === "queue") propose = true;
+          actions.push(supAction);
         }
-        steps.push({ proposal, actions: [writeAction], write: true });
-        pending.push(proposal);
+        if (proposal.layer !== "working") proposal.propose = propose;
+        steps.push({ proposal, actions, write: true });
+        if (!propose) pending.push(proposal);
       }
 
       if (refusal) {
@@ -96,34 +104,82 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
       for (const step of steps) for (const action of step.actions) gate(autonomy, ctx, action);
       const results = await store.graph.atomic(async () => {
         const out = [];
-        for (const step of steps) out.push(step.write ? await proposeEdge(store, model, settings, step.proposal) : queued(step.queuedDecision));
+        for (const step of steps) out.push(await proposeEdge(store, model, settings, step.proposal));
         return out;
       });
       return { results };
     },
 
-    "nodes.create": {
-      facts: (ctx) => {
-        const type = model.types.find((t) => t.name === ctx.body.type);
-        return {
-          domain: type?.domain,
-          target_type: typeof ctx.body.type === "string" ? ctx.body.type : undefined,
-          confidence: typeof ctx.body.confidence === "number" ? ctx.body.confidence : 1,
-          targets: [],
-          summary: `create ${String(ctx.body.type)} ${String(ctx.body.title)}`,
-        };
-      },
-      run: async ({ body, actor }) =>
-        createEntity(store, model, settings, {
-          type: body.type as string,
-          title: body.title as string,
-          summary: body.summary as string | undefined,
-          state: body.state as "baseline" | "target" | undefined,
-          confidence: body.confidence as number | undefined,
-          evidence: body.evidence as string[] | undefined,
-          props: body.props as Record<string, unknown> | undefined,
-          created_by: typeof body.created_by === "string" ? body.created_by : actor,
-        }),
+    "nodes.create": async (ctx) => {
+      const { body } = ctx;
+      const type = model.types.find((t) => t.name === body.type);
+      const action: Omit<Action, "actor" | "profile"> = {
+        class: "core.write",
+        domain: type?.domain,
+        target_type: typeof body.type === "string" ? body.type : undefined,
+        confidence: typeof body.confidence === "number" ? body.confidence : 1,
+        targets: [],
+        summary: `create ${String(body.type)} ${String(body.title)}`,
+      };
+      // FEAT-060: a propose level stores the node as a proposal that waits in the review queue.
+      const decision = gate(autonomy, ctx, action);
+      return createEntity(store, model, settings, {
+        type: body.type as string,
+        title: body.title as string,
+        summary: body.summary as string | undefined,
+        state: body.state as "baseline" | "target" | undefined,
+        confidence: body.confidence as number | undefined,
+        evidence: body.evidence as string[] | undefined,
+        props: body.props as Record<string, unknown> | undefined,
+        created_by: typeof body.created_by === "string" ? body.created_by : ctx.actor,
+        propose: decision.outcome === "queue",
+      });
+    },
+    "proposals.change": async (ctx) => {
+      const { body } = ctx;
+      const target = body.target as string;
+      const values = body.values as Record<string, unknown>;
+      const evidence = body.evidence as string[] | undefined;
+      const rationale = typeof body.rationale === "string" && body.rationale.trim() !== "" ? body.rationale.trim() : undefined;
+      const created_by = ctx.actor;
+      const edge = await store.graph.getEdge(target);
+      if (edge) {
+        for (const k of ["title", "summary", "props"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to an edge.`);
+        const r = await proposeEdgeChange(store, model, settings, {
+          id: target,
+          values: values as Omit<EdgeProposalEdit, "by">,
+          ...(evidence ? { evidence } : {}),
+          created_by,
+          ...(rationale ? { rationale } : {}),
+        });
+        return { kind: "edge", outcome: r.outcome, reason: r.reason, ...(r.edge_id ? { id: r.edge_id } : {}), ...(r.proposes ? { proposes: r.proposes } : {}), ...(r.finding ? { finding: r.finding } : {}) };
+      }
+      for (const k of ["type", "from", "to"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
+      const r = await proposeNodeChange(store, model, { id: target, values: values as NodeProposalValues, ...(evidence ? { evidence } : {}), created_by, ...(rationale ? { rationale } : {}) });
+      return { kind: "node", id: r.node_id, proposes: r.proposes, outcome: "update", reason: `A change to ${r.proposes} waits in the review queue.` };
+    },
+    "proposals.edit": async (ctx) => {
+      const id = ctx.params.id!;
+      const body = ctx.body;
+      const by = ctx.actor;
+      const edge = await store.graph.getEdge(id);
+      if (edge) {
+        for (const k of ["title", "summary", "props"]) if (body[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to an edge.`);
+        try {
+          const r = await editEdgeProposal(store, model, settings, id, { ...(body as Omit<EdgeProposalEdit, "by">), by });
+          return { id: r.id, kind: "edge", replaced: r.replaced };
+        } catch (e) {
+          if (e instanceof ProposalEditRefused) {
+            throw new ApiError("conflict", e.message, [{ path: `/${e.field}`, rule: e.finding.rule, message: e.finding.message }]);
+          }
+          throw e;
+        }
+      }
+      for (const k of ["type", "from", "to"]) if (body[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
+      const node = await store.graph.getNode(id);
+      if (!node) throw new ApiError("not-found", `No proposal "${id}".`);
+      const r = await editNodeProposal(store, model, id, { ...(body as NodeProposalValues), by });
+      return { id: r.id, kind: "node", replaced: null };
     },
     "nodes.retire": {
       facts: async ({ params }) => {

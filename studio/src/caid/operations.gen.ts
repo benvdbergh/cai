@@ -28,6 +28,8 @@ export interface CaidOperations {
         queued?: boolean;
         superseded?: string[];
         pending_supersede?: string;
+        /** The current edge a proposed change names (FEAT-060). */
+        proposes?: string;
         finding?: {
           severity: "warning" | "error";
           rule: string;
@@ -803,6 +805,7 @@ export interface CaidOperations {
     };
     response: {
       node_id?: string;
+      proposed?: boolean;
       status?: string;
       decision?: Record<string, unknown>;
     };
@@ -839,6 +842,68 @@ export interface CaidOperations {
       }[];
     };
   };
+  /** POST /proposals: Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060). */
+  "proposals.change": {
+    args: {
+      /** The ID of the current core entity or edge (EDG-…) to change. */
+      target: string;
+      values: {
+        /** The new confidence, as an absolute value: how strong and established the item is. */
+        confidence?: number;
+        state?: "baseline" | "target";
+        /** Edges: another catalog relation. */
+        type?: string;
+        /** Edges: another from node. */
+        from?: string;
+        /** Edges: another to node. */
+        to?: string;
+        /** Nodes: a new title. */
+        title?: string;
+        /** Nodes: a new summary. */
+        summary?: string | null;
+        /** Nodes: typed properties to set. */
+        props?: Record<string, unknown>;
+      };
+      /** References that justify it: vault file paths, source locators or session IDs. */
+      evidence?: string[];
+      /** Why: what the evidence says. Stored with the proposal. */
+      rationale?: string;
+    };
+    response: {
+      kind?: "edge" | "node";
+      id?: string;
+      proposes?: string;
+      outcome?: string;
+      reason?: string;
+      finding?: Record<string, unknown>;
+    };
+  };
+  /** PATCH /proposals/{id}: Change a proposed node or edge before it is accepted; a new relation or end writes the proposal again under a new ID (FEAT-060). */
+  "proposals.edit": {
+    args: {
+      /** The proposal's edge or node ID (the review item's target_id). */
+      id: string;
+      /** Edges: a catalog relation. */
+      type?: string;
+      /** Edges: the from node. */
+      from?: string;
+      /** Edges: the to node. */
+      to?: string;
+      state?: "baseline" | "target";
+      confidence?: number;
+      /** Nodes. */
+      title?: string;
+      /** Nodes. */
+      summary?: string | null;
+      /** Nodes: typed properties to set. */
+      props?: Record<string, unknown>;
+    };
+    response: {
+      id: string;
+      kind: "edge" | "node";
+      replaced: string | null;
+    };
+  };
   /** POST /review/{id}/decide: Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027). */
   "review.decide": {
     args: {
@@ -858,7 +923,7 @@ export interface CaidOperations {
       applied?: boolean;
       results?: {
         id: string;
-        kind: "edge" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
+        kind: "edge" | "node" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
         outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized";
       }[];
       status?: "queued";
@@ -868,14 +933,14 @@ export interface CaidOperations {
   "review.list": {
     args: {
       /** Return only this kind of item. */
-      kind?: "edge" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
+      kind?: "edge" | "node" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
       /** Return items whose confidence is a number at or above this value. */
       min_confidence?: number;
     };
     response: {
       items: {
         id: string;
-        kind: "edge" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
+        kind: "edge" | "node" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
         target_id: string;
         confidence: number | null;
         evidence: string[];
@@ -897,8 +962,10 @@ export interface CaidOperations {
           state: string | null;
           title: string;
         }[];
-        /** Edge items: the confidence before the latest automated raise. */
+        /** Proposals that change a current item: its confidence now. Same as original.confidence. */
         previous_confidence: number | null;
+        /** Proposals that change a current item: the item as it is now. Null for a new item and other kinds. */
+        original: Record<string, unknown> | null;
         /** Successor edges: the current edge that accept retires. */
         replaces: {
           id: string;
@@ -1179,6 +1246,8 @@ export interface CaidOperations {
         queued?: boolean;
         superseded?: string[];
         pending_supersede?: string;
+        /** The current edge a proposed change names (FEAT-060). */
+        proposes?: string;
         finding?: {
           severity: "warning" | "error";
           rule: string;
@@ -1231,6 +1300,8 @@ export interface CaidOperations {
         queued?: boolean;
         superseded?: string[];
         pending_supersede?: string;
+        /** The current edge a proposed change names (FEAT-060). */
+        proposes?: string;
         finding?: {
           severity: "warning" | "error";
           rule: string;
@@ -1273,7 +1344,7 @@ export interface CaidOperations {
 export type OperationId = keyof CaidOperations;
 
 export interface OperationRoute {
-  method: "GET" | "POST" | "PUT" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   query: readonly string[];
   body: boolean;
@@ -1303,6 +1374,8 @@ export const OPERATION_ROUTES: Record<OperationId, OperationRoute> = {
   "nodes.create": {"method":"POST","path":"/nodes","query":[],"body":true},
   "nodes.retire": {"method":"POST","path":"/nodes/{id}/retire","query":[],"body":true},
   "notifications.list": {"method":"GET","path":"/notifications","query":[],"body":false},
+  "proposals.change": {"method":"POST","path":"/proposals","query":[],"body":true},
+  "proposals.edit": {"method":"PATCH","path":"/proposals/{id}","query":[],"body":true},
   "review.decide": {"method":"POST","path":"/review/{id}/decide","query":[],"body":true},
   "review.list": {"method":"GET","path":"/review","query":["kind","min_confidence"],"body":false},
   "search": {"method":"POST","path":"/search","query":[],"body":true},

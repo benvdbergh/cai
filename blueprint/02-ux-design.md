@@ -3,23 +3,50 @@ id: "02"
 title: UX & Design
 status: approved
 owner: UX / Product
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-14
 ---
 
 # 02 — UX & Design
 
 How people work with CAI through the Studio, the VS Code extension. Visual designs live in `design/`.
 
+## Who the Studio is designed for
+
+The person at the screen is the user from 00, at the moment they use a view:
+
+- **They decide, the platform proposes.** Most screens put a proposal in front of them (a classification, an edge, a promotion, a model change) or answer a question. Each screen exists to help them decide or understand something.
+- **They think in their company's terms.** They read a change as "this application now serves that capability", by name, type and domain. Layers, node IDs, edge kinds, raw scores and storage targets are CAI's internals, not theirs.
+- **They are the only maintainer and have little time.** A view gets seconds, not minutes, per item. What they need must be visible without reading every field.
+- **They own the outcome.** They want to know what a decision writes, what it leaves alone and whether it can be undone.
+
+Agents read the graph through MCP, not through the Studio, so no view is designed for an agent.
+
 ## Principles
 
 1. **Thin front end.** The Studio holds no vault logic. Each view calls caid, so switching agents never changes it.
-2. **Show the diff before writing.** Ingest plans, model changes, settings and diagram edits show a diff and apply only on confirmation. Applied batches can be reverted.
+2. **Show the change before writing, in the user's terms.** Ingest plans, model changes, settings and diagram edits show what changes and apply only on confirmation. Applied batches can be reverted. A change to the graph is drawn as before and after: the nodes by name, type and domain, with what is added, changed and retired or removed marked apart from what stays. Change marks use the editor's added, modified and deleted colors. A file diff stays available where files change, behind the drawing, not instead of it.
 3. **Ask, don't call.** The Studio never calls a model. When it offers to build something from a question, it hands the question to the IDE's agent through MCP (D35).
-4. **Confidence is visible.** Proposals show confidence and evidence; the user applies what is sure in bulk and inspects the rest.
-5. **Domain first.** Navigation and health are organized by domain.
-6. **Hand-edited views are the agents' blueprint.** Domain dashboards and domain skills read the same data.
-7. **Files stay files.** Model files and domain overlays are edited in the editor, with diagnostics.
-8. **Native look.** The Studio follows the VS Code theme (light, dark, high contrast) with one accent setting, `studio.highlight_color` (D34). Health is shown as ok, warn and fail everywhere. Studio text uses American spelling.
+4. **Confidence is visible.** Proposals show confidence and evidence; the user applies what is sure in bulk and inspects the rest. Show confidence once, where it informs the decision, including where a decision takes it.
+5. **Say what each action does.** Every decision button comes with a plain statement of what it writes and what it leaves as it is, for accept and for reject alike.
+6. **Every field earns its place.** A field is shown only if it helps the user decide or understand. Drop fields that are the same on every item, that are unknown, or that only CAI uses. Show names, not IDs; an ID is the fallback when caid cannot name a node.
+7. **Name data gaps; don't design around them.** When a view needs facts caid does not return, the feature spec names the gap and closes it in caid, or records it as an open question. A view does not invent, guess or hide the missing fact.
+8. **Domain first.** Navigation and health are organized by domain.
+9. **Hand-edited views are the agents' blueprint.** Domain dashboards and domain skills read the same data.
+10. **Files stay files.** Model files and domain overlays are edited in the editor, with diagnostics.
+11. **Native look.** The Studio follows the VS Code theme (light, dark, high contrast) with one accent setting, `studio.highlight_color` (D34). Health is shown as ok, warn and fail everywhere. Studio text uses American spelling.
+
+## Designing a view
+
+Every new view and every redesign goes through these steps, and its feature spec records the outcome (see the define-feature workflow). The Review queue item panel (FEAT-059) is the worked example.
+
+1. **Name the decision or question.** One sentence: what does the user decide or learn on this screen?
+2. **Audit the data.** For each item the view shows, list what caid actually returns, field by field, with real or realistic values. Mark each field: always the same, often unknown, an ID without a name, or meaningful.
+3. **Choose what the user needs.** From the decision, work out what the user must see to make it: usually the entities involved by name, type and domain, the change, the evidence and the confidence. Check that against the audit.
+4. **Show the change.** Draw it as before and after (principle 2), not as a list of attributes or a storage diff.
+5. **State the consequences.** Write what each action does and what it leaves as it is (principle 5).
+6. **Drop the rest.** Remove what the audit marked as constant, unknown or internal (principle 6). Keep IDs only as a fallback.
+7. **Close or record the gaps.** Each fact from step 3 that the audit did not find goes into the spec: in scope as caid data to add, or as an open question (principle 7).
+8. **Check the fallbacks.** Decide what the view shows when a name, a node or a value is missing, and write it as an acceptance criterion.
 
 ## Navigation
 

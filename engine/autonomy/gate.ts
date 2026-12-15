@@ -11,12 +11,12 @@ export type Level = (typeof LEVELS)[number];
 export const DEFAULT_LEVELS = {
   "notes.edit": "auto",
   "nodes.organize": "auto",
-  "core.write": "auto",
+  "core.write": "propose", // FEAT-060: an agent's core write is a proposal unless configured
   "working.write": "auto",
   "proposals.queue": "auto",
   "ingest.apply": "propose",
   "review.decide": "notify",
-  "edge.supersede": "notify", // propose below confidence.trusted unless configured (behaviour 4)
+  "edge.supersede": "propose", // FEAT-060: replacing a current edge waits for a person unless configured
   "working.promote": "propose",
   "working.merge": "propose",
   "node.retire": "notify",
@@ -196,9 +196,6 @@ export function decide(settings: AutonomySettings, action: Action): Decision {
   if (configured) {
     level = configured.level;
     reason = `Level ${level} from ${configured.source}.`;
-  } else if (cls === "edge.supersede") {
-    level = below(settings.trusted) ? "propose" : "notify";
-    reason = `Default for edge.supersede at confidence ${conf ?? "unknown"} (trusted at ${settings.trusted}).`;
   } else {
     level = DEFAULT_LEVELS[cls];
     reason = `Default level ${level} for ${cls}.`;
@@ -210,14 +207,13 @@ export function decide(settings: AutonomySettings, action: Action): Decision {
     reason += " A merge into the core always waits for a person.";
   }
   if (level === "auto" || level === "notify") {
+    // FEAT-060: a core write's confidence is strength, not certainty, so its level alone decides.
     const cut =
-      cls === "core.write" ? { t: settings.trusted, name: "confidence.trusted" }
-      : cls === "ingest.apply" ? { t: settings.autoConfidence, name: "confidence.auto" }
+      cls === "ingest.apply" ? { t: settings.autoConfidence, name: "confidence.auto" }
       : cls === "working.promote"
         ? { t: (action.target_type ? settings.promotionPerType[action.target_type] : undefined) ?? settings.promotionAutoConfidence, name: "promotion.auto_confidence" }
         : undefined;
-    // core.write: only edges and classifications carry a confidence that can fall below trust.
-    if (cut && !(cls === "core.write" && conf === undefined) && below(cut.t)) {
+    if (cut && below(cut.t)) {
       return { class: cls, level, outcome: "queue", notify: false, reason: `${reason} Confidence ${conf ?? "unknown"} is below ${cut.name} (${cut.t}), so it waits in the review queue.` };
     }
   }

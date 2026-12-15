@@ -21,12 +21,12 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
     expect(got).toEqual({
       "notes.edit": "auto/execute",
       "nodes.organize": "auto/execute",
-      "core.write": "auto/execute",
+      "core.write": "propose/queue",
       "working.write": "auto/execute",
       "proposals.queue": "auto/execute",
       "ingest.apply": "propose/queue",
       "review.decide": "notify/execute",
-      "edge.supersede": "notify/execute",
+      "edge.supersede": "propose/queue",
       "working.promote": "propose/queue",
       "working.merge": "propose/queue",
       "node.retire": "notify/execute",
@@ -67,7 +67,7 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
   });
 
   it("AC-006.4: a domain override applies only in its domain", () => {
-    const s = readAutonomySettings({ autonomy: { overrides: [{ class: "core.write", domain: "finance", level: "propose" }] } });
+    const s = readAutonomySettings({ autonomy: { "core.write": "auto", overrides: [{ class: "core.write", domain: "finance", level: "propose" }] } });
     expect(decide(s, agent({ class: "core.write", domain: "finance" })).outcome).toBe("queue");
     expect(decide(s, agent({ class: "core.write", domain: "fleet" })).outcome).toBe("execute");
   });
@@ -89,10 +89,11 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
     expect(decide(s, agent({ class: "review.decide", profile: "curator", input_type: "email" })).level).toBe("notify");
   });
 
-  it("AC-006.6: superseding an edge notifies at trusted confidence and queues below", () => {
-    const high = decide(defaults, agent({ class: "edge.supersede", confidence: 0.8 }));
-    expect([high.outcome, high.notify]).toEqual(["execute", true]);
-    expect(decide(defaults, agent({ class: "edge.supersede", confidence: 0.5 })).outcome).toBe("queue");
+  it("AC-006.6: superseding an edge waits for a person by default, at any confidence (FEAT-060)", () => {
+    expect(decide(defaults, agent({ class: "edge.supersede", confidence: 0.95 })).outcome).toBe("queue");
+    const s = readAutonomySettings({ autonomy: { "edge.supersede": "notify" } });
+    const low = decide(s, agent({ class: "edge.supersede", confidence: 0.2 }));
+    expect([low.outcome, low.notify]).toEqual(["execute", true]);
   });
 
   it("AC-006.7: a merge into the core always waits for a person", () => {
@@ -110,10 +111,11 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
     expect(() => readAutonomySettings({ autonomy: { overrides: [{ class: "notes.edit", level: "auto" }] } })).toThrow(/overrides\[0\] needs at least one of profile/);
   });
 
-  it("AC-006.9: an agent write below confidence.trusted waits in the review queue", () => {
-    expect(decide(defaults, agent({ class: "core.write", confidence: 0.5 })).outcome).toBe("queue");
-    expect(decide(defaults, agent({ class: "core.write", confidence: 0.7 })).outcome).toBe("execute");
-    expect(decide(defaults, agent({ class: "core.write" })).outcome).toBe("execute");
+  it("AC-060.13: an agent's core write follows its level, not its confidence", () => {
+    expect(decide(defaults, agent({ class: "core.write", confidence: 0.95 })).outcome).toBe("queue");
+    const auto = readAutonomySettings({ autonomy: { "core.write": "auto" } });
+    expect(decide(auto, agent({ class: "core.write", confidence: 0.1 })).outcome).toBe("execute");
+    expect(decide(auto, agent({ class: "core.write" })).outcome).toBe("execute");
   });
 
   it("promotion uses promotion.auto_confidence, with per-type overrides", () => {

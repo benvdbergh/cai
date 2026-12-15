@@ -98,7 +98,7 @@ describe("working layer with remember, resolution and promotion (FEAT-012)", () 
     const item = await rem({ title: "Month-end close", relations: [{ relation: "runs on", to: "AP-1" }] });
     const r = await promote(g.store, g.model, S, { id: item.node_id, type: "Process", confidence: 0.9 }, async () => ({ relation: "RUNS_ON", confidence: 0.6 }));
     expect(r.edges).toMatchObject([{ outcome: "add", queued: true }]);
-    expect(await g.store.graph.findEdges({ from: r.node_id, current: true })).toMatchObject([{ layer: "core", type: "RUNS_ON", to: "AP-1", confidence: 0.6 }]);
+    expect(await g.store.graph.findEdges({ from: r.node_id, current: true, proposals: "include" })).toMatchObject([{ layer: "core", type: "RUNS_ON", to: "AP-1", confidence: 0.6 }]);
     const old = await g.store.graph.findEdges({ from: item.node_id });
     expect(old[0]!.valid_to).not.toBeNull();
     expect(old[0]!.props.promoted_to).toBe(r.edges[0]!.edge_id);

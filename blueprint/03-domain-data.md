@@ -123,11 +123,12 @@ The engine contains no company type: every typed table is generated from `model/
 
 Every node shares the common columns (identity, kind, layer, type and label, derived domain, state, title, summary, aliases, confidence, status, evidence, writer, timestamps and ranking values); every edge shares its own (endpoints, type, layer, state, confidence, validity, evidence, writer). The exact lists are in `engine/store/`. The meaning that matters:
 
-- `status` is draft, active, deprecated or archived.
+- `status` is draft, active, deprecated or archived; `proposed` for a proposal, `rejected` for a rejected one, and `superseded` for the version an accepted change replaced (D53).
 - `evidence` names vault file paths, source locators or session IDs, never Git (D32).
 - `last_modified` changes with content and drives staleness (D10); `last_seen` and `use_count` change with use; `priority` is derived.
 - An edge is current while `valid_to` is empty. `valid_from`/`valid_to` say when a fact held in the world; `recorded_at` says when the graph learned it. Both are engine-managed.
-- An edge's status is only ever `rejected` (by a person) or empty; how confirmed an edge is comes from its confidence.
+- An edge's status is `proposed` while it waits for a person, `rejected` once a person rejects it, `superseded` for the version an accepted change replaced, otherwise empty. Default reads leave out proposed, rejected and superseded nodes and edges. Confidence says how strong and established the relation is, not whether a person has seen it.
+- A proposal that changes a current item names it (`proposes`). Proposals are left out of every read unless it asks for them.
 
 ## IDs
 
@@ -148,12 +149,12 @@ Front matter describes the note and declares its links. It is an input to the gr
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
 - Links made in the graph are written back to the note as `entity_id`.
-- A rejected proposal stays rejected; automation never revives it, but a person re-adding the link does.
+- A rejected proposal stays rejected (D53), like an edge rejected before proposals existed: automation never proposes it again, but a person re-adding the link revives it.
 - Legacy keys are read once on first ingest and then removed.
 
 ## Confidence
 
-Scores run from 0 to 1, with three workspace settings: at or above `confidence.trusted` an item is trusted; between `confidence.floor` and trusted it is stored but flagged (edges wait in the review queue); below the floor it is not created. When the two best candidates are within `confidence.ambiguity_margin`, the item is ambiguous and goes to the review queue instead, for domain as well as type. The filter applies to core items.
+Scores run from 0 to 1 and mean two things (D53). For a classification (domain, type, entity) confidence is how sure the classifier is: below `confidence.floor` no type is proposed, and when the two best candidates are within `confidence.ambiguity_margin` the item is ambiguous and goes to the review queue, for domain as well as type. For a core edge or entity confidence is how strong and established it is in the organization, from a passing mention in a note (about 0.1) to an organization-wide practice modeled to EA conventions (near 1). Evidence can raise or lower it through a proposal. Nothing is refused for being weak: `confidence.trusted` is the default minimum for impact and the mark for flagged items in search, and readers can filter on confidence like any other property. An automated pipeline that writes a core edge below `confidence.trusted`, or below the edge's current confidence, stores it as a proposal.
 
 ## Validation tiers
 
@@ -167,7 +168,7 @@ Enforcement is per folder (D19). A folder becomes enforced when it reaches its c
 ## Lifecycle
 
 - **Supersede, don't overwrite.** A fact that stops being true gets a `valid_to`, and its successor is added. Superseded edges stay.
-- **Reconciliation.** A new edge compared with the graph is added, updates the matching edge, supersedes a conflicting edge of a `one` relation in the same state (only when confident; otherwise it waits in review), or is ignored as a duplicate.
+- **Reconciliation.** A new edge compared with the graph is added, updates the matching edge (as a proposed change when it is a proposal), supersedes a conflicting edge of a `one` relation in the same state (a proposal waits in review), or is ignored as a duplicate.
 - **Retire versus delete.** Retiring (status deprecated or archived, edges superseded) is the normal removal (D2). Hard delete is an explicit action that agents can only propose.
 - **Promotion** creates a typed core node (the working ID goes into its aliases and the working node is archived) or merges the working node into an existing core node. Working edges follow: when both ends are core, the classifier maps the phrase to a catalog relation; otherwise the edge stays working.
 

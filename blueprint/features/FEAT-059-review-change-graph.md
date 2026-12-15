@@ -46,6 +46,8 @@ Studio (item panel):
 - AC-059.15: Given a model proposal, when it is selected, then the panel draws its new types and relation, and the model-file diff stays available.
 - AC-059.16: Given an item whose nodes caid does not name, when it is selected, then the panel shows the node IDs.
 
+> **Changed by FEAT-060 (D53).** `previous_confidence` is now the current item's confidence beside a proposed change, and the new `original` field holds the item as it is (AC-059.2, AC-059.7). Accept takes the edge to its proposed confidence, not 1 (AC-059.6).
+
 ## Open questions
 
 - **Evidence minimum.** Only a promotion has a minimum (`promotion.min_evidence`, default 2). GET /workspace does not return it, so the panel uses the default.

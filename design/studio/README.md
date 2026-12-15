@@ -8,6 +8,10 @@ appearance are specified in `blueprint/02-ux-design.md`; where the canvas and th
 the blueprint wins. Which canvas items are done or still open is tracked in
 `blueprint/07-roadmap.md` · Design status.
 
+Before drawing a new screen or redrawing one, follow *Designing a view* in `blueprint/02-ux-design.md`:
+start from the decision the screen serves and an audit of what caid really returns for it, not from the
+fields available.
+
 The Graph explorer screen draws its 3D view with a small projection written in the prototype, so it needs no
 library. It illustrates the behavior in FEAT-045 and FEAT-051 to FEAT-057, not the rendering.
 

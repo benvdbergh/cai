@@ -297,15 +297,24 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       await store.graph.writeNode({ id: "NOTE-2", kind: "note", layer: "core", title: "Loose", note: { path: "org/loose.md" } });
       await store.graph.writeEdge({ id: "EDG-1", type: "DESCRIBES", from: "NOTE-1", to: "TM-1", layer: "core" });
       const ids = async (f: Parameters<Store["graph"]["findNodes"]>[0]) => (await store.graph.findNodes(f)).map((n) => n.id);
-      expect(await ids({})).toEqual(["MEM-1", "NOTE-1", "NOTE-2", "TM-1", "TM-2", "TM-3"]);
+      // FEAT-060: a proposed node is left out unless the filter asks for proposals.
+      expect(await ids({})).toEqual(["MEM-1", "NOTE-1", "NOTE-2", "TM-1", "TM-3"]);
+      expect(await ids({ proposals: "include" })).toEqual(["MEM-1", "NOTE-1", "NOTE-2", "TM-1", "TM-2", "TM-3"]);
+      expect(await ids({ proposals: "only" })).toEqual(["TM-2"]);
       expect(await ids({ layer: "working" })).toEqual(["MEM-1"]);
       expect(await ids({ kind: "note" })).toEqual(["NOTE-1", "NOTE-2"]);
       expect(await ids({ state: "baseline" })).toEqual(["TM-1"]);
-      expect(await ids({ name: " analytics " })).toEqual(["TM-2"]);
+      expect(await ids({ name: " analytics " })).toEqual([]);
+      expect(await ids({ name: " analytics ", proposals: "include" })).toEqual(["TM-2"]);
       expect(await ids({ name: "SALES TEAM" })).toEqual(["TM-1"]);
       expect(await ids({ kind: "entity", layer: "core", excludeStatus: ["archived", "proposed"] })).toEqual(["TM-1"]);
       expect(await ids({ kind: "note", unlinked: true })).toEqual(["NOTE-2"]);
       expect(await ids({ propsContainsAny: ["s-41", "s-42"] })).toEqual(["MEM-1"]);
+      // Rejected and superseded nodes are kept but left out of default reads (FEAT-060).
+      await store.graph.updateNode("TM-2", { status: "rejected" });
+      await store.graph.updateNode("TM-3", { status: "superseded" });
+      expect(await ids({ kind: "entity", layer: "core" })).toEqual(["TM-1"]);
+      expect(await ids({ kind: "entity", layer: "core", proposals: "include" })).toEqual(["TM-1", "TM-2", "TM-3"]);
       // A rejected or closed link does not count.
       await store.graph.updateEdge("EDG-1", { status: "rejected" });
       expect(await ids({ kind: "note", unlinked: true })).toEqual(["NOTE-1", "NOTE-2"]);
@@ -318,14 +327,41 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       await store.graph.writeEdge({ id: "EDG-0", type: "OWNED_BY", from: "AP-2", to: "TM-1", layer: "core", state: "target", status: "proposed" });
       await store.graph.writeEdge({ id: "EDG-2", type: "OWNED_BY", from: "AP-2", to: "TM-1", layer: "core", confidence: 0.4, valid_to: "2026-01-01T00:00:00.000Z" });
       const ids = async (f: Parameters<Store["graph"]["findEdges"]>[0]) => (await store.graph.findEdges(f)).map((e) => e.id);
-      expect(await ids({})).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
-      expect(await ids({ from: "AP-2" })).toEqual(["EDG-0", "EDG-2"]);
-      expect(await ids({ to: "TM-1", type: "OWNED_BY", layer: "core" })).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
-      expect(await ids({ state: "target" })).toEqual(["EDG-0"]);
-      expect(await ids({ current: true })).toEqual(["EDG-0", "EDG-1"]);
-      expect(await ids({ excludeStatus: ["proposed"] })).toEqual(["EDG-1", "EDG-2"]);
-      expect(await ids({ belowConfidence: 0.5 })).toEqual(["EDG-0", "EDG-2"]);
+      // FEAT-060: a proposed edge is left out unless the filter asks for proposals.
+      expect(await ids({})).toEqual(["EDG-1", "EDG-2"]);
+      expect(await ids({ proposals: "include" })).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
+      expect(await ids({ proposals: "only" })).toEqual(["EDG-0"]);
+      expect(await ids({ from: "AP-2", proposals: "include" })).toEqual(["EDG-0", "EDG-2"]);
+      expect(await ids({ to: "TM-1", type: "OWNED_BY", layer: "core", proposals: "include" })).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
+      expect(await ids({ state: "target", proposals: "include" })).toEqual(["EDG-0"]);
+      expect(await ids({ current: true, proposals: "include" })).toEqual(["EDG-0", "EDG-1"]);
+      expect(await ids({ excludeStatus: ["proposed"], proposals: "include" })).toEqual(["EDG-1", "EDG-2"]);
+      expect(await ids({ belowConfidence: 0.5, proposals: "include" })).toEqual(["EDG-0", "EDG-2"]);
       expect(await ids({ minConfidence: 0.5 })).toEqual(["EDG-1"]);
+      // Rejected and superseded edges are kept but left out of default reads too.
+      await store.graph.updateEdge("EDG-0", { status: "rejected" });
+      await store.graph.updateEdge("EDG-2", { status: "superseded" });
+      expect(await ids({})).toEqual(["EDG-1"]);
+      expect(await ids({ proposals: "only" })).toEqual([]);
+      expect(await ids({ proposals: "include" })).toEqual(["EDG-0", "EDG-1", "EDG-2"]);
+    });
+
+    it("deleteEdge and deleteNode remove a proposal from both rows (FEAT-060)", async () => {
+      const store = await openWith();
+      await appAndTeam(store);
+      await store.graph.writeNode({ id: "TM-9", kind: "entity", layer: "core", type: "Team", title: "Proposed team", status: "proposed" });
+      await store.graph.writeEdge({ id: "EDG-9", type: "OWNED_BY", from: "AP-1", to: "TM-9", layer: "core", status: "proposed" });
+      await store.graph.deleteEdge("EDG-9");
+      expect(await store.graph.getEdge("EDG-9")).toBeUndefined();
+      expect(await store.graph.getTypedEdge("EDG-9")).toBeUndefined();
+      await store.graph.writeEdge({ id: "EDG-10", type: "OWNED_BY", from: "AP-1", to: "TM-9", layer: "core", status: "proposed" });
+      await store.graph.deleteNode("TM-9");
+      expect(await store.graph.getNode("TM-9")).toBeUndefined();
+      expect(await store.graph.getTypedNode("TM-9")).toBeUndefined();
+      expect(await store.graph.getEdge("EDG-10")).toBeUndefined();
+      expect(await store.graph.getNode("TM-1")).toBeDefined();
+      await expect(store.graph.deleteEdge("EDG-9")).rejects.toMatchObject({ code: "not-found" });
+      await expect(store.graph.deleteNode("TM-9")).rejects.toMatchObject({ code: "not-found" });
     });
 
     it("getNodes and getChunks leave out unknown IDs and repeat none", async () => {
