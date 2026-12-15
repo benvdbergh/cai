@@ -42,6 +42,14 @@ export const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "process
 
 export const FIXTURE_TYPE_DOMAINS: Record<string, string> = { ProcessStep: "processes", Application: "systems", Partner: "markets", Customer: "markets" };
 
+/** Catalog relations for the Edit form in samples (FEAT-061). */
+export const FIXTURE_RELATIONS: { type: string; from: string[]; to: string[] }[] = [
+  { type: "DEPENDS_ON", from: ["Application", "Platform"], to: ["Application", "Platform"] },
+  { type: "HOSTED_ON", from: ["Application"], to: ["Platform"] },
+  { type: "OWNED_BY", from: ["Application", "Platform"], to: ["Team"] },
+  { type: "SUPPORTS", from: ["Application"], to: ["ProcessStep"] },
+];
+
 const ref = (id: string, type: string, domain: string | null, title: string, extra: Partial<ReviewNodeRef> = {}): ReviewNodeRef => ({
   id,
   kind: "entity",

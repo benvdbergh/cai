@@ -19,11 +19,14 @@ export interface VsCodeApi {
 
 export class CaidError extends Error {
   readonly status: number;
+  /** The error body caid answered with, when there was one: `{error: {code, message, details?}}`. */
+  readonly body?: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, body?: unknown) {
     super(message);
     this.name = "CaidError";
     this.status = status;
+    if (body !== undefined) this.body = body;
   }
 }
 
@@ -185,15 +188,16 @@ function settle(message: CaidResultMessage): unknown {
     throw new CaidError(
       message.status,
       message.message ?? messageFromBody(message.body) ?? `caid answered ${message.status}.`,
+      message.body,
     );
   }
   if (message.kind === "ok") {
     if (message.status >= 200 && message.status < 300) return message.body;
-    throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`);
+    throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`, message.body);
   }
   if (message.down) throw new CaidUnreachableError(message.message ?? "caid is down");
   if (message.status < 200 || message.status >= 300) {
-    throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`);
+    throw new CaidError(message.status, messageFromBody(message.body) ?? `caid answered ${message.status}.`, message.body);
   }
   return message.body;
 }
@@ -234,7 +238,7 @@ async function directCall(method: CaidMethod, path: string, body?: unknown): Pro
       throw new CaidError(response.status, `caid answered ${response.status} with a body that is not JSON.`);
     }
   }
-  if (!response.ok) throw new CaidError(response.status, messageFromBody(parsed) ?? `caid answered ${response.status}.`);
+  if (!response.ok) throw new CaidError(response.status, messageFromBody(parsed) ?? `caid answered ${response.status}.`, parsed);
   return parsed;
 }
 
