@@ -3,7 +3,7 @@ id: "04"
 title: Architecture & Technology
 status: approved
 owner: Architecture
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 ---
 
 # 04 — Architecture & Technology
@@ -98,7 +98,7 @@ v1 has no accounts or permissions (D6), so safety comes from staying local and k
 
 **Why not an existing agent-memory layer.** Those layers extract free-form entities and own their store; CAI needs a typed core defined per workspace in a local graph it can restore. It borrows ideas instead: bitemporal edges with evidence (Graphiti), add/update/supersede/ignore reconciliation (Mem0), lexical plus vector retrieval (Hindsight), memory tiers (Letta), linking new memories to existing ones (A-MEM), checking extractions against an ontology (Cognee), and small curated, inspectable memory (Hermes).
 
-**Design basis.** The modeling method, domains, relation vocabulary and viewpoints follow ArchiMate practice, but the platform never refers to ArchiMate in its model files, views or tools (D27).
+**Design basis.** The modeling method, domains, relation vocabulary and viewpoints follow ArchiMate practice, but the platform never refers to ArchiMate in its model files, views or tools (D27). Types declare a neutral element kind, and relations declare a neutral vocabulary term (D54).
 
 **Trade-offs taken.**
 

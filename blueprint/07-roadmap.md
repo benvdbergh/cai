@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 ---
 
 # 07 — Roadmap & Delivery
@@ -35,7 +35,6 @@ Each default applies until the product owner decides.
 | Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
 | Q15 | Which library draws the Graph explorer in 3D? | `3d-force-graph`, bundled in the extension (FEAT-045) | Phase 3 |
-
 ## Open gaps
 
 | # | Gap | Needed by |
@@ -88,6 +87,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
+- [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
+- [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -103,6 +104,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Ingest view
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
+- [ ] Element group as a filter in the Graph explorer and as a viewpoint grouping (D54)
 - [ ] Review queue view (live)
   - [x] Edit a proposal before accepting it (FEAT-061)
   - [x] Item panel draws each change as a small graph (FEAT-059)
@@ -174,6 +176,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 15, 2026.** D54 decided: each type may declare a neutral element kind; 00, 01, 03 and 04 updated, and Q16 closed.
 - **Dec 15, 2026.** FEAT-061 built: the Review queue edits a proposed edge (relation, ends, direction, state, confidence) or node before accepting it.
 - **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and keeps the replaced version as superseded, reject keeps the proposal as rejected, and confidence means strength (D53).
 - **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
@@ -253,3 +256,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
 | D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |
+| D54 | Each entity type may declare one element kind from a neutral, engine-owned vocabulary that follows ArchiMate practice but never names ArchiMate, like the relation vocabulary under D27, which stays unchanged. Type names stay in the company's words, domains stay business areas, and the element group derived from the element kind is only a filter and a grouping. A relation whose term the element kinds of its ends do not allow is a warning (product owner, Dec 15, 2026; input `architecture/analysis/archimate-vs-business-types.md`; resolves Q16) |

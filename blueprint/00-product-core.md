@@ -3,7 +3,7 @@ id: "00"
 title: Product Core
 status: approved
 owner: Product owner
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 ---
 
 # 00 — Product Core
@@ -46,7 +46,7 @@ Everything runs on the user's own PC.
 
 ## Principles
 
-1. **The engine owns mechanism, the workspace owns the model.** The engine knows only entity, note and source nodes, a few engine relations, common columns and the state mechanism. Domains, types, relations, ID prefixes, templates, folders and expectations are workspace data.
+1. **The engine owns mechanism, the workspace owns the model.** The engine knows only entity, note and source nodes, a few engine relations, common columns, the state mechanism and two neutral vocabularies, one for relations and one for element kinds. Domains, types, relations, ID prefixes, templates, folders and expectations are workspace data.
 2. **Domains organize the model.** Every type belongs to exactly one domain; every domain has one folder tree and at most one hierarchy. Anything that crosses domains is a relation in the graph, never a folder nesting or a copy.
 3. **The graph is authoritative; notes hold the detail.** The graph never stores note bodies. Folders are a filing convenience; no automation depends on their shape.
 4. **Entities have notes and sources.** Every note links to an entity or waits in the review queue. Nothing is silently dropped.

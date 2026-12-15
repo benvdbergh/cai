@@ -3,7 +3,7 @@ id: "03"
 title: Domain & Data Model
 status: approved
 owner: Architecture
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-15
 ---
 
 # 03 — Domain & Data Model
@@ -27,7 +27,7 @@ The engine knows only these kinds and relations. Everything else is workspace da
 
 ## Model files
 
-The workspace declares its model in `model/`: `domains.yaml`, `types.yaml` (each type with an ID prefix, a domain, a label, properties as JSON Schema, a template and a placement hint), `relations.yaml` (the relation catalog), `expectations.yaml`, domain overlays in `domains/`, saved viewpoints in `viewpoints/` and note templates in `templates/`. The file schemas are in `schema/model/`. Model changes follow propose, review, apply, with a version bump.
+The workspace declares its model in `model/`: `domains.yaml`, `types.yaml` (each type with an ID prefix, a domain, a label, an optional element kind, properties as JSON Schema, a template and a placement hint), `relations.yaml` (the relation catalog), `expectations.yaml`, domain overlays in `domains/`, saved viewpoints in `viewpoints/` and note templates in `templates/`. The file schemas are in `schema/model/`. Model changes follow propose, review, apply, with a version bump.
 
 ## Domains
 
@@ -47,12 +47,27 @@ A domain is a named part of the company's model with its own natural shape: the 
 
 1. A type's `name` (such as `OrgUnit`) is a stable identifier for queries and validation. Its `label` is what people read ("Team", "Business unit"); a type can pick a label per node, for example by hierarchy level. Every node carries its label in `type_label`. Labels never decide validity (D22).
 2. ID prefixes are unique and never collide with the engine's reserved prefixes.
+3. A type may declare one **element kind** from a small, neutral vocabulary that the engine owns (D54). The element kind tells what sort of element the type is. The type name and label stay in the company's words. A type without an element kind is valid, and a check reports it.
+4. The element kind sets the **element group** of the type. The engine derives the element group and does not store it. The element group is a filter and a grouping for viewpoints and checks. It never sets a domain, a folder or a layer.
+5. A domain stays a business area. One domain can hold types of different element groups.
+
+| Element group | Holds | Example element kinds |
+| --- | --- | --- |
+| strategy | what the company can do and the value it makes | capability, value stream |
+| business | who acts, and what they use or sell | actor, business object, product |
+| application | software and its data | application component, interface, data object |
+| technology | the platforms that software runs on | device, system software |
+| motivation | why: needs, aims and findings | stakeholder, driver, goal, requirement, assessment |
+| implementation | change work and its results | work package, deliverable |
+| common | behavior and structure that no one group owns | process, function, event, service, role, grouping, location |
+
+The engine holds the full list of element kinds and the vocabulary terms that each element kind allows.
 
 ## Relations and the relation vocabulary
 
 Every relation in `relations.yaml` names its allowed from and to types and a cardinality (`one` or `many`, counted within one state). Core edges that break the catalog are warnings when doubtful and errors when confident.
 
-Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may declare a term from a small, framework-neutral **vocabulary** (D27). Agents pick the term first and the company name second, so catalogs stay small and consistent. A relation without a term is allowed but reported as unmapped. `inverse: true` marks a relation whose stored direction runs against the term's reading.
+Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may declare a term from a small, framework-neutral **vocabulary** (D27). Agents pick the term first and the company name second, so catalogs stay small and consistent. A relation without a term is allowed but reported as unmapped. `inverse: true` marks a relation whose stored direction runs against the term's reading. When the element kinds of the end types do not allow the vocabulary term of a relation, the engine reports a warning, not an error.
 
 | Term | Reads as (source to target) |
 | --- | --- |
@@ -219,8 +234,14 @@ The vault can also be opened as an Obsidian vault.
 - **Supersede:** close an edge with `valid_to` and add its successor.
 - **Hub note:** a folder's `_{folder-name}.md` note; needs no entity link.
 - **Type label:** the human-readable name of a node's type, for people only.
+- **Element kind:** a neutral term that tells what sort of element a type is, such as actor, process or work package.
+- **Element group:** the group that an element kind belongs to, such as business or motivation. It is derived, never stored.
+
+**Domain and layer.** In CAI, a domain is a business area of the model, and a layer is core or working. The modeling standard that the method follows (see 04) now uses "domain" for its former layers. CAI keeps its own meaning for both words. For the grouping of the standard, use "element group".
 
 | Use | Avoid |
 | --- | --- |
 | type label (`type_label`) | kind label |
 | retire | delete (for the normal removal) |
+| element kind | kind (that is the node kind), element type |
+| element group | layer, domain (for the derived group) |
