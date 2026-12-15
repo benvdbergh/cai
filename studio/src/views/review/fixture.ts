@@ -1,5 +1,6 @@
 export type ReviewKind =
   | "edge"
+  | "node"
   | "unlinked_note"
   | "unclassified"
   | "ambiguous"
@@ -25,6 +26,8 @@ export interface ReviewItem {
   previous_confidence?: number | null;
   replaces?: { id: string; type: string; from: string; to: string } | null;
   follows?: { id: string; relation: string; direction: "out" | "in"; other: string }[];
+  /** FEAT-060: the current item an edge or node proposal changes. Null for a new item. */
+  original?: Record<string, unknown> | null;
 }
 
 /** A node a review item names (FEAT-059). */

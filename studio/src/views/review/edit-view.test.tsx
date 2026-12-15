@@ -114,4 +114,56 @@ describe("Edit a proposal before accepting it (FEAT-061)", () => {
     await openEdit(caller());
     expect((button("Save changes") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("accepts an edited proposal at the edited confidence", async () => {
+    // covers: AC-061.8
+    const decide = vi.fn(async () => ({ applied: true }));
+    const c = caller({ decide });
+    await openEdit(c);
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText("Confidence"), { target: { value: "0.55" } });
+    fireEvent.click(button("Save changes"));
+    expect(await screen.findByText("The write goes to the graph at confidence 0.55")).toBeTruthy();
+    fireEvent.click(button("Accept edge"));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("edge:EDG-2", { decision: "confirm" }));
+  });
+});
+
+const service: ReviewItem = {
+  id: "node:SRV-9",
+  kind: "node",
+  target_id: "SRV-9",
+  confidence: 0.4,
+  evidence: ["meetings/2026-12-10.md"],
+  cross_domain: false,
+  title: "Billing",
+  path: null,
+  proposal: { type: "Service", title: "Billing", summary: "Bills customers.", state: "baseline", confidence: 0.4, props: { tier: "gold", seats: 3 }, proposes: "SRV-1" },
+  original: { id: "SRV-1", type: "Service", title: "Invoicing", summary: "Bills customers.", state: "baseline", confidence: 0.7, props: { tier: "silver", seats: 3 } },
+  nodes: [],
+};
+
+describe("Edit a proposed node (FEAT-061)", () => {
+  it("shows a node change beside the original and stores an edit", async () => {
+    // covers: AC-061.9
+    let items = [service];
+    const editProposal = vi.fn(async (_id: string, body: Record<string, unknown>) => {
+      items = [{ ...service, title: String(body.title), proposal: { ...service.proposal, ...body } }];
+      return { id: "SRV-9", replaced: null };
+    });
+    render(<View caller={{ list: async () => items, decide: async () => ({ applied: true }), domains: async () => [], editProposal }} connection="live" />);
+    expect(await screen.findByRole("heading", { level: 2, name: "Rename Invoicing to Billing" })).toBeTruthy();
+    expect(screen.getByText("title: Invoicing → Billing")).toBeTruthy();
+    expect(screen.getByText("tier: silver → gold")).toBeTruthy();
+    expect(button("Accept change")).toBeTruthy();
+    fireEvent.click(button("Edit"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Billing service" } });
+    fireEvent.change(screen.getByLabelText("seats"), { target: { value: "5" } });
+    expect(screen.getByRole("heading", { level: 2, name: "Rename Invoicing to Billing service" })).toBeTruthy();
+    fireEvent.click(button("Save changes"));
+    await waitFor(() =>
+      expect(editProposal).toHaveBeenCalledWith("SRV-9", { title: "Billing service", props: { tier: "gold", seats: 5 } }),
+    );
+    expect(await screen.findByRole("heading", { level: 2, name: "Rename Invoicing to Billing service" })).toBeTruthy();
+  });
 });

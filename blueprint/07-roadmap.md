@@ -104,7 +104,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
-  - [ ] Edit a proposal before accepting it (FEAT-061): Edit form for proposed edges built (relation, ends, direction, state, confidence); proposed nodes and the live save wait on FEAT-060's `PATCH /proposals/{id}`
+  - [ ] Edit a proposal before accepting it (FEAT-061): Edit forms for proposed edges and nodes built, and the panel draws node proposals and the proposed confidence; the live save waits on FEAT-060's `PATCH /proposals/{id}`
   - [x] Item panel draws each change as a small graph (FEAT-059)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views

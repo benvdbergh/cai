@@ -172,3 +172,73 @@ export function nodeRefOfHit(hit: unknown): ReviewNodeRef | undefined {
     title: row.title,
   };
 }
+
+/** A proposed node's editable values (FEAT-060 node edit: title, summary, state, confidence, props). */
+export interface NodeDraft {
+  title: string;
+  summary: string;
+  state: "baseline" | "target";
+  confidence: number;
+  /** Typed properties with a plain value (text, number or yes/no). Other values are not offered. */
+  props: Record<string, string | number | boolean>;
+}
+
+function plainProps(value: unknown): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(rec(value) ?? {})) {
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+  }
+  return out;
+}
+
+/** The draft the node form starts from, or undefined when the item is not a node proposal. */
+export function nodeDraftOf(item: ReviewItem): NodeDraft | undefined {
+  if (item.kind !== "node") return undefined;
+  const p = item.proposal ?? {};
+  return {
+    title: typeof p.title === "string" ? p.title : (item.title ?? ""),
+    summary: typeof p.summary === "string" ? p.summary : "",
+    state: p.state === "target" ? "target" : "baseline",
+    confidence: item.confidence ?? 0,
+    props: plainProps(p.props),
+  };
+}
+
+/** A property value typed in the form, read as the kind of value it had. */
+export function parseProp(before: string | number | boolean, typed: string): string | number | boolean {
+  if (typeof before === "number") {
+    const n = Number(typed);
+    return typed.trim() !== "" && Number.isFinite(n) ? n : before;
+  }
+  if (typeof before === "boolean") return typed === "true";
+  return typed;
+}
+
+/** The changed fields of a node proposal, for the FEAT-060 edit operation. `props` is sent whole. */
+export function nodeEditBody(item: ReviewItem, draft: NodeDraft): Record<string, unknown> {
+  const start = nodeDraftOf(item);
+  const body: Record<string, unknown> = {};
+  if (!start || start.title !== draft.title) body.title = draft.title;
+  if (!start || start.summary !== draft.summary) body.summary = draft.summary;
+  if (!start || start.state !== draft.state) body.state = draft.state;
+  if (!start || start.confidence !== draft.confidence) body.confidence = draft.confidence;
+  if (!start || JSON.stringify(start.props) !== JSON.stringify(draft.props)) {
+    body.props = { ...(rec(item.proposal?.props) ?? {}), ...draft.props };
+  }
+  return body;
+}
+
+export function isNodeValid(draft: NodeDraft): boolean {
+  return draft.title.trim() !== "" && draft.confidence >= 0 && draft.confidence <= 1;
+}
+
+/** The item as the edited node draft would store it, for the panel before save. */
+export function previewNodeItem(item: ReviewItem, draft: NodeDraft): ReviewItem {
+  const props = { ...(rec(item.proposal?.props) ?? {}), ...draft.props };
+  return {
+    ...item,
+    title: draft.title,
+    confidence: draft.confidence,
+    proposal: { ...(item.proposal ?? {}), title: draft.title, summary: draft.summary, state: draft.state, confidence: draft.confidence, props },
+  };
+}

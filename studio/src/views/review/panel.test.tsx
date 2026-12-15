@@ -18,7 +18,7 @@ describe("review item panel (FEAT-059)", () => {
     expect(panel.title).toBe("Add Payments Gateway DEPENDS_ON Ledger Service");
     expect(panel.graph).toMatchObject({ layout: "pair", a: { title: "Payments Gateway", meta: "Application · systems", tone: "ctx" }, edge: { label: "DEPENDS_ON", tone: "add" }, b: { title: "Ledger Service" } });
     expect(panel.meta).toBe("Proposed by agent: vault scan · 2 days ago");
-    expect(panel.confidence).toMatchObject({ value: 0.58, after: 1, band: "needs review" });
+    expect(panel.confidence).toMatchObject({ value: 0.58, after: 0.58, band: "needs review" });
   });
 
   it("shows a raised edge as the existing edge with its confidence change", () => {
