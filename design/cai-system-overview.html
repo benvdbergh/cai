@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CAI End-to-End Knowledge Flow — From Raw Input to Core Validated Graph</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        /* ============================================
+           Design Tokens
+           ============================================ */
+        :root {
+            --color-primary: #2563eb;
+            --color-primary-light: #60a5fa;
+            --color-primary-dark: #1d4ed8;
+            --color-primary-subtle: rgba(37, 99, 235, 0.09);
+            --color-secondary: #7c3aed;
+            --color-secondary-subtle: rgba(124, 58, 237, 0.09);
+            --color-accent: #0891b2;
+            --color-accent-subtle: rgba(8, 145, 178, 0.09);
+
+            --color-success: #059669;
+            --color-success-subtle: rgba(5, 150, 105, 0.1);
+            --color-warning: #d97706;
+            --color-warning-subtle: rgba(217, 119, 6, 0.11);
+            --color-error: #dc2626;
+            --color-error-subtle: rgba(220, 38, 38, 0.1);
+
+            --color-bg: #f8fafc;
+            --color-bg-secondary: #f1f5f9;
+            --color-bg-tertiary: #e2e8f0;
+            --color-surface: #ffffff;
+            --color-border: #cbd5e1;
+            --color-border-soft: #e2e8f0;
+
+            --color-text: #0f172a;
+            --color-text-secondary: #334155;
+            --color-text-muted: #64748b;
+            --color-text-inverse: #ffffff;
+
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+
+            --font-size-xs: clamp(0.74rem, 1.3vw, 0.78rem);
+            --font-size-sm: clamp(0.82rem, 1.6vw, 0.875rem);
+            --font-size-base: clamp(0.94rem, 1.9vw, 1rem);
+            --font-size-lg: clamp(1.06rem, 2.2vw, 1.18rem);
+            --font-size-xl: clamp(1.22rem, 2.8vw, 1.4rem);
+            --font-size-2xl: clamp(1.45rem, 3.3vw, 1.85rem);
+            --font-size-3xl: clamp(1.85rem, 4.4vw, 2.6rem);
+
+            --line-height-tight: 1.24;
+            --line-height-relaxed: 1.6;
+
+            --space-1: 0.25rem;
+            --space-2: 0.5rem;
+            --space-3: 0.75rem;
+            --space-4: 1rem;
+            --space-5: 1.25rem;
+            --space-6: 1.5rem;
+            --space-8: 2rem;
+            --space-10: 2.5rem;
+            --space-12: 3rem;
+
+            --max-width: 1180px;
+            --radius-sm: 0.375rem;
+            --radius-md: 0.6rem;
+            --radius-lg: 0.85rem;
+            --radius-xl: 1.15rem;
+            --radius-full: 9999px;
+
+            --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+            --shadow-md: 0 6px 16px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.05);
+            --shadow-glow: 0 0 0 3px var(--color-primary-subtle), 0 10px 22px -6px rgb(37 99 235 / 0.18);
+
+            --duration-fast: 150ms;
+            --duration-normal: 250ms;
+            --ease-default: cubic-bezier(0.4, 0, 0.2, 1);
+            --z-nav: 100;
+            --z-tracer: 90;
+        }
+
+        [data-theme="dark"] {
+            --color-primary: #3b82f6;
+            --color-primary-light: #93c5fd;
+            --color-primary-dark: #60a5fa;
+            --color-primary-subtle: rgba(59, 130, 246, 0.18);
+            --color-secondary: #a78bfa;
+            --color-secondary-subtle: rgba(167, 139, 250, 0.18);
+            --color-accent: #22d3ee;
+            --color-accent-subtle: rgba(34, 211, 238, 0.16);
+
+            --color-success: #34d399;
+            --color-success-subtle: rgba(52, 211, 153, 0.16);
+            --color-warning: #fbbf24;
+            --color-warning-subtle: rgba(251, 191, 36, 0.16);
+            --color-error: #f87171;
+            --color-error-subtle: rgba(248, 113, 113, 0.16);
+
+            --color-bg: #0b1120;
+            --color-bg-secondary: #111827;
+            --color-bg-tertiary: #1f2937;
+            --color-surface: #162033;
+            --color-border: #334155;
+            --color-border-soft: #243247;
+
+            --color-text: #f1f5f9;
+            --color-text-secondary: #cbd5e1;
+            --color-text-muted: #94a3b8;
+
+            --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+            --shadow-md: 0 8px 18px -4px rgb(0 0 0 / 0.45);
+            --shadow-glow: 0 0 0 3px var(--color-primary-subtle), 0 10px 24px -6px rgb(59 130 246 / 0.3);
+        }
+
+        /* ============================================
+           Base Styles
+           ============================================ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+
+        body {
+            font-family: var(--font-sans);
+            font-size: var(--font-size-base);
+            line-height: var(--line-height-relaxed);
+            color: var(--color-text);
+            background: var(--color-bg);
+            transition: background var(--duration-normal) var(--ease-default),
+                        color var(--duration-normal) var(--ease-default);
+        }
+
+        h1, h2, h3, h4 {
+            line-height: var(--line-height-tight);
+            letter-spacing: -0.02em;
+            color: var(--color-text);
+        }
+        h1 { font-size: var(--font-size-3xl); font-weight: 700; }
+        h2 { font-size: var(--font-size-2xl); font-weight: 700; }
+        h3 { font-size: var(--font-size-xl); font-weight: 600; }
+        h4 { font-size: var(--font-size-base); font-weight: 600; }
+
+        a { color: var(--color-primary); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        code {
+            font-family: var(--font-mono);
+            font-size: 0.84em;
+            padding: 0.1rem 0.36rem;
+            background: var(--color-bg-tertiary);
+            border-radius: var(--radius-sm);
+            color: var(--color-text);
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+
+        /* ============================================
+           Top Bar & Reading Progress
+           ============================================ */
+        .reading-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            z-index: calc(var(--z-nav) + 10);
+        }
+        .reading-progress__bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--color-primary), var(--color-secondary), var(--color-success));
+            transition: width 70ms linear;
+        }
+
+        .nav {
+            position: sticky;
+            top: 0;
+            z-index: var(--z-nav);
+            border-bottom: 1px solid var(--color-border-soft);
+            backdrop-filter: blur(10px);
+            background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+            padding: var(--space-3) var(--space-5);
+        }
+        .nav__inner {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-4);
+        }
+        .nav__brand {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            font-weight: 700;
+            color: var(--color-text);
+        }
+        .nav__logo {
+            width: 28px;
+            height: 28px;
+            border-radius: var(--radius-md);
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            color: var(--color-text-inverse);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--font-size-xs);
+            font-weight: 700;
+        }
+        .nav__steps {
+            display: none;
+            align-items: center;
+            gap: var(--space-2);
+            list-style: none;
+        }
+        .nav__steps a {
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            color: var(--color-text-muted);
+            padding: 0.25rem 0.55rem;
+            border-radius: var(--radius-full);
+            transition: all var(--duration-fast);
+        }
+        .nav__steps a:hover,
+        .nav__steps a.active {
+            background: var(--color-primary-subtle);
+            color: var(--color-primary);
+            text-decoration: none;
+        }
+        .theme-toggle {
+            background: var(--color-bg-secondary);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-full);
+            padding: 0.35rem 0.75rem;
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-1);
+        }
+        .theme-toggle:hover { border-color: var(--color-primary); color: var(--color-primary); }
+
+        /* ============================================
+           Container & Header
+           ============================================ */
+        .container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 0 var(--space-4);
+        }
+        main { padding: var(--space-6) 0 var(--space-12); }
+
+        .hero {
+            background: linear-gradient(135deg, var(--color-primary-subtle), var(--color-secondary-subtle) 52%, var(--color-success-subtle));
+            border: 1px solid var(--color-border-soft);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            margin-bottom: var(--space-5);
+        }
+        .hero__eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-2);
+            font-size: var(--font-size-xs);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--color-primary);
+            margin-bottom: var(--space-2);
+        }
+        .hero__lead {
+            color: var(--color-text-secondary);
+            max-width: 78ch;
+            margin-top: var(--space-2);
+            font-size: var(--font-size-lg);
+        }
+        .legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+            margin-top: var(--space-4);
+            padding-top: var(--space-4);
+            border-top: 1px solid var(--color-border-soft);
+        }
+
+        /* Component & Concept Chips */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.18rem 0.6rem;
+            border-radius: var(--radius-full);
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            border: 1px solid var(--color-border);
+            background: var(--color-surface);
+            color: var(--color-text-secondary);
+            white-space: nowrap;
+        }
+        .chip--caid { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-subtle); }
+        .chip--studio { border-color: var(--color-secondary); color: var(--color-secondary); background: var(--color-secondary-subtle); }
+        .chip--store { border-color: var(--color-success); color: var(--color-success); background: var(--color-success-subtle); }
+        .chip--conn { border-color: var(--color-accent); color: var(--color-accent); background: var(--color-accent-subtle); }
+        .chip--warn { border-color: var(--color-warning); color: var(--color-warning); background: var(--color-warning-subtle); }
+        .chip--err { border-color: var(--color-error); color: var(--color-error); background: var(--color-error-subtle); }
+
+        /* ============================================
+           Sticky Interactive Flow Tracer Bar
+           ============================================ */
+        .tracer-bar {
+            position: sticky;
+            top: 56px;
+            z-index: var(--z-tracer);
+            background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg);
+            padding: var(--space-3) var(--space-4);
+            margin-bottom: var(--space-8);
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-3);
+        }
+        .tracer-bar__label {
+            font-size: var(--font-size-xs);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--color-text-muted);
+        }
+        .tracer-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+        }
+        .pill-btn {
+            padding: 0.32rem 0.72rem;
+            border-radius: var(--radius-full);
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-secondary);
+            color: var(--color-text-secondary);
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--duration-fast);
+        }
+        .pill-btn:hover { border-color: var(--color-primary); color: var(--color-primary); }
+        .pill-btn[aria-pressed="true"] {
+            background: var(--color-primary);
+            border-color: var(--color-primary);
+            color: var(--color-text-inverse);
+        }
+        .tracer-summary {
+            width: 100%;
+            font-size: var(--font-size-xs);
+            color: var(--color-text-secondary);
+            padding-top: var(--space-2);
+            border-top: 1px dashed var(--color-border-soft);
+        }
+
+        /* ============================================
+           Vertical Flow Spine & Stage Cards
+           ============================================ */
+        .vertical-flow {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Downward Flow Connector between Layers */
+        .flow-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: var(--space-2) 0;
+            color: var(--color-primary);
+            user-select: none;
+        }
+        .flow-arrow__stem {
+            width: 3px;
+            height: 28px;
+            background: linear-gradient(180deg, var(--color-border), var(--color-primary));
+            border-radius: var(--radius-full);
+        }
+        .flow-arrow__label {
+            font-family: var(--font-mono);
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            color: var(--color-text-muted);
+            background: var(--color-bg);
+            border: 1px solid var(--color-border-soft);
+            border-radius: var(--radius-full);
+            padding: 0.12rem 0.65rem;
+            margin: 4px 0;
+        }
+        .flow-arrow__head {
+            width: 0;
+            height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-top: 10px solid var(--color-primary);
+        }
+
+        /* Flow Stage Container */
+        .flow-layer {
+            width: 100%;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-xl);
+            padding: var(--space-5);
+            box-shadow: var(--shadow-sm);
+            scroll-margin-top: 140px;
+            transition: opacity var(--duration-normal), border-color var(--duration-normal), box-shadow var(--duration-normal);
+        }
+        .flow-layer.is-traced {
+            border-color: var(--color-primary);
+            box-shadow: var(--shadow-glow);
+        }
+        .flow-layer--start {
+            border-top: 4px solid var(--color-accent);
+        }
+        .flow-layer--gate {
+            border-top: 4px solid var(--color-warning);
+        }
+        .flow-layer--core {
+            border-top: 4px solid var(--color-success);
+        }
+
+        .flow-layer__top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--space-3);
+            margin-bottom: var(--space-4);
+            padding-bottom: var(--space-3);
+            border-bottom: 1px solid var(--color-border-soft);
+        }
+        .flow-layer__heading {
+            display: flex;
+            align-items: flex-start;
+            gap: var(--space-3);
+        }
+        .stage-num {
+            flex-shrink: 0;
+            width: 34px;
+            height: 34px;
+            border-radius: var(--radius-full);
+            background: var(--color-primary);
+            color: var(--color-text-inverse);
+            font-weight: 700;
+            font-size: var(--font-size-sm);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .flow-layer--start .stage-num { background: var(--color-accent); }
+        .flow-layer--gate .stage-num { background: var(--color-warning); }
+        .flow-layer--core .stage-num { background: var(--color-success); }
+
+        .flow-layer__sub {
+            font-size: var(--font-size-sm);
+            color: var(--color-text-secondary);
+            margin-top: 2px;
+        }
+        .flow-layer__chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-1);
+        }
+
+        /* Process Nodes inside each Layer */
+        .node-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: var(--space-3);
+        }
+        .node-grid--2 { grid-template-columns: 1fr; }
+        .node-grid--3 { grid-template-columns: 1fr; }
+        .node-grid--4 { grid-template-columns: 1fr; }
+
+        .proc-node {
+            background: var(--color-bg-secondary);
+            border: 1px solid var(--color-border-soft);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            transition: opacity var(--duration-normal), border-color var(--duration-fast), transform var(--duration-fast), background var(--duration-fast);
+        }
+        .proc-node.is-active-path {
+            background: var(--color-surface);
+            border-color: var(--color-primary);
+            box-shadow: 0 0 0 2px var(--color-primary-subtle);
+        }
+        .proc-node.is-dimmed {
+            opacity: 0.36;
+        }
+        .proc-node__head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-2);
+            margin-bottom: var(--space-2);
+        }
+        .proc-node__title {
+            font-size: var(--font-size-sm);
+            font-weight: 700;
+            color: var(--color-text);
+        }
+        .proc-node p {
+            font-size: var(--font-size-sm);
+            color: var(--color-text-secondary);
+        }
+        .proc-node ul {
+            margin-top: var(--space-2);
+            padding-left: var(--space-4);
+            font-size: var(--font-size-xs);
+            color: var(--color-text-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        /* Sub-flow horizontal mini chain inside a layer */
+        .mini-chain {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: var(--space-3);
+            align-items: stretch;
+        }
+        .mini-step {
+            background: var(--color-bg-secondary);
+            border: 1px solid var(--color-border-soft);
+            border-radius: var(--radius-md);
+            padding: var(--space-4);
+            position: relative;
+        }
+        .mini-step__kicker {
+            font-family: var(--font-mono);
+            font-size: var(--font-size-xs);
+            font-weight: 700;
+            color: var(--color-primary);
+            margin-bottom: var(--space-1);
+            display: block;
+        }
+
+        /* Inline Interactive Confidence Gate inside Layer 4 */
+        .gate-sim {
+            background: var(--color-bg-secondary);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg);
+            padding: var(--space-4);
+            margin-bottom: var(--space-4);
+        }
+        .gate-sim__controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        .gate-sim__slider {
+            flex: 1;
+            min-width: 220px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .gate-sim__slider label {
+            font-size: var(--font-size-xs);
+            font-weight: 700;
+            color: var(--color-text);
+            display: flex;
+            justify-content: space-between;
+        }
+        .gate-sim__slider input[type="range"] {
+            width: 100%;
+            accent-color: var(--color-primary);
+        }
+        .gate-sim__check {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-2);
+            font-size: var(--font-size-xs);
+            font-weight: 600;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+        }
+        .gate-sim__result {
+            margin-top: var(--space-3);
+            padding: var(--space-3) var(--space-4);
+            border-radius: var(--radius-md);
+            background: var(--color-surface);
+            border-left: 4px solid var(--color-success);
+            font-size: var(--font-size-sm);
+            color: var(--color-text-secondary);
+        }
+
+        /* Branch cards in Layer 4 */
+        .branch-card {
+            border-top-width: 3px;
+            border-top-style: solid;
+        }
+        .branch-card--core { border-top-color: var(--color-success); }
+        .branch-card--review { border-top-color: var(--color-warning); }
+        .branch-card--working { border-top-color: var(--color-secondary); }
+        .branch-card--ignore { border-top-color: var(--color-text-muted); }
+
+        /* Safeguard callout strip */
+        .safeguard {
+            margin-top: var(--space-4);
+            padding: var(--space-3) var(--space-4);
+            border-radius: var(--radius-md);
+            background: var(--color-primary-subtle);
+            border-left: 3px solid var(--color-primary);
+            font-size: var(--font-size-xs);
+            color: var(--color-text-secondary);
+        }
+        .safeguard strong { color: var(--color-text); }
+
+        /* Promotion / Realization bridge banner */
+        .bridge-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: var(--space-3);
+            margin-top: var(--space-4);
+        }
+        .bridge-box {
+            border: 1px dashed var(--color-secondary);
+            background: var(--color-secondary-subtle);
+            border-radius: var(--radius-md);
+            padding: var(--space-3) var(--space-4);
+            font-size: var(--font-size-xs);
+            color: var(--color-text-secondary);
+        }
+        .bridge-box strong { color: var(--color-text); display: block; margin-bottom: 2px; font-size: var(--font-size-sm); }
+
+        /* ============================================
+           Bottom Reference Tabs (Boundary, Studio, Autonomy)
+           ============================================ */
+        .ref-section {
+            margin-top: var(--space-12);
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-xl);
+            padding: var(--space-6);
+            box-shadow: var(--shadow-sm);
+        }
+        .tabs__list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+            border-bottom: 1px solid var(--color-border-soft);
+            margin: var(--space-4) 0;
+        }
+        .tabs__tab {
+            padding: var(--space-2) var(--space-4);
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--color-text-secondary);
+            font-size: var(--font-size-sm);
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tabs__tab:hover { color: var(--color-primary); }
+        .tabs__tab[aria-selected="true"] {
+            color: var(--color-primary);
+            border-bottom-color: var(--color-primary);
+        }
+        .tabs__panel[hidden] { display: none; }
+
+        .data-table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--color-border-soft);
+            border-radius: var(--radius-md);
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: var(--font-size-sm);
+            text-align: left;
+        }
+        .data-table th,
+        .data-table td {
+            padding: var(--space-3) var(--space-4);
+            border-bottom: 1px solid var(--color-border-soft);
+            vertical-align: top;
+        }
+        .data-table th {
+            background: var(--color-bg-secondary);
+            font-size: var(--font-size-xs);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-text-muted);
+        }
+        .data-table tr:last-child td { border-bottom: none; }
+
+        footer {
+            text-align: center;
+            padding: var(--space-8) var(--space-4);
+            color: var(--color-text-muted);
+            font-size: var(--font-size-xs);
+        }
+
+        /* ============================================
+           Responsive Breakpoints
+           ============================================ */
+        @media (min-width: 768px) {
+            .container { padding: 0 var(--space-6); }
+            .node-grid--2 { grid-template-columns: repeat(2, 1fr); }
+            .node-grid--3 { grid-template-columns: repeat(3, 1fr); }
+            .node-grid--4 { grid-template-columns: repeat(2, 1fr); }
+            .mini-chain { grid-template-columns: repeat(3, 1fr); }
+            .bridge-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (min-width: 1024px) {
+            .nav__steps { display: flex; }
+            .node-grid--4 { grid-template-columns: repeat(4, 1fr); }
+        }
+
+        @media (min-width: 1440px) {
+            :root { --max-width: 1260px; }
+        }
+
+        /* ============================================
+           Print Styles
+           ============================================ */
+        @media print {
+            .nav, .reading-progress, .tracer-bar, .theme-toggle { display: none !important; }
+            body { background: #fff; color: #000; }
+            .flow-layer { box-shadow: none; break-inside: avoid; }
+            .proc-node.is-dimmed { opacity: 1 !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="reading-progress" role="progressbar" aria-label="Flow reading progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+        <div class="reading-progress__bar" id="progressBar"></div>
+    </div>
+
+    <nav class="nav" aria-label="Flow stage navigation">
+        <div class="nav__inner">
+            <a href="#top" class="nav__brand">
+                <span class="nav__logo" aria-hidden="true">CAI</span>
+                <span>Knowledge Flow</span>
+            </a>
+            <ul class="nav__steps">
+                <li><a href="#stage-1">1. Raw Input</a></li>
+                <li><a href="#stage-2">2. Parse &amp; Tier</a></li>
+                <li><a href="#stage-3">3. Classify</a></li>
+                <li><a href="#stage-4">4. Gate</a></li>
+                <li><a href="#stage-5">5. Review</a></li>
+                <li><a href="#stage-6">6. Reconcile &amp; Store</a></li>
+                <li><a href="#stage-7">7. Embed &amp; Rank</a></li>
+                <li><a href="#stage-8">8. Core Knowledge</a></li>
+            </ul>
+            <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">
+                <span id="themeIcon" aria-hidden="true">☾</span>
+                <span id="themeLabel">Dark</span>
+            </button>
+        </div>
+    </nav>
+
+    <main class="container" id="top">
+        <!-- Hero Header -->
+        <header class="hero">
+            <div class="hero__eyebrow">Vertical End-to-End Architecture · Top to Bottom</div>
+            <h1>From Raw Input to Core Validated Knowledge</h1>
+            <p class="hero__lead">
+                Follow the complete vertical lifecycle of knowledge in CAI. Every raw note, connector item, and agent memory enters at the top, passes through classification, confidence gates, human diff review, and dual-table storage, and emerges at the bottom as validated core graph knowledge.
+            </p>
+            <div class="legend-row" aria-label="Component color legend">
+                <span class="chip chip--conn">Connectors &amp; Git</span>
+                <span class="chip chip--caid">caid Local Engine</span>
+                <span class="chip chip--studio">CAI Studio (VS Code)</span>
+                <span class="chip chip--warn">Review &amp; Autonomy Gates</span>
+                <span class="chip chip--store">LadybugDB &amp; Validated Core</span>
+            </div>
+        </header>
+
+        <!-- Sticky Interactive Flow Tracer -->
+        <div class="tracer-bar" role="region" aria-label="Interactive flow tracer">
+            <span class="tracer-bar__label">Trace an Item Down the Flow:</span>
+            <div class="tracer-pills" role="group" aria-label="Select trace scenario">
+                <button class="pill-btn" data-trace="all" aria-pressed="true">Show Full Flow</button>
+                <button class="pill-btn" data-trace="inbox" aria-pressed="false">Trusted Inbox Note</button>
+                <button class="pill-btn" data-trace="ambiguous" aria-pressed="false">Ambiguous Note</button>
+                <button class="pill-btn" data-trace="working" aria-pressed="false">Agent Fact (MEM- → Core)</button>
+                <button class="pill-btn" data-trace="planned" aria-pressed="false">Planned Feature (Target)</button>
+                <button class="pill-btn" data-trace="jira" aria-pressed="false">Jira Connector Sync</button>
+            </div>
+            <div class="tracer-summary" id="tracerSummary">
+                <strong>Full Flow:</strong> Showing every input channel, process, component, branch, and output from raw input (Layer 1) to core validated knowledge (Layer 8).
+            </div>
+        </div>
+
+        <!-- ============================================
+             VERTICAL END-TO-END FLOW SPINE
+             ============================================ -->
+        <div class="vertical-flow">
+
+            <!-- LAYER 1: RAW INPUTS & CHANGE DETECTION -->
+            <section class="flow-layer flow-layer--start" id="stage-1" data-layer="1" aria-labelledby="h-stage-1">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">1</span>
+                        <div>
+                            <h2 id="h-stage-1">Raw Inputs &amp; Change Detection</h2>
+                            <p class="flow-layer__sub">Unsorted files, platform items, and agent observations enter the local workspace.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--conn">Connectors (connectors/)</span>
+                        <span class="chip chip--conn">Git Diff</span>
+                        <span class="chip chip--caid">caid</span>
+                        <span class="chip">cai CLI</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--4">
+                    <article class="proc-node" data-tags="inbox ambiguous planned">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Vault Notes &amp; Inbox</span>
+                            <span class="chip chip--conn">Vault</span>
+                        </div>
+                        <p>Existing vault folders (bulk cold-start), inbox files, pasted text, meeting notes, and saved emails.</p>
+                        <ul>
+                            <li>Git-first detection: <code>git diff</code> &amp; <code>git status</code> since last commit.</li>
+                            <li>Renames preserve node IDs; hash fallback outside Git.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="jira">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Company Platforms</span>
+                            <span class="chip chip--conn">Read-Only</span>
+                        </div>
+                        <p>Incremental pulls and links from external systems run inside <code>caid</code> or via OS scheduler.</p>
+                        <ul>
+                            <li><strong>Jira:</strong> Read-only work items; summary embedded.</li>
+                            <li><strong>Confluence:</strong> Link-only (<code>HAS_SOURCE</code>), never copied.</li>
+                            <li><strong>Org Chart:</strong> Manual CSV/JSON HR import.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Agent Observations</span>
+                            <span class="chip chip--caid">cai-mcp</span>
+                        </div>
+                        <p>AI agents call <code>remember</code> over MCP stdio to record free-form facts, ideas, or preferences.</p>
+                        <ul>
+                            <li>Starts <code>caid</code> on demand if stopped.</li>
+                            <li>Exact title/alias match reuses existing working node.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox ambiguous">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Session Recorder</span>
+                            <span class="chip">Hooks</span>
+                        </div>
+                        <p>Agent hooks append touched note paths and graph calls to <code>.state/sessions/</code> as context.</p>
+                        <ul>
+                            <li>Records paths only, never file contents.</li>
+                            <li>Helps classification resolve ambiguous notes.</li>
+                        </ul>
+                    </article>
+                </div>
+
+                <div class="safeguard">
+                    <strong>Zero Silent Drops:</strong> No always-on file watcher runs (near-zero idle CPU). Symbolic links and junctions are never followed. Non-text files are listed as "needs text" rather than discarded.
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Changed files · Connector deltas · MCP payloads</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 2: NORMALIZE, PARSE & VALIDATION TIER -->
+            <section class="flow-layer" id="stage-2" data-layer="2" aria-labelledby="h-stage-2">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">2</span>
+                        <div>
+                            <h2 id="h-stage-2">Normalize, Parse Front Matter &amp; Assign Validation Tier</h2>
+                            <p class="flow-layer__sub">Inputs become uniform records; Markdown front matter is checked without blocking legacy vaults.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--caid">caid Ingest</span>
+                        <span class="chip chip--conn">workspace.yaml</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--3">
+                    <article class="proc-node" data-tags="jira inbox ambiguous planned">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Connector Normalization</span>
+                            <span class="chip chip--conn">Mapping</span>
+                        </div>
+                        <p>Maps platform items to workspace types and relations using <code>workspace.yaml</code>, attaching a source locator and content hash.</p>
+                        <ul>
+                            <li>Credentials stay in the OS keychain.</li>
+                            <li>Engine knows zero company types or platforms by name.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox ambiguous planned">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Front Matter Extraction</span>
+                            <span class="chip chip--caid">Parser</span>
+                        </div>
+                        <p>Reads required note fields (<code>title</code>, <code>note_kind</code>, <code>status</code>, <code>summary</code>) and declared links (<code>entity_id</code>, <code>related_entity_ids</code>, <code>source_refs</code>).</p>
+                        <ul>
+                            <li>No <code>domain</code> or typed edges live in front matter.</li>
+                            <li>Folder hubs use <code>note_kind: hub</code> and need no entity link.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox ambiguous planned">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Tier 0 vs. Tier 1 Validation</span>
+                            <span class="chip chip--warn">Per-Folder Gate</span>
+                        </div>
+                        <p>Assigns a validation tier so incomplete vaults migrate smoothly without hard errors.</p>
+                        <ul>
+                            <li><strong>Tier 0:</strong> No usable front matter → plain-text indexed, queued unclassified.</li>
+                            <li><strong>Tier 1:</strong> Entity notes → checked for duplicate IDs, prefixes, dangling links. Enforced once folder meets coverage target.</li>
+                        </ul>
+                    </article>
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Normalized note / item + tier + declared links</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 3: TOP-DOWN CLASSIFICATION -->
+            <section class="flow-layer" id="stage-3" data-layer="3" aria-labelledby="h-stage-3">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">3</span>
+                        <div>
+                            <h2 id="h-stage-3">Top-Down Classification Against Workspace Model</h2>
+                            <p class="flow-layer__sub">CAI answers: which domain does this belong to, where in that domain, and what does it say?</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--caid">Classifier</span>
+                        <span class="chip">model/ YAML</span>
+                        <span class="chip">methods/ Skills</span>
+                    </div>
+                </div>
+
+                <div class="mini-chain">
+                    <article class="mini-step proc-node" data-tags="inbox ambiguous planned jira">
+                        <span class="mini-step__kicker">Step 3A · Domain First</span>
+                        <h4>Select Domain (<code>domains.yaml</code>)</h4>
+                        <p style="font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 4px;">
+                            Picks the primary domain using model definitions and <code>model/domains/</code> overlays. A note spanning domains files under what it mainly defines.
+                        </p>
+                    </article>
+
+                    <article class="mini-step proc-node" data-tags="inbox ambiguous planned jira">
+                        <span class="mini-step__kicker">Step 3B · Type &amp; Entity</span>
+                        <h4>Pick Type &amp; Entity (<code>types.yaml</code>)</h4>
+                        <p style="font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 4px;">
+                            Matches an existing entity or proposes a new typed core entity. Detects whether content describes today (<code>baseline</code>) or planned change (<code>target</code>).
+                        </p>
+                    </article>
+
+                    <article class="mini-step proc-node" data-tags="inbox ambiguous planned jira">
+                        <span class="mini-step__kicker">Step 3C · Catalog Relations &amp; Score</span>
+                        <h4>Map Edges &amp; Confidence (0–1)</h4>
+                        <p style="font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 4px;">
+                            Maps cross-domain links to allowed relations in <code>relations.yaml</code> (backed by the relation vocabulary) and attaches a <strong>confidence score</strong> + <strong>evidence</strong>.
+                        </p>
+                    </article>
+                </div>
+
+                <div class="safeguard">
+                    <strong>Cross-Domain Rule:</strong> Domains connect only through graph relations by node ID. CAI never copies notes into multiple folders or nests folders across domains.
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Proposed classification + confidence (0.00–1.00) + evidence</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 4: CONFIDENCE, AUTONOMY & ROUTING GATE -->
+            <section class="flow-layer flow-layer--gate" id="stage-4" data-layer="4" aria-labelledby="h-stage-4">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">4</span>
+                        <div>
+                            <h2 id="h-stage-4">Confidence, Autonomy &amp; Routing Gate</h2>
+                            <p class="flow-layer__sub">Every extracted item routes down one of four paths based on confidence thresholds, ambiguity, and content kind.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--warn">Confidence Thresholds</span>
+                        <span class="chip chip--warn">Autonomy Policy</span>
+                        <span class="chip chip--caid">caid</span>
+                    </div>
+                </div>
+
+                <!-- Interactive Gate Control right inside the flow -->
+                <div class="gate-sim">
+                    <div class="gate-sim__controls">
+                        <div class="gate-sim__slider">
+                            <label for="gateScore">
+                                <span>Test Confidence Score</span>
+                                <code id="gateScoreVal">0.88</code>
+                            </label>
+                            <input type="range" id="gateScore" min="0" max="1" step="0.01" value="0.88">
+                        </div>
+                        <label class="gate-sim__check">
+                            <input type="checkbox" id="gateAmbiguous">
+                            <span>Top-2 within <code>ambiguity_margin</code></span>
+                        </label>
+                    </div>
+                    <div class="gate-sim__result" id="gateResult" aria-live="polite">
+                        <strong>Trusted Core Path (≥ 0.80):</strong> Ready to apply in bulk (<em>Apply all trusted</em>) or auto-write via MCP within autonomy rules.
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--4">
+                    <article class="proc-node branch-card branch-card--core" data-tags="inbox planned jira" data-branch="trusted">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">A. Trusted Core Path</span>
+                            <span class="chip chip--store">≥ Trusted</span>
+                        </div>
+                        <p>Confident entity links, new fitting core entities, cross-domain catalog edges, and planned <code>target</code> elements.</p>
+                        <ul>
+                            <li>Baseline items proceed to reconciliation.</li>
+                            <li>Planned items route to <code>state = target</code> (never overwrite baseline).</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node branch-card branch-card--review" data-tags="ambiguous" data-branch="review">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">B. Review Queue</span>
+                            <span class="chip chip--warn">Flagged / Ambiguous</span>
+                        </div>
+                        <p>Items between <code>floor</code> and <code>trusted</code>, ambiguous top-2 candidates, below-floor unclassified notes, duplicates, or model misfits.</p>
+                        <ul>
+                            <li>Ambiguous notes write <strong>nothing</strong> to disk.</li>
+                            <li>Repeated misfits trigger a model proposal.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node branch-card branch-card--working" data-tags="working" data-branch="working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">C. Working Layer</span>
+                            <span class="chip chip--studio">MEM-</span>
+                        </div>
+                        <p>Free-form facts, actions, questions, ideas, preferences, and free-text edges written by agents or users.</p>
+                        <ul>
+                            <li>Stored in generic tables only.</li>
+                            <li>Excluded from default search until promoted.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node branch-card branch-card--ignore" data-tags="none" data-branch="ignore">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">D. Ignored by Decision</span>
+                            <span class="chip">Resolved</span>
+                        </div>
+                        <p>Out-of-scope files explicitly ignored by the user during inbox or bulk review.</p>
+                        <ul>
+                            <li>Decision recorded in the graph.</li>
+                            <li>Never re-proposed by future ingest runs.</li>
+                        </ul>
+                    </article>
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Queued items · Staged diffs · Promotion &amp; Realization candidates</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 5: HUMAN REVIEW, DIFF PREVIEW & PROMOTION -->
+            <section class="flow-layer" id="stage-5" data-layer="5" aria-labelledby="h-stage-5">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">5</span>
+                        <div>
+                            <h2 id="h-stage-5">Human Review, Diff Preview &amp; Lifecycle Bridges</h2>
+                            <p class="flow-layer__sub">CAI Studio shows every change as a diff before writing and bridges working or target items into baseline core.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--studio">CAI Studio</span>
+                        <span class="chip chip--warn">Review Queue</span>
+                        <span class="chip chip--caid">caid</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--2">
+                    <article class="proc-node" data-tags="inbox jira">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Ingest View (Inbox &amp; Bulk Plan)</span>
+                            <span class="chip chip--studio">Diff First</span>
+                        </div>
+                        <p>Displays proposed domain, type, folder placement, confidence, and evidence. User previews the dry-run plan before confirming.</p>
+                        <ul>
+                            <li><strong>Inbox:</strong> One-click <em>Apply all trusted</em> above threshold.</li>
+                            <li><strong>Bulk:</strong> Scan → Plan per folder → Apply → Review → Graduate folder to enforced validation.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="ambiguous">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Review Queue Decisions</span>
+                            <span class="chip chip--warn">Query Over Graph</span>
+                        </div>
+                        <p>Not a separate store—a live query over queued nodes, edges, merges, and model proposals.</p>
+                        <ul>
+                            <li>Actions: <strong>Confirm</strong>, <strong>Reject</strong>, <strong>Merge</strong>, <strong>Reassign</strong>, or bulk accept above confidence.</li>
+                            <li>A rejected proposal stays rejected; automation never revives it.</li>
+                        </ul>
+                    </article>
+                </div>
+
+                <div class="bridge-grid">
+                    <div class="bridge-box proc-node" data-tags="working">
+                        <strong>Bridge 1: Working → Core (Promotion)</strong>
+                        User approves promoting a <code>MEM-</code> node. CAI creates a typed core node, puts <code>MEM-</code> in <code>aliases</code>, archives the working item, and maps its edges to catalog relations. Merges into core are never automatic.
+                    </div>
+                    <div class="bridge-box proc-node" data-tags="planned">
+                        <strong>Bridge 2: Target → Baseline (Realization)</strong>
+                        When new evidence shows a planned element now exists, CAI queues a realization candidate. User confirmation flips <code>state</code> to <code>baseline</code> and stamps <code>valid_from</code>.
+                    </div>
+                    <div class="bridge-box proc-node" data-tags="ambiguous">
+                        <strong>Bridge 3: Model Evolution</strong>
+                        Model proposals open as a YAML diff of <code>model/</code>. On apply, <code>caid</code> backs up the DB, builds the new typed schema, copies every row, and swaps it in without dropping data.
+                    </div>
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Confirmed operations → Single Writer Transaction</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 6: GRAPH RECONCILIATION, DUAL-TABLE WRITE & GIT COMMIT -->
+            <section class="flow-layer" id="stage-6" data-layer="6" aria-labelledby="h-stage-6">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">6</span>
+                        <div>
+                            <h2 id="h-stage-6">Graph Reconciliation, Dual-Table Storage &amp; Git Commit</h2>
+                            <p class="flow-layer__sub">The single writer reconciles facts bitemporally, writes typed + generic tables atomically, and commits the batch.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--caid">Single Writer</span>
+                        <span class="chip chip--store">LadybugDB (.state/db/)</span>
+                        <span class="chip chip--conn">Git Batch Commit</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--3">
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Bitemporal Reconciliation</span>
+                            <span class="chip chip--caid">Add / Supersede</span>
+                        </div>
+                        <p>Compares every incoming edge with the live graph before writing:</p>
+                        <ul>
+                            <li><strong>Add</strong> new fact or <strong>Update</strong> matching edge.</li>
+                            <li><strong>Supersede</strong> conflicting <code>one</code>-cardinality edge by stamping <code>valid_to</code> (history preserved).</li>
+                            <li><strong>Ignore</strong> exact duplicates.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Dual-Table Atomic Write</span>
+                            <span class="chip chip--store">1 Transaction</span>
+                        </div>
+                        <p>Writes both table layers together in LadybugDB so structure and search never disagree:</p>
+                        <ul>
+                            <li><strong>Typed Tables:</strong> Validated columns generated from <code>model/</code>.</li>
+                            <li><strong>Generic Tables:</strong> <code>Node</code>, <code>Edge</code>, and heading <code>Chunk</code> projection.</li>
+                            <li>Note ingest uses 2 transactions: (1) note + entity, then (2) links + chunks.</li>
+                        </ul>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Write-Back &amp; Undoable Batch</span>
+                            <span class="chip chip--conn">1 Git Commit</span>
+                        </div>
+                        <p>Syncs graph links back to Markdown notes and packages the entire batch cleanly:</p>
+                        <ul>
+                            <li>Writes <code>entity_id</code> to primary note front matter and places file under its domain root.</li>
+                            <li>Commits the batch as <strong>one Git commit</strong>—revert undoes everything cleanly.</li>
+                        </ul>
+                    </article>
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Committed graph version increment · Changed notes &amp; summaries</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 7: LAZY EMBEDDINGS, INDEXES & PRIORITY RANKING -->
+            <section class="flow-layer" id="stage-7" data-layer="7" aria-labelledby="h-stage-7">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">7</span>
+                        <div>
+                            <h2 id="h-stage-7">Lazy Embeddings, Search Indexes &amp; Priority Ranking</h2>
+                            <p class="flow-layer__sub">Derived vectors and ranking scores update outside DB transactions so writes stay fast.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--caid">Embedding Provider</span>
+                        <span class="chip chip--store">Vector + FTS Index</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--3">
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Lazy Batched Embeddings</span>
+                            <span class="chip chip--caid">Local Ollama</span>
+                        </div>
+                        <p>Starts on demand and stops when idle. Embeds only changed notes, heading chunks, and summaries packed into full provider batches.</p>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Unified Index Surface</span>
+                            <span class="chip chip--store">1 Database</span>
+                        </div>
+                        <p>LadybugDB updates both its <strong>Vector Index</strong> and <strong>Full-Text Index</strong> on Generic Nodes and Chunks. Derived data rebuilds automatically after restore.</p>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Priority Ranking (Rank, Don't Delete)</span>
+                            <span class="chip chip--caid">Decay &amp; Use</span>
+                        </div>
+                        <p><code>priority</code> rises with use (<code>use_count</code>, <code>last_seen</code>) and decays with age (<code>last_modified</code>). Core keeps a high floor so stable architecture never fades.</p>
+                    </article>
+                </div>
+            </section>
+
+            <div class="flow-arrow" aria-hidden="true">
+                <div class="flow-arrow__stem"></div>
+                <span class="flow-arrow__label">Concurrent Read Pool · Named Cypher Templates · Daily Backups</span>
+                <div class="flow-arrow__head"></div>
+            </div>
+
+            <!-- LAYER 8: CORE VALIDATED KNOWLEDGE, QUALITY & CONSUMPTION (BOTTOM) -->
+            <section class="flow-layer flow-layer--core" id="stage-8" data-layer="8" aria-labelledby="h-stage-8">
+                <div class="flow-layer__top">
+                    <div class="flow-layer__heading">
+                        <span class="stage-num">8</span>
+                        <div>
+                            <h2 id="h-stage-8">Core Validated Knowledge, Quality &amp; Consumption</h2>
+                            <p class="flow-layer__sub">The authoritative typed company graph serves humans, AI agents, health checks, and stakeholder viewpoints.</p>
+                        </div>
+                    </div>
+                    <div class="flow-layer__chips">
+                        <span class="chip chip--store">Validated Core Graph</span>
+                        <span class="chip chip--studio">CAI Studio Views</span>
+                        <span class="chip chip--caid">cai-mcp Search</span>
+                    </div>
+                </div>
+
+                <div class="node-grid node-grid--4">
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Hybrid Search</span>
+                            <span class="chip chip--caid">search_context</span>
+                        </div>
+                        <p>Runs FTS + Vector in parallel, pre-filters to <strong>Core + Baseline</strong> (zero working items by default), fuses via RRF × priority, and buffers use-count writes asynchronously.</p>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">AI Agents via MCP</span>
+                            <span class="chip chip--caid">cai-mcp</span>
+                        </div>
+                        <p>Agents read via named, read-only Cypher templates (expanded via relation vocabulary), cite node IDs (core vs. working), and follow graduated autonomy (<code>auto</code> / <code>notify</code> / <code>propose</code> / <code>blocked</code>).</p>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">CAI Studio Views</span>
+                            <span class="chip chip--studio">VS Code</span>
+                        </div>
+                        <p>Thin webviews over HTTP: <strong>Domain Dashboards</strong> (Hierarchy, Org Chart, Wiki), <strong>Viewpoints &amp; Diagram Editor</strong> (6 layouts), <strong>3D Graph Explorer</strong>, and <strong>Completeness</strong> (Matrix, Slice, Gap).</p>
+                    </article>
+
+                    <article class="proc-node" data-tags="inbox planned jira working">
+                        <div class="proc-node__head">
+                            <span class="proc-node__title">Health &amp; Recovery</span>
+                            <span class="chip chip--store">0–100 Score</span>
+                        </div>
+                        <p>Built-in checks score Coverage, Validity, Model Quality, and Freshness per domain (<code>ok</code> / <code>warn</code> / <code>fail</code>). Daily backups in <code>backups/</code> restore every node, edge, and decision.</p>
+                    </article>
+                </div>
+
+                <div class="safeguard">
+                    <strong>Question-Driven Feedback Loop:</strong> A Viewpoint's stakeholder question can run the pipeline in reverse—measuring failing expectations in Layer 8, turning gaps into targeted lookups at Layer 1, and ingesting only what answers the question.
+                </div>
+            </section>
+        </div>
+
+        <!-- ============================================
+             COMPACT REFERENCE TABS (BOUNDARY, STUDIO, AUTONOMY)
+             ============================================ -->
+        <section class="ref-section" aria-labelledby="ref-heading">
+            <h2 id="ref-heading">System Reference Tables</h2>
+            <p style="font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 4px;">
+                Quick lookup for the engine/workspace split, CAI Studio navigation groups, and agent autonomy rules.
+            </p>
+
+            <div class="tabs" data-tabs>
+                <div class="tabs__list" role="tablist" aria-label="System reference tables">
+                    <button class="tabs__tab" role="tab" aria-selected="true" aria-controls="ref-boundary" id="tab-ref-boundary">Engine vs. Workspace</button>
+                    <button class="tabs__tab" role="tab" aria-selected="false" aria-controls="ref-studio" id="tab-ref-studio">CAI Studio Views</button>
+                    <button class="tabs__tab" role="tab" aria-selected="false" aria-controls="ref-autonomy" id="tab-ref-autonomy">Agent Autonomy</button>
+                </div>
+
+                <div class="tabs__panel" role="tabpanel" id="ref-boundary" aria-labelledby="tab-ref-boundary">
+                    <div class="data-table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Concern</th>
+                                    <th>Portable Engine (<code>cai/</code>)</th>
+                                    <th>Company Workspace (<code>workspaces/&lt;name&gt;/</code>)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Model &amp; Overlays</strong></td>
+                                    <td>Never contains company facts</td>
+                                    <td><code>model/</code> (domains, types, relations, expectations, viewpoints, overlays)</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Notes &amp; Live Graph</strong></td>
+                                    <td>Schema generator only</td>
+                                    <td><code>vault/</code> (Markdown), <code>.state/db/</code> (LadybugDB), <code>backups/</code></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Methods &amp; Checks</strong></td>
+                                    <td>Agent-neutral <code>methods/</code> &amp; built-in <code>checks/</code></td>
+                                    <td>Custom workspace <code>checks/</code> &amp; <code>automations/</code></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Settings &amp; Secrets</strong></td>
+                                    <td>Defaults only</td>
+                                    <td><code>workspace.yaml</code> + OS Keychain (secrets never in Git)</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tabs__panel" role="tabpanel" id="ref-studio" aria-labelledby="tab-ref-studio" hidden>
+                    <div class="data-table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Studio Nav Group</th>
+                                    <th>Views</th>
+                                    <th>Core Rule</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Workflow</strong></td>
+                                    <td>Ingest (Inbox &amp; Bulk), Review Queue, Notifications, Working Memory</td>
+                                    <td>Shows confidence, evidence, and diffs before every write.</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Domains</strong></td>
+                                    <td>Generated Domain Dashboards (Hierarchy, Org Chart, Wiki), Relation Vocabulary</td>
+                                    <td>Hand-edited views directly shape agent domain skills.</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Explore</strong></td>
+                                    <td>3D Graph Explorer (read-only), Completeness (Matrix/Slice/Gap), Front Matter, Connectors</td>
+                                    <td>Walk the graph freely; save useful filters as viewpoints.</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Viewpoints &amp; Operate</strong></td>
+                                    <td>Viewpoints &amp; Diagram Editor (6 layouts), Health Overview, Automations</td>
+                                    <td>Studio never calls an LLM—hands questions to IDE agent via MCP.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tabs__panel" role="tabpanel" id="ref-autonomy" aria-labelledby="tab-ref-autonomy" hidden>
+                    <div class="data-table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Level</th>
+                                    <th>Default Action Classes</th>
+                                    <th>Behavior</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><span class="chip chip--store">auto</span></td>
+                                    <td>Edit notes; create/rename/move (within bulk limit); confident MCP core writes; working items; classify &amp; queue</td>
+                                    <td>Agent acts immediately; logged and reversible.</td>
+                                </tr>
+                                <tr>
+                                    <td><span class="chip chip--caid">notify</span></td>
+                                    <td>Decide queued edges; retire a node; edit a viewpoint; supersede core edge (when confident)</td>
+                                    <td>Agent acts and reports in Studio Notifications.</td>
+                                </tr>
+                                <tr>
+                                    <td><span class="chip chip--warn">propose</span></td>
+                                    <td>Apply ingest without human decision; promote working item; merge into core (never auto); realize target; model changes; hard delete; bulk &gt; limit</td>
+                                    <td>Queued in Review Queue until user confirms diff.</td>
+                                </tr>
+                                <tr>
+                                    <td><span class="chip chip--err">blocked</span></td>
+                                    <td>External platform writes; changing settings, autonomy, or active workspace</td>
+                                    <td>Refused or excluded from <code>cai-mcp</code>. v1 makes zero external writes.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>CAI End-to-End Knowledge Flow · Grounded in <code>blueprint/00</code> through <code>06</code> · Loopback <code>127.0.0.1</code> · Single-file interactive visual</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            /* ============================================
+               Theme Toggle
+               ============================================ */
+            const html = document.documentElement;
+            const themeBtn = document.getElementById('themeToggle');
+            const themeIcon = document.getElementById('themeIcon');
+            const themeLabel = document.getElementById('themeLabel');
+
+            const applyTheme = (mode) => {
+                html.setAttribute('data-theme', mode);
+                if (themeIcon && themeLabel) {
+                    themeIcon.textContent = mode === 'dark' ? '☀' : '☾';
+                    themeLabel.textContent = mode === 'dark' ? 'Light' : 'Dark';
+                }
+            };
+
+            const saved = localStorage.getItem('cai-flow-theme');
+            if (saved === 'dark' || saved === 'light') applyTheme(saved);
+
+            themeBtn?.addEventListener('click', () => {
+                const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                applyTheme(next);
+                localStorage.setItem('cai-flow-theme', next);
+            });
+
+            /* ============================================
+               Scroll Progress & Active Stage Highlight
+               ============================================ */
+            const progressBar = document.getElementById('progressBar');
+            const progressWrap = document.querySelector('.reading-progress');
+            const stepLinks = document.querySelectorAll('.nav__steps a');
+            const layers = document.querySelectorAll('.flow-layer');
+
+            const onScroll = () => {
+                const y = window.scrollY;
+                const max = document.documentElement.scrollHeight - window.innerHeight;
+                const pct = max > 0 ? Math.min(100, Math.round((y / max) * 100)) : 0;
+                if (progressBar) progressBar.style.width = `${pct}%`;
+                if (progressWrap) progressWrap.setAttribute('aria-valuenow', String(pct));
+
+                let activeId = '';
+                layers.forEach(sec => {
+                    if (y >= sec.offsetTop - 180) activeId = sec.id;
+                });
+                stepLinks.forEach(a => {
+                    a.classList.toggle('active', a.getAttribute('href') === `#${activeId}`);
+                });
+            };
+            window.addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+
+            /* ============================================
+               Vertical Flow Scenario Tracer
+               ============================================ */
+            const traceDescriptions = {
+                all: '<strong>Full Flow:</strong> Showing every input channel, process, component, branch, and output from raw input (Layer 1) to core validated knowledge (Layer 8).',
+                inbox: '<strong>Trusted Inbox Note:</strong> Git diff detects the new Markdown file → front matter parsed (Tier 1) → classified top-down with confidence ≥ 0.80 → applied via Inbox diff → reconciled into Typed + Generic tables + 1 Git commit → embedded & ranked → live in Hybrid Search & Studio.',
+                ambiguous: '<strong>Ambiguous Note:</strong> Detected via Git diff → parsed & classified → top-2 candidates sit within ambiguity_margin → routed to Review Queue with zero file writes → human confirms or reassigns in Studio → reconciles & commits cleanly.',
+                working: '<strong>Agent Fact (MEM- → Core):</strong> Agent calls remember via cai-mcp → routes directly to Working Layer (MEM-, generic tables only, excluded from default search) → human approves Promotion bridge in Studio → becomes a typed core entity with MEM- in aliases.',
+                planned: '<strong>Planned Feature (Target):</strong> Note describing future architecture parses & classifies → routes to Trusted Core with state = target (baseline untouched) → later, evidence queues a Realization candidate → confirmation flips state to baseline and stamps valid_from.',
+                jira: '<strong>Jira Connector Sync:</strong> Scheduled read-only pull normalizes Jira work items using workspace.yaml mappings → skips Markdown front matter → classifies & reconciles as lightweight read-only core nodes with HAS_SOURCE → summary embedded for hybrid search.'
+            };
+
+            const traceBtns = document.querySelectorAll('[data-trace]');
+            const traceSummary = document.getElementById('tracerSummary');
+            const procNodes = document.querySelectorAll('.proc-node');
+
+            const applyTrace = (mode) => {
+                traceBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.trace === mode)));
+                if (traceSummary && traceDescriptions[mode]) {
+                    traceSummary.innerHTML = traceDescriptions[mode];
+                }
+
+                if (mode === 'all') {
+                    procNodes.forEach(n => {
+                        n.classList.remove('is-active-path', 'is-dimmed');
+                    });
+                    layers.forEach(l => l.classList.remove('is-traced'));
+                    return;
+                }
+
+                layers.forEach(layer => {
+                    const nodes = layer.querySelectorAll('.proc-node');
+                    let layerHasMatch = false;
+                    nodes.forEach(node => {
+                        const tags = (node.dataset.tags || '').split(/\s+/);
+                        const match = tags.includes(mode);
+                        node.classList.toggle('is-active-path', match);
+                        node.classList.toggle('is-dimmed', !match);
+                        if (match) layerHasMatch = true;
+                    });
+                    layer.classList.toggle('is-traced', layerHasMatch);
+                });
+            };
+
+            traceBtns.forEach(btn => {
+                btn.addEventListener('click', () => applyTrace(btn.dataset.trace));
+            });
+
+            /* ============================================
+               Inline Confidence Gate Tester (Layer 4)
+               ============================================ */
+            const gateScore = document.getElementById('gateScore');
+            const gateScoreVal = document.getElementById('gateScoreVal');
+            const gateAmbiguous = document.getElementById('gateAmbiguous');
+            const gateResult = document.getElementById('gateResult');
+            const branchCards = document.querySelectorAll('[data-branch]');
+
+            const updateGate = () => {
+                const val = Number(gateScore?.value || 0.88);
+                const amb = Boolean(gateAmbiguous?.checked);
+                if (gateScoreVal) gateScoreVal.textContent = val.toFixed(2);
+
+                let activeBranch = 'trusted';
+                let color = 'var(--color-success)';
+                let htmlMsg = '<strong>Trusted Core Path (≥ 0.80):</strong> Ready to apply in bulk (<em>Apply all trusted</em>) or auto-write via MCP within autonomy rules.';
+
+                if (amb) {
+                    activeBranch = 'review';
+                    color = 'var(--color-error)';
+                    htmlMsg = '<strong>Branch B — Review Queue (Ambiguous):</strong> Top-2 candidates are within <code>confidence.ambiguity_margin</code>. Nothing is written to the file; human decides in Studio.';
+                } else if (val < 0.45) {
+                    activeBranch = 'review';
+                    color = 'var(--color-error)';
+                    htmlMsg = '<strong>Branch B — Review Queue (Below Floor &lt; 0.45):</strong> No core type or edge is created. Indexed as Tier 0 plain text and queued as unclassified.';
+                } else if (val < 0.80) {
+                    activeBranch = 'review';
+                    color = 'var(--color-warning)';
+                    htmlMsg = '<strong>Branch B — Review Queue (Flagged 0.45–0.79):</strong> Stored with a low-confidence flag; edges wait in the Review Queue for human confirmation.';
+                }
+
+                if (gateResult) {
+                    gateResult.style.borderLeftColor = color;
+                    gateResult.innerHTML = htmlMsg;
+                }
+
+                const activeTrace = document.querySelector('[data-trace][aria-pressed="true"]')?.dataset.trace;
+                if (activeTrace === 'all') {
+                    branchCards.forEach(c => {
+                        c.classList.toggle('is-active-path', c.dataset.branch === activeBranch);
+                    });
+                }
+            };
+
+            gateScore?.addEventListener('input', updateGate);
+            gateAmbiguous?.addEventListener('change', updateGate);
+            updateGate();
+
+            /* ============================================
+               Bottom Reference Tabs
+               ============================================ */
+            document.querySelectorAll('[data-tabs]').forEach(tabRoot => {
+                const tabs = tabRoot.querySelectorAll('[role="tab"]');
+                const panels = tabRoot.querySelectorAll('[role="tabpanel"]');
+                tabs.forEach(tab => {
+                    tab.addEventListener('click', () => {
+                        const targetId = tab.getAttribute('aria-controls');
+                        tabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+                        panels.forEach(p => { p.hidden = p.id !== targetId; });
+                    });
+                });
+            });
+        });
+    </script>
+</body>
+</html>
