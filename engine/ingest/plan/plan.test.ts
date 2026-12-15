@@ -442,6 +442,27 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(placement("systems/booking.md")).toMatchObject({ value: "systems/apps/booking.md", method: "placement" });
   });
 
+  it("AC-021.4: a note tagged cai/vault-only is ignored by the plan, not classified, and left unchanged by apply", async () => {
+    // covers: AC-021.4
+    const root = tempDir();
+    writeVault(root);
+    const text = "---\ntitle: Crew roster\ntags:\n  - roster\n  - cai/vault-only\n---\n\nNames.\n";
+    put(root, "vault/org/teams/roster.md", text);
+    gitRepo(root);
+    const seen: string[] = [];
+    const classify: ClassifyFn = async (note, model) => {
+      seen.push(note.path);
+      return defaultClassify(note, model);
+    };
+    const { store, model } = await open(root);
+    const plan = await planVault(root, model, { store, classify });
+    expect(plan.notes.find((n) => n.path === "org/teams/roster.md")).toMatchObject({ status: "ignored", entity_id: null, diff: [], links: [] });
+    expect(seen).not.toContain("org/teams/roster.md");
+    expect(plan.review).not.toContain("org/teams/roster.md");
+    await applyVault(root, model, store, { actor: "user", dry_run: false, classify });
+    expect(readVaultFile(root, "org/teams/roster.md")).toBe(text);
+  });
+
   it("AC-023.14: plan and apply with paths select only those notes", async () => {
     // covers: AC-023.14
     const root = tempDir();

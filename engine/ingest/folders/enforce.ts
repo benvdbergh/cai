@@ -9,7 +9,7 @@ import { isSkipped, normalizeFolder, readVaultConfig } from "../../../connectors
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { REQUIRED_KEYS } from "../ingest.ts";
-import { parseNote } from "../parse.ts";
+import { isIgnoredNote, parseNote } from "../parse.ts";
 import { type ConfigDoc, readWorkspaceDoc, workspaceFile, WorkspaceFileError } from "../../config/index.ts";
 import { EngineError } from "../../errors.ts";
 import { parentFolder, posixRelative, toPosix } from "../../paths.ts";
@@ -37,7 +37,7 @@ export interface FolderCoverage {
   in_scope: number;
   /** In-scope notes with a current DESCRIBES edge to an entity. */
   linked: number;
-  /** In-scope notes with `props.ignored` set to true. */
+  /** In-scope notes with `props.ignored` set to true or the `cai/vault-only` tag. */
   ignored: number;
   /** In-scope notes that are not linked and not ignored. */
   unresolved: number;
@@ -181,7 +181,7 @@ async function loadNotes(store: Store, workspaceDir: string): Promise<NoteRow[]>
       path,
       folder: folderOf(path),
       noteKind: typeof props.note_kind === "string" ? props.note_kind : undefined,
-      ignored: props.ignored === true,
+      ignored: isIgnoredNote(props),
       archived: row.status === "archived",
       skipped: isSkipped(path, excluded),
       linked: linked.has(row.id),

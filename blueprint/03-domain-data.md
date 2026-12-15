@@ -157,7 +157,7 @@ Nodes have no owner, steward or reviewer field. Ownership is a relation to an or
 
 ## Front matter
 
-Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph.
+Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph. The tag `cai/vault-only` in `tags` marks a note as ignored by decision: it is indexed for search but never planned, classified or listed as unlinked.
 
 **Rules between front matter and graph** (D18)
 

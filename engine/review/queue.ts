@@ -5,6 +5,7 @@ import { acceptEdge, acceptNode, type GraphSettings, realize, rejectEdge, reject
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 import { EngineError } from "../errors.ts";
+import { isIgnoredNote } from "../ingest/parse.ts";
 
 export const REVIEW_KINDS = ["edge", "node", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -301,7 +302,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     for (const note of notes) {
       // Same rule as the ingest report: no entity link, not a hub, not ignored.
       // A rejected classification clears both marks, so the note stays as an unlinked note (FEAT-027 behaviour 22).
-      if (note.props.note_kind === "hub" || note.props.ignored === true) continue;
+      if (note.props.note_kind === "hub" || isIgnoredNote(note.props)) continue;
       const path = typeof note.props.path === "string" ? note.props.path : null;
       const ambiguous = isObject(note.props.ambiguous_classification);
       const unclassified = note.props.unclassified === true;

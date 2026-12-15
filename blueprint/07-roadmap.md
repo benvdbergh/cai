@@ -88,6 +88,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
+- [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
 - [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
 - [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
 - [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01

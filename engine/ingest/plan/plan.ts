@@ -7,7 +7,7 @@ import { mintId } from "../../graph/ids.ts";
 import type { Domain, EntityType, ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { typeForId } from "../ingest.ts";
-import { stringList } from "../parse.ts";
+import { isVaultOnly, stringList, VAULT_ONLY_TAG } from "../parse.ts";
 import { defaultClassify } from "./default-classify.ts";
 import { domainRootOnDisk, isUnder, relativeInside, trimFolder, vaultPrefix } from "../../paths.ts";
 import { scanVault, type ScanOptions } from "./scan.ts";
@@ -333,6 +333,11 @@ export async function planVault(workspaceDir: string, model: ModelLoadResult, op
   const ignored = await ignoredPaths(options.store, scan.notes.map((note) => note.path));
   const notes: PlanNote[] = [];
   for (const note of scan.notes) {
+    // A vault-only note is ignored like a note a person ignored, and it is not classified.
+    if (isVaultOnly(note.front_matter)) {
+      notes.push(toPlanNote(note, { domain: null, confidence: 0, method: "none", ambiguous: false, evidence: [VAULT_ONLY_TAG] }, model, vault, true));
+      continue;
+    }
     const classification = await classify(locate(note, vault), model);
     notes.push(toPlanNote(note, classification, model, vault, ignored.has(note.path)));
   }
