@@ -75,7 +75,7 @@ function nodeDetail(node: StoredNode): Detail {
 
 /** The values of a node that a node proposal can change (FEAT-060). */
 function nodeValues(n: StoredNode): Record<string, unknown> {
-  const props = Object.fromEntries(Object.entries(n.props).filter(([k]) => !["proposes", "edited_by", "edited_at", "accepted_at", "rationale"].includes(k)));
+  const props = Object.fromEntries(Object.entries(n.props).filter(([k]) => !["proposes", "edited_by", "edited_at", "accepted_at", "rationale", "previous"].includes(k)));
   return { type: n.type, title: n.title, summary: n.summary, state: n.state, confidence: n.confidence, props };
 }
 

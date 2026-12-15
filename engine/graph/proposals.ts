@@ -19,7 +19,7 @@ export interface NodeProposalValues {
 }
 
 /** Props that mark a node as a proposal; they go when it is accepted. */
-const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale"];
+const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale", "previous"];
 
 function checkValues(v: NodeProposalValues): void {
   const bad = (m: string) => new EdgeError("bad-request", m);
@@ -197,7 +197,13 @@ export async function acceptNode(store: Store, model: ModelLoadResult, id: strin
         evidence: union(original.evidence, node.evidence),
         last_modified: at,
       },
-      { ...original.props, ...ownProps(node.props), accepted_at: at },
+      {
+        ...original.props,
+        ...ownProps(node.props),
+        accepted_at: at,
+        // Keep the values the proposal replaced, so the accept can be undone (00 · principle 9).
+        previous: { title: original.title, summary: original.summary, state: original.state, confidence: original.confidence, props: ownProps(original.props) },
+      },
     );
     await store.graph.deleteNode(node.id);
     return { node_id: original.id };

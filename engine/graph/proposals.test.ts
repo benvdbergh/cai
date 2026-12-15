@@ -84,6 +84,7 @@ describe("proposals (FEAT-060)", () => {
     expect(await acceptNode(g.store, g.model, p.node_id)).toEqual({ node_id });
     expect(await g.store.graph.getNode(node_id)).toMatchObject({ title: "CRM Cloud", summary: "Customer system", confidence: 0.8, status: "active", evidence: ["vault/m.md"], props: { vendor: "Globex" } });
     expect((await g.store.graph.getTypedNode(node_id))!.props.vendor).toBe("Globex");
+    expect((await g.store.graph.getNode(node_id))!.props.previous).toMatchObject({ title: "CRM", confidence: 0.9, props: { vendor: "Acme" } });
     expect(await g.store.graph.getNode(p.node_id)).toBeUndefined();
   });
 

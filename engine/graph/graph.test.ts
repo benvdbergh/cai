@@ -64,7 +64,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getEdge(first.edge_id!))!.confidence).toBe(0.9);
     expect(await g.store.graph.getEdge(change.edge_id!)).toMatchObject({ status: "proposed", confidence: 0.85, props: { proposes: first.edge_id } });
     expect(await acceptEdge(g.store, change.edge_id!)).toEqual({ edge_id: first.edge_id, superseded: [] });
-    expect(await g.store.graph.getEdge(first.edge_id!)).toMatchObject({ confidence: 0.85, status: null, evidence: ["vault/a.md", "vault/meeting.md"] });
+    expect(await g.store.graph.getEdge(first.edge_id!)).toMatchObject({ confidence: 0.85, status: null, evidence: ["vault/a.md", "vault/meeting.md"], props: { previous: { confidence: 0.9 } } });
     expect((await g.store.graph.getTypedEdge(first.edge_id!))!.confidence).toBe(0.85);
     expect(await g.store.graph.getEdge(change.edge_id!)).toBeUndefined();
     // A person's write applies the new value directly, lower or higher.

@@ -54,7 +54,7 @@ Everything runs on the user's own PC.
 6. **Confidence over gates.** Classifications and edges carry a confidence score. For a classification it says how sure the classifier is; for an edge or entity it says how strong and established the item is in the organization. Weak items are kept and filtered, not refused; ambiguous ones and every suggested change go to review as proposals.
 7. **Rank, don't delete.** Priority rises with use and falls with age. Core items are retired, not deleted; facts are superseded, not overwritten. A rejected proposal is not yet a core item, so it is deleted.
 8. **Graduated agent autonomy** per action class, configurable by the user. The user's own actions need no autonomy level.
-9. **Show the change before writing it.** Anything that writes the model, the vault or settings can be seen as a diff first and undone after.
+9. **Show the change before writing it.** Anything that writes the model, the vault or settings can be seen as a diff first and undone after. Accepting a proposal keeps the values it replaced on the item, so they can be restored. Rejecting a proposal deletes it and leaves no record, so that delete cannot be undone.
 
 ## Scope of v1
 

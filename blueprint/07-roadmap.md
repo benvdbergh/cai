@@ -173,7 +173,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 Newest first. One line per milestone.
 
 - **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and confidence means strength (D53).
-- **Dec 15, 2026.** Confidence means strength and accepting applies the proposed values (D53, effective when FEAT-060 is approved); FEAT-060 spec proposed.
+- **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
 - **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).

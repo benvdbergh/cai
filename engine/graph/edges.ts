@@ -327,7 +327,8 @@ export async function acceptEdge(store: Store, id: string, at = new Date().toISO
         confidence: edge.confidence ?? undefined,
         ...(edge.state ? { state: edge.state } : {}),
         evidence: union(original.evidence, edge.evidence),
-        props: { accepted_at: at, previous_confidence: null },
+        // Keep the values the proposal replaced, so the accept can be undone (00 · principle 9).
+        props: { accepted_at: at, previous: { confidence: original.confidence, state: original.state, evidence: original.evidence } },
       });
       await store.graph.deleteEdge(edge.id);
       return { edge_id: original.id, superseded: [] };
@@ -418,7 +419,7 @@ export async function proposeEdgeChange(
     for (const old of mine) await store.graph.deleteEdge(old.id);
     const id = mintId("EDG");
     const props: Record<string, unknown> = { ...original.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
-    for (const k of ["accepted_at", "previous_confidence", "superseded_by", "supersedes"]) delete props[k];
+    for (const k of ["accepted_at", "previous", "previous_confidence", "superseded_by", "supersedes"]) delete props[k];
     if (next.type !== "DESCRIBES") delete props.role;
     if (next.type !== "HAS_SOURCE") delete props.direction;
     await store.graph.writeEdge({
