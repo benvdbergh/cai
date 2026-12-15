@@ -3,13 +3,16 @@
 // A graduated folder reports an error for a new unlinked note.
 // A warning does not block.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
-import { parse, stringify } from "yaml";
+import { dirname, join, resolve } from "node:path";
+import { stringify } from "yaml";
 import { isSkipped, normalizeFolder, readVaultConfig } from "../../../connectors/vault/config.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { REQUIRED_KEYS } from "../ingest.ts";
 import { parseNote } from "../parse.ts";
+import { type ConfigDoc, readWorkspaceDoc, workspaceFile, WorkspaceFileError } from "../../config/index.ts";
+import { EngineError } from "../../errors.ts";
+import { parentFolder, posixRelative, toPosix } from "../../paths.ts";
 
 /** Default of `ingest.coverage_target` (01 · Settings). */
 export const DEFAULT_COVERAGE_TARGET = 0.95;
@@ -19,9 +22,10 @@ export const ENFORCED_FOLDERS_FILE = ".state/enforced-folders.json";
 
 const FILE_VERSION = 1;
 
-export class FolderEnforcementError extends Error {
+/** A folder graduation that cannot happen: bad folders, or a workspace.yaml it cannot update. caid answers `conflict`. */
+export class FolderEnforcementError extends EngineError<"refused"> {
   constructor(message: string) {
-    super(message);
+    super("refused", message, "conflict");
     this.name = "FolderEnforcementError";
   }
 }
@@ -86,9 +90,7 @@ function record(v: unknown): Record<string, unknown> {
 
 /** Parent folder of a vault path. An empty string is the vault root. */
 export function folderOf(notePath: string): string {
-  const norm = notePath.replaceAll("\\", "/");
-  const slash = norm.lastIndexOf("/");
-  return slash < 0 ? "" : normalizeFolder(norm.slice(0, slash));
+  return normalizeFolder(parentFolder(toPosix(notePath)));
 }
 
 function assertFolder(folder: string): string {
@@ -112,16 +114,18 @@ export function meetsCoverageTarget(resolved: number, inScope: number, target: n
   return resolved + 1e-9 >= inScope * target;
 }
 
-function readSettings(workspaceDir: string): Settings {
-  const file = join(resolve(workspaceDir), "workspace.yaml");
-  if (!existsSync(file)) throw new FolderEnforcementError(`${file} does not exist.`);
-  let doc: unknown;
+/** workspace.yaml through the shared loader (B-9), its failures as this module's error. */
+function settingsDoc(workspaceDir: string, required: boolean): ConfigDoc {
   try {
-    doc = parse(readFileSync(file, "utf8"));
+    return readWorkspaceDoc(workspaceDir, { required });
   } catch (e) {
-    throw new FolderEnforcementError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
+    if (e instanceof WorkspaceFileError) throw new FolderEnforcementError(e.message);
+    throw e;
   }
-  const cfg = record(doc);
+}
+
+function readSettings(workspaceDir: string): Settings {
+  const cfg = settingsDoc(workspaceDir, true);
   const rawTarget = record(cfg.ingest).coverage_target;
   let target = DEFAULT_COVERAGE_TARGET;
   if (rawTarget !== undefined) {
@@ -171,7 +175,7 @@ async function loadNotes(store: Store, workspaceDir: string): Promise<NoteRow[]>
   for (const row of rows) {
     const props = row.props;
     if (typeof props.path !== "string" || props.path.length === 0) continue;
-    const path = props.path.replaceAll("\\", "/");
+    const path = toPosix(props.path);
     notes.push({
       id: row.id,
       path,
@@ -332,15 +336,7 @@ export async function graduateFolder(store: Store, workspaceDir: string, folder:
 
 /** Read `validation.enforced_folders`. A missing key means no folder is enforced. */
 export function readEnforcedFolderSetting(workspaceDir: string): string[] {
-  const file = join(resolve(workspaceDir), "workspace.yaml");
-  if (!existsSync(file)) return [];
-  let doc: unknown;
-  try {
-    doc = parse(readFileSync(file, "utf8"));
-  } catch (e) {
-    throw new FolderEnforcementError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
-  }
-  const raw = record(record(doc).validation).enforced_folders;
+  const raw = record(settingsDoc(workspaceDir, false).validation).enforced_folders;
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.some((item) => typeof item !== "string")) {
     throw new FolderEnforcementError("workspace.yaml: validation.enforced_folders must be a list of folders.");
@@ -355,15 +351,8 @@ function writeEnforcedFolderSetting(workspaceDir: string, folders: readonly stri
 
 /** workspace.yaml with `validation.enforced_folders` set to `folders`. Nothing is written. */
 function enforcedSettingText(workspaceDir: string, folders: readonly string[]): { file: string; text: string } {
-  const file = join(resolve(workspaceDir), "workspace.yaml");
-  if (!existsSync(file)) throw new FolderEnforcementError(`${file} does not exist.`);
-  let doc: unknown;
-  try {
-    doc = parse(readFileSync(file, "utf8"));
-  } catch (e) {
-    throw new FolderEnforcementError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
-  }
-  const cfg = record(doc);
+  const file = workspaceFile(workspaceDir);
+  const cfg = settingsDoc(workspaceDir, true);
   const validation = record(cfg.validation);
   validation.enforced_folders = [...new Set(folders.map((folder) => normalizeFolder(folder)))].sort();
   cfg.validation = validation;
@@ -382,7 +371,7 @@ function walkNotes(dir: string, root: string, out: string[]): void {
     if (entry.name.startsWith(".")) continue;
     const abs = join(dir, entry.name);
     if (entry.isDirectory()) walkNotes(abs, root, out);
-    else if (entry.isFile() && entry.name.endsWith(".md")) out.push(relative(root, abs).split(sep).join("/"));
+    else if (entry.isFile() && entry.name.endsWith(".md")) out.push(posixRelative(root, abs));
   }
 }
 

@@ -1,6 +1,7 @@
 // Domain placement (01 · Health checks: notes under the right domain root). A note that is the
 // primary note of an entity belongs under the root of that entity's domain (01 · Ingest).
-import { nodeTarget, within } from "../engine/health/context.ts";
+import { nodeTarget } from "../engine/health/context.ts";
+import { withinFolder } from "../engine/paths.ts";
 import type { HealthCheckDef, Problem, Subject } from "../engine/health/types.ts";
 
 export const domainPlacement: HealthCheckDef = {
@@ -18,7 +19,7 @@ export const domainPlacement: HealthCheckDef = {
       const root = domain ? ctx.domainRoots.get(domain) : undefined;
       if (!entity || !domain || root === undefined) continue;
       subjects.push({ key: n.node.id, domain, type: entity.type });
-      if (!within(n.path, root)) {
+      if (!withinFolder(n.path, root)) {
         problems.push({ key: n.node.id, text: `${n.path} describes ${entity.id} but is outside the ${domain} root ${root || "(vault root)"}.`, target: nodeTarget(n.node.id) });
       }
     }

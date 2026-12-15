@@ -103,6 +103,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
 - [ ] Review queue view (live; editing a proposal still needs an endpoint)
+  - [x] Item panel draws each change as a small graph (FEAT-059)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
@@ -117,7 +118,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Live graph read in caid (FEAT-051, G5)
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
-- [ ] Rest of the module cleanup before Phase 4: one domain error base, one workspace config loader, shared path helpers (codebase optimization review, B-8, B-9, C-10)
+- [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
 - [ ] Event stream for live views (FEAT-058, spec proposed): `GET /events` on caid, one subscription in the extension host, replaces polling (G5)
 - [ ] Status bar and diagnostics (FEAT-046)
 - [ ] UX states and accessibility (G4)
@@ -163,12 +164,13 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 
 Newest first. One line per milestone.
 
+- **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).
 - **Dec 11, 2026.** Graph explorer redesigned as a 3D view of the graph; FEAT-045 rewritten and split into FEAT-051 to FEAT-057 (proposed).

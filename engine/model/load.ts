@@ -9,6 +9,7 @@ import domainsSchema from "../../schema/model/domains.schema.json" with { type: 
 import relationsSchema from "../../schema/model/relations.schema.json" with { type: "json" };
 import typesSchema from "../../schema/model/types.schema.json" with { type: "json" };
 import { engineAsset } from "../assets.ts";
+import { normalizeRoot } from "../paths.ts";
 
 export type Severity = "error" | "warning";
 export type ModelFile = "domains.yaml" | "types.yaml" | "relations.yaml" | "expectations.yaml";
@@ -163,10 +164,7 @@ function checkUnknownKeys(file: keyof typeof KEYS, item: string, entry: Entry, o
   }
 }
 
-/** A root as a comparable folder path: forward slashes, no leading "./", no trailing slash. */
-export function normalizeRoot(root: string): string {
-  return root.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "").replace(/\/{2,}/g, "/");
-}
+export { normalizeRoot } from "../paths.ts";
 
 function loadDomains(read: ReadFile, out: Collector): Domain[] {
   const domains: Domain[] = [];

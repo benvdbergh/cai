@@ -11,6 +11,7 @@
 //       inbox-age: { warn: 100, fail: 90 }   # per check, by check id
 //     weights:
 //       note-coverage: 2      # weight in the overall score; default 1, 0 leaves a check out
+import { ConfigError } from "../errors.ts";
 
 export interface BandThresholds {
   warn: number;
@@ -38,7 +39,7 @@ export const DEFAULT_HEALTH_SETTINGS: HealthSettings = {
   syncMaxDays: 7,
 };
 
-export class HealthConfigError extends Error {
+export class HealthConfigError extends ConfigError {
   constructor(message: string) {
     super(message);
     this.name = "HealthConfigError";

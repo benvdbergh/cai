@@ -1,5 +1,5 @@
 // The API contract (FEAT-016): operations, schemas, error codes and the caid client.
-export { ApiError, CLIENT_ERROR_CODES, type ClientErrorCode, ERROR_STATUS, type ErrorBody, type ErrorCode } from "./errors.ts";
+export { ApiError, CLIENT_ERROR_CODES, type ClientErrorCode, ERROR_STATUS, type ErrorBody, type ErrorCode, toApiError } from "./errors.ts";
 export { type NodeView, nodeView, type NodeViewOptions } from "./node.ts";
 export {
   ACTOR_HEADER,

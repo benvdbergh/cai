@@ -6,6 +6,7 @@ import type { ModelLoadResult, Relation } from "../model/load.ts";
 import { type Layer, type State, StoreError, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
 import { mintId, union } from "./ids.ts";
 import type { GraphSettings } from "./settings.ts";
+import { EngineError, type ErrorCode } from "../errors.ts";
 
 export interface EdgeProposal {
   /** A catalog relation, DESCRIBES or HAS_SOURCE for a core edge; a free-text phrase for a working edge. */
@@ -48,12 +49,24 @@ export interface EdgeResult {
   reason: string;
 }
 
-export class EdgeError extends Error {
-  readonly code: "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
-  constructor(code: EdgeError["code"], message: string) {
-    super(message);
+export type EdgeErrorCode = "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
+
+/** Each edge rule refusal as the API error caid answers with. */
+const EDGE_API_CODES: Record<EdgeErrorCode, ErrorCode> = {
+  "bad-proposal": "bad-param",
+  "bad-request": "bad-param",
+  "unknown-type": "bad-param",
+  "not-core": "conflict",
+  "not-found": "not-found",
+  "not-target": "conflict",
+  "endpoint-is-target": "conflict",
+  "not-current": "conflict",
+};
+
+export class EdgeError extends EngineError<EdgeErrorCode> {
+  constructor(code: EdgeErrorCode, message: string) {
+    super(code, message, EDGE_API_CODES[code]);
     this.name = "EdgeError";
-    this.code = code;
   }
 }
 
@@ -180,7 +193,8 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
       return { ...none, outcome: "ignore", edge_id: same.id, queued: layer === "core" && current < settings.trusted, reason: "An identical edge exists with equal or higher confidence." };
     }
     const confidence = Math.max(current, p.confidence);
-    await store.graph.updateEdge(same.id, { confidence, evidence });
+    // Keep the value before a raise, so the review queue can show the change (FEAT-059).
+    await store.graph.updateEdge(same.id, { confidence, evidence, ...(confidence > current && same.confidence !== null ? { props: { previous_confidence: current } } : {}) });
     return { ...none, outcome: "update", edge_id: same.id, queued: layer === "core" && confidence < settings.trusted, reason: "The edge exists; its evidence and confidence were updated." };
   }
 

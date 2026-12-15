@@ -5,13 +5,14 @@ import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { normalizeFolder } from "../../../connectors/vault/config.ts";
 import { isTextFile } from "../parse.ts";
+import { EngineError } from "../../errors.ts";
 
 /** `folders.inbox` / `ingest.watch_folders` when the caller sets neither (01 · Settings). */
 export const DEFAULT_WATCH_FOLDERS = ["TO BE SORTED"];
 
-export class InboxError extends Error {
+export class InboxError extends EngineError<"bad-param"> {
   constructor(message: string) {
-    super(message);
+    super("bad-param", message, "bad-param");
     this.name = "InboxError";
   }
 }

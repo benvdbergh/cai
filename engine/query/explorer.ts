@@ -3,6 +3,7 @@
 // catalog's row limit, because the explorer draws the whole graph. It reads through the store's
 // read methods only: no node or edge changes and no use count moves (AC-051.6).
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
+import { EngineError } from "../errors.ts";
 
 export const EXPLORER_QUERY = "explorer-graph";
 
@@ -60,8 +61,11 @@ export interface ExplorerResult {
   truncated?: true;
 }
 
-export class ExplorerError extends Error {
-  readonly code = "bad-param";
+export class ExplorerError extends EngineError<"bad-param"> {
+  constructor(message: string) {
+    super("bad-param", message, "bad-param");
+    this.name = "ExplorerError";
+  }
 }
 
 const FLAGS = ["include_working", "include_target", "include_notes"] as const;

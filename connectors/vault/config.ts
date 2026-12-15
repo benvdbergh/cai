@@ -1,14 +1,16 @@
 // Vault connector settings (FEAT-007; 05 · Settings owned by this document).
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
-import { parse } from "yaml";
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { type ConfigDoc, readWorkspaceDoc, WorkspaceFileError } from "../../engine/config/index.ts";
+import { EngineError } from "../../engine/errors.ts";
+import { normalizeFolder, withinFolder } from "../../engine/paths.ts";
 
 export const DEFAULT_VAULT_ROOT = "vault/";
 
 /** The vault cannot be read: a bad setting or a missing root folder. */
-export class VaultError extends Error {
+export class VaultError extends EngineError<"vault-unreadable"> {
   constructor(message: string) {
-    super(message);
+    super("vault-unreadable", message, "vault-unreadable");
     this.name = "VaultError";
   }
 }
@@ -26,28 +28,18 @@ function record(v: unknown): Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-/** Normalize a vault-relative folder: `/` separators, no leading `./`, no surrounding slashes. */
-export function normalizeFolder(folder: string): string {
-  return folder
-    .replaceAll("\\", "/")
-    .split("/")
-    .filter((p) => p !== "" && p !== ".")
-    .join("/");
-}
+export { normalizeFolder } from "../../engine/paths.ts";
 
 /** Read `connectors.vault.root` and `excluded_folders` from `workspace.yaml` (FEAT-007 behaviour 1). */
 export function readVaultConfig(workspaceDir: string): VaultConfig {
   const workspace = resolve(workspaceDir);
-  const file = join(workspace, "workspace.yaml");
-  let doc: unknown = {};
-  if (existsSync(file)) {
-    try {
-      doc = parse(readFileSync(file, "utf8"));
-    } catch (e) {
-      throw new VaultError(`workspace.yaml cannot be parsed: ${(e as Error).message}`);
-    }
+  let cfg: ConfigDoc;
+  try {
+    cfg = readWorkspaceDoc(workspace);
+  } catch (e) {
+    if (e instanceof WorkspaceFileError) throw new VaultError(e.message);
+    throw e;
   }
-  const cfg = record(doc);
   const rootSetting = record(record(cfg.connectors).vault).root ?? DEFAULT_VAULT_ROOT;
   if (typeof rootSetting !== "string" || rootSetting.trim() === "") {
     throw new VaultError(`workspace.yaml: connectors.vault.root must be a folder path, not ${JSON.stringify(rootSetting)}.`);
@@ -75,5 +67,5 @@ export function readVaultConfig(workspaceDir: string): VaultConfig {
 /** FEAT-007 behaviour 2: files in excluded folders, and files or folders whose name starts with a dot, are skipped. */
 export function isSkipped(path: string, excluded: readonly string[]): boolean {
   if (path.split("/").some((p) => p.startsWith("."))) return true;
-  return excluded.some((f) => path === f || path.startsWith(`${f}/`));
+  return excluded.some((f) => f !== "" && withinFolder(path, f));
 }

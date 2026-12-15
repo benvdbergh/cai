@@ -1,10 +1,10 @@
 // caid handler for extraction routing (FEAT-049): `ingest.extract` (`POST /ingest/extract`).
 // Reads one vault note, extracts its items (FEAT-025) and routes them (01 · Where extracted content goes).
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { ApiError } from "../../api/index.ts";
+import { isAbsolute, join } from "node:path";
+import { ApiError, toApiError } from "../../api/index.ts";
 import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
-import { isSkipped, normalizeFolder, readVaultConfig, VaultError } from "../../../connectors/vault/index.ts";
+import { isSkipped, normalizeFolder, readVaultConfig } from "../../../connectors/vault/index.ts";
 import type { GraphSettings } from "../../graph/index.ts";
 import { classifyNote, readClassifySettings } from "../../ingest/classify/index.ts";
 import { extractCandidates, type ExtractedItem, routeExtraction } from "../../ingest/extract/index.ts";
@@ -13,6 +13,7 @@ import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { WorkingError } from "../../working/index.ts";
 import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
+import { workspacePathOfVaultPath } from "../../paths.ts";
 
 export interface ExtractRouteContext {
   store: Store;
@@ -37,13 +38,6 @@ export function readExtractSetting(workspace: unknown): string[] | undefined {
   return raw as string[];
 }
 
-/** The workspace-relative path the classifier reads, as the inbox route builds it. */
-function workspacePath(workspaceDir: string, vaultRoot: string, path: string): string {
-  const rel = relative(resolve(workspaceDir), resolve(vaultRoot)).replaceAll("\\", "/");
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return path;
-  return `${rel.replace(/\/$/, "")}/${path}`;
-}
-
 /** Handlers keyed by FEAT-049 operation id. */
 export function extractHandlers(c: ExtractRouteContext): Record<string, Handler> {
   return {
@@ -59,8 +53,7 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
       try {
         vault = readVaultConfig(c.workspaceDir);
       } catch (e) {
-        if (e instanceof VaultError) throw new ApiError("vault-unreadable", e.message);
-        throw e;
+        throw toApiError(e) ?? e;
       }
       const extract = readExtractSetting(c.workspace);
       let classifySettings;
@@ -85,7 +78,7 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
       const noteKind = typeof parsed.front_matter?.note_kind === "string" ? parsed.front_matter.note_kind : undefined;
       // A note with no status counts as not live here, as before.
       const noteRow = (await c.store.graph.listNotes({ path })).find((n) => n.status !== null && n.status !== "archived");
-      const classifyPath = workspacePath(c.workspaceDir, vault.root, path);
+      const classifyPath = workspacePathOfVaultPath(c.workspaceDir, vault.root, path);
 
       const classify = (item: ExtractedItem) =>
         classifyNote({ path: classifyPath, text: `${item.text}\n${item.passage}`, frontMatter: { title: item.text } }, c.model, classifySettings);

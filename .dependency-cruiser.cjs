@@ -18,12 +18,12 @@ module.exports = {
     {
       name: "studio-engine-surface",
       comment:
-        "The Studio host uses only the engine's client surface: engine/api (client, operation registry and types), the model loader for offline diagnostics, and the asset resolver. vaultPrefix is the one shared path rule. Anything else is a call to caid.",
+        "The Studio host uses only the engine's client surface: engine/api (client, operation registry and types), the model loader for offline diagnostics, the asset resolver and the shared path rules (engine/paths.ts). Anything else is a call to caid.",
       severity: "error",
       from: { path: "^studio/src/" },
       to: {
         path: "^engine/",
-        pathNot: "^engine/(api/|model/load\\.ts$|assets\\.ts$|ingest/plan/default-classify\\.ts$)",
+        pathNot: "^engine/(api/|model/load\\.ts$|assets\\.ts$|paths\\.ts$)",
       },
     },
     {

@@ -1,5 +1,6 @@
 // Settings the graph write rules read from workspace.yaml (FEAT-010, FEAT-012):
 // confidence thresholds (03 · Confidence), resolution and promotion (01 · Remember).
+import { ConfigError } from "../errors.ts";
 
 export interface GraphSettings {
   /** `confidence.trusted`: at or above, a core item is trusted. */
@@ -16,7 +17,7 @@ export interface GraphSettings {
 
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = { trusted: 0.7, floor: 0.4, mergeThreshold: 0.9, minEvidence: 2, minConfidence: 0.4 };
 
-export class GraphConfigError extends Error {
+export class GraphConfigError extends ConfigError {
   constructor(message: string) {
     super(message);
     this.name = "GraphConfigError";

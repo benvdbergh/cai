@@ -4,6 +4,7 @@ import type { ModelLoadResult } from "../model/load.ts";
 import { acceptEdge, type GraphSettings, realize, rejectEdge } from "../graph/index.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
+import { EngineError } from "../errors.ts";
 
 export const REVIEW_KINDS = ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -12,12 +13,10 @@ export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
 /** Path id for bulk-accept. It is not a graph id. */
 export const BULK_REVIEW_ID = "bulk";
 
-export class ReviewError extends Error {
-  readonly code: "not-found" | "bad-param" | "conflict";
+export class ReviewError extends EngineError<"not-found" | "bad-param" | "conflict"> {
   constructor(code: ReviewError["code"], message: string) {
-    super(message);
+    super(code, message, code);
     this.name = "ReviewError";
-    this.code = code;
   }
 }
 
@@ -35,6 +34,87 @@ export interface ReviewItem {
   /** Vault path of an unlinked note. Null for other kinds. */
   path: string | null;
   proposal: Record<string, unknown> | null;
+  /** Who stored the item (`created_by` of the edge or node). Null when not recorded (FEAT-059). */
+  proposed_by: string | null;
+  /** When the edge was recorded or the node was created. Null when not recorded (FEAT-059). */
+  recorded_at: string | null;
+  /** Every node the item names: edge ends, the old edge's ends, the merge target, the item's own node (FEAT-059). */
+  nodes: ReviewNodeRef[];
+  /** Edge items: the confidence before the latest automated raise. Null when it was never raised (FEAT-059). */
+  previous_confidence: number | null;
+  /** Successor edge items: the current edge that accept retires. Null for other items (FEAT-059). */
+  replaces: { id: string; type: string; from: string; to: string } | null;
+  /** Merge items: the working edges that follow the item to the merge target (FEAT-059). */
+  follows: { id: string; relation: string; direction: "out" | "in"; other: string }[];
+}
+
+/** A node named by a review item, with what the item panel draws (FEAT-059). */
+export interface ReviewNodeRef {
+  id: string;
+  kind: string;
+  layer: string;
+  type: string;
+  domain: string | null;
+  state: string | null;
+  title: string;
+}
+
+type Detail = Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "replaces" | "follows">;
+
+/** Detail read from the stored edge. `nodes`, `replaces` and `follows` are filled by `addDetail`. */
+function edgeDetail(edge: StoredEdge): Detail {
+  const previous = edge.props.previous_confidence;
+  return {
+    proposed_by: edge.created_by,
+    recorded_at: edge.recorded_at ?? edge.valid_from,
+    nodes: [],
+    previous_confidence: typeof previous === "number" ? previous : null,
+    replaces: null,
+    follows: [],
+  };
+}
+
+/** Detail read from the stored node. */
+function nodeDetail(node: StoredNode): Detail {
+  return { proposed_by: node.created_by, recorded_at: node.created_at, nodes: [], previous_confidence: null, replaces: null, follows: [] };
+}
+
+function nodeRef(n: StoredNode): ReviewNodeRef {
+  return { id: n.id, kind: n.kind, layer: n.layer, type: n.type, domain: n.domain, state: n.state, title: n.title };
+}
+
+/**
+ * Fill the fields the item panel draws (FEAT-059): the nodes each item names, the edge a successor retires,
+ * and the working edges a merge moves. One batched node read for the whole list.
+ */
+async function addDetail(store: Store, items: ReviewItem[]): Promise<void> {
+  for (const item of items) {
+    if (item.kind === "edge" && typeof item.proposal?.supersedes === "string") {
+      const old = await store.graph.getEdge(item.proposal.supersedes);
+      if (old) item.replaces = { id: old.id, type: old.type, from: old.from, to: old.to };
+    }
+    if (item.kind === "merge") {
+      const out = await store.graph.findEdges({ from: item.target_id, layer: "working", current: true });
+      const inc = await store.graph.findEdges({ to: item.target_id, layer: "working", current: true });
+      item.follows = [
+        ...out.map((e) => ({ id: e.id, relation: e.type, direction: "out" as const, other: e.to })),
+        ...inc.map((e) => ({ id: e.id, relation: e.type, direction: "in" as const, other: e.from })),
+      ];
+    }
+  }
+  const named = (item: ReviewItem): string[] => {
+    const p = item.proposal ?? {};
+    const ids = [item.target_id];
+    if (item.kind === "edge") ids.splice(0, 1, ...[p.from, p.to].filter((v): v is string => typeof v === "string"));
+    if (item.replaces) ids.push(item.replaces.from, item.replaces.to);
+    if (item.kind === "merge" && typeof p.into === "string") ids.push(p.into);
+    for (const f of item.follows) ids.push(f.other);
+    return [...new Set(ids)];
+  };
+  const all = [...new Set(items.flatMap(named))];
+  const found = all.length > 0 ? await store.graph.getNodes(all) : [];
+  const byId = new Map(found.map((n) => [n.id, nodeRef(n)]));
+  for (const item of items) item.nodes = named(item).flatMap((id) => byId.get(id) ?? []);
 }
 
 export interface ReviewListOptions {
@@ -152,6 +232,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       const cross = from?.kind === "entity" && to?.kind === "entity" && from.domain !== null && to.domain !== null && from.domain !== to.domain;
       const supersedes = typeof edge.props.supersedes === "string" ? edge.props.supersedes : undefined;
       items.push({
+        ...edgeDetail(edge),
         id: edgeId(edge.id),
         kind: "edge",
         target_id: edge.id,
@@ -185,6 +266,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       if (ambiguous && (want === undefined || want === "ambiguous")) {
         const proposal = note.props.ambiguous_classification as Record<string, unknown>;
         items.push({
+        ...nodeDetail(note),
           id: ambiguousId(note.id),
           kind: "ambiguous",
           target_id: note.id,
@@ -199,6 +281,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       }
       if (unclassified && (want === undefined || want === "unclassified")) {
         items.push({
+        ...nodeDetail(note),
           id: unclassifiedId(note.id),
           kind: "unclassified",
           target_id: note.id,
@@ -213,6 +296,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       }
       if (!ambiguous && !unclassified && (want === undefined || want === "unlinked_note")) {
         items.push({
+        ...nodeDetail(note),
           id: noteId(note.id),
           kind: "unlinked_note",
           target_id: note.id,
@@ -246,6 +330,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       const model = isObject(node.props.model_proposal) ? node.props.model_proposal : undefined;
       if (model && typeof model.id === "string" && node.props.model_rejected !== true && (want === undefined || want === "model_proposal")) {
         items.push({
+        ...nodeDetail(node),
           id: modelId(node.id),
           kind: "model_proposal",
           target_id: node.id,
@@ -263,6 +348,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       const promotion = merge ? undefined : promotionVisible(node, settings);
       if (promotion && (want === undefined || want === "promotion")) {
         items.push({
+        ...nodeDetail(node),
           id: promotionId(node.id),
           kind: "promotion",
           target_id: node.id,
@@ -276,6 +362,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       }
       if (merge && (want === undefined || want === "merge")) {
         items.push({
+        ...nodeDetail(node),
           id: mergeId(node.id),
           kind: "merge",
           target_id: node.id,
@@ -302,6 +389,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       if (node.state !== "target" || node.props.realization_rejected === true || !isObject(node.props.realization_candidate)) continue;
       const candidate = node.props.realization_candidate;
       items.push({
+        ...nodeDetail(node),
         id: realizationId(node.id),
         kind: "realization",
         target_id: node.id,
@@ -317,6 +405,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
 
   const min = options.minConfidence;
   const filtered = min === undefined ? items : items.filter((item) => item.confidence !== null && item.confidence >= min);
+  await addDetail(store, filtered);
   return filtered.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

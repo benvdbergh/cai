@@ -39,7 +39,7 @@ Each domain and each viewpoint opens as its own editor tab. Domain dashboards ar
 - **Domain dashboards.** The default shows the domain's hierarchy (with folder drift marked), its entities by type and its cross-domain links. Organization gets an org chart and Strategy a wiki-style browser. The user can add, move and retire entities and add cross-domain edges, offered only from the relations the catalog allows.
 - **Relation vocabulary.** Read-only: the catalog by vocabulary term and domain pair, unmapped relations, and an impact query.
 - **Viewpoints.** Create, edit with a live preview, duplicate, delete, open as YAML, hand a question to an agent, run the question-driven pipeline.
-- **Review queue.** Every kind of proposal with confidence and evidence; confirm, reject, merge, reassign, bulk accept above a confidence, open the note. Model proposals open as a diff of the model files.
+- **Review queue.** Every kind of proposal, each drawn as a small graph of its change (added, removed or retired, changed, unchanged) with what accept and reject do, its confidence and its evidence (FEAT-059); confirm, reject, merge, reassign, bulk accept above a confidence, open the note. Model proposals also open as a diff of the model files.
 - **Notifications.** What agents and the platform did after a decision, and notify-level actions.
 - **Working memory.** Working items by priority with evidence and use; promote, merge, archive, add.
 - **Health overview.** Score per type and domain, trend, top problems that jump to the offending nodes.

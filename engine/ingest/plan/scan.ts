@@ -1,11 +1,12 @@
 // Inventory every in-scope note (FEAT-023; 01 · Cold start, step 1).
 // Excluded folders and dot folders are skipped (FEAT-007). The scan does not write.
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { isSkipped, readVaultConfig, type VaultConfig } from "../../../connectors/vault/index.ts";
 import { REQUIRED_KEYS } from "../ingest.ts";
 import { isTextFile, parseNote, stringList } from "../parse.ts";
 import { LEGACY_KEYS, type ScanNote, type ScanReport } from "./types.ts";
+import { posixRelative, trimFolder } from "../../paths.ts";
 
 export interface ScanOptions {
   /** Vault folder. The folder includes its subfolders. Omit it for the whole vault. */
@@ -62,7 +63,7 @@ async function walk(dir: string, vaultRoot: string, excluded: readonly string[],
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue;
     const abs = join(dir, entry.name);
-    const rel = relative(vaultRoot, abs).split(sep).join("/");
+    const rel = posixRelative(vaultRoot, abs);
     if (isSkipped(rel, excluded)) continue;
     if (entry.isDirectory()) {
       await walk(abs, vaultRoot, excluded, out);
@@ -117,7 +118,7 @@ async function readNote(vault: VaultConfig, path: string): Promise<ScanNote> {
 
 /** List every in-scope note. The scan does not write files and does not move the vault cursor. */
 export async function scanVault(workspaceDir: string, options: ScanOptions = {}): Promise<ScanReport> {
-  const folder = options.folder?.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+  const folder = options.folder === undefined ? undefined : trimFolder(options.folder);
   if (folder?.split("/").includes("..")) throw new Error("folder must stay inside the vault.");
   const vault = readVaultConfig(resolve(workspaceDir));
   const paths: string[] = [];

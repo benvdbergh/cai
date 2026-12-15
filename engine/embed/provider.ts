@@ -3,6 +3,7 @@
 // unloads it after `embedding.idle_minutes` (Ollama's keep_alive), so caid starts nothing itself.
 import { request } from "node:http";
 import type { EmbeddingSettings } from "./settings.ts";
+import { EngineError } from "../errors.ts";
 
 export const EMBED_HOST = "127.0.0.1";
 /** A first request can wait for the model to load. */
@@ -14,9 +15,9 @@ export const EMBED_TIMEOUT_MS = 120_000;
 export const EMBED_RETRY_MS = 30_000;
 
 /** Embedding failed: the runtime is not running, lacks the model, or answered with the wrong shape. */
-export class EmbeddingUnavailableError extends Error {
+export class EmbeddingUnavailableError extends EngineError<"embedding-unavailable"> {
   constructor(message: string) {
-    super(message);
+    super("embedding-unavailable", message);
     this.name = "EmbeddingUnavailableError";
   }
 }

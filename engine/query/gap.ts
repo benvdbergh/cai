@@ -4,6 +4,7 @@
 // (unchanged); one that no target edge touches is a retirement candidate. Only domains that hold a
 // target element are in scope, so a workspace with no target state has no retirement candidates.
 import type { Store, StoredNode } from "../store/index.ts";
+import { EngineError } from "../errors.ts";
 
 export type GapKind = "to-build" | "retirement-candidate" | "unchanged";
 
@@ -26,8 +27,11 @@ export function parseGapRequest(params: Record<string, unknown>): GapRequest {
   return domain === undefined ? {} : { domain };
 }
 
-export class GapError extends Error {
-  readonly code = "bad-param";
+export class GapError extends EngineError<"bad-param"> {
+  constructor(message: string) {
+    super("bad-param", message, "bad-param");
+    this.name = "GapError";
+  }
 }
 
 const RETIRED = ["deprecated", "archived"];

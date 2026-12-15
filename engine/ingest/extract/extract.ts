@@ -1,6 +1,7 @@
 // Pure extraction of decisions, entities, and actions (FEAT-025).
 // Text in. Items out. This file does not write the graph. It does not move files.
 import { FENCE, frontMatterClose, parseNote, type Section } from "../parse.ts";
+import { normalizeFolder } from "../../paths.ts";
 
 /** Kinds named by `ingest.extract` (01 · Settings). */
 export const DEFAULT_EXTRACT = ["decisions", "entities", "actions"] as const;
@@ -70,13 +71,7 @@ const BULLET_RE = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
 const PLANNED = /\b(?:planned|desired|target)\b/i;
 
 /** Normalize a vault-relative path. Use `/`. Drop empty segments and `.`. */
-function normalizePath(path: string): string {
-  return path
-    .replaceAll("\\", "/")
-    .split("/")
-    .filter((part) => part !== "" && part !== ".")
-    .join("/");
-}
+const normalizePath = normalizeFolder;
 
 function isExcluded(path: string, folders: readonly string[]): boolean {
   const norm = normalizePath(path);

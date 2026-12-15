@@ -1,7 +1,9 @@
 // Session recorder (FEAT-028). One JSON line per hook event under .state/sessions/.
 // The line stores workspace-relative paths and graph call names. It stores no note text.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { EngineError } from "../errors.ts";
+import { relativeInside } from "../paths.ts";
 
 /** One hook event. `paths` are workspace-relative. `graph_calls` are tool names. */
 export interface SessionEvent {
@@ -15,12 +17,10 @@ const GRAPH_CALL_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const CONTROL = /[\u0000-\u001F\u007F]/;
 
 /** A refused path, graph call, or empty event. The message is the code, never the value. */
-export class SessionRecordError extends Error {
-  readonly code: "path" | "graph-call" | "empty";
+export class SessionRecordError extends EngineError<"path" | "graph-call" | "empty"> {
   constructor(code: "path" | "graph-call" | "empty") {
-    super(code);
+    super(code, code);
     this.name = "SessionRecordError";
-    this.code = code;
   }
 }
 
@@ -45,11 +45,9 @@ function normalizeTouchPath(workspace: string, input: string): string {
   const trimmed = input.trim();
   if (trimmed === "" || trimmed.length > MAX_PATH || CONTROL.test(trimmed)) throw new SessionRecordError("path");
   const root = resolve(workspace);
-  const rel = relative(root, resolve(root, trimmed));
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) throw new SessionRecordError("path");
-  const posix = rel.split(sep).join("/");
-  if (posix.split("/").includes("..")) throw new SessionRecordError("path");
-  return posix;
+  const rel = relativeInside(root, resolve(root, trimmed));
+  if (rel === undefined || rel === "") throw new SessionRecordError("path");
+  return rel;
 }
 
 function normalizeGraphCall(input: string): string {
