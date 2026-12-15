@@ -103,8 +103,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Ingest view
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
-- [ ] Review queue view (live; editing a proposal still needs an endpoint)
-  - [ ] Edit a proposal before accepting it (FEAT-061): Edit forms for proposed edges and nodes built, and the panel draws node proposals and the proposed confidence; the live save waits on FEAT-060's `PATCH /proposals/{id}`
+- [ ] Review queue view (live)
+  - [x] Edit a proposal before accepting it (FEAT-061)
   - [x] Item panel draws each change as a small graph (FEAT-059)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
@@ -174,6 +174,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 15, 2026.** FEAT-061 built: the Review queue edits a proposed edge (relation, ends, direction, state, confidence) or node before accepting it.
 - **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and keeps the replaced version as superseded, reject keeps the proposal as rejected, and confidence means strength (D53).
 - **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
 - **Dec 14, 2026.** 02 describes the user at the screen and gains principles and a *Designing a view* checklist (show the change, say what actions do, audit the data, drop what the user does not need, name data gaps), taken from the Review queue redesign; 00 sharpens the user.
