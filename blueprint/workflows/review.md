@@ -18,7 +18,7 @@ Catch mismatches while they're cheap: before merge, when the author still knows 
    - **Product:** does it implement an approved feature, and do its acceptance criteria hold?
    - **Domain and data (03):** changes that break a domain rule or invariant.
    - **Architecture (04):** changes that break a principle or the engine/workspace boundary, or a decision that deserves an ADR.
-   - **UX (02):** changes that break a UX principle.
+   - **UX (02):** changes that break a UX principle, and for a new or redesigned screen, whether it shows the change in the user's terms, says what each action does and shows no field the user does not need (02 · Designing a view).
    - **Interfaces and deployment (05, 06):** breaking changes for consumers, or anything that breaks local-first or the agent contract.
 4. Decide per document: no update needed, update needed (give the text), or the code should change instead.
 

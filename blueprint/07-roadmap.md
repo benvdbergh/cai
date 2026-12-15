@@ -123,6 +123,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
 - [ ] Event stream for live views (FEAT-058, spec proposed): `GET /events` on caid, one subscription in the extension host, replaces polling (G5)
 - [ ] Status bar and diagnostics (FEAT-046)
+- [x] User-centred design guidance: the user at the screen, design principles and the *Designing a view* checklist in 02
+- [ ] Re-check the Ingest, Working memory and Health overview designs against *Designing a view* in 02
 - [ ] UX states and accessibility (G4)
 - [ ] Exit gate
 
@@ -174,6 +176,7 @@ Newest first. One line per milestone.
 
 - **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and confidence means strength (D53).
 - **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
+- **Dec 14, 2026.** 02 describes the user at the screen and gains principles and a *Designing a view* checklist (show the change, say what actions do, audit the data, drop what the user does not need, name data gaps), taken from the Review queue redesign; 00 sharpens the user.
 - **Dec 14, 2026.** FEAT-059 built: the Review queue item panel draws each change as a small graph, and `GET /review` names the nodes, proposer and changes it needs.
 - **Dec 11, 2026.** Distribution decided: one npm package plus a vsix (D52).
 - **Dec 11, 2026.** Graph explorer built as a 3D view of the live graph: filters, detail panel, layouts, local view, path and impact, and saving the filters as a viewpoint (FEAT-045, FEAT-051 to FEAT-057).

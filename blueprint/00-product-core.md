@@ -3,7 +3,7 @@ id: "00"
 title: Product Core
 status: approved
 owner: Product owner
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-14
 ---
 
 # 00 — Product Core
@@ -20,7 +20,7 @@ Everything runs on the user's own PC.
 
 ## Who it is for
 
-- **The user:** a knowledge worker whose role spans the company (product and solution managers, architects, operations and program managers, strategy leads). v1 serves one person, who is also the only maintainer of the model.
+- **The user:** a knowledge worker whose role spans the company (product and solution managers, architects, operations and program managers, strategy leads). v1 serves one person, who is also the only maintainer of the model. They know their company, not CAI's internals: they think in the company's entities, domains and relations, not in layers, IDs, edge records or scores, and they decide from what a screen shows them.
 - **AI agents:** any agent that speaks MCP reads and writes the same graph as the user. They are first-class consumers of the model.
 - **Stakeholders** see the company through viewpoints the user builds to answer their questions. They have no accounts.
 
