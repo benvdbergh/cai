@@ -3,8 +3,11 @@
 // transaction (04 · Transactions), so any difference is a defect: one mismatch fails the check.
 import { nodeTarget } from "../engine/health/context.ts";
 import type { HealthCheckDef, Problem, Subject } from "../engine/health/types.ts";
+import { NOT_IN_EFFECT } from "../engine/store/index.ts";
 
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
+// The generic rows in the context are default reads, which leave proposals out (FEAT-060).
+const inEffect = (r: { status: string | null }) => r.status === null || !NOT_IN_EFFECT.includes(r.status);
 
 export const projectionInSync: HealthCheckDef = {
   id: "projection-in-sync",
@@ -48,7 +51,7 @@ export const projectionInSync: HealthCheckDef = {
       { table: "Source", generic: (n) => n.kind === "source" && n.layer === "core" },
     ];
     for (const { table, generic } of tables) {
-      const rows = await ctx.typedNodeRows(table);
+      const rows = (await ctx.typedNodeRows(table)).filter(inEffect);
       compare(
         table,
         new Map(rows.map((r) => [String(r.id), nodeCols(r)])),
@@ -65,7 +68,7 @@ export const projectionInSync: HealthCheckDef = {
     };
     const fromOf = new Map(ctx.edges.map((e) => [e.id, e.from]));
     for (const rel of [...ctx.model.relations.map((r) => r.type), ...(ctx.model.types.length > 0 ? ["DESCRIBES", "HAS_SOURCE"] : [])]) {
-      const rows = await ctx.typedEdgeRows(rel);
+      const rows = (await ctx.typedEdgeRows(rel)).filter(inEffect);
       const typedFrom = new Map(rows.map((r) => [String(r.id), String(r.from)]));
       compare(
         rel,

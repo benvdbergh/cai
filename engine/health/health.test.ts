@@ -227,6 +227,24 @@ describe("FEAT-050 health checks", () => {
     expect(validate(operation("health.get").response, JSON.parse(JSON.stringify(r)))).toEqual([]);
   });
 
+  it("AC-060.10: Projection in sync does not count proposed, rejected or superseded rows as drift", async () => {
+    // covers: AC-060.10
+    const nodes = [entity("TM-1"), entity("AP-1"), entity("AP-2", { status: "proposed" }), entity("AP-3", { status: "rejected" })];
+    const edges = [
+      edge("EDG-1", "OWNED_BY", "AP-1", "TM-1"),
+      edge("EDG-2", "OWNED_BY", "AP-1", "TM-1", { status: "proposed" }),
+      edge("EDG-3", "OWNED_BY", "AP-1", "TM-1", { status: "rejected" }),
+      edge("EDG-4", "OWNED_BY", "AP-1", "TM-1", { status: "superseded" }),
+    ];
+    const store = fakeStore(nodes, edges);
+    const inEffect = (x: { status: string | null }) => x.status === null || !["proposed", "rejected", "superseded"].includes(x.status);
+    // Default reads leave proposals out; the typed tables still hold them.
+    Object.assign(store.graph, { findNodes: async () => nodes.filter(inEffect), findEdges: async () => edges.filter(inEffect) });
+    const r = await run(workspace(), store);
+    expect(texts(r, "projection-in-sync")).toEqual([]);
+    expect(check(r, "projection-in-sync").band).toBe("ok");
+  });
+
   it("AC-050.3: health.thresholds set the bands, per check or for the workspace, and health.weights weigh the overall score", async () => {
     const dir = workspace();
     const nodes = [entity("TM-1"), entity("AP-1")];
