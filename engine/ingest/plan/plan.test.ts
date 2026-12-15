@@ -425,6 +425,23 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(plan.notes.find((n) => n.path === "org/teams/bridge.md")?.placement.value).toBe("org/teams/bridge.md");
   });
 
+  it("AC-023.15: a note already in its type's placement folder or a subfolder keeps its path; a note outside it is filed into it", async () => {
+    // covers: AC-023.15
+    const root = tempDir();
+    writeVault(root);
+    const team = (id: string) => `---\ntitle: Watch\nnote_kind: note\nstatus: active\nsummary: A watch\nentity_id: ${id}\n---\n\nBody.\n`;
+    put(root, "vault/org/teams/north/harbor.md", team("TM-33333333-4444"));
+    put(root, "vault/org/stray.md", team("TM-55555555-6666"));
+    put(root, "vault/systems/apps/legacy/gate.md", "---\ntitle: Gate\n---\n\nThe gate app.\n");
+    const plan = await planVault(root, loadModel(root));
+    const placement = (path: string) => plan.notes.find((n) => n.path === path)?.placement;
+    expect(placement("org/teams/north/harbor.md")).toMatchObject({ value: "org/teams/north/harbor.md", method: "path" });
+    expect(placement("org/teams/bridge.md")).toMatchObject({ value: "org/teams/bridge.md", method: "path" });
+    expect(placement("systems/apps/legacy/gate.md")).toMatchObject({ value: "systems/apps/legacy/gate.md", method: "path" });
+    expect(placement("org/stray.md")).toMatchObject({ value: "org/teams/stray.md", method: "placement" });
+    expect(placement("systems/booking.md")).toMatchObject({ value: "systems/apps/booking.md", method: "placement" });
+  });
+
   it("AC-023.14: plan and apply with paths select only those notes", async () => {
     // covers: AC-023.14
     const root = tempDir();

@@ -155,7 +155,10 @@ function placementFor(domain: Domain | undefined, type: EntityType | null, note:
     return { value: atRoot, confidence, method: "domain-root", evidence: [`root:${domain.root}`] };
   }
   const place = trimFolder(type.placement);
-  const target = join(root, ...place.split("/").filter((part) => part !== ""), name);
+  const folder = join(root, ...place.split("/").filter((part) => part !== ""));
+  // A note already in the placement folder or a subfolder of it keeps its path.
+  if (isUnder(folder, join(vault.root, ...note.path.split("/")))) return { value: note.path, confidence, method: "path", evidence: [note.path] };
+  const target = join(folder, name);
   const rel = relativeInside(vault.root, target);
   if (rel === undefined) return { value: note.path, confidence, method: "path", evidence: [note.path] };
   return { value: rel, confidence, method: "placement", evidence: [`placement:${type.placement}`] };
