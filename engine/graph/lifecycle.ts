@@ -3,7 +3,7 @@
 // its current edges are closed (superseded without a successor). Hard delete is not here.
 import type { ModelLoadResult } from "../model/load.ts";
 import { computePriority } from "../search/rank.ts";
-import type { State, Store } from "../store/index.ts";
+import { PROPOSED, type State, type Store } from "../store/index.ts";
 import { closeEdge, EdgeError } from "./edges.ts";
 import { mintId } from "./ids.ts";
 import type { GraphSettings } from "./settings.ts";
@@ -17,18 +17,19 @@ export interface CreateEntityRequest {
   evidence?: string[];
   props?: Record<string, unknown>;
   created_by?: string;
+  /** True: the node is a proposal that waits for a person (FEAT-060). */
+  propose?: boolean;
 }
 
 /** Create a core entity of a declared type (02 · Domains: add an entity). It has no note until one links to it. */
-export async function createEntity(store: Store, model: ModelLoadResult, settings: GraphSettings, request: CreateEntityRequest): Promise<{ node_id: string }> {
+export async function createEntity(store: Store, model: ModelLoadResult, _settings: GraphSettings, request: CreateEntityRequest): Promise<{ node_id: string; proposed?: true }> {
   const type = model.types.find((t) => t.name === request.type);
   if (!type) throw new EdgeError("unknown-type", `Type "${request.type}" is not declared in the model.`);
   const title = request.title.trim();
   if (title === "") throw new EdgeError("bad-request", "A node needs a title.");
   const confidence = request.confidence ?? 1;
   if (!(confidence >= 0 && confidence <= 1)) throw new EdgeError("bad-request", "confidence must be from 0 to 1.");
-  // 03 · Confidence: below the floor a core item is not created.
-  if (confidence < settings.floor) throw new EdgeError("bad-request", `Confidence ${confidence} is below confidence.floor (${settings.floor}); no core node is created.`);
+  // FEAT-060: confidence is strength. A weak node is kept, so there is no floor here.
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
   await store.graph.writeNode({
@@ -41,7 +42,7 @@ export async function createEntity(store: Store, model: ModelLoadResult, setting
     summary: request.summary,
     evidence: request.evidence ?? [],
     confidence,
-    status: "active",
+    status: request.propose ? PROPOSED : "active",
     created_by: request.created_by,
     created_at: at,
     last_modified: at,
@@ -49,7 +50,7 @@ export async function createEntity(store: Store, model: ModelLoadResult, setting
     priority: computePriority({ layer: "core", last_seen: null, last_modified: at, use_count: 0 }, undefined, new Date(at)),
     props: request.props,
   });
-  return { node_id: id };
+  return request.propose ? { node_id: id, proposed: true } : { node_id: id };
 }
 
 export type RetireStatus = "deprecated" | "archived";

@@ -1,12 +1,12 @@
 // Review queue (FEAT-027; 01 · Review queue). The queue is a query over the graph.
 // Confirm, reject, and merge call the existing graph operations. This module does not store a second queue.
 import type { ModelLoadResult } from "../model/load.ts";
-import { acceptEdge, type GraphSettings, realize, rejectEdge } from "../graph/index.ts";
+import { acceptEdge, acceptNode, type GraphSettings, realize, rejectEdge, rejectNode } from "../graph/index.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 import { EngineError } from "../errors.ts";
 
-export const REVIEW_KINDS = ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
+export const REVIEW_KINDS = ["edge", "node", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 export const REVIEW_DECISIONS = ["confirm", "reject", "merge", "reassign"] as const;
 export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
@@ -21,7 +21,7 @@ export class ReviewError extends EngineError<"not-found" | "bad-param" | "confli
 }
 
 export interface ReviewItem {
-  /** Queue id: `edge:<id>`, `note:<id>`, `unclassified:<id>`, `ambiguous:<id>`, `promotion:<id>`, `merge:<id>`, `model:<id>`, or `realization:<id>`. */
+  /** Queue id: `edge:<id>`, `node:<id>`, `note:<id>`, `unclassified:<id>`, `ambiguous:<id>`, `promotion:<id>`, `merge:<id>`, `model:<id>`, or `realization:<id>`. */
   id: string;
   kind: ReviewKind;
   /** Edge id or node id in the graph. */
@@ -40,8 +40,10 @@ export interface ReviewItem {
   recorded_at: string | null;
   /** Every node the item names: edge ends, the old edge's ends, the merge target, the item's own node (FEAT-059). */
   nodes: ReviewNodeRef[];
-  /** Edge items: the confidence before the latest automated raise. Null when it was never raised (FEAT-059). */
+  /** Edge and node proposals that change a current item: its confidence now (FEAT-059, FEAT-060). Same as `original.confidence`. */
   previous_confidence: number | null;
+  /** Edge and node proposals that change a current item: the item as it is now. Null for a new item and other kinds (FEAT-060). */
+  original: Record<string, unknown> | null;
   /** Successor edge items: the current edge that accept retires. Null for other items (FEAT-059). */
   replaces: { id: string; type: string; from: string; to: string } | null;
   /** Merge items: the working edges that follow the item to the merge target (FEAT-059). */
@@ -59,24 +61,22 @@ export interface ReviewNodeRef {
   title: string;
 }
 
-type Detail = Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "replaces" | "follows">;
+type Detail = Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "original" | "replaces" | "follows">;
 
-/** Detail read from the stored edge. `nodes`, `replaces` and `follows` are filled by `addDetail`. */
+/** Detail read from the stored edge. `nodes`, `original`, `replaces` and `follows` are filled by `addDetail`. */
 function edgeDetail(edge: StoredEdge): Detail {
-  const previous = edge.props.previous_confidence;
-  return {
-    proposed_by: edge.created_by,
-    recorded_at: edge.recorded_at ?? edge.valid_from,
-    nodes: [],
-    previous_confidence: typeof previous === "number" ? previous : null,
-    replaces: null,
-    follows: [],
-  };
+  return { proposed_by: edge.created_by, recorded_at: edge.recorded_at ?? edge.valid_from, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [] };
 }
 
 /** Detail read from the stored node. */
 function nodeDetail(node: StoredNode): Detail {
-  return { proposed_by: node.created_by, recorded_at: node.created_at, nodes: [], previous_confidence: null, replaces: null, follows: [] };
+  return { proposed_by: node.created_by, recorded_at: node.created_at, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [] };
+}
+
+/** The values of a node that a node proposal can change (FEAT-060). */
+function nodeValues(n: StoredNode): Record<string, unknown> {
+  const props = Object.fromEntries(Object.entries(n.props).filter(([k]) => !["proposes", "edited_by", "edited_at", "accepted_at", "rationale"].includes(k)));
+  return { type: n.type, title: n.title, summary: n.summary, state: n.state, confidence: n.confidence, props };
 }
 
 function nodeRef(n: StoredNode): ReviewNodeRef {
@@ -89,9 +89,25 @@ function nodeRef(n: StoredNode): ReviewNodeRef {
  */
 async function addDetail(store: Store, items: ReviewItem[]): Promise<void> {
   for (const item of items) {
-    if (item.kind === "edge" && typeof item.proposal?.supersedes === "string") {
+    if (item.kind === "edge" && typeof item.proposal?.proposes === "string") {
+      const old = await store.graph.getEdge(item.proposal.proposes);
+      if (old) {
+        item.original = { id: old.id, type: old.type, from: old.from, to: old.to, state: old.state, confidence: old.confidence, evidence: old.evidence };
+        item.previous_confidence = old.confidence;
+        const p = item.proposal;
+        if (old.valid_to === null && (old.type !== p.type || old.from !== p.from || old.to !== p.to)) item.replaces = { id: old.id, type: old.type, from: old.from, to: old.to };
+      }
+    }
+    if (item.kind === "edge" && !item.replaces && typeof item.proposal?.supersedes === "string") {
       const old = await store.graph.getEdge(item.proposal.supersedes);
       if (old) item.replaces = { id: old.id, type: old.type, from: old.from, to: old.to };
+    }
+    if (item.kind === "node" && typeof item.proposal?.proposes === "string") {
+      const old = await store.graph.getNode(item.proposal.proposes);
+      if (old) {
+        item.original = { id: old.id, ...nodeValues(old) };
+        item.previous_confidence = old.confidence;
+      }
     }
     if (item.kind === "merge") {
       const out = await store.graph.findEdges({ from: item.target_id, layer: "working", current: true });
@@ -106,6 +122,7 @@ async function addDetail(store: Store, items: ReviewItem[]): Promise<void> {
     const p = item.proposal ?? {};
     const ids = [item.target_id];
     if (item.kind === "edge") ids.splice(0, 1, ...[p.from, p.to].filter((v): v is string => typeof v === "string"));
+    if (item.kind === "node" && typeof p.proposes === "string") ids.push(p.proposes);
     if (item.replaces) ids.push(item.replaces.from, item.replaces.to);
     if (item.kind === "merge" && typeof p.into === "string") ids.push(p.into);
     for (const f of item.follows) ids.push(f.other);
@@ -141,6 +158,7 @@ export interface DecideResult {
 }
 
 const edgeId = (id: string) => `edge:${id}`;
+const nodeProposalId = (id: string) => `node:${id}`;
 const noteId = (id: string) => `note:${id}`;
 const unclassifiedId = (id: string) => `unclassified:${id}`;
 const ambiguousId = (id: string) => `ambiguous:${id}`;
@@ -151,6 +169,7 @@ const realizationId = (id: string) => `realization:${id}`;
 
 const PREFIX_KIND: Record<string, ReviewKind> = {
   edge: "edge",
+  node: "node",
   note: "unlinked_note",
   unclassified: "unclassified",
   ambiguous: "ambiguous",
@@ -167,16 +186,12 @@ export function kindFromReviewId(id: string): ReviewKind | undefined {
 }
 
 /** Kinds a bulk confirm can write. A note has no confidence decision. A model proposal is a file apply. */
-const BULK_KINDS = new Set<ReviewKind>(["edge", "promotion", "merge", "realization"]);
+const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function queueEdge(edge: StoredEdge, trusted: number): boolean {
-  if (edge.layer !== "core" || edge.valid_to !== null || edge.status === "rejected") return false;
-  return edge.confidence === null || edge.confidence < trusted;
-}
 
 /** A live working node still shows a promotion after rejection only when evidence has grown. */
 function promotionVisible(node: StoredNode, settings: GraphSettings): { type: string; confidence: number; state?: "target" } | undefined {
@@ -214,15 +229,13 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
   const items: ReviewItem[] = [];
 
   if (want === undefined || want === "edge") {
-    const edges = (
-      await store.graph.findEdges({
-        layer: "core",
-        current: true,
-        excludeStatus: ["rejected"],
-        belowConfidence: settings.trusted,
-        ...(options.minConfidence !== undefined ? { minConfidence: options.minConfidence } : {}),
-      })
-    ).filter((e) => queueEdge(e, settings.trusted));
+    // FEAT-060: the queue lists proposals, whatever their confidence.
+    const edges: StoredEdge[] = await store.graph.findEdges({
+      layer: "core",
+      current: true,
+      proposals: "only",
+      ...(options.minConfidence !== undefined ? { minConfidence: options.minConfidence } : {}),
+    });
     const endIds = [...new Set(edges.flatMap((e) => [e.from, e.to]))];
     const ends = endIds.length > 0 ? await store.graph.getNodes(endIds) : [];
     const byId = new Map(ends.map((n) => [n.id, n]));
@@ -231,6 +244,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
       const to = byId.get(edge.to);
       const cross = from?.kind === "entity" && to?.kind === "entity" && from.domain !== null && to.domain !== null && from.domain !== to.domain;
       const supersedes = typeof edge.props.supersedes === "string" ? edge.props.supersedes : undefined;
+      const proposes = typeof edge.props.proposes === "string" ? edge.props.proposes : undefined;
       items.push({
         ...edgeDetail(edge),
         id: edgeId(edge.id),
@@ -241,7 +255,33 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
         cross_domain: cross,
         title: null,
         path: null,
-        proposal: { type: edge.type, from: edge.from, to: edge.to, ...(supersedes ? { supersedes } : {}) },
+        proposal: {
+          type: edge.type,
+          from: edge.from,
+          to: edge.to,
+          state: edge.state,
+          confidence: edge.confidence,
+          ...(proposes ? { proposes } : {}),
+          ...(supersedes ? { supersedes } : {}),
+        },
+      });
+    }
+  }
+
+  if (want === undefined || want === "node") {
+    for (const node of await store.graph.findNodes({ layer: "core", proposals: "only" })) {
+      const proposes = typeof node.props.proposes === "string" ? node.props.proposes : undefined;
+      items.push({
+        ...nodeDetail(node),
+        id: nodeProposalId(node.id),
+        kind: "node",
+        target_id: node.id,
+        confidence: node.confidence,
+        evidence: node.evidence,
+        cross_domain: false,
+        title: node.title,
+        path: null,
+        proposal: { ...nodeValues(node), ...(proposes ? { proposes } : {}) },
       });
     }
   }
@@ -439,6 +479,10 @@ async function confirmItem(store: Store, model: ModelLoadResult, settings: Graph
     await acceptEdge(store, item.target_id);
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
   }
+  if (item.kind === "node") {
+    await acceptNode(store, model, item.target_id);
+    return { id: item.id, kind: item.kind, outcome: "confirmed" };
+  }
   if (item.kind === "promotion") {
     const proposal = item.proposal;
     if (!proposal || typeof proposal.type !== "string" || typeof proposal.confidence !== "number") {
@@ -468,6 +512,10 @@ async function confirmItem(store: Store, model: ModelLoadResult, settings: Graph
 async function rejectItem(store: Store, settings: GraphSettings, item: ReviewItem): Promise<DecideResult["results"][number]> {
   if (item.kind === "edge") {
     await rejectEdge(store, item.target_id);
+    return { id: item.id, kind: item.kind, outcome: "rejected" };
+  }
+  if (item.kind === "node") {
+    await rejectNode(store, item.target_id);
     return { id: item.id, kind: item.kind, outcome: "rejected" };
   }
   if (item.kind === "promotion") {

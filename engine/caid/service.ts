@@ -12,7 +12,7 @@ import { backupSettingsFrom, type BackupSettings, CHECK_MS, DAY_MS, migrationBac
 import { readVaultConfig } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
-import { type GraphSettings, readGraphSettings } from "../graph/index.ts";
+import { convertLegacyQueue, type GraphSettings, readGraphSettings } from "../graph/index.ts";
 import { CHECK_IDS, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { EXPLORER_QUERY, explorerGraph, gap, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, type QueryCatalog, relationVocabulary } from "../query/index.ts";
@@ -437,6 +437,19 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     });
   } catch (e) {
     throw new CaidStartError("store", (e as Error).message);
+  }
+
+  // FEAT-060: edges that waited in the review queue before proposals existed become proposals, once.
+  const proposalsMark = join(dir, ".state", "proposals-v1");
+  if (!existsSync(proposalsMark)) {
+    try {
+      const converted = await convertLegacyQueue(store, config.graph.trusted);
+      mkdirSync(dirname(proposalsMark), { recursive: true });
+      writeFileSync(proposalsMark, `${JSON.stringify({ converted_at: new Date().toISOString(), edges: converted.length })}\n`);
+    } catch (e) {
+      await store.close();
+      throw new CaidStartError("store", (e as Error).message);
+    }
   }
 
   let catalog: QueryCatalog;

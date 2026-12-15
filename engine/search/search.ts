@@ -2,7 +2,7 @@
 // 01 · Understand). Full-text and vector matches on the generic Node table are fused by
 // reciprocal rank fusion, filtered by the default visibility rules and ranked by
 // `fused_score × layer_weight × priority` (03 · Priority).
-import type { Layer, NodeKind, State, Store, StoredNode, UseCount } from "../store/index.ts";
+import { type Layer, type NodeKind, PROPOSED, type State, type Store, type StoredNode, type UseCount } from "../store/index.ts";
 import { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type RankingSettings } from "./rank.ts";
 import { EngineError } from "../errors.ts";
 import { toPosix, trimFolder } from "../paths.ts";
@@ -137,7 +137,7 @@ function visible(node: StoredNode, req: SearchRequest): boolean {
   const layers: Layer[] = req.layer ? [req.layer] : req.include_working ? ["core", "working"] : ["core"];
   if (!layers.includes(node.layer)) return false;
   if (node.state === "target" && !req.include_target) return false;
-  if (node.status === "archived") return false;
+  if (node.status === "archived" || node.status === PROPOSED) return false;
   if (req.kind && node.kind !== req.kind) return false;
   if (req.type !== undefined && node.type !== req.type) return false;
   if (req.domain !== undefined && node.domain !== req.domain) return false;

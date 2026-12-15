@@ -1,9 +1,9 @@
-// Generic edge model with confidence and reconciliation (FEAT-010; 03 · Confidence,
+// Generic edge model with confidence and reconciliation (FEAT-010, FEAT-060; 03 · Confidence,
 // Edge confidence and validity, Reconciliation outcomes; 04 · Ingestion pipeline step 5).
 // Every engine write of an edge goes through proposeEdge, so the same rules hold for the
 // classifier, connectors, agents (`set_edges`), promotion and realization.
 import type { ModelLoadResult, Relation } from "../model/load.ts";
-import { type Layer, type State, StoreError, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
+import { type Layer, PROPOSED, type State, StoreError, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
 import { mintId, union } from "./ids.ts";
 import type { GraphSettings } from "./settings.ts";
 import { EngineError, type ErrorCode } from "../errors.ts";
@@ -25,6 +25,11 @@ export interface EdgeProposal {
   props?: Record<string, unknown>;
   /** A person wrote it (front matter, the Studio): it may revive a rejected edge (03 · Front matter). */
   by_person?: boolean;
+  /**
+   * True: store a core edge as a proposal that waits for a person; false: apply it (FEAT-060). Unset:
+   * see shouldPropose. Working edges are never proposals.
+   */
+  propose?: boolean;
 }
 
 export type EdgeOutcome = "add" | "update" | "supersede" | "ignore" | "dropped" | "refused";
@@ -39,17 +44,19 @@ export interface EdgeResult {
   outcome: EdgeOutcome;
   /** The edge written, updated or matched. */
   edge_id?: string;
-  /** True when the edge is stored below `confidence.trusted`, so it waits in the review queue. */
+  /** True when the edge is stored as a proposal, so it waits in the review queue (FEAT-060). */
   queued: boolean;
   /** Edges this one closed (supersede at or above `confidence.trusted`). */
   superseded: string[];
   /** The current edge a queued supersede would replace once a person accepts it. */
   pending_supersede?: string;
+  /** The current edge a proposed change names (FEAT-060). */
+  proposes?: string;
   finding?: CatalogFinding;
   reason: string;
 }
 
-export type EdgeErrorCode = "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current";
+export type EdgeErrorCode = "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current" | "not-proposal";
 
 /** Each edge rule refusal as the API error caid answers with. */
 const EDGE_API_CODES: Record<EdgeErrorCode, ErrorCode> = {
@@ -61,6 +68,7 @@ const EDGE_API_CODES: Record<EdgeErrorCode, ErrorCode> = {
   "not-target": "conflict",
   "endpoint-is-target": "conflict",
   "not-current": "conflict",
+  "not-proposal": "conflict",
 };
 
 export class EdgeError extends EngineError<EdgeErrorCode> {
@@ -154,10 +162,7 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
   const state: State | undefined = layer === "core" ? (p.state ?? "baseline") : undefined;
   const none = { queued: false, superseded: [] as string[] };
 
-  // 03 · Confidence: below the floor a core item is not created.
-  if (layer === "core" && p.confidence < settings.floor) {
-    return { ...none, outcome: "dropped", reason: `Confidence ${p.confidence} is below confidence.floor (${settings.floor}).` };
-  }
+  // FEAT-060: confidence is strength. A weak edge is kept, so there is no floor here.
   const ends = await store.graph.getNodes([p.from, p.to]);
   const from = ends.find((n) => n.id === p.from);
   const to = ends.find((n) => n.id === p.to);
@@ -169,33 +174,66 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
     const finding = checkCoreEdge(model, settings, { type: p.type, state: state!, confidence: p.confidence }, from, to);
     if (finding) return { ...none, outcome: "refused", finding, reason: finding.message };
   }
-  const queued = layer === "core" && p.confidence < settings.trusted;
 
-  // Update or ignore: the same edge (type, endpoints, layer, state) is current.
+  // Update or ignore: the same edge (type, endpoints, layer, state) is current. Proposals are not current.
   const same = (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true }))[0];
+  const propose = layer === "core" && shouldPropose(p, settings, same);
   if (same) {
     const evidence = union(same.evidence, p.evidence);
     if (isRejected(same)) {
       if (!p.by_person) return { ...none, outcome: "ignore", edge_id: same.id, reason: "A person rejected this edge; automated writes do not revive it." };
-      // A person clears the rejection. Confidence follows the same rule as a current edge: keep the higher (FEAT-010 behaviour 4).
-      const confidence = Math.max(same.confidence ?? 0, p.confidence);
-      await store.graph.updateEdge(same.id, { status: null, confidence, evidence });
-      return {
-        ...none,
-        outcome: "update",
-        edge_id: same.id,
-        queued: layer === "core" && confidence < settings.trusted,
-        reason: "A person wrote the rejected edge again, so it is current again.",
-      };
+      await store.graph.updateEdge(same.id, { status: null, confidence: p.confidence, evidence });
+      return { ...none, outcome: "update", edge_id: same.id, reason: "A person wrote the rejected edge again, so it is current again." };
     }
     const current = same.confidence ?? 0;
-    if (p.confidence <= current && evidence.length === same.evidence.length) {
-      return { ...none, outcome: "ignore", edge_id: same.id, queued: layer === "core" && current < settings.trusted, reason: "An identical edge exists with equal or higher confidence." };
+    const newEvidence = evidence.length !== same.evidence.length;
+    if (p.confidence === current || same.confidence === null && !propose) {
+      if (!newEvidence) return { ...none, outcome: "ignore", edge_id: same.id, reason: "An identical edge exists at the same confidence." };
+      await store.graph.updateEdge(same.id, { evidence, ...(same.confidence === null ? { confidence: p.confidence } : {}) });
+      return { ...none, outcome: "update", edge_id: same.id, reason: "The edge exists; its evidence was updated." };
     }
-    const confidence = Math.max(current, p.confidence);
-    // Keep the value before a raise, so the review queue can show the change (FEAT-059).
-    await store.graph.updateEdge(same.id, { confidence, evidence, ...(confidence > current && same.confidence !== null ? { props: { previous_confidence: current } } : {}) });
-    return { ...none, outcome: "update", edge_id: same.id, queued: layer === "core" && confidence < settings.trusted, reason: "The edge exists; its evidence and confidence were updated." };
+    if (!propose) {
+      await store.graph.updateEdge(same.id, { confidence: p.confidence, evidence });
+      return { ...none, outcome: "update", edge_id: same.id, reason: `The edge exists; its confidence is now ${p.confidence}.` };
+    }
+    // A change to a current edge is a proposed copy that names it (FEAT-060).
+    const open = await openProposalFor(store, same.id, { type: p.type, from: p.from, to: p.to });
+    if (open) {
+      await store.graph.updateEdge(open.id, { confidence: p.confidence, evidence: union(open.evidence, p.evidence) });
+      return { ...none, outcome: "update", edge_id: open.id, queued: true, proposes: same.id, reason: "An open proposal for this edge was updated; it waits in the review queue." };
+    }
+    const id = mintId("EDG");
+    await store.graph.writeEdge({
+      id,
+      type: p.type,
+      from: p.from,
+      to: p.to,
+      layer,
+      state,
+      confidence: p.confidence,
+      status: PROPOSED,
+      evidence,
+      created_by: p.created_by,
+      valid_from: same.valid_from ?? undefined,
+      recorded_at: new Date().toISOString(),
+      props: { ...same.props, ...p.props, proposes: same.id },
+    });
+    return { ...none, outcome: "update", edge_id: id, queued: true, proposes: same.id, reason: `A change to ${same.id} (confidence ${current} to ${p.confidence}) waits in the review queue.` };
+  }
+
+  if (propose) {
+    // The same new edge proposed again updates its open proposal instead of adding a second one.
+    const open = (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true, proposals: "only" })).find(
+      (e) => typeof e.props.proposes !== "string",
+    );
+    if (open) {
+      const evidence = union(open.evidence, p.evidence);
+      if (open.confidence === p.confidence && evidence.length === open.evidence.length) {
+        return { ...none, outcome: "ignore", edge_id: open.id, queued: true, reason: "The same proposal already waits in the review queue." };
+      }
+      await store.graph.updateEdge(open.id, { confidence: p.confidence, evidence });
+      return { ...none, outcome: "update", edge_id: open.id, queued: true, reason: "The open proposal for this edge was updated; it waits in the review queue." };
+    }
   }
 
   const id = mintId("EDG");
@@ -210,6 +248,7 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
       layer,
       state,
       confidence: p.confidence,
+      ...(propose ? { status: PROPOSED } : {}),
       evidence: p.evidence ?? [],
       created_by: p.created_by,
       valid_from: validFrom,
@@ -222,7 +261,7 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
   if (rel?.cardinality === "one") {
     const others = await currentRivals(store, { type: p.type, from: p.from, state: state! });
     if (others.length > 0) {
-      if (p.confidence >= settings.trusted) {
+      if (!propose) {
         await write();
         for (const old of others) await store.graph.updateEdge(old.id, { valid_to: validFrom, props: { superseded_by: id } });
         return { outcome: "supersede", edge_id: id, queued: false, superseded: others.map((e) => e.id), reason: `${p.type} has cardinality one; the current edge was superseded.` };
@@ -234,41 +273,79 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
         queued: true,
         superseded: [],
         pending_supersede: others[0]!.id,
-        reason: `Below confidence.trusted (${settings.trusted}): the new edge waits in the review queue and the current one stays until a person decides.`,
+        reason: "The new edge waits in the review queue as a proposal; the current one stays until a person decides.",
       };
     }
   }
 
   await write();
-  return { outcome: "add", edge_id: id, queued, superseded: [], reason: queued ? `Stored at confidence ${p.confidence}; it waits in the review queue.` : "Nothing matching existed." };
+  return { outcome: "add", edge_id: id, queued: propose, superseded: [], reason: propose ? `Proposed at confidence ${p.confidence}; it waits in the review queue.` : "Nothing matching existed." };
 }
 
-/** The confidence of an edge a person confirmed: it leaves the review queue (03 · Edge confidence). */
-export const ACCEPTED_CONFIDENCE = 1;
+/**
+ * Whether a core edge write is stored as a proposal (FEAT-060). An explicit `propose` wins. Otherwise a
+ * person's write applies, and an automated one is proposed when it is below `confidence.trusted`
+ * (the certainty of the classifier that made it) or when it would lower a current edge's confidence.
+ */
+function shouldPropose(p: EdgeProposal, settings: GraphSettings, same: StoredEdge | undefined): boolean {
+  if (p.propose !== undefined) return p.propose;
+  if (p.by_person) return false;
+  if (p.confidence < settings.trusted) return true;
+  return same !== undefined && same.confidence !== null && p.confidence < same.confidence;
+}
+
+/** The open proposal that changes `originalId`, if one names the same relation and ends. */
+async function openProposalFor(store: Store, originalId: string, at: { type: string; from: string; to: string }): Promise<StoredEdge | undefined> {
+  const found = await store.graph.findEdges({ ...at, current: true, proposals: "only" });
+  return found.find((e) => e.props.proposes === originalId);
+}
+
+/** Props that mark an edge as a proposal; they go when it is accepted. */
+const PROPOSAL_PROPS = ["proposes", "supersedes", "edited_by", "edited_at", "rationale"] as const;
+const CLEARED: Record<string, null> = Object.fromEntries(PROPOSAL_PROPS.map((k) => [k, null]));
 
 /**
- * A person accepts a queued edge (FEAT-010 behaviour 10): its confidence becomes 1, so it is no
- * longer stored below `confidence.trusted` and leaves the review queue, and `props.accepted_at`
- * records the moment. When it is a queued successor (`props.supersedes`), every edge it replaces
- * now (see currentRivals) is closed with a `valid_to` equal to the successor's `valid_from`
- * (03 · Supersede). One transaction.
+ * A person accepts a proposed edge (FEAT-060): what was proposed is applied, whatever its confidence.
+ * - A change to a current edge with the same relation and ends (`props.proposes`): the original takes the
+ *   proposal's confidence, state and evidence and keeps its ID; the proposal is deleted.
+ * - A change of relation or end (`props.proposes`), or a successor of a cardinality-one edge
+ *   (`props.supersedes`): the original is closed with a `valid_to` equal to the proposal's `valid_from`
+ *   (03 · Supersede) and the proposal becomes current.
+ * - A new edge becomes current.
+ * `props.accepted_at` records the moment. One transaction.
+ * A current edge that is not a proposal (stored before FEAT-060) is accepted as it is.
  */
-export async function acceptEdge(store: Store, id: string, at = new Date().toISOString()): Promise<{ superseded: string[] }> {
+export async function acceptEdge(store: Store, id: string, at = new Date().toISOString()): Promise<{ edge_id: string; superseded: string[] }> {
   return store.graph.atomic(async () => {
     const edge = await store.graph.getEdge(id);
     if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
     if (edge.valid_to !== null || edge.status === "rejected") throw new EdgeError("not-current", `Edge "${id}" is not a current, non-rejected edge.`);
-    const replaces =
-      typeof edge.props.supersedes === "string" && edge.layer === "core" && edge.state ? await currentRivals(store, { ...edge, state: edge.state }) : [];
+    const originalId = typeof edge.props.proposes === "string" ? edge.props.proposes : undefined;
+    const original = originalId ? await store.graph.getEdge(originalId) : undefined;
+    if (original && original.valid_to === null && original.type === edge.type && original.from === edge.from && original.to === edge.to && original.layer === edge.layer) {
+      await store.graph.updateEdge(original.id, {
+        confidence: edge.confidence ?? undefined,
+        ...(edge.state ? { state: edge.state } : {}),
+        evidence: union(original.evidence, edge.evidence),
+        props: { accepted_at: at, previous_confidence: null },
+      });
+      await store.graph.deleteEdge(edge.id);
+      return { edge_id: original.id, superseded: [] };
+    }
+    const replaces: StoredEdge[] = [];
+    if (original && original.valid_to === null) replaces.push(original);
+    if (typeof edge.props.supersedes === "string" && edge.layer === "core" && edge.state) {
+      for (const rival of await currentRivals(store, { ...edge, state: edge.state })) if (!replaces.some((r) => r.id === rival.id)) replaces.push(rival);
+    }
     for (const old of replaces) await store.graph.updateEdge(old.id, { valid_to: edge.valid_from ?? at, props: { superseded_by: id } });
-    await store.graph.updateEdge(id, { confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: at } });
-    return { superseded: replaces.map((e) => e.id) };
+    await store.graph.updateEdge(id, { status: null, props: { ...CLEARED, accepted_at: at } });
+    return { edge_id: id, superseded: replaces.map((e) => e.id) };
   });
 }
 
 /**
  * A person accepts `newId` as the successor of `oldId`: `oldId` gets a `valid_to` equal to the
- * successor's `valid_from` (03 · Supersede) and the successor is accepted (see acceptEdge).
+ * successor's `valid_from` (03 · Supersede) and the successor becomes current at its own confidence.
  */
 export async function supersedeEdge(store: Store, oldId: string, newId: string, at = new Date().toISOString()): Promise<void> {
   await store.graph.atomic(async () => {
@@ -276,18 +353,195 @@ export async function supersedeEdge(store: Store, oldId: string, newId: string, 
     if (!old || !next) throw new EdgeError("not-found", `Edge "${!old ? oldId : newId}" does not exist.`);
     if (next.valid_to !== null || next.status === "rejected") throw new EdgeError("not-current", `Edge "${newId}" is not a current, non-rejected edge.`);
     if (old.valid_to === null) await store.graph.updateEdge(oldId, { valid_to: next.valid_from ?? at, props: { superseded_by: newId } });
-    await store.graph.updateEdge(newId, { confidence: ACCEPTED_CONFIDENCE, props: { accepted_at: at } });
+    await store.graph.updateEdge(newId, { status: null, props: { ...CLEARED, accepted_at: at } });
   });
 }
 
-/** A person rejects an edge: it stays, marked `rejected`, and blocks automated revival. */
+/**
+ * A person rejects an edge. A proposal is deleted and leaves no record (FEAT-060). A current edge
+ * stored before FEAT-060 that still waits for review is marked `rejected`, which blocks automated revival.
+ */
 export async function rejectEdge(store: Store, id: string): Promise<void> {
   try {
-    await store.graph.updateEdge(id, { status: "rejected" });
+    const edge = await store.graph.getEdge(id);
+    if (edge?.status === PROPOSED) await store.graph.deleteEdge(id);
+    else await store.graph.updateEdge(id, { status: "rejected" });
   } catch (e) {
     if (e instanceof StoreError && e.code === "not-found") throw new EdgeError("not-found", e.message);
     throw e;
   }
+}
+
+/**
+ * Propose a change to a current core edge (FEAT-060): a proposed edge with the full new set of values
+ * that names the original. Accepting it applies the values; a new relation or end closes the original.
+ * An open proposal from the same proposer for the same original is replaced.
+ */
+export async function proposeEdgeChange(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  request: { id: string; values: Omit<EdgeProposalEdit, "by">; evidence?: string[]; created_by?: string; rationale?: string },
+): Promise<EdgeResult> {
+  return store.graph.atomic(async () => {
+    const original = await store.graph.getEdge(request.id);
+    if (!original) throw new EdgeError("not-found", `Edge "${request.id}" does not exist.`);
+    if (original.status === PROPOSED) throw new EdgeError("not-current", `Edge "${request.id}" is itself a proposal; edit it instead.`);
+    if (original.valid_to !== null || original.status === "rejected" || original.layer !== "core") {
+      throw new EdgeError("not-current", `Edge "${request.id}" is not a current core edge.`);
+    }
+    const v = request.values;
+    if (v.confidence !== undefined && !(typeof v.confidence === "number" && v.confidence >= 0 && v.confidence <= 1)) throw new EdgeError("bad-proposal", "confidence must be a number from 0 to 1.");
+    const next = {
+      type: v.type ?? original.type,
+      from: v.from ?? original.from,
+      to: v.to ?? original.to,
+      state: (v.state ?? original.state ?? "baseline") as State,
+      confidence: v.confidence ?? original.confidence ?? 0,
+    };
+    const none = { queued: false, superseded: [] as string[] };
+    const ends = await store.graph.getNodes([next.from, next.to]);
+    const fromNode = ends.find((n) => n.id === next.from);
+    const toNode = ends.find((n) => n.id === next.to);
+    if (!fromNode || !toNode) {
+      const missing = !fromNode ? next.from : next.to;
+      return { ...none, outcome: "refused", finding: { severity: "error", rule: "missing-node", message: `Node "${missing}" does not exist.` }, reason: `Node "${missing}" does not exist.` };
+    }
+    const finding = checkCoreEdge(model, settings, { type: next.type, state: next.state, confidence: 1 }, fromNode, toNode);
+    if (finding) return { ...none, outcome: "refused", finding, reason: finding.message };
+    const unchanged =
+      next.type === original.type && next.from === original.from && next.to === original.to && next.state === (original.state ?? "baseline") && next.confidence === original.confidence;
+    if (unchanged) return { ...none, outcome: "ignore", edge_id: original.id, reason: "The proposed values are the edge as it is." };
+    const mine = (await store.graph.findEdges({ current: true, proposals: "only", layer: "core" })).filter(
+      (e) => e.props.proposes === original.id && e.created_by === (request.created_by ?? null),
+    );
+    for (const old of mine) await store.graph.deleteEdge(old.id);
+    const id = mintId("EDG");
+    const props: Record<string, unknown> = { ...original.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
+    for (const k of ["accepted_at", "previous_confidence", "superseded_by", "supersedes"]) delete props[k];
+    if (next.type !== "DESCRIBES") delete props.role;
+    if (next.type !== "HAS_SOURCE") delete props.direction;
+    await store.graph.writeEdge({
+      id,
+      type: next.type,
+      from: next.from,
+      to: next.to,
+      layer: "core",
+      state: next.state,
+      confidence: next.confidence,
+      status: PROPOSED,
+      evidence: union(original.evidence, request.evidence),
+      created_by: request.created_by,
+      recorded_at: new Date().toISOString(),
+      props,
+    });
+    return { ...none, outcome: "update", edge_id: id, queued: true, proposes: original.id, reason: `A change to ${original.id} waits in the review queue.` };
+  });
+}
+
+/** What a person may change on a proposed edge before accepting it (FEAT-060, FEAT-061). */
+export interface EdgeProposalEdit {
+  type?: string;
+  from?: string;
+  to?: string;
+  state?: State;
+  confidence?: number;
+  /** Who edited it: recorded on the proposal. */
+  by?: string;
+}
+
+/** The edit was refused by the catalog check; the field it concerns and the finding. */
+export class ProposalEditRefused extends EngineError<"refused"> {
+  readonly field: "type" | "from" | "to";
+  readonly finding: CatalogFinding;
+  constructor(field: "type" | "from" | "to", finding: CatalogFinding) {
+    super("refused", finding.message, "conflict");
+    this.name = "ProposalEditRefused";
+    this.field = field;
+    this.finding = finding;
+  }
+}
+
+/** The field a catalog finding concerns. */
+function fieldOf(finding: CatalogFinding, edit: EdgeProposalEdit, fromId: string, toId: string): "type" | "from" | "to" {
+  if (finding.rule === "unknown-relation") return "type";
+  if (finding.rule === "missing-node") return finding.message.includes(`"${toId}"`) ? "to" : "from";
+  if (edit.from !== undefined && edit.to === undefined) return "from";
+  if (edit.to !== undefined) return "to";
+  return edit.type !== undefined ? "type" : finding.message.includes(fromId) ? "from" : "to";
+}
+
+/**
+ * Change a proposed edge before it is accepted (FEAT-060). Confidence and state change in place.
+ * A new relation or end needs a new edge (each relation has its own table), so the proposal is written
+ * again under a new ID, keeping its evidence, proposer, the original it changes and its recorded time.
+ * The catalog check runs first; a refusal changes nothing.
+ */
+export async function editEdgeProposal(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  id: string,
+  edit: EdgeProposalEdit,
+  at = new Date().toISOString(),
+): Promise<{ id: string; replaced: string | null }> {
+  return store.graph.atomic(async () => {
+    const edge = await store.graph.getEdge(id);
+    if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
+    if (edge.status !== PROPOSED) throw new EdgeError("not-proposal", `Edge "${id}" is not a proposal.`);
+    if (edit.confidence !== undefined && !(typeof edit.confidence === "number" && edit.confidence >= 0 && edit.confidence <= 1)) {
+      throw new EdgeError("bad-proposal", "confidence must be a number from 0 to 1.");
+    }
+    if (edit.state !== undefined && edge.layer !== "core") throw new EdgeError("bad-proposal", "Working edges have no state.");
+    const next = {
+      type: edit.type ?? edge.type,
+      from: edit.from ?? edge.from,
+      to: edit.to ?? edge.to,
+      state: (edit.state ?? edge.state ?? undefined) as State | undefined,
+      confidence: edit.confidence ?? edge.confidence ?? 0,
+    };
+    const ends = await store.graph.getNodes([next.from, next.to]);
+    const fromNode = ends.find((n) => n.id === next.from);
+    const toNode = ends.find((n) => n.id === next.to);
+    if (!fromNode || !toNode) {
+      const missing = !fromNode ? next.from : next.to;
+      const finding: CatalogFinding = { severity: "error", rule: "missing-node", message: `Node "${missing}" does not exist.` };
+      throw new ProposalEditRefused(!fromNode ? "from" : "to", finding);
+    }
+    if (edge.layer === "core") {
+      const finding = checkCoreEdge(model, settings, { type: next.type, state: next.state ?? "baseline", confidence: 1 }, fromNode, toNode);
+      if (finding) throw new ProposalEditRefused(fieldOf(finding, edit, next.from, next.to), finding);
+    }
+    const editedBy = { edited_by: edit.by ?? null, edited_at: at };
+    if (next.type === edge.type && next.from === edge.from && next.to === edge.to) {
+      await store.graph.updateEdge(id, { confidence: next.confidence, ...(next.state ? { state: next.state } : {}), props: editedBy });
+      return { id, replaced: null };
+    }
+    const newId = mintId("EDG");
+    // A successor of a cardinality-one edge keeps naming the edge it replaces only on the same relation and from node.
+    const keepSupersedes = typeof edge.props.supersedes === "string" && next.type === edge.type && next.from === edge.from;
+    const props: Record<string, unknown> = { ...edge.props, ...editedBy };
+    if (!keepSupersedes) delete props.supersedes;
+    if (next.type !== "DESCRIBES") delete props.role;
+    if (next.type !== "HAS_SOURCE") delete props.direction;
+    await store.graph.writeEdge({
+      id: newId,
+      type: next.type,
+      from: next.from,
+      to: next.to,
+      layer: edge.layer,
+      state: next.state,
+      confidence: next.confidence,
+      status: PROPOSED,
+      evidence: edge.evidence,
+      created_by: edge.created_by ?? undefined,
+      valid_from: edge.valid_from ?? undefined,
+      recorded_at: edge.recorded_at ?? undefined,
+      props,
+    });
+    await store.graph.deleteEdge(id);
+    return { id: newId, replaced: id };
+  });
 }
 
 /** Close a current edge at `at` (default now) without a successor, for example when its node retires. */
@@ -305,4 +559,18 @@ export async function wouldSupersede(store: Store, model: ModelLoadResult, p: Ed
   const state: State = p.state ?? "baseline";
   if ((await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer: "core", state, current: true })).length > 0) return [];
   return (await currentRivals(store, { type: p.type, from: p.from, state })).map((e) => e.id);
+}
+
+/**
+ * Before FEAT-060 a current core edge below `confidence.trusted` was the review-queue entry. Mark each
+ * one that a person has not accepted as a proposal, so it stays in the queue. Run once per workspace.
+ */
+export async function convertLegacyQueue(store: Store, trusted: number): Promise<string[]> {
+  return store.graph.atomic(async () => {
+    const legacy = (await store.graph.findEdges({ layer: "core", current: true, belowConfidence: trusted })).filter(
+      (e) => e.status === null && typeof e.props.accepted_at !== "string",
+    );
+    for (const e of legacy) await store.graph.updateEdge(e.id, { status: PROPOSED });
+    return legacy.map((e) => e.id);
+  });
 }

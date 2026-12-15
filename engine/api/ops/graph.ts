@@ -171,7 +171,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "set_edges",
       description:
-        "Add typed relations from a node to other nodes. Use a catalog relation from get_model between types it allows, with a confidence from 0 to 1 and evidence. Below the trusted threshold an edge waits in the review queue; for a one-per-node relation a confident new edge supersedes the current one. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+        "Add typed relations from a node to other nodes. Both ends must be entities: a note links to its entity through front matter, so do not start from a note ID. Use a catalog relation from get_model between types it allows, with evidence. Confidence says how strong and established the relation is in the organization, from about 0.1 (two topics mentioned together in a note) to near 1 (organization-wide practice, modeled to EA conventions); never inflate it. Your autonomy level decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
       readOnly: false,
     },
     actionClass: "core.write",
@@ -205,15 +205,16 @@ export const graphOperations: Operation[] = [
       },
       ["type", "title"],
     ),
-    response: object({ node_id: str, status: str, decision: { type: "object" } }, []),
+    response: object({ node_id: str, proposed: bool, status: str, decision: { type: "object" } }, []),
     tool: {
       name: "create_node",
       description:
-        "Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence and an honest confidence. Search first so you do not duplicate a node; free-form knowledge belongs in remember.",
+        "Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence and an honest confidence. Search first so you do not duplicate a node; free-form knowledge belongs in remember. Your autonomy level decides whether the node is created or stored as a proposal that waits in the review queue (proposed: true).",
       readOnly: false,
       destructive: false,
     },
     actionClass: "core.write",
+    gatesItems: true,
   },
   {
     id: "nodes.retire",
@@ -230,5 +231,68 @@ export const graphOperations: Operation[] = [
       readOnly: false,
     },
     actionClass: "node.retire",
+  },
+  {
+    id: "proposals.change",
+    method: "POST",
+    path: "/proposals",
+    summary: "Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060).",
+    body: object(
+      {
+        target: { type: "string", minLength: 1, description: "The ID of the current core entity or edge (EDG-…) to change." },
+        values: object(
+          {
+            confidence: { ...confidence, description: "The new confidence, as an absolute value: how strong and established the item is." },
+            state: { type: "string", enum: ["baseline", "target"] },
+            type: { type: "string", minLength: 1, description: "Edges: another catalog relation." },
+            from: { ...nodeId, description: "Edges: another from node." },
+            to: { ...nodeId, description: "Edges: another to node." },
+            title: { type: "string", minLength: 1, description: "Nodes: a new title." },
+            summary: { type: ["string", "null"], description: "Nodes: a new summary." },
+            props: { type: "object", description: "Nodes: typed properties to set." },
+          },
+          [],
+        ),
+        evidence,
+        rationale: { type: "string", description: "Why: what the evidence says. Stored with the proposal." },
+      },
+      ["target", "values"],
+    ),
+    response: object({ kind: { type: "string", enum: ["edge", "node"] }, id: str, proposes: str, outcome: str, reason: str, finding: { type: "object" } }, []),
+    tool: {
+      name: "propose_change",
+      description:
+        "Propose a change to an existing core entity or edge, for example a lower or higher confidence because new evidence came to light, another relation, or a new title. Give the full new value (not a difference), evidence and a short rationale. The change waits in the review queue; accepting it applies the values. Search or get_node first to find the item's ID.",
+      readOnly: false,
+    },
+    actionClass: "proposals.queue",
+  },
+  {
+    id: "proposals.edit",
+    method: "PATCH",
+    path: "/proposals/{id}",
+    summary: "Change a proposed node or edge before it is accepted; a new relation or end writes the proposal again under a new ID (FEAT-060).",
+    pathParams: { id: { type: "string", minLength: 1, description: "The proposal's edge or node ID (the review item's target_id)." } },
+    body: object(
+      {
+        type: { type: "string", minLength: 1, description: "Edges: a catalog relation." },
+        from: { ...nodeId, description: "Edges: the from node." },
+        to: { ...nodeId, description: "Edges: the to node." },
+        state: { type: "string", enum: ["baseline", "target"] },
+        confidence,
+        title: { type: "string", minLength: 1, description: "Nodes." },
+        summary: { type: ["string", "null"], description: "Nodes." },
+        props: { type: "object", description: "Nodes: typed properties to set." },
+      },
+      [],
+    ),
+    response: object({ id: str, kind: { type: "string", enum: ["edge", "node"] }, replaced: { type: ["string", "null"] } }),
+    tool: {
+      name: "edit_proposal",
+      description:
+        "Change a proposal in the review queue before a person accepts it: an edge's relation, ends, state or confidence, or a node's title, summary, state, confidence or properties. A refused relation or end leaves the proposal unchanged.",
+      readOnly: false,
+    },
+    actionClass: "review.decide",
   },
 ];

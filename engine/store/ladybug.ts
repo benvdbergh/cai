@@ -42,6 +42,8 @@ import {
   type NoteRow,
   type ReadOptions,
   type PriorityInput,
+  PROPOSED,
+  type ProposalFilter,
   type Store,
   StoreError,
   type StoredEdge,
@@ -184,7 +186,7 @@ function paramValue(col: Column, v: unknown): unknown {
  * removing every target element leaves the baseline, labels included, unchanged (03 · Baseline and target).
  */
 const HIERARCHY_EDGE =
-  "e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') AND (e.state IS NULL OR e.state = 'baseline')";
+  "e.type = $rel AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed']) AND (e.state IS NULL OR e.state = 'baseline')";
 
 /** CaiSchema key of the label inputs the stored `type_label` values were computed from. */
 const LABELS_KEY = "labels";
@@ -918,6 +920,33 @@ class LadybugStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  deleteEdge(id: string): Promise<void> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->() RETURN a.id AS from, e.type AS type, e.layer AS layer", { id });
+      const g = rows[0];
+      if (!g) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
+      await this.transaction(async () => {
+        if (g.layer === "core") await this.run(`MATCH ()-[e:${ident(g.type as string)} {id: $id}]->() DELETE e`, { id });
+        await this.run("MATCH ()-[e:Edge {id: $id}]->() DELETE e", { id });
+        if (g.layer === "core" && this.hierarchyRelations.has(g.type as string)) await this.refreshHierarchyLabels(g.from as string, g.type as string);
+      });
+    });
+  }
+
+  deleteNode(id: string): Promise<void> {
+    return this.serial(async () => {
+      const rows = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type", { id });
+      const g = rows[0];
+      if (!g) throw new StoreError("not-found", `Node "${id}" does not exist.`);
+      const table = g.layer === "working" ? undefined : g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
+      await this.transaction(async () => {
+        if (table) await this.run(`MATCH (n:${ident(table)} {id: $id}) DETACH DELETE n`, { id });
+        await this.run("MATCH (c:Chunk) WHERE c.node_id = $id DELETE c", { id });
+        await this.run("MATCH (n:Node {id: $id}) DETACH DELETE n", { id });
+      });
+    });
+  }
+
   findNodes(filter: NodeFilter, options: ReadOptions = {}): Promise<StoredNode[]> {
     const where: string[] = [];
     const params: Params = {};
@@ -949,9 +978,11 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       where.push("(n.status IS NULL OR NOT n.status IN $xs)");
       params.xs = filter.excludeStatus;
     }
+    const nodeProposals = proposalClause("n", filter.proposals);
+    if (nodeProposals) where.push(nodeProposals);
     if (filter.unlinked) {
       where.push(
-        "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR e.status <> 'rejected') }",
+        "NOT EXISTS { MATCH (n)-[e:Edge]->(:Node) WHERE e.type = 'DESCRIBES' AND e.layer = 'core' AND e.valid_to IS NULL AND (e.status IS NULL OR NOT e.status IN ['rejected', 'proposed']) }",
       );
     }
     if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
@@ -1008,6 +1039,8 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       where.push("(e.status IS NULL OR NOT e.status IN $xs)");
       params.xs = filter.excludeStatus;
     }
+    const edgeProposals = proposalClause("e", filter.proposals);
+    if (edgeProposals) where.push(edgeProposals);
     if (filter.belowConfidence !== undefined) {
       where.push("(e.confidence IS NULL OR e.confidence < $belowConfidence)");
       params.belowConfidence = filter.belowConfidence;
@@ -1553,4 +1586,10 @@ export async function openStore(workspaceDir: string, model: ModelLoadResult, op
 export async function closeAll(conn?: InstanceType<typeof lbug.Connection>, db?: InstanceType<typeof lbug.Database>): Promise<void> {
   await conn?.close().catch(() => undefined);
   await db?.close().catch(() => undefined);
+}
+
+/** The WHERE clause of a proposals filter on `alias` (FEAT-060): proposals are left out by default. */
+function proposalClause(alias: string, filter: ProposalFilter = "exclude"): string | undefined {
+  if (filter === "include") return undefined;
+  return filter === "only" ? `${alias}.status = '${PROPOSED}'` : `(${alias}.status IS NULL OR ${alias}.status <> '${PROPOSED}')`;
 }

@@ -5,7 +5,7 @@ import { confidence } from "./common.ts";
 
 const kind: JsonSchema = {
   type: "string",
-  enum: ["edge", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"],
+  enum: ["edge", "node", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"],
 };
 const decision: JsonSchema = { type: "string", enum: ["confirm", "reject", "merge", "reassign"] };
 
@@ -26,7 +26,8 @@ const REVIEW_ITEM: JsonSchema = object({
     description: "Every node the item names: edge ends, the retired edge's ends, the merge target and the item's own node.",
     items: object({ id: str, kind: str, layer: str, type: str, domain: nullableStr, state: nullableStr, title: str }),
   },
-  previous_confidence: { ...nullableNum, description: "Edge items: the confidence before the latest automated raise." },
+  previous_confidence: { ...nullableNum, description: "Proposals that change a current item: its confidence now. Same as original.confidence." },
+  original: { type: ["object", "null"], description: "Proposals that change a current item: the item as it is now. Null for a new item and other kinds." },
   replaces: { ...object({ id: str, type: str, from: str, to: str }), type: ["object", "null"], description: "Successor edges: the current edge that accept retires." },
   follows: {
     type: "array",
@@ -49,7 +50,7 @@ export const reviewOperations: Operation[] = [
     tool: {
       name: "list_review_items",
       description:
-        "List items that wait for a person. The list is a query over the graph. It includes edges, unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
+        "List items that wait for a person. The list is a query over the graph. It includes proposed edges and nodes (new ones, and changes to current ones with the original beside them), unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
       readOnly: true,
     },
   },
@@ -92,7 +93,7 @@ export const reviewOperations: Operation[] = [
     tool: {
       name: "resolve_review_item",
       description:
-        "Decide one review item. confirm of an edge sets its confidence to 1. reject of an edge keeps it rejected. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
+        "Decide one review item. confirm of an edge or node proposal applies its proposed values, confidence included. reject of a proposal deletes it. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
       readOnly: false,
     },
     actionClass: "review.decide",
