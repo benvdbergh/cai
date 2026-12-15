@@ -434,7 +434,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
       pushLog(
         setLog,
         node
-          ? `The proposal for ${node.title} is saved at ${node.confidence.toFixed(2)}.`
+          ? `The proposal for ${node.title} is saved${node.confidence !== null ? ` at ${node.confidence.toFixed(2)}` : ""}.`
           : `The proposal now reads ${edge!.from.title} ${edge!.type} ${edge!.to.title} at ${edge!.confidence.toFixed(2)}.`,
       );
     } catch (error) {

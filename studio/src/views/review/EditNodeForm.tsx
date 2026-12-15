@@ -44,8 +44,9 @@ export function EditNodeForm({ draft, onChange, refusal }: EditNodeFormProps) {
             min={0}
             max={1}
             step={0.05}
-            value={draft.confidence}
-            onChange={(e) => onChange({ ...draft, confidence: clampConfidence(Number(e.target.value)) })}
+            placeholder="none"
+            value={draft.confidence ?? ""}
+            onChange={(e) => onChange({ ...draft, confidence: e.target.value === "" ? null : clampConfidence(Number(e.target.value)) })}
           />
         </Field>
       </div>

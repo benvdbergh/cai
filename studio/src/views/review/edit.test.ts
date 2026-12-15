@@ -133,3 +133,13 @@ describe("edge draft (FEAT-061)", () => {
     expect(nodeRefOfHit({ id: 3 })).toBeUndefined();
   });
 });
+
+describe("node draft (FEAT-061)", () => {
+  it("keeps a missing confidence empty instead of 0", async () => {
+    const { nodeDraftOf, nodeEditBody } = await import("./edit.ts");
+    const item: ReviewItem = { id: "node:AP-2", kind: "node", target_id: "AP-2", confidence: null, evidence: [], cross_domain: false, title: "App", path: null, proposal: { type: "App", title: "App", props: {} } };
+    const draft = nodeDraftOf(item)!;
+    expect(draft.confidence).toBeNull();
+    expect(nodeEditBody(item, { ...draft, title: "App 2" })).toEqual({ title: "App 2" });
+  });
+});

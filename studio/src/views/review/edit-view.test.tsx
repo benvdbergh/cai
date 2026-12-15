@@ -157,6 +157,7 @@ describe("Edit a proposed node (FEAT-061)", () => {
     expect(screen.getByText("tier: silver → gold")).toBeTruthy();
     expect(button("Accept change")).toBeTruthy();
     fireEvent.click(button("Edit"));
+    expect((screen.getByLabelText("Confidence") as HTMLInputElement).value).toBe("0.4");
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Billing service" } });
     fireEvent.change(screen.getByLabelText("seats"), { target: { value: "5" } });
     expect(screen.getByRole("heading", { level: 2, name: "Rename Invoicing to Billing service" })).toBeTruthy();

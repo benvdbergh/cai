@@ -178,7 +178,8 @@ export interface NodeDraft {
   title: string;
   summary: string;
   state: "baseline" | "target";
-  confidence: number;
+  /** Null when the node has no confidence yet (common for nodes ingest created). */
+  confidence: number | null;
   /** Typed properties with a plain value (text, number or yes/no). Other values are not offered. */
   props: Record<string, string | number | boolean>;
 }
@@ -199,7 +200,7 @@ export function nodeDraftOf(item: ReviewItem): NodeDraft | undefined {
     title: typeof p.title === "string" ? p.title : (item.title ?? ""),
     summary: typeof p.summary === "string" ? p.summary : "",
     state: p.state === "target" ? "target" : "baseline",
-    confidence: item.confidence ?? 0,
+    confidence: item.confidence,
     props: plainProps(p.props),
   };
 }
@@ -229,7 +230,7 @@ export function nodeEditBody(item: ReviewItem, draft: NodeDraft): Record<string,
 }
 
 export function isNodeValid(draft: NodeDraft): boolean {
-  return draft.title.trim() !== "" && draft.confidence >= 0 && draft.confidence <= 1;
+  return draft.title.trim() !== "" && (draft.confidence === null || (draft.confidence >= 0 && draft.confidence <= 1));
 }
 
 /** The item as the edited node draft would store it, for the panel before save. */
