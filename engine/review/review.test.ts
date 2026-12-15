@@ -103,35 +103,35 @@ describe("review queue (FEAT-027)", () => {
     });
   });
 
-  it("confirm of an edge sets confidence to 1, and confirm of a successor closes the old edge", async () => {
-    // covers: AC-027.4
+  it("confirm of an edge applies its proposed confidence, and confirm of a successor closes the old edge", async () => {
+    // covers: AC-027.4, AC-060.4
     await withGraph(async (g) => {
       await entities(g.store, ["PR-1", "TM-1", "TM-2", "AP-1"]);
       const low = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.5 });
       await decideReviewItem(g.store, g.model, S, { id: `edge:${low.edge_id}`, decision: "confirm" });
-      expect((await g.store.graph.getEdge(low.edge_id!))?.confidence).toBe(1);
+      expect(await g.store.graph.getEdge(low.edge_id!)).toMatchObject({ confidence: 0.5, status: null });
       expect(await listReviewItems(g.store, S)).toEqual([]);
 
       const old = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.9 });
       const next = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-2", confidence: 0.5 });
       expect(next.queued).toBe(true);
       await decideReviewItem(g.store, g.model, S, { id: `edge:${next.edge_id}`, decision: "confirm" });
-      expect((await g.store.graph.getEdge(next.edge_id!))?.confidence).toBe(1);
+      expect((await g.store.graph.getEdge(next.edge_id!))?.confidence).toBe(0.5);
       expect((await g.store.graph.getEdge(old.edge_id!))?.valid_to).not.toBeNull();
       expect((await listReviewItems(g.store, S)).map((item) => item.target_id)).not.toContain(next.edge_id);
     });
   });
 
-  it("reject of an edge removes it, and an automated proposal does not revive it", async () => {
-    // covers: AC-027.5
+  it("reject of an edge keeps it as rejected, leaves the queue, and is not proposed again", async () => {
+    // covers: AC-027.5, AC-060.7, AC-060.15
     await withGraph(async (g) => {
       await entities(g.store, ["PR-1", "AP-1"]);
       const edge = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.5 });
       await decideReviewItem(g.store, g.model, S, { id: `edge:${edge.edge_id}`, decision: "reject" });
       expect(await listReviewItems(g.store, S)).toEqual([]);
+      expect(await g.store.graph.getEdge(edge.edge_id!)).toMatchObject({ status: "rejected" });
       const again = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.6 });
-      expect(again.outcome).toBe("ignore");
-      expect((await g.store.graph.getEdge(edge.edge_id!))?.status).toBe("rejected");
+      expect(again).toMatchObject({ outcome: "ignore", edge_id: edge.edge_id });
       expect(await listReviewItems(g.store, S)).toEqual([]);
     });
   });
@@ -228,8 +228,8 @@ describe("review queue (FEAT-027)", () => {
         actor: "user",
       });
       expect(body).toMatchObject({ id: "bulk", decision: "confirm", applied: true });
-      expect((await g.store.graph.getEdge(high.edge_id!))?.confidence).toBe(1);
-      expect((await g.store.graph.getEdge(low.edge_id!))?.confidence).toBe(0.5);
+      expect(await g.store.graph.getEdge(high.edge_id!)).toMatchObject({ confidence: 0.65, status: null });
+      expect(await g.store.graph.getEdge(low.edge_id!)).toMatchObject({ confidence: 0.5, status: "proposed" });
       expect((await listReviewItems(g.store, S)).map((item) => item.target_id)).toEqual([low.edge_id]);
     });
   });
@@ -253,7 +253,7 @@ describe("review queue (FEAT-027)", () => {
         actor: "agent",
       });
       expect(queued).toMatchObject({ status: "queued", decision: { class: "review.decide", level: "propose" } });
-      expect((await g.store.graph.getEdge(held.edge_id!))?.confidence).toBe(0.5);
+      expect((await g.store.graph.getEdge(held.edge_id!))?.status).toBe("proposed");
       const applied = await propose["review.decide"]!({
         params: { id: `edge:${held.edge_id}` },
         query: {},
@@ -261,7 +261,7 @@ describe("review queue (FEAT-027)", () => {
         actor: "user",
       });
       expect(applied).toMatchObject({ applied: true });
-      expect((await g.store.graph.getEdge(held.edge_id!))?.confidence).toBe(1);
+      expect(await g.store.graph.getEdge(held.edge_id!)).toMatchObject({ confidence: 0.5, status: null });
 
       const blockedEdge = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.5 });
       const blocked = reviewHandlers({

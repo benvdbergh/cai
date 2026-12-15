@@ -18,7 +18,7 @@ export const QUEUED_FIELDS: Record<string, JsonSchema> = {
   decision: object({ class: str, level: str, reason: str }),
 };
 
-/** The outcome of one reconciled edge (FEAT-010), or a queued decision. */
+/** The outcome of one reconciled edge (FEAT-010, FEAT-060), or a queued decision. `queued` means it is stored as a proposal. */
 export const EDGE_RESULT: JsonSchema = object(
   {
     outcome: { type: "string", enum: ["add", "update", "supersede", "ignore", "dropped", "refused"] },
@@ -26,6 +26,7 @@ export const EDGE_RESULT: JsonSchema = object(
     queued: bool,
     superseded: list(str),
     pending_supersede: str,
+    proposes: { ...str, description: "The current edge a proposed change names (FEAT-060)." },
     finding: object({ severity: { type: "string", enum: ["warning", "error"] }, rule: str, message: str }),
     reason: str,
     ...QUEUED_FIELDS,

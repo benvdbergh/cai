@@ -30,6 +30,9 @@ import {
   type MigrationReport,
   type NoteRow,
   type PriorityInput,
+  NOT_IN_EFFECT,
+  PROPOSED,
+  type ProposalFilter,
   type ReadOptions,
   type Store,
   StoreError,
@@ -258,7 +261,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   private hierarchyEdges(relation: string): EdgeRecord[] {
     return [...this.data.edges.values()].filter(
       ({ edge: e }) =>
-        e.type === relation && e.layer === "core" && e.valid_to === null && e.status !== "rejected" && (e.state === null || e.state === "baseline"),
+        e.type === relation && e.layer === "core" && e.valid_to === null && (e.status === null || !NOT_IN_EFFECT.includes(e.status)) && (e.state === null || e.state === "baseline"),
     );
   }
 
@@ -487,6 +490,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         if (filter.excludeState && n.state === filter.excludeState) continue;
         if (name !== undefined && n.title.toLowerCase() !== name && !n.aliases.some((a) => a.toLowerCase() === name)) continue;
         if (filter.excludeStatus && filter.excludeStatus.length > 0 && n.status !== null && filter.excludeStatus.includes(n.status)) continue;
+        if (!proposalMatches(n.status, filter.proposals)) continue;
         if (filter.unlinked && this.isLinked(n.id)) continue;
         if (filter.propsContainsAny && filter.propsContainsAny.length > 0) {
           const text = JSON.stringify(rec.props);
@@ -501,7 +505,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
   /** True when the node has a current, non-rejected outgoing core DESCRIBES edge. */
   private isLinked(id: string): boolean {
     for (const { edge: e } of this.data.edges.values()) {
-      if (e.from === id && e.type === "DESCRIBES" && e.layer === "core" && e.valid_to === null && e.status !== "rejected" && this.data.nodes.has(e.to)) return true;
+      if (e.from === id && e.type === "DESCRIBES" && e.layer === "core" && e.valid_to === null && (e.status === null || !NOT_IN_EFFECT.includes(e.status)) && this.data.nodes.has(e.to)) return true;
     }
     return false;
   }
@@ -593,6 +597,28 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     });
   }
 
+  deleteEdge(id: string): Promise<void> {
+    return this.write(() => {
+      const rec = this.data.edges.get(id);
+      if (!rec) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
+      this.transaction(() => {
+        this.data.edges.delete(id);
+        if (rec.edge.layer === "core" && this.hierarchyRelations.has(rec.edge.type)) this.refreshHierarchyLabels(rec.edge.from, rec.edge.type);
+      });
+    });
+  }
+
+  deleteNode(id: string): Promise<void> {
+    return this.write(() => {
+      if (!this.data.nodes.has(id)) throw new StoreError("not-found", `Node "${id}" does not exist.`);
+      this.transaction(() => {
+        for (const [eid, rec] of this.data.edges) if (rec.edge.from === id || rec.edge.to === id) this.data.edges.delete(eid);
+        for (const [cid, rec] of this.data.chunks) if (rec.chunk.node_id === id) this.data.chunks.delete(cid);
+        this.data.nodes.delete(id);
+      });
+    });
+  }
+
   findEdges(filter: EdgeFilter, options: ReadOptions = {}): Promise<StoredEdge[]> {
     return this.serial(() => {
       const out: StoredEdge[] = [];
@@ -610,6 +636,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         if (filter.toKind && this.data.nodes.get(e.to)?.common.kind !== filter.toKind) continue;
         if (filter.current && e.valid_to !== null) continue;
         if (filter.excludeStatus && filter.excludeStatus.length > 0 && e.status !== null && filter.excludeStatus.includes(e.status)) continue;
+        if (!proposalMatches(e.status, filter.proposals)) continue;
         if (filter.belowConfidence !== undefined && !(e.confidence === null || e.confidence < filter.belowConfidence)) continue;
         if (filter.minConfidence !== undefined && !(e.confidence !== null && e.confidence >= filter.minConfidence)) continue;
         out.push(structuredClone({ ...e, props: options.props === false ? {} : rec.props }));
@@ -867,4 +894,10 @@ export function openMemoryStore(model: ModelLoadResult, options: MemoryStoreOpti
   } catch (e) {
     return Promise.reject(e);
   }
+}
+
+/** True when an item with `status` passes a proposals filter (FEAT-060): items not in effect are left out by default. */
+function proposalMatches(status: string | null, filter: ProposalFilter = "exclude"): boolean {
+  if (filter === "include") return true;
+  return filter === "only" ? status === PROPOSED : status === null || !NOT_IN_EFFECT.includes(status);
 }

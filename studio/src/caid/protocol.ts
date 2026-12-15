@@ -1,6 +1,6 @@
 /** Messages between a Studio webview and the extension host. The webview does not read the session token. */
 
-export type CaidMethod = "GET" | "POST" | "PUT" | "DELETE";
+export type CaidMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface CaidCallMessage {
   type: "cai-call";
@@ -88,7 +88,7 @@ export function isCaidCall(value: unknown): value is CaidCallMessage {
   if (typeof value !== "object" || value === null) return false;
   const message = value as Partial<CaidCallMessage>;
   if (message.type !== "cai-call" || typeof message.id !== "number") return false;
-  if (message.method !== "GET" && message.method !== "POST" && message.method !== "PUT" && message.method !== "DELETE") return false;
+  if (message.method !== "GET" && message.method !== "POST" && message.method !== "PUT" && message.method !== "PATCH" && message.method !== "DELETE") return false;
   return typeof message.path === "string";
 }
 

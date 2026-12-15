@@ -2,7 +2,10 @@
 // vocabulary and the model's domains, never a workspace's own type or relation names.
 import type { QueryTemplate } from "./catalog.ts";
 
-const NEIGHBOUR_FILTER = "WHERE $include_working OR (e.layer = 'core' AND b.layer = 'core')";
+// Proposed edges and nodes (FEAT-060) wait for a person: no named query returns them.
+// Proposed, rejected and superseded items are not in effect (FEAT-060).
+const NOT_PROPOSED = (alias: string) => `(${alias}.status IS NULL OR NOT ${alias}.status IN ['proposed', 'rejected', 'superseded'])`;
+const NEIGHBOUR_FILTER = `WHERE ${NOT_PROPOSED("e")} AND ${NOT_PROPOSED("b")} AND ($include_working OR (e.layer = 'core' AND b.layer = 'core'))`;
 const NEIGHBOUR_COLUMNS = "b.id AS id, b.title AS title, b.kind AS kind, b.type AS type, b.domain AS domain, b.layer AS layer, e.type AS relation";
 
 export const SEED_TEMPLATES: QueryTemplate[] = [
@@ -31,6 +34,7 @@ export const SEED_TEMPLATES: QueryTemplate[] = [
     },
     cypher: [
       "MATCH (a {id: $node_id})-[r:{term:$term}]->(b)",
+      `WHERE ${NOT_PROPOSED("r")} AND ${NOT_PROPOSED("b")}`,
       "RETURN DISTINCT b.id AS id, b.title AS title, b.type AS type, b.domain AS domain, label(r) AS relation",
     ].join("\n"),
     sort: ["relation", "id"],
@@ -43,7 +47,8 @@ export const SEED_TEMPLATES: QueryTemplate[] = [
     },
     cypher: [
       "MATCH (n:{types:$domain})",
-      "OPTIONAL MATCH (n)-[:{hierarchy:$domain}]->(p)",
+      `WHERE ${NOT_PROPOSED("n")}`,
+      `OPTIONAL MATCH (n)-[h:{hierarchy:$domain}]->(p) WHERE ${NOT_PROPOSED("h")}`,
       "RETURN n.id AS id, n.title AS title, n.type AS type, p.id AS parent_id",
     ].join("\n"),
     sort: ["id", "parent_id"],

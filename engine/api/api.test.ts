@@ -99,7 +99,8 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Ticketing is slow on Mondays" });
   await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Ticketing portal", note: { path: "vault/systems/ticketing.md" } });
   await g.writeNode({ id: "SRC-1", kind: "source", layer: "core", title: "Wiki page", source: { source_kind: "confluence_page", locator: "https://wiki.example/p/1" } });
-  await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5 });
+  // Accepted, so the start-up conversion of the old review queue (FEAT-060) leaves it current.
+  await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5, props: { accepted_at: "2026-12-01T00:00:00.000Z" } });
   await g.writeEdge({ id: "EDG-2", type: "DESCRIBES", from: "NOTE-1", to: "AP-1", layer: "core", props: { role: "primary" } });
   await g.writeEdge({ id: "EDG-3", type: "HAS_SOURCE", from: "AP-1", to: "SRC-1", layer: "core", props: { direction: "linked" } });
   await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
@@ -145,6 +146,7 @@ describe("FEAT-016 on caid", () => {
     const proposalId = (preview.body as { id: string }).id;
     // Args may be computed from an earlier answer: working.archive takes the item remember created.
     let remembered = "";
+    let proposed = "";
     const calls: [string, Record<string, unknown> | (() => Record<string, unknown>)][] = [
       ["workspace.get", {}],
       ["model.get", {}],
@@ -155,6 +157,8 @@ describe("FEAT-016 on caid", () => {
       ["ingest.run", {}],
       ["ingest.last", {}],
       ["edges.set", { id: "AP-1", edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }, { type: "OWNED_BY", to: "AP-1", confidence: 0.9 }] }],
+      ["proposals.change", { target: "EDG-1", values: { confidence: 0.4 }, evidence: ["vault/systems/ticketing.md"], rationale: "Ownership is shared" }],
+      ["proposals.edit", () => ({ id: proposed, confidence: 0.45 })],
       ["working.remember", { title: "Ticketing portal", relations: [{ relation: "is slow for", to: "TM-1" }] }],
       ["working.remember", { title: "New idea", evidence: ["session:1"] }],
       ["working.promote", { id: "MEM-1", type: "App", confidence: 0.9 }],
@@ -191,6 +195,7 @@ describe("FEAT-016 on caid", () => {
       const reply = await client.call(op, typeof given === "function" ? given() : given);
       const created = (reply.body as { node_id?: unknown; outcome?: unknown } | undefined) ?? {};
       if (id === "working.remember" && created.outcome === "created" && typeof created.node_id === "string") remembered = created.node_id;
+      if (id === "proposals.change") proposed = (reply.body as { id: string }).id;
       expect([id, reply.status]).toEqual([id, 200]);
       expect([id, validate(op.response, reply.body)]).toEqual([id, []]);
     }
