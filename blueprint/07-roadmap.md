@@ -135,6 +135,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
     - [x] Snippet in the shared detail panel of every host view except the Graph explorer, with groups above five neighbors per relation and a fixed layout without ELK.js
     - [x] Snippet under the change graph in the Review item panel (AC-065.8), folded until opened, after FEAT-064 phase 1
   - [x] Hierarchy view on the 2D canvas; the model chooses the dashboard view kind (FEAT-066, implemented); Pages is a tab on every domain, and `domain-tree` rows carry state and status
+  - [x] Viewpoint layouts and diagram editor on the 2D canvas (FEAT-067, implemented); the 2D canvas gains host positions, one column per partition, connect handles and arrow-key moves
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
@@ -192,6 +193,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 Newest first. One line per milestone.
 
 - **Dec 16, 2026.** D57 decided: the vsix bundles elkjs while CAI is for personal local use, and ELK.js runs only in the inline worker; Q17 closed.
+- **Dec 16, 2026.** Graph drawing built (D55, D56): one shared vocabulary with node and edge cards, one detail panel, the change graph in the Review queue, the neighborhood snippet, the hierarchy view that the model chooses, and viewpoint layouts on React Flow and ELK.js. FEAT-062, FEAT-063 and FEAT-065 to FEAT-067 are implemented; FEAT-064 phase 1 is done, and its phases 2 to 5 and FEAT-068 are open.
 - **Dec 15, 2026.** FEAT-062 and FEAT-063 built: the shared graph module (`studio/src/graph/`) with cards, legend, 2D canvas, ELK.js layout in an inline web worker and the shared detail panel; the Graph explorer and Completeness adopt it, and the explorer no longer draws weak current edges as proposed (D53).
 - **Dec 15, 2026.** D55 and D56 decided: three graph libraries with separate roles and one visual vocabulary, and the model chooses a domain dashboard's view kind; FEAT-062 to FEAT-068 proposed, Q15 closed, Q17 opened.
 - **Dec 15, 2026.** D54 decided: each type may declare a neutral element kind; 00, 01, 03 and 04 updated, and Q16 closed.

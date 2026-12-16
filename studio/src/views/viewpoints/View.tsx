@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { browserCall, errorText, type CaidCall } from "../../caid/browser.ts";
+import type { LayoutService } from "../../graph/index.ts";
 import type { ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { DiffBlock, domainTint, Field, Notice, Page, Pill, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { callOperation } from "../../caid/operations.ts";
 import { loadViewpointBundle, toCaid } from "./api.ts";
+import { diagramCards, graphCards, treeCards } from "./layouts/cards.ts";
+import { DiagramCanvas, ElementPanel, GraphLayout, TreeLayout } from "./layouts/FlowLayouts.tsx";
 import {
   allowedRelations,
-  autoPositions,
-  canvasSize,
   domainTitle,
   emptyDiagram,
-  graphModel,
   matrixModel,
   missingPositionIds,
   pendingLines,
@@ -20,7 +20,6 @@ import {
   scopeRows,
   slug,
   toYaml,
-  treeRows,
   tuplesFrom,
   unifiedDiff,
   uniqueId,
@@ -29,8 +28,6 @@ import {
   type DiagramItem,
 } from "./model.ts";
 import {
-  BOX_H,
-  BOX_W,
   HANDOFF_EVENT,
   VIEWPOINT_TOOLS,
   type AgentHandoff,
@@ -56,6 +53,8 @@ export interface ViewProps {
   initialId?: string;
   /** Start with a fresh draft viewpoint in edit mode. */
   initialCreate?: boolean;
+  /** How the tree, graph and diagram are laid out. Defaults to the shared ELK.js service; tests pass their own. */
+  layoutService?: LayoutService;
 }
 
 type Phase =
@@ -71,7 +70,7 @@ type PendingWrite = {
 
 const LAYOUTS: Layout[] = ["tree", "list", "graph", "diagram", "matrix", "heatmap"];
 
-export function View({ load: given, call, connection = "probe", initialId, initialCreate }: ViewProps = {}): ReactElement {
+export function View({ load: given, call, connection = "probe", initialId, initialCreate, layoutService }: ViewProps = {}): ReactElement {
   const fallback = useCallback(() => loadViewpointBundle(connection, call), [connection, call]);
   const load = given ?? fallback;
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
@@ -105,7 +104,15 @@ export function View({ load: given, call, connection = "probe", initialId, initi
       />
     );
   }
-  return <Ready initial={phase.bundle} run={call ?? browserCall} initialId={initialId} initialCreate={initialCreate || initialId === CREATE_VIEWPOINT_FILTER} />;
+  return (
+    <Ready
+      initial={phase.bundle}
+      run={call ?? browserCall}
+      initialId={initialId}
+      initialCreate={initialCreate || initialId === CREATE_VIEWPOINT_FILTER}
+      layoutService={layoutService}
+    />
+  );
 }
 
 function makeDraftViewpoint(existingIds: string[], seed?: Viewpoint): Viewpoint {
@@ -132,7 +139,19 @@ function makeDraftViewpoint(existingIds: string[], seed?: Viewpoint): Viewpoint 
       };
 }
 
-function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointBundle; run: CaidCall; initialId?: string; initialCreate?: boolean }): ReactElement {
+function Ready({
+  initial,
+  run,
+  initialId,
+  initialCreate,
+  layoutService,
+}: {
+  initial: ViewpointBundle;
+  run: CaidCall;
+  initialId?: string;
+  initialCreate?: boolean;
+  layoutService?: LayoutService;
+}): ReactElement {
   const live = initial.live === true;
   const [initialSetup] = useState(() => {
     if (initialCreate) {
@@ -170,19 +189,8 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
   const [pair, setPair] = useState<{ from: string; to: string } | null>(null);
   const [addState, setAddState] = useState<NodeState>("baseline");
   const [selectedEl, setSelectedEl] = useState("");
-  const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number } | null>(null);
-
-  useEffect(() => {
-    const end = (): void => {
-      drag.current = null;
-    };
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    return () => {
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-    };
-  }, []);
+  // Auto layout draws the diagram afresh, so ELK.js lays it out again and the view fits it.
+  const [layoutRun, setLayoutRun] = useState(0);
 
   const listed = useMemo(
     () => viewpoints.filter((vp) => vp.origin === "user" || vp.origin === "agent"),
@@ -391,11 +399,40 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
     setAsk("");
   }
 
-  const items = diagramItems(vp, initial, edit, rows);
-  const auto = autoPositions(items, initial.domains);
-  const placed = new Map(items.map((item) => [item.id, livePoints[item.id] ?? auto[item.id] ?? { x: 24, y: 24 }]));
-  const size = canvasSize([...placed.values()]);
+  const diagram = diagramCards(vp, initial, edit, rows);
+  const items = diagram.items;
   const names = new Map(items.map((item) => [item.id, item.name]));
+
+  function pickElement(id: string | null): void {
+    if (id === null) {
+      setSelectedEl("");
+      setConnectFrom("");
+      return;
+    }
+    if (tool === "connect") {
+      if (!connectFrom) {
+        setConnectFrom(id);
+        setSelectedEl(id);
+        setPair(null);
+      } else if (connectFrom !== id) {
+        setPair({ from: connectFrom, to: id });
+        setConnectFrom("");
+        setSelectedEl(id);
+      }
+      return;
+    }
+    setSelectedEl(id);
+    setPair(null);
+  }
+
+  /** A drag or an arrow key moved an element: only moved positions go to the file (AC-037.19). */
+  function moveElement(id: string, point: { x: number; y: number }): void {
+    const moved = { x: Math.max(0, Math.round(point.x)), y: Math.max(0, Math.round(point.y)) };
+    updateDiagram((current) => {
+      const base = current.mode === "manual" ? current.positions : { ...savedPoints };
+      return { ...current, mode: "manual", positions: { ...base, [id]: moved } };
+    });
+  }
 
   return (
     <Page title="Viewpoints">
@@ -625,9 +662,9 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
         ) : null}
         {rows.length > 0 && vp.layout === "heatmap" ? <Heatmap rows={rows} domains={initial.domains} /> : null}
         {rows.length > 0 && vp.layout === "list" ? <List rows={rows} /> : null}
-        {rows.length > 0 && vp.layout === "tree" ? <Tree vp={vp} bundle={initial} /> : null}
+        {rows.length > 0 && vp.layout === "tree" ? <TreeLayout cards={treeCards(vp, initial)} live={live} call={run} layoutService={layoutService} /> : null}
         {rows.length > 0 && vp.layout === "matrix" ? <Matrix vp={vp} bundle={initial} /> : null}
-        {rows.length > 0 && vp.layout === "graph" ? <Graph vp={vp} bundle={initial} /> : null}
+        {rows.length > 0 && vp.layout === "graph" ? <GraphLayout cards={graphCards(vp, initial)} live={live} call={run} layoutService={layoutService} /> : null}
         {vp.layout === "diagram" ? (
           <section aria-label="Diagram">
             {missing.map((id) => (
@@ -690,6 +727,7 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                 className="cai-button"
                 onClick={() => {
                   updateDiagram((current) => ({ ...current, mode: "manual", positions: {} }));
+                  setLayoutRun((run) => run + 1);
                   setMessage("Auto layout applied.");
                 }}
               >
@@ -712,7 +750,7 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                 ? connectFrom
                   ? "Click the element the relation points to."
                   : "Click the element the relation starts from."
-                : "Drag an element to move it. Save stores that position with the viewpoint."}
+                : "Drag an element, or select it and press an arrow key, to move it. Drag from the handle on a card's right edge to another card to connect them. Save diagram stores the moved positions."}
             </p>
             {pair ? (
               <PairBar
@@ -739,107 +777,34 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
             ) : null}
             <div className="vp-split">
               <div className="vp-main">
-                <div
-                  className="vp-canvas"
-                  data-testid="diagram-canvas"
-                  style={{ width: size.width, height: size.height }}
-                  onPointerMove={(event) => {
-                    const current = drag.current;
-                    if (!current) return;
-                    const x = Math.max(0, Math.round(current.ox + event.clientX - current.sx));
-                    const y = Math.max(0, Math.round(current.oy + event.clientY - current.sy));
-                    setDiagrams((all) => {
-                      const diagram = all[vp.id] ?? emptyDiagram();
-                      const base = diagram.mode === "manual" ? diagram.positions : { ...savedPoints };
-                      return {
-                        ...all,
-                        [vp.id]: { ...diagram, mode: "manual", positions: { ...base, [current.id]: { x, y } } },
-                      };
-                    });
+                <DiagramCanvas
+                  key={layoutRun}
+                  cards={diagram}
+                  positions={livePoints}
+                  movable={tool === "select"}
+                  selectedId={selectedEl && names.has(selectedEl) ? selectedEl : null}
+                  onSelect={pickElement}
+                  onMove={moveElement}
+                  onConnect={(from, to) => {
+                    setPair({ from, to });
+                    setConnectFrom("");
+                    setSelectedEl(to);
                   }}
-                  onPointerUp={() => {
-                    drag.current = null;
-                  }}
-                >
-                  <svg width={size.width} height={size.height} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-                    <defs>
-                      <marker id="vp-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto">
-                        <path d="M0,0 L8,4 L0,8 Z" fill="var(--vscode-foreground)" />
-                      </marker>
-                    </defs>
-                    {diagramEdges(vp, initial, edit, placed).map((edge) => (
-                      <g key={edge.key}>
-                        <line
-                          x1={edge.x1}
-                          y1={edge.y1}
-                          x2={edge.x2}
-                          y2={edge.y2}
-                          stroke="var(--vscode-foreground)"
-                          strokeDasharray={edge.dashed ? "4 3" : undefined}
-                          markerEnd="url(#vp-arrow)"
-                        />
-                        <text x={(edge.x1 + edge.x2) / 2} y={(edge.y1 + edge.y2) / 2} fill="var(--vscode-foreground)" fontSize="11">
-                          {edge.label}
-                        </text>
-                      </g>
-                    ))}
-                  </svg>
-                  {items.map((item) => {
-                    const point = placed.get(item.id) ?? { x: 24, y: 24 };
-                    const dashed = item.state === "target" || item.pending;
-                    const label = domainTitle(initial.domains, item.domain);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={dashed ? "vp-element vp-target" : "vp-element"}
-                        aria-label={`${item.name}, ${item.type}, ${label}`}
-                        data-id={item.id}
-                        data-domain={item.domain}
-                        data-state={item.state}
-                        data-x={Math.round(point.x)}
-                        data-y={Math.round(point.y)}
-                        style={{
-                          left: point.x,
-                          top: point.y,
-                          ...(dashed ? { outline: "1px dashed var(--vscode-foreground)", outlineOffset: 2 } : {}),
-                        }}
-                        onClick={() => {
-                          if (tool === "connect") {
-                            if (!connectFrom) {
-                              setConnectFrom(item.id);
-                              setSelectedEl(item.id);
-                              setPair(null);
-                            } else if (connectFrom !== item.id) {
-                              setPair({ from: connectFrom, to: item.id });
-                              setConnectFrom("");
-                              setSelectedEl(item.id);
-                            }
-                            return;
-                          }
-                          setSelectedEl(item.id);
-                          setPair(null);
-                        }}
-                        onLostPointerCapture={() => {
-                          drag.current = null;
-                        }}
-                        onPointerDown={(event) => {
-                          if (tool !== "select") return;
-                          drag.current = { id: item.id, sx: event.clientX, sy: event.clientY, ox: point.x, oy: point.y };
-                          // jsdom has no pointer capture. The window listeners above end the drag there.
-                          event.currentTarget.setPointerCapture?.(event.pointerId);
-                          setSelectedEl(item.id);
-                        }}
-                      >
-                        <span>{item.type}</span>
-                        <span>{item.name}</span>
-                        <span className="cai-muted">{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                  layoutService={layoutService}
+                />
               </div>
               <div className="vp-side">
+                {selectedEl && names.has(selectedEl) ? (
+                  <ElementPanel
+                    key={selectedEl}
+                    nodeId={selectedEl}
+                    cards={diagram}
+                    live={live}
+                    call={run}
+                    staged={edit.added.some((node) => node.id === selectedEl)}
+                    onSelect={(id) => setSelectedEl(id ?? "")}
+                  />
+                ) : null}
                 <div className="vp-panel">
                   <div className="cai-muted">Selection</div>
                   {selectedEl && names.has(selectedEl) ? (
@@ -854,26 +819,30 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                         />
                       </label>
                       <p className="cai-muted">{selectedEl}</p>
-                      <button
-                        type="button"
-                        className="cai-button"
-                        onClick={() => {
-                          const name = names.get(selectedEl) ?? selectedEl;
-                          updateDiagram((current) => {
-                            if (current.added.some((node) => node.id === selectedEl && !node.applied)) {
-                              return {
-                                ...current,
-                                added: current.added.filter((node) => node.id !== selectedEl),
-                                addedEdges: current.addedEdges.filter((edge) => edge.from !== selectedEl && edge.to !== selectedEl),
-                              };
-                            }
-                            return { ...current, retired: [...current.retired, { id: selectedEl, name, applied: false }] };
-                          });
-                          setSelectedEl("");
-                        }}
-                      >
-                        Retire element
-                      </button>
+                      {edit.retired.some((item) => item.id === selectedEl) ? (
+                        <p className="cai-muted">Retire is staged. Apply to model retires this element.</p>
+                      ) : (
+                        <button
+                          type="button"
+                          className="cai-button"
+                          onClick={() => {
+                            const name = names.get(selectedEl) ?? selectedEl;
+                            updateDiagram((current) => {
+                              if (current.added.some((node) => node.id === selectedEl && !node.applied)) {
+                                return {
+                                  ...current,
+                                  added: current.added.filter((node) => node.id !== selectedEl),
+                                  addedEdges: current.addedEdges.filter((edge) => edge.from !== selectedEl && edge.to !== selectedEl),
+                                };
+                              }
+                              return { ...current, retired: [...current.retired, { id: selectedEl, name, applied: false }] };
+                            });
+                            setSelectedEl("");
+                          }}
+                        >
+                          Retire element
+                        </button>
+                      )}
                     </>
                   ) : (
                     <p className="cai-muted">Select an element to rename or retire it.</p>
@@ -898,15 +867,6 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                   >
                     Apply to model
                   </button>
-                </div>
-                <div className="vp-panel">
-                  <div className="cai-muted">Legend</div>
-                  <ul className="cai-list">
-                    {legendDomains(initial, items).map((domain) => (
-                      <li key={domain.id} style={{ color: domainTint(initial.domains.findIndex((item) => item.id === domain.id)) }}>{domain.title}</li>
-                    ))}
-                    <li className="vp-target">Target</li>
-                  </ul>
                 </div>
               </div>
             </div>
@@ -968,20 +928,6 @@ function List({ rows }: { rows: ReturnType<typeof scopeRows> }): ReactElement {
   );
 }
 
-function Tree({ vp, bundle }: { vp: Viewpoint; bundle: ViewpointBundle }): ReactElement {
-  return (
-    <section aria-label="Tree">
-      {treeRows(vp, bundle).map((row) => (
-        <div key={row.id} className={row.context ? "cai-row vp-tree-context" : "cai-row"} style={{ paddingLeft: 12 + row.level * 20 }}>
-          <span>{row.id}</span>
-          <span>{row.name}</span>
-          <span>{row.type}</span>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 function Matrix({ vp, bundle }: { vp: Viewpoint; bundle: ViewpointBundle }): ReactElement {
   const model = matrixModel(vp, bundle);
   return (
@@ -1008,39 +954,6 @@ function Matrix({ vp, bundle }: { vp: Viewpoint; bundle: ViewpointBundle }): Rea
           ))}
         </tbody>
       </table>
-    </section>
-  );
-}
-
-function Graph({ vp, bundle }: { vp: Viewpoint; bundle: ViewpointBundle }): ReactElement {
-  const model = graphModel(vp, bundle);
-  return (
-    <section aria-label="Graph">
-      <p className="cai-muted">Read-only neighborhood.</p>
-      <div className="vp-canvas" style={{ width: 640, height: 320 }}>
-        <svg width={640} height={320} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-          {model.lines.map((line) => (
-            <line
-              key={line.key}
-              x1={line.x1 + BOX_W / 2}
-              y1={line.y1 + BOX_H / 2}
-              x2={line.x2 + BOX_W / 2}
-              y2={line.y2 + BOX_H / 2}
-              stroke="var(--vscode-foreground)"
-              strokeDasharray={line.target ? "4 3" : undefined}
-            />
-          ))}
-        </svg>
-        {model.nodes.map((node) => (
-          <div
-            key={node.id}
-            className={node.target ? "vp-element vp-target" : "vp-element"}
-            style={{ left: node.x, top: node.y, ...(node.target ? { outline: "1px dashed var(--vscode-foreground)" } : {}) }}
-          >
-            {node.name}
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
@@ -1113,69 +1026,6 @@ function PairBar({
   );
 }
 
-function diagramItems(
-  vp: Viewpoint,
-  bundle: ViewpointBundle,
-  edit: DiagramEdit,
-  rows: ReturnType<typeof scopeRows>,
-): DiagramItem[] {
-  const retired = new Set(edit.retired.map((item) => item.id));
-  const rename = new Map(edit.renames.map((item) => [item.id, item.to]));
-  const items: DiagramItem[] = [];
-  for (const row of rows) {
-    if (retired.has(row.id)) continue;
-    items.push({
-      id: row.id,
-      name: rename.get(row.id) ?? row.name,
-      type: row.type,
-      domain: row.domain,
-      state: row.target ? "target" : "baseline",
-      pending: false,
-    });
-  }
-  for (const node of edit.added) {
-    if (retired.has(node.id)) continue;
-    items.push({ id: node.id, name: node.name, type: node.type, domain: node.domain, state: node.state, pending: !node.applied });
-  }
-  return items;
-}
-
-function diagramEdges(
-  vp: Viewpoint,
-  bundle: ViewpointBundle,
-  edit: DiagramEdit,
-  placed: Map<string, { x: number; y: number }>,
-): { key: string; x1: number; y1: number; x2: number; y2: number; label: string; dashed: boolean }[] {
-  const byId = new Map(bundle.nodes.map((node) => [node.id, node]));
-  const out: { key: string; x1: number; y1: number; x2: number; y2: number; label: string; dashed: boolean }[] = [];
-  const push = (key: string, from: string, to: string, label: string, dashed: boolean) => {
-    const a = placed.get(from);
-    const b = placed.get(to);
-    if (!a || !b) return;
-    out.push({
-      key,
-      x1: a.x + BOX_W / 2,
-      y1: a.y + BOX_H / 2,
-      x2: b.x + BOX_W / 2,
-      y2: b.y + BOX_H / 2,
-      label,
-      dashed,
-    });
-  };
-  for (const edge of bundle.edges) {
-    if (!vp.relations.includes(edge.relation)) continue;
-    const from = byId.get(edge.from);
-    const to = byId.get(edge.to);
-    if (!from || !to) continue;
-    if (vp.state !== "both" && edge.state !== vp.state) continue;
-    push(`${edge.from}:${edge.relation}:${edge.to}`, edge.from, edge.to, edge.relation, edge.state === "target");
-  }
-  for (const edge of edit.addedEdges) {
-    push(`new:${edge.from}:${edge.relation}:${edge.to}`, edge.from, edge.to, edge.relation, !edge.applied);
-  }
-  return out;
-}
-
 function renameElement(
   id: string,
   value: string,
@@ -1192,10 +1042,6 @@ function renameElement(
     if (value !== original) renames.push({ id, from: original, to: value, applied: false });
     return { ...current, renames };
   });
-}
-
-function legendDomains(bundle: ViewpointBundle, items: DiagramItem[]): ViewpointBundle["domains"] {
-  return bundle.domains.filter((domain) => items.some((item) => item.domain === domain.id));
 }
 
 function paletteTypes(bundle: ViewpointBundle, domainIds: string[]): string[] {

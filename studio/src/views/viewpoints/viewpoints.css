@@ -50,23 +50,10 @@
   gap: 4px;
 }
 
-.vp-canvas {
-  position: relative;
-  overflow: auto;
+.vp-flow {
+  height: 480px;
+  min-width: 0;
   border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
-  background: var(--vscode-editor-background);
-}
-
-.vp-element {
-  position: absolute;
-  width: 168px;
-  min-height: 64px;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  text-align: left;
-  color: var(--vscode-foreground);
-  background: transparent;
-  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
 }
 
 .vp-target {
@@ -78,8 +65,4 @@
   margin: 0;
   white-space: pre;
   overflow: auto;
-}
-
-.vp-tree-context {
-  opacity: 0.75;
 }

@@ -78,6 +78,8 @@ The Viewpoints view lists user viewpoints and agent viewpoints. The user creates
 - AC-037.30: Given a position for a missing node, when the diagram renders, then the view lists that node id.
 - AC-037.31: Given a position for a missing node, when the diagram renders, then the view draws no box for it.
 
+> **Changed by FEAT-067 (D55).** The tree, graph and diagram layouts and the diagram editor draw on the shared 2D canvas with ELK.js layouts. All criteria above still hold. A selected element opens the shared detail panel (FEAT-063).
+
 ## Open questions
 
 Rename of a saved viewpoint keeps the file id. The product owner decides whether rename also moves the file.
