@@ -1035,6 +1035,8 @@ export interface CaidOperations {
           domain: string | null;
           state: string | null;
           title: string;
+          /** A source's kind (FEAT-071). */
+          source_kind?: string;
         }[];
         /** Proposals that change a current item: its confidence now. Same as original.confidence. */
         previous_confidence: number | null;

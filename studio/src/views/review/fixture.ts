@@ -43,6 +43,8 @@ export interface ReviewNodeRef {
   domain: string | null;
   state: string | null;
   title: string;
+  /** A source's kind (FEAT-071). */
+  source_kind?: string;
 }
 
 export const FIXTURE_DOMAINS = ["markets", "organization", "portfolio", "processes", "systems"];

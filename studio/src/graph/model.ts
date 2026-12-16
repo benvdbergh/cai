@@ -136,9 +136,14 @@ export function toNodeView(raw: unknown, labels: ModelLabels, change?: ChangeTon
     state: row.state === "target" ? "target" : "baseline",
     status: str(row.status) || null,
     confidence: num(row.confidence),
-    ...(kind === "source" && str(row.source_kind) !== "" ? { sourceKind: str(row.source_kind) } : {}),
+    ...(kind === "source" && sourceKindOf(row) !== "" ? { sourceKind: sourceKindOf(row) } : {}),
     ...(change ? { change } : {}),
   };
+}
+
+/** A source's kind: top level on an edge's other end and a review node, under `props` on `GET /node`'s own node. */
+function sourceKindOf(row: Record<string, unknown>): string {
+  return str(row.source_kind) || str(rec(row.props)?.source_kind);
 }
 
 /** The line under a node's title: type and domain, or for a source its kind (FEAT-071). */
