@@ -453,7 +453,7 @@ describe("extension host", () => {
     await handlers.get(COMMANDS.openSettings)?.();
     expect(editor.executeCommand).toHaveBeenCalledWith(
       "workbench.action.openSettings",
-      "@ext:cai.cai-studio",
+      "@ext:benvdbergh.cai-studio",
     );
   });
 

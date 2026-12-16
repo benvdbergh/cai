@@ -129,7 +129,7 @@ Default accepted by the product owner, Dec 16, 2026, for each item below that ha
 - **2D shapes.** Default: an entity has a rounded rectangle, a note and a working item have square corners with their label, and a source has a diamond mark. The explorer keeps its sphere, box and octahedron.
 - **Layout size budget.** Above how many nodes does a 2D view stop laying out and send the user to the Graph explorer? Default: measure on the first real workspace.
 - **Worker and content security policy.** Decided by the product owner on Dec 15, 2026: the ELK.js worker is bundled inline as a blob, and the webview policy adds only `worker-src blob:`. The script policy does not change, and no worker loads from a remote source.
-- **elkjs license.** Decided by the product owner on Dec 16, 2026 (D57, closes Q17): the vsix bundles elkjs (EPL-2.0) unchanged, as its own module, while CAI is for personal local use. Examine the license again before a vsix is published.
+- **elkjs license.** Decided by the product owner on Dec 16, 2026 (D57, closes Q17): the vsix bundles elkjs (EPL-2.0) unchanged, as its own module. Examine the license again before a vsix is published. Since D61 CAI is published openly, and `studio/THIRD-PARTY-NOTICES.md` names elkjs.
 - **Dashed edges.** Decided by the product owner on Dec 16, 2026, as built: a proposed edge and a target edge have a dashed line. A working edge is not dashed because it is working (AC-062.11).
 
 ## Implementation note

@@ -17,6 +17,7 @@ The active tracker: where the build stands, what is next, what is still undecide
 - **Current phase:** Phase 2 (Model and ingest) is in progress; its exit gate is not met. Phase 3 (Studio) runs alongside it.
 - **Phase 1 exit gate met:** caid search scores 83 of 90 on the synthetic benchmark after a backup restore, against the keyword baseline's 80.
 - **Still open from Phase 0:** set up the first real workspace, move the CAI skill's guidance into `methods/`, pick the first three stakeholder questions (D39), draft the first model.
+- **Fix on the next pass:** `npm run lint:deps` warns that dependency-cruiser does not support TypeScript 7.0, so the import-boundary check may miss TypeScript dependencies. Move to a TypeScript version it supports, or a dependency-cruiser release that supports 7.0.
 - **Revisit before real vault data enters this repository:** there is no automated guard against company strings in the engine (D46, D47).
 
 ## Open questions
@@ -38,7 +39,6 @@ Each default applies until the product owner decides.
 
 | # | Gap | Needed by |
 | --- | --- | --- |
-| G2 | Versioning scheme and release cadence (the distribution shape is D52) | Phase 5 |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
 | G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream (spec FEAT-058, proposed), workspace activation. Placement needs the product owner | Phase 2 |
@@ -162,8 +162,9 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [ ] Second fictional workspace end to end
 - [ ] Agent adapters from `cai sync-agents`, for two agents
-- [ ] npm package for `cai` and `cai-mcp`, and a vsix that uses it (D52)
-- [ ] Versioning and release cadence (G2)
+- [x] npm package for `cai` and `cai-mcp`, and a vsix that uses it (D52); a version tag publishes both (D61)
+- [ ] First public release: npm, Open VSX and GitHub release (D61)
+- [x] Versioning and release cadence (G2, closed by D61)
 - [ ] Exit gate
 
 ## Assumptions to verify
@@ -194,6 +195,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 16, 2026.** D61 decided: CAI is public under MIT, released at one version from a tag to npm (`@benvdbergh/cai`), Open VSX (`benvdbergh.cai-studio`) and a GitHub release; G2 closed.
 - **Dec 16, 2026.** FEAT-071 built: the catalog can name `Note` and `Source` as relation ends, `create_source` adds a source once per locator, impact does not pass through notes or sources, and ingest proposes a note's one fitting catalog relation.
 - **Dec 16, 2026.** FEAT-070 built: D60 in effect; unrated items, no confidence on notes and sources, a one-time migration of existence flags, pipelines always propose, `minimum_confidence.*` per reader and `classifier.*` scores replace `confidence.*`, and a replacing edge names the edge it replaced.
 - **Dec 16, 2026.** FEAT-070 and FEAT-071 specs proposed: confidence is strength on an edge and relevance on an entity, notes and sources have none, thresholds belong to views (D60 proposed), and notes and sources get typed relations.
@@ -284,7 +286,8 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |
 | D54 | Each entity type may declare one element kind from a neutral, engine-owned vocabulary that follows ArchiMate practice but never names ArchiMate, like the relation vocabulary under D27, which stays unchanged. Type names stay in the company's words, domains stay business areas, and the element group derived from the element kind is only a filter and a grouping. A relation whose term the element kinds of its ends do not allow is a warning (product owner, Dec 15, 2026; input `architecture/analysis/archimate-vs-business-types.md`; resolves Q16) |
 | D55 | The Studio draws the graph with three libraries with separate roles. 3d-force-graph stays the Graph explorer, for looking around the whole graph (3D, domain layers, its own 2D mode, local view, path and impact). React Flow (`@xyflow/react`, MIT) draws every other graph: snippets, change graphs, the hierarchy chart, viewpoint layouts and the diagram editor. ELK.js (`elkjs`, EPL-2.0) is only the layout engine behind React Flow, loaded on demand in a web worker; small fixed shapes may use a fixed layout. The worker is bundled inline as a blob, and the webview policy adds only `worker-src blob:` (product owner, Dec 15, 2026). Both renderers share one visual vocabulary, a node card, an edge card, one detail panel and the same hover and selection rules. The elkjs license waits for legal confirmation (Q17, closed by D57) (product owner, Dec 15, 2026; input `architecture/analysis/configurable-views-and-dashboards.md`; resolves Q15; specs FEAT-062 to FEAT-067) |
-| D57 | The vsix bundles elkjs (EPL-2.0) unchanged, as its own module. CAI is for the product owner's personal local use only. Before a vsix is published, the product owner examines the elkjs license again. ELK.js runs only in the inline web worker, and the build has no main-thread ELK.js. When the worker cannot start, the view shows the nodes in a grid with a message (product owner, Dec 16, 2026; resolves Q17; FEAT-062) |
+| D57 | The vsix bundles elkjs (EPL-2.0) unchanged, as its own module. ~~CAI is for the product owner's personal local use only~~ (replaced by D61). Before a vsix is published, the product owner examines the elkjs license again. ELK.js runs only in the inline web worker, and the build has no main-thread ELK.js. When the worker cannot start, the view shows the nodes in a grid with a message (product owner, Dec 16, 2026; resolves Q17; FEAT-062) |
 | D58 | Confidence is information, not a gate for accepting. A low confidence records a weak link, and accepting keeps it at that confidence. The user reviews every change, one by one or as a set they confirm (an ingest batch or a filtered list), and bulk accept applies to that set whatever its confidence unless the user filters on confidence (product owner, Dec 16, 2026; FEAT-069) |
 | D59 | Accepting a review batch accepts all its open changes, or only those that match the filters when a filter is on; the batch panel has no per-change checkboxes, and each change can still be decided on its own (product owner, Dec 16, 2026; FEAT-069) |
 | D60 | Confidence is strength on a core edge and relevance on an entity, and nothing else: notes and sources have none, an item nobody rated is unrated, a classifier score is never written as confidence, pipelines always propose, no write is refused or gated on confidence, and each reader (impact, search flag, explorer, health check, expectations, viewpoints) takes its own minimum; a new edge that replaces an old one names it (product owner asked to build FEAT-070 and approved the new 00 principle 6, Dec 16, 2026) |
+| D61 | CAI is published openly under the MIT license. Every component shares one version, set by a tag `v<major>.<minor>.<patch>`, with no release channels: the latest release is the only one. A tag publishes the engine package `@benvdbergh/cai` (`cai`, `cai-mcp`) to npm, the Studio `benvdbergh.cai-studio` to Open VSX, and both files to a GitHub release, where VS Code users get the vsix. This replaces D57's "personal local use only"; the vsix keeps elkjs unchanged and lists it in `studio/THIRD-PARTY-NOTICES.md` (product owner, Dec 16, 2026; resolves G2) |

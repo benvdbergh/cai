@@ -13,6 +13,7 @@ import {
   selectWorkspaceRoot,
   hostRuntime,
   serveLaunch,
+  installedScript,
   serviceActionItems,
   serviceActionLabel,
   stopManagedCaid,
@@ -156,10 +157,32 @@ describe("FEAT-048 spawn and MCP commands", () => {
   it("starts an installed extension with cai serve", () => {
     // covers: AC-048.9
     const extension = tempDir();
-    expect(serveLaunch(extension, "C:/workspaces/acme")).toEqual({
+    expect(serveLaunch(extension, "C:/workspaces/acme", process.execPath, () => undefined)).toEqual({
       command: "cai",
       args: ["serve", "--workspace", "C:/workspaces/acme"],
     });
+  });
+
+  it("runs the installed package's script with node when cai is on PATH", () => {
+    // covers: AC-048.9, AC-048.18
+    const prefix = tempDir();
+    const dist = join(prefix, "node_modules", "@benvdbergh", "cai", "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, "cli.js"), "export {};\n");
+    writeFileSync(join(dist, "mcp.js"), "export {};\n");
+    writeFileSync(join(prefix, "cai.cmd"), "");
+    writeFileSync(join(prefix, "cai-mcp.cmd"), "");
+    const find = (name: string) => join(prefix, `${name}.cmd`);
+    expect(installedScript("cli", find)).toBe(join(dist, "cli.js"));
+    expect(installedScript("mcp", find)).toBe(join(dist, "mcp.js"));
+    expect(installedScript("cli", () => undefined)).toBeUndefined();
+    const extension = tempDir();
+    const installed = (kind: "cli" | "mcp") => installedScript(kind, find);
+    expect(serveLaunch(extension, "C:/workspaces/acme", "node", installed)).toEqual({
+      command: "node",
+      args: [join(dist, "cli.js"), "serve", "--workspace", "C:/workspaces/acme"],
+    });
+    expect(mcpLaunch(extension, undefined, "node", installed)).toEqual({ command: "node", args: [join(dist, "mcp.js")] });
   });
 
   it("registers node and mcp/main.ts for a checkout", () => {
@@ -177,7 +200,7 @@ describe("FEAT-048 spawn and MCP commands", () => {
 
   it("registers cai-mcp for an installed extension", () => {
     // covers: AC-048.18
-    const launch = mcpLaunch(tempDir(), "C:/workspaces/chosen");
+    const launch = mcpLaunch(tempDir(), "C:/workspaces/chosen", process.execPath, () => undefined);
     expect(launch).toEqual({ command: "cai-mcp", args: ["--workspace", "C:/workspaces/chosen"] });
     expect(launch.args).not.toContain("--no-start");
   });

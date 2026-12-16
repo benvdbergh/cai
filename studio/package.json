@@ -3,8 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "displayName": "CAI Studio",
-  "description": "CAI Studio VS Code extension.",
-  "publisher": "cai",
+  "description": "Browse and maintain your CAI knowledge graph in VS Code: domain dashboards, the graph explorer, the review queue and viewpoints. Needs the CAI engine (npm i -g @benvdbergh/cai).",
+  "publisher": "benvdbergh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/benvdbergh/cai.git",
+    "directory": "studio"
+  },
+  "homepage": "https://github.com/benvdbergh/cai/tree/main/studio#readme",
+  "bugs": {
+    "url": "https://github.com/benvdbergh/cai/issues"
+  },
+  "categories": ["Visualization", "Other"],
+  "keywords": ["knowledge graph", "second brain", "mcp", "enterprise architecture", "ai agents"],
   "engines": {
     "node": ">=22.18",
     "vscode": "^1.99.0"
@@ -25,7 +37,7 @@
     "build": "vite build --mode extension && vite build --mode webview",
     "build:dev": "vite build --mode extension --sourcemap && vite build --mode webview --sourcemap",
     "vscode:prepublish": "npm run build",
-    "package": "vsce package --allow-missing-repository --skip-license"
+    "package": "vsce package"
   },
   "dependencies": {
     "3d-force-graph": "^1.80.3",
@@ -44,6 +56,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vscode/vsce": "^4.1.1",
     "jsdom": "^31.0.1",
+    "ovsx": "1.5.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

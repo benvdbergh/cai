@@ -39,7 +39,7 @@ caid reads only `workspace.yaml`, so the Studio writes each change there. The CL
 - AC-041.2: Changing a setting writes its value to `workspace.yaml` only after the person chooses Save, and keeps the file's comments. Show diff opens the current file beside the proposed one.
 - AC-041.3: Resetting a setting removes its key, and an empty parent map with it.
 - AC-041.4: `cai.autoStart`, `cai.workspace.path` and `studio.highlight_color` never go into `workspace.yaml`.
-- AC-041.5: `CAI: Open settings` opens native Settings filtered to `@ext:cai.cai-studio`.
+- AC-041.5: `CAI: Open settings` opens native Settings filtered to `@ext:benvdbergh.cai-studio`.
 - AC-041.6: In an untrusted window, nothing is written.
 
 ## Decisions
