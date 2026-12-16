@@ -36,6 +36,8 @@ Builds on FEAT-052 and the viewpoints of FEAT-037.
 - AC-057.4: Given a setting the viewpoint cannot hold, when the diff shows, then the view says it is not saved.
 - AC-057.5: Given a viewpoint caid refuses, when the save is tried, then the view shows the reason and writes nothing.
 
+> **Changed by FEAT-067.** The saved viewpoint's graph layout now draws on the shared 2D canvas. The criteria do not change.
+
 ## Open questions
 
 - **Title and question.** Default: the user types the title before confirming; the question is optional.

@@ -94,7 +94,7 @@ The Studio draws the graph on three surfaces, one for each job (D55):
 
 ## Viewpoint layouts and the diagram editor
 
-A viewpoint renders as a tree, list, graph, diagram, matrix or heatmap. A diagram is laid out automatically (a column per domain), keeps the positions the user sets by hand, tints elements by domain and draws target elements dashed. It is also an editor: the user adds, renames or retires elements and draws relations, picked from the catalog so every line is a valid typed relation. Edits are staged and applied together after a diff. Agents do not draw.
+A viewpoint renders as a tree, list, graph, diagram, matrix or heatmap. A diagram is laid out automatically (a column per domain), keeps the positions the user sets by hand, names each element's domain as text and draws target elements dashed. It is also an editor: the user adds, renames or retires elements and draws relations, picked from the catalog so every line is a valid typed relation. Edits are staged and applied together after a diff. Agents do not draw.
 
 ## Editor integration
 
