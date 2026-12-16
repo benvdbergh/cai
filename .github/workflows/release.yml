@@ -15,23 +15,24 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write # the GitHub release
-  id-token: write # npm provenance and trusted publishing
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  # Builds and checks both files. Holds no publishing token.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
           cache: npm
 
       - name: Version from the tag
@@ -68,21 +69,69 @@ jobs:
         working-directory: studio
         run: npx vsce package -o ../cai-studio-${{ steps.version.outputs.version }}.vsix
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: |
+            benvdbergh-cai-${{ steps.version.outputs.version }}.tgz
+            cai-studio-${{ steps.version.outputs.version }}.vsix
+          if-no-files-found: error
+
+  # The only job that can mint an npm OIDC token. Runs only npm itself.
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance and trusted publishing
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish ./benvdbergh-cai-${{ steps.version.outputs.version }}.tgz --access public --provenance
+        run: npm publish ./benvdbergh-cai-${{ needs.build.outputs.version }}.tgz --access public --provenance
 
+  # Holds only OVSX_PAT. ovsx comes pinned from studio/package-lock.json, never fetched by npx.
+  openvsx:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: npm ci --prefix studio --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx --yes ovsx@1 publish cai-studio-${{ steps.version.outputs.version }}.vsix
+        run: studio/node_modules/.bin/ovsx publish cai-studio-${{ needs.build.outputs.version }}.vsix
 
+  github-release:
+    needs: [build, npm, openvsx]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME"
-          cai-studio-${{ steps.version.outputs.version }}.vsix
-          benvdbergh-cai-${{ steps.version.outputs.version }}.tgz
+          cai-studio-${{ needs.build.outputs.version }}.vsix
+          benvdbergh-cai-${{ needs.build.outputs.version }}.tgz
+          --repo "$GITHUB_REPOSITORY"
           --title "$GITHUB_REF_NAME" --generate-notes
