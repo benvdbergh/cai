@@ -795,13 +795,19 @@ export interface CaidOperations {
         confidence: number | null;
         flagged: boolean;
         status: string | null;
+        /** Vault paths or source locators that support the edge. */
+        evidence: string[];
+        /** When the edge started to hold, or null when unknown. */
+        valid_from: string | null;
         node: {
           id: string;
           kind: "entity" | "note" | "source";
           layer: "core" | "working";
           type: string;
+          type_label: string | null;
           title: string;
           domain: string | null;
+          state: "baseline" | "target" | null;
         };
       }[];
     };

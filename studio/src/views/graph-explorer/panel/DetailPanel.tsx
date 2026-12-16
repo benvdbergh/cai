@@ -1,68 +1,55 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactElement } from "react";
-import { openVaultNote } from "../../../caid/browser.ts";
-import { Id } from "../../../ui/kit/index.tsx";
-import type { ExplorerNode } from "../graph.ts";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import type { CaidCall } from "../../../caid/browser.ts";
+import { DetailPanel as SharedPanel, loadNodeDetail, type DetailEdge, type NodeDetail } from "../../../graph/index.ts";
 import type { HighlightState } from "../highlight/state.ts";
 import type { ExplorerSlotProps } from "../slots.ts";
-import { directionLabel, formatConfidence, nodeDetails, type EdgeGroup, type EdgeRow } from "./details.ts";
-import { CHART_COLOR_VARS, domainColor } from "../canvas/appearance.ts";
+import { nodeDetails, withNodeRead } from "./details.ts";
 import { PANEL_ENTRIES, type PanelEntry } from "./entries.ts";
 import { previousNode } from "./state.ts";
-import "./panel.css";
 
-export const PANEL_LABEL = "Node details";
-export const CLOSE_LABEL = "Close details";
-export const BACK_LABEL = "Back";
-export const OPEN_NOTE_LABEL = "Open note";
-export const COPY_ID_LABEL = "Copy ID";
-export const NO_NOTE = "No note linked to this node.";
-export const NO_SOURCE = "No source linked to this node.";
+export {
+  BACK_LABEL,
+  CLOSE_LABEL,
+  copiedReport,
+  copyFailedReport,
+  COPY_ID_LABEL,
+  NO_NOTE,
+  NO_SOURCE,
+  NOTE_ONLY_IN_VS_CODE,
+  OPEN_NOTE_LABEL,
+  PANEL_LABEL,
+} from "../../../graph/index.ts";
+
 export const NO_EDGES = "No edges match these filters. This node is an orphan in this view.";
 export const HIDDEN_NODE = "The filters hide this node, so its edges do not show.";
-export const NOTE_ONLY_IN_VS_CODE = "The note opens only in VS Code.";
 /** The highlight kind the panel sets while an edge is hovered or focused. */
 export const EDGE_HIGHLIGHT = "edge";
-
-const DOT_PALETTE = CHART_COLOR_VARS.map(([name, fallback]) => `var(${name}, ${fallback})`);
-
-function dotStyle(index: number): { background: string } {
-  return { background: index < 0 ? "var(--vscode-descriptionForeground)" : domainColor(index, DOT_PALETTE) };
-}
-
-export function copiedReport(id: string): string {
-  return `Copied ${id}.`;
-}
-
-export function copyFailedReport(id: string): string {
-  return `The clipboard is not available here. The ID is ${id}.`;
-}
 
 export interface DetailPanelProps extends ExplorerSlotProps {
   /** Entry points from other features. Defaults to the registered ones. */
   entries?: readonly PanelEntry[];
+  /** caid, on live data: the panel also reads the node's summary and edge evidence from `GET /node/{id}` (FEAT-063). */
+  read?: CaidCall;
 }
 
 /**
- * Right side panel slot (FEAT-053): what the selected node is, what it connects to and where its
- * detail lives. It is also the keyboard and screen reader path through the graph: every edge is a
- * button that moves the selection, and Back returns.
+ * Right side panel slot: the explorer hosts the shared detail panel (FEAT-063). It reads the
+ * explorer's graph, so the edges follow the filters; it keeps Back in the explorer state, makes the
+ * linked node of a hovered edge stand out in the graph (AC-053.3), and offers the explorer's own
+ * entries (Local view, Path, Impact) instead of Open in Graph explorer (AC-063.8).
  */
 export function DetailPanel(props: DetailPanelProps): ReactElement | null {
-  const { graph, visible, state, dispatch } = props;
+  const { graph, visible, state, dispatch, read } = props;
   const entries = props.entries ?? PANEL_ENTRIES;
   const selectedId = state.selection.selectedId;
-  const details = useMemo(
-    () => (selectedId ? nodeDetails(graph, visible, selectedId) : null),
-    [graph, visible, selectedId],
-  );
+  const base = useMemo(() => (selectedId ? nodeDetails(graph, visible, selectedId) : null), [graph, visible, selectedId]);
   const shown = useMemo(() => new Set(visible.nodes.map((node) => node.id)), [visible]);
+  const [live, setLive] = useState<NodeDetail | null>(null);
 
-  const heading = useRef<HTMLHeadingElement>(null);
   const lastSelected = useRef(selectedId);
   const goingBack = useRef(false);
-  const focusAfterMove = useRef(false);
   // The highlight to put back when the pointer or focus leaves an edge; undefined when no edge holds it.
-  const saved = useRef<HighlightState | undefined>(undefined);
+  const saved = useRef<HighlightState | null | undefined>(undefined);
 
   // Every move away from a node, from the panel, the canvas or search, can be undone with Back (AC-053.4).
   useEffect(() => {
@@ -73,14 +60,27 @@ export function DetailPanel(props: DetailPanelProps): ReactElement | null {
     } else if (from && selectedId && from !== selectedId) {
       dispatch({ type: "panel/visit", from });
     }
-    if (focusAfterMove.current) {
-      focusAfterMove.current = false;
-      heading.current?.focus();
-    }
   }, [selectedId, dispatch]);
 
-  if (!details) return null;
-  const { node } = details;
+  // On live data, the node read adds the summary and the edge evidence. A failed read leaves the graph's view.
+  useEffect(() => {
+    setLive(null);
+    if (!read || !selectedId) return undefined;
+    let cancelled = false;
+    loadNodeDetail(read, selectedId, { include_working: true, include_target: true }).then(
+      (answer) => {
+        if (!cancelled && answer.found) setLive(answer.detail);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [read, selectedId]);
+
+  if (!base) return null;
+  const detail = withNodeRead(base, live);
+  const node = graph.nodes.find((item) => item.id === detail.node.id)!;
   const back = previousNode(state.panel);
 
   function restoreHighlight(): void {
@@ -90,244 +90,49 @@ export function DetailPanel(props: DetailPanelProps): ReactElement | null {
     dispatch(before ? { type: "highlight/set", highlight: before } : { type: "highlight/clear" });
   }
 
-  function showEdge(row: EdgeRow): void {
+  function showEdge(edge: DetailEdge | null): void {
+    if (!edge) {
+      restoreHighlight();
+      return;
+    }
     if (saved.current === undefined) {
       saved.current = state.highlight?.kind === EDGE_HIGHLIGHT ? null : state.highlight;
     }
     dispatch({
       type: "highlight/set",
-      highlight: {
-        kind: EDGE_HIGHLIGHT,
-        label: `${row.edge.relation} · ${row.other.title}`,
-        nodes: [node.id, row.other.id],
-        edges: [row.edge.id],
-      },
+      highlight: { kind: EDGE_HIGHLIGHT, label: `${edge.relation} · ${edge.other.title}`, nodes: [detail.node.id, edge.other.id], edges: [edge.id] },
     });
-  }
-
-  function follow(row: EdgeRow): void {
-    restoreHighlight();
-    focusAfterMove.current = true;
-    dispatch({ type: "selection/select", id: row.other.id });
   }
 
   function goBack(): void {
     if (!back) return;
     restoreHighlight();
     dispatch({ type: "panel/back" });
-    if (back === node.id) return;
+    if (back === detail.node.id) return;
     goingBack.current = true;
-    focusAfterMove.current = true;
     dispatch({ type: "selection/select", id: back });
   }
 
-  function close(): void {
-    restoreHighlight();
-    dispatch({ type: "selection/clear" });
-  }
-
-  async function copyId(id: string): Promise<void> {
-    let copied = false;
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(id);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    dispatch({ type: "panel/report", text: copied ? copiedReport(id) : copyFailedReport(id) });
-  }
-
-  function openNote(note: ExplorerNode): void {
-    if (!note.path || !openVaultNote(note.path)) dispatch({ type: "panel/report", text: NOTE_ONLY_IN_VS_CODE });
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLElement>): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    } else if (event.key === "ArrowLeft" && event.altKey && back) {
-      event.preventDefault();
-      goBack();
-    }
-  }
-
-  const firstNote = details.notes[0];
-  const domainIndex = graph.domains.findIndex((domain) => domain.id === node.domain);
-  const shownEntries = entries.filter((entry) => entry.available?.(props, node) ?? true);
-
   return (
-    <aside className="graph-panel" aria-label={PANEL_LABEL} onKeyDown={onKeyDown}>
-      <div className="graph-panel-head">
-        <div className="graph-panel-title">
-          <Id>{node.id}</Id>
-          <h2 ref={heading} tabIndex={-1}>
-            {node.title}
-          </h2>
-          <span className="graph-panel-meta">
-            <span className="graph-panel-dot" style={dotStyle(domainIndex)} aria-hidden="true" />
-            {node.type} · {details.properties[1]?.value}
-          </span>
-        </div>
-        <button type="button" className="graph-panel-close" aria-label={CLOSE_LABEL} title={CLOSE_LABEL} onClick={close}>
-          <span aria-hidden="true">✕</span>
-        </button>
-      </div>
-
-      <div className="graph-panel-actions" role="toolbar" aria-label="Node actions">
-        {back ? (
-          <button type="button" className="cai-button" onClick={goBack} title="Back to the previous node (Alt+Left)">
-            {BACK_LABEL}
-          </button>
-        ) : null}
-        {shownEntries.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className="cai-button"
-            aria-pressed={entry.pressed ? entry.pressed(props, node) : undefined}
-            onClick={() => entry.run(props, node)}
-          >
-            {entry.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="cai-button"
-          disabled={!firstNote}
-          title={firstNote ? firstNote.path : NO_NOTE}
-          onClick={() => firstNote && openNote(firstNote)}
-        >
-          {OPEN_NOTE_LABEL}
-        </button>
-        <button type="button" className="cai-button" onClick={() => void copyId(node.id)}>
-          {COPY_ID_LABEL}
-        </button>
-      </div>
-
-      <p className="graph-panel-report" aria-live="polite" data-testid="panel-report">
-        {state.panel.report ?? ""}
-      </p>
-
-      <dl className="graph-panel-props">
-        {details.properties.map((property) => (
-          <div key={property.label}>
-            <dt>{property.label}</dt>
-            <dd>{property.value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <section aria-labelledby="graph-panel-edges">
-        <h3 id="graph-panel-edges">Edges and linked nodes · {details.edgeCount}</h3>
-        {!shown.has(node.id) ? (
-          <p className="graph-panel-empty">{HIDDEN_NODE}</p>
-        ) : details.edgeCount === 0 ? (
-          <p className="graph-panel-empty">{NO_EDGES}</p>
-        ) : (
-          details.groups.map((group) => (
-            <EdgeGroupList
-              key={`${group.direction} ${group.relation}`}
-              group={group}
-              domainOf={(other) => graph.domains.findIndex((domain) => domain.id === other.domain)}
-              onFollow={follow}
-              onShow={showEdge}
-              onHide={restoreHighlight}
-            />
-          ))
-        )}
-      </section>
-
-      <section aria-labelledby="graph-panel-notes">
-        <h3 id="graph-panel-notes">Notes</h3>
-        {details.notes.length === 0 ? (
-          <p className="graph-panel-empty">{NO_NOTE}</p>
-        ) : (
-          <ul className="graph-panel-files">
-            {details.notes.map((note) => (
-              <li key={note.id}>
-                <span className="graph-panel-path">{note.path ?? note.title}</span>
-                <button
-                  type="button"
-                  className="graph-panel-link"
-                  aria-label={`Open ${note.path ?? note.title}`}
-                  onClick={() => openNote(note)}
-                >
-                  Open
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="graph-panel-sources">
-        <h3 id="graph-panel-sources">Sources</h3>
-        {details.sources.length === 0 ? (
-          <p className="graph-panel-empty">{NO_SOURCE}</p>
-        ) : (
-          <ul className="graph-panel-files">
-            {details.sources.map((source) => (
-              <li key={source.id}>
-                <span className="graph-panel-path">{source.path ?? source.title}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </aside>
-  );
-}
-
-function edgeBadge(row: EdgeRow): string {
-  const { edge } = row;
-  if (edge.layer === "working") return "working";
-  const parts = [edge.state === "target" ? "target" : null, edge.status === "proposed" ? "proposed" : null];
-  return [...parts.filter(Boolean), formatConfidence(edge.confidence)].join(" ");
-}
-
-function EdgeGroupList(props: {
-  group: EdgeGroup;
-  domainOf: (node: ExplorerNode) => number;
-  onFollow: (row: EdgeRow) => void;
-  onShow: (row: EdgeRow) => void;
-  onHide: () => void;
-}): ReactElement {
-  const { group } = props;
-  const label = `${directionLabel(group.direction)} · ${group.relation}`;
-  const toward = group.direction === "out" ? "to" : "from";
-  return (
-    <div className="graph-panel-group">
-      <h4>{label}</h4>
-      <ul>
-        {group.rows.map((row) => (
-          <li key={row.edge.id}>
-            <button
-              type="button"
-              className="graph-panel-edge"
-              data-edge={row.edge.id}
-              aria-label={`${group.relation} ${toward} ${row.other.title}, ${row.other.id}, ${row.other.type}, confidence ${formatConfidence(row.edge.confidence)}`}
-              onClick={() => props.onFollow(row)}
-              onMouseEnter={() => props.onShow(row)}
-              onMouseLeave={props.onHide}
-              onFocus={() => props.onShow(row)}
-              onBlur={props.onHide}
-            >
-              <span className="graph-panel-dot" style={dotStyle(props.domainOf(row.other))} aria-hidden="true" />
-              <span className="graph-panel-edge-text">
-                <span className="graph-panel-edge-title">{row.other.title}</span>
-                <span className="graph-panel-edge-sub">
-                  {row.other.id} · {row.other.type}
-                </span>
-              </span>
-              <span className={`graph-panel-badge${row.edge.confidence < 0.7 ? " graph-panel-badge-low" : ""}`}>
-                {edgeBadge(row)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <SharedPanel
+      state={{ status: "ready", detail }}
+      actions={entries
+        .filter((entry) => entry.available?.(props, node) ?? true)
+        .map((entry) => ({ id: entry.id, label: entry.label, pressed: entry.pressed?.(props, node), run: () => entry.run(props, node) }))}
+      onFollow={(id) => {
+        restoreHighlight();
+        dispatch({ type: "selection/select", id });
+      }}
+      onBack={back ? goBack : undefined}
+      onClose={() => {
+        restoreHighlight();
+        dispatch({ type: "selection/clear" });
+      }}
+      report={state.panel.report}
+      onReport={(text) => dispatch({ type: "panel/report", text })}
+      onEdgeHover={showEdge}
+      edgesNote={shown.has(detail.node.id) ? null : HIDDEN_NODE}
+      noEdgesText={NO_EDGES}
+    />
   );
 }

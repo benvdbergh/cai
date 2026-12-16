@@ -56,6 +56,8 @@ The user sees met expectations, failing nodes, and the baseline gap.
 - AC-044.16: Given Completeness, when the user chooses Open expectations.yaml, then the jump target is model/expectations.yaml.
 - AC-044.17: Given the Gap lens, when the user chooses Propose realization candidates, then the view notes the candidates for review.
 
+> **Changed by FEAT-063.** A failing node opens in the shared detail panel first, and the panel offers Open in Graph explorer. AC-044.7 still holds.
+
 ## Open questions
 
 1. When will caid serve completeness, so this view can leave the fixture?

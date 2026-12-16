@@ -1,5 +1,6 @@
-import { useCallback, useState, type ReactElement } from "react";
-import { openNodeNote, openVaultNote, type CaidCall } from "../../caid/browser.ts";
+import { createContext, useCallback, useContext, useState, type ReactElement } from "react";
+import { openStudioView, openVaultNote, type CaidCall } from "../../caid/browser.ts";
+import { NodeDetailPanel } from "../../graph/index.ts";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { Card, DiffBlock, Notice, Page, SampleNotice, Segmented, Toolbar } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
@@ -79,26 +80,37 @@ function domainMap(domains: readonly DomainRow[]): Map<string, DomainRow> {
   return new Map(domains.map((domain) => [domain.id, domain]));
 }
 
+/** Opens a failing node in the shared detail panel before any jump to the explorer (FEAT-063). */
+const OpenNode = createContext<((id: string) => void) | null>(null);
+
 function JumpLink(props: {
   text: string;
   label: string;
   href: string;
   target: JumpTarget;
   onJump?: (target: JumpTarget) => void;
+  /** Jump straight away, as Open in Graph explorer does, instead of opening the node's details. */
+  direct?: boolean;
 }): ReactElement {
+  const openNode = useContext(OpenNode);
   return (
     <a
       className="cai-button"
       href={props.href}
       aria-label={props.label}
       onClick={(event) => {
+        if (openNode && props.target.kind === "node" && !props.direct) {
+          event.preventDefault();
+          openNode(props.target.id);
+          return;
+        }
         if (props.onJump) {
           event.preventDefault();
           props.onJump(props.target);
           return;
         }
         // The preview follows the href. In VS Code the host opens the target instead.
-        const sent = props.target.kind === "file" ? openVaultNote(props.target.id) : openNodeNote(props.target.id);
+        const sent = props.target.kind === "file" ? openVaultNote(props.target.id) : openStudioView("graph-explorer", props.target.id);
         if (sent) event.preventDefault();
       }}
     >
@@ -208,9 +220,16 @@ function Screen(props: {
   const [stubbed, setStubbed] = useState<string[]>([]);
   const [queued, setQueued] = useState<string[]>([]);
   const [proposed, setProposed] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const selected = pickExpectation(report, expectationId);
 
+  function openInExplorer(id: string): void {
+    if (onJump) onJump({ kind: "node", id, label: id });
+    else if (!openStudioView("graph-explorer", id)) window.location.assign(nodeHref(id));
+  }
+
   return (
+    <OpenNode.Provider value={setDetailId}>
     <section className="completeness cai-shell" aria-label="Completeness">
       <Page
         title="Completeness"
@@ -318,7 +337,13 @@ function Screen(props: {
         <LiveGapLens report={report} call={props.call} connection={props.connection} proposed={proposed} onPropose={() => setProposed(true)} />
       ) : null}
       </Page>
+      {detailId ? (
+        <div className="completeness-panel">
+          <NodeDetailPanel nodeId={detailId} call={props.call} onClose={() => setDetailId(null)} onOpenInExplorer={openInExplorer} />
+        </div>
+      ) : null}
     </section>
+    </OpenNode.Provider>
   );
 }
 
@@ -530,6 +555,7 @@ function ExpectationDetail(props: {
             href={nodeHref(first.id)}
             target={{ kind: "node", id: first.id, label: first.title }}
             onJump={props.onJump}
+            direct
           />
         ) : null}
         <YamlLink file={props.file} onJump={props.onJump} />
@@ -783,6 +809,7 @@ function MatrixDetail(props: {
             href={nodeHref(first.id)}
             target={{ kind: "node", id: first.id, label: first.title }}
             onJump={props.onJump}
+            direct
           />
         ) : null}
         <YamlLink file={props.file} onJump={props.onJump} />

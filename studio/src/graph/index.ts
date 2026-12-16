@@ -1,6 +1,6 @@
-// The shared graph module (FEAT-062, D55): one visual vocabulary for every drawing and
-// list, the 2D canvas and the layout service. Views import from here only; this module never
-// imports from a view.
+// The shared graph module (FEAT-062, FEAT-063, D55): one visual vocabulary for every drawing and
+// list, the 2D canvas, the layout service and the detail panel. Views import from here only; this
+// module never imports from a view.
 export {
   domainTitle,
   EMPTY_LABELS,
@@ -38,6 +38,50 @@ export { CARD_SIZE, ChangeBadge, NodeCard, type CardSize, type NodeCardProps } f
 export { EdgeCard, edgeAccessibleName, formatConfidence, type EdgeCardProps } from "./EdgeCard.tsx";
 export { Legend, type LegendProps } from "./Legend.tsx";
 export { edgeLabel, GraphCanvas, LAYING_OUT, LAYOUT_FAILED, lineText, parentsFirst, type GraphCanvasProps } from "./flow/GraphCanvas.tsx";
+export {
+  directionLabel,
+  fromNodeRead,
+  groupEdges,
+  loadNodeDetail,
+  nodeReadPath,
+  noteToOpen,
+  type DetailEdge,
+  type DetailNote,
+  type DetailSource,
+  type Direction,
+  type EdgeGroup,
+  type NodeDetail,
+  type NodeDetailLoad,
+} from "./detail/data.ts";
+export {
+  BACK_LABEL,
+  CLOSE_LABEL,
+  copiedReport,
+  copyFailedReport,
+  COPY_ID_LABEL,
+  DetailPanel,
+  EDGE_PANEL_LABEL,
+  edgeReading,
+  ENGINE_RELATION,
+  EVIDENCE_NOT_AVAILABLE,
+  LOAD_FAILED,
+  LOADING_LABEL,
+  NO_EDGES,
+  NO_EVIDENCE,
+  NO_NOTE,
+  NO_SOURCE,
+  NOT_IN_GRAPH,
+  NOTE_ONLY_IN_VS_CODE,
+  OPEN_IN_EXPLORER_LABEL,
+  OPEN_NOTE_LABEL,
+  PANEL_LABEL,
+  PICK_NOTE,
+  UNMAPPED,
+  type DetailAction,
+  type DetailPanelProps,
+  type DetailState,
+} from "./detail/DetailPanel.tsx";
+export { EXPLORER_ONLY_IN_VS_CODE, NodeDetailPanel, type NodeDetailPanelProps } from "./detail/NodeDetailPanel.tsx";
 export type { FlatEdge, FlatNode, PlacedNode } from "./layout/elk-layout.ts";
 export { fixedLayout, type FixedLayoutKind } from "./layout/fixed.ts";
 export {

@@ -1,9 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { AGNOSTIC_REPORT, EMPTY_REPORT, FIXTURE } from "./fixture.ts";
 import { headlines } from "./types.ts";
 import { View } from "./View.tsx";
+
+/** caid's answers for the detail panel: the model and one node read. */
+const nodeCall = vi.fn(async (_method: string, path: string): Promise<unknown> => {
+  if (path === "/model") return { domains: [{ id: "systems", title: "Systems and applications" }], types: [{ name: "App", label: "Application" }], relations: [], vocabulary: [] };
+  return {
+    node: { id: "APP-00000060-e5f6", kind: "entity", layer: "core", type: "App", type_label: null, domain: "systems", state: "baseline", title: "Clearing gateway", summary: null, evidence: [] },
+    notes: [],
+    sources: [],
+    edges: [],
+  };
+});
 
 function strongText(label: string): string {
   const group = screen.getByRole("group", { name: label });
@@ -84,19 +95,21 @@ describe("Completeness view", () => {
     expect(cell.classList.contains("cai-band-fail")).toBe(true);
   });
 
-  it("names a failing node on the jump link", () => {
+  it("names a failing node on the jump link", async () => {
     // covers: AC-044.7
     const onJump = vi.fn();
-    render(<View onJump={onJump} />);
+    render(<View onJump={onJump} call={nodeCall} />);
     const byType = screen.getByRole("link", {
       name: "Open failing nodes APP-00000060-e5f6, Has a source link",
     });
     expect(byType.getAttribute("href")).toContain("view=graph-explorer");
     expect(byType.getAttribute("href")).toContain("APP-00000060-e5f6");
     fireEvent.click(byType);
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Graph explorer" }));
     expect(onJump).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "node", id: "APP-00000060-e5f6" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     fireEvent.click(screen.getByRole("button", { name: "Matrix" }));
     const matrix = screen.getByRole("link", {
       name: "Open failing nodes SEG-00000002-e5f6, Customers and markets to Systems and applications",
@@ -185,17 +198,40 @@ describe("Completeness view", () => {
     });
   });
 
-  it("asks the host to open a jump target and keeps the webview in place", () => {
+  it("asks the host to open a jump target and keeps the webview in place", async () => {
     const postMessage = vi.fn();
     installCaidBridge({ postMessage });
-    render(<View />);
+    render(<View call={nodeCall} />);
     const node = screen.getByRole("link", { name: "Open failing nodes APP-00000060-e5f6, Has a source link" });
     expect(fireEvent.click(node)).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Open in Graph explorer" }));
     expect(fireEvent.click(screen.getAllByRole("link", { name: "Open expectations.yaml" })[0]!)).toBe(false);
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
-      { type: "cai-open-note", node: "APP-00000060-e5f6" },
+      { type: "cai-open-view", view: "graph-explorer", filter: "APP-00000060-e5f6" },
       { type: "cai-open-note", path: "model/expectations.yaml" },
     ]);
+  });
+
+  it("opens the Graph explorer, not the note, from the first failing node's Open in Graph explorer in VS Code", () => {
+    const postMessage = vi.fn();
+    installCaidBridge({ postMessage });
+    render(<View call={nodeCall} />);
+    const link = screen.getAllByRole("link", { name: /^Open in Graph explorer / })[0]!;
+    const id = link.getAttribute("aria-label")!.replace("Open in Graph explorer ", "");
+    expect(fireEvent.click(link)).toBe(false);
+    expect(postMessage).toHaveBeenCalledWith({ type: "cai-open-view", view: "graph-explorer", filter: id });
+    expect(screen.queryByRole("complementary", { name: "Node details" })).toBeNull();
+  });
+
+  // covers: AC-063.18
+  it("AC-063.18 opens a failing node in the shared detail panel, which offers Open in Graph explorer", async () => {
+    render(<View call={nodeCall} />);
+    fireEvent.click(screen.getByRole("link", { name: "Open failing nodes APP-00000060-e5f6, Has a source link" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Clearing gateway" })).toBeTruthy();
+    const panel = screen.getByRole("complementary", { name: "Node details" });
+    expect(within(panel).getByText("Application · Systems and applications")).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Open in Graph explorer" })).toBeTruthy();
+    expect(nodeCall.mock.calls.map(([method, path]) => `${method} ${path}`)).toContain("GET /node/APP-00000060-e5f6");
   });
 
   it("starts on the domain another view asks for", () => {

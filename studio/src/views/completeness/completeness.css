@@ -303,3 +303,14 @@
   border-top: 1px solid var(--vscode-panel-border, transparent);
   text-align: left;
 }
+
+/* The shared detail panel (FEAT-063) opens over the right edge of the view. */
+.completeness-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  max-width: 100%;
+}
