@@ -1,13 +1,13 @@
 # Release (D52, D61): a tag `v<version>` publishes every component at that one version.
 # - npm: `@benvdbergh/cai` (caid, `cai`, `cai-mcp`), bundled by tools/package/build.ts
-# - Open VSX: the CAI Studio extension (`benvdbergh.cai-studio`)
-# - GitHub release: the .vsix (for VS Code, which does not read Open VSX) and the npm tarball
+# - GitHub release: the Studio .vsix (`benvdbergh.cai-studio`) and the npm tarball
+# - Open VSX: the same .vsix, only when the OVSX_PAT secret is set (optional)
 # The repository keeps version 0.0.0; the version comes from the tag only.
 # Versions are plain major.minor.patch (VS Code extensions allow no pre-release suffix), and there
 # are no release channels: every release is `latest`. CI must already be green on the tagged commit.
 #
 # Secrets: NPM_TOKEN (an npm automation token; not needed once npm trusted publishing is set up
-# for this workflow) and OVSX_PAT (an Open VSX access token for the `benvdbergh` namespace).
+# for this workflow) and, optionally, OVSX_PAT (an Open VSX access token for the `benvdbergh` namespace).
 name: Release
 
 on:
@@ -97,28 +97,38 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish ./benvdbergh-cai-${{ needs.build.outputs.version }}.tgz --access public --provenance
 
-  # Holds only OVSX_PAT. ovsx comes pinned from studio/package-lock.json, never fetched by npx.
+  # Optional. Holds only OVSX_PAT. ovsx comes pinned from studio/package-lock.json, never fetched by npx.
   openvsx:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      HAS_OVSX: ${{ secrets.OVSX_PAT != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Skip without an Open VSX token
+        if: env.HAS_OVSX != 'true'
+        run: echo "OVSX_PAT is not set; the Studio ships on the GitHub release only."
+      - if: env.HAS_OVSX == 'true'
+        uses: actions/checkout@v7
+      - if: env.HAS_OVSX == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: studio/package-lock.json
-      - run: npm ci --prefix studio --ignore-scripts
-      - uses: actions/download-artifact@v8
+      - if: env.HAS_OVSX == 'true'
+        run: npm ci --prefix studio --ignore-scripts
+      - if: env.HAS_OVSX == 'true'
+        uses: actions/download-artifact@v8
         with:
           name: release-files
       - name: Publish to Open VSX
+        if: env.HAS_OVSX == 'true'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: studio/node_modules/.bin/ovsx publish cai-studio-${{ needs.build.outputs.version }}.vsix
 
   github-release:
-    needs: [build, npm, openvsx]
+    needs: [build, npm]
     runs-on: ubuntu-latest
     permissions:
       contents: write
