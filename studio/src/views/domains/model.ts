@@ -1,8 +1,15 @@
-/** Domain dashboard model. Organization is the org chart. Strategy is the wiki. */
+/**
+ * Domain dashboard model. The model chooses the view kind (D56): a domain whose hierarchy relation
+ * has the term composition or aggregation gets the hierarchy view. A domain ID never decides it.
+ */
+import type { ModelLabels } from "../../graph/index.ts";
 
 export const CORE_ID = /^[A-Za-z][A-Za-z0-9]*-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}$/;
 
-export type DashboardKind = "org-chart" | "wiki" | "generic";
+export type DashboardKind = "hierarchy" | "generic";
+
+export const HIERARCHY_TERMS: ReadonlySet<string> = new Set(["composition", "aggregation"]);
+export const ASSIGNMENT_TERM = "assignment";
 
 export type NodeState = "baseline" | "target";
 
@@ -38,6 +45,8 @@ export interface EntityNode {
   type: string;
   label: string;
   parentId: string;
+  /** More parents over the hierarchy relation: hierarchies need not be clean trees (03). */
+  otherParents?: string[];
   state: NodeState;
   folder: string;
   expectedFolder: string;
@@ -76,17 +85,17 @@ export interface LinkGroup {
   links: DomainLink[];
 }
 
-export function dashboardKind(domainId: string): DashboardKind {
-  const id = domainId.trim().toLowerCase();
-  if (id === "organization") return "org-chart";
-  if (id === "strategy") return "wiki";
-  return "generic";
+export interface DashboardChoice {
+  kind: DashboardKind;
+  /** The domain names a hierarchy relation that the relation catalog does not have. */
+  missingRelation: boolean;
 }
 
-export function kindLabel(kind: DashboardKind): string {
-  if (kind === "org-chart") return "Org chart";
-  if (kind === "wiki") return "Strategy pages";
-  return "Domain dashboard";
+export function dashboardKind(domain: DomainInfo, relations: readonly RelationInfo[]): DashboardChoice {
+  if (domain.hierarchy === "") return { kind: "generic", missingRelation: false };
+  const relation = relations.find((item) => item.type === domain.hierarchy);
+  if (!relation) return { kind: "generic", missingRelation: true };
+  return { kind: HIERARCHY_TERMS.has(relation.term) ? "hierarchy" : "generic", missingRelation: false };
 }
 
 export function hasDrift(node: EntityNode): boolean {
@@ -154,9 +163,55 @@ export function nextCoreId(prefix: string, used: ReadonlySet<string>): string {
 
 export function pickDomain(domains: readonly DomainInfo[], requested?: string): string {
   if (requested && domains.some((domain) => domain.id === requested)) return requested;
-  const organization = domains.find((domain) => domain.id === "organization");
-  if (organization) return organization.id;
   return domains[0]?.id ?? "";
+}
+
+/** Each hierarchy edge as parent and child, for parents that are in `nodes`. */
+export function hierarchyEdges(nodes: readonly EntityNode[]): { parent: string; child: string }[] {
+  const ids = new Set(nodes.map((node) => node.id));
+  return nodes.flatMap((node) =>
+    [node.parentId, ...(node.otherParents ?? [])]
+      .filter((parent) => parent !== "" && parent !== node.id && ids.has(parent))
+      .map((parent) => ({ parent, child: node.id })),
+  );
+}
+
+/** The nodes a reader reaches from the top through branches that are not collapsed. */
+export function visibleNodes(nodes: readonly EntityNode[], folded: ReadonlySet<string>): EntityNode[] {
+  const edges = hierarchyEdges(nodes);
+  const below = (id: string) => edges.filter((edge) => edge.parent === id).map((edge) => edge.child);
+  const reach = (start: readonly string[], into: Set<string>, stopAt: ReadonlySet<string>) => {
+    const queue = [...start];
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (into.has(id)) continue;
+      into.add(id);
+      if (!stopAt.has(id)) queue.push(...below(id));
+    }
+  };
+  const hasParent = new Set(edges.map((edge) => edge.child));
+  const shown = new Set<string>();
+  reach(nodes.filter((node) => !hasParent.has(node.id)).map((node) => node.id), shown, folded);
+  // A cycle has no top: start it at a node that no collapsed branch hides.
+  const hidden = new Set<string>();
+  for (const id of folded) {
+    const under = new Set<string>();
+    reach(below(id), under, new Set());
+    under.delete(id);
+    for (const item of under) hidden.add(item);
+  }
+  for (const node of nodes) if (!shown.has(node.id) && !hidden.has(node.id)) reach([node.id], shown, folded);
+  return nodes.filter((node) => shown.has(node.id));
+}
+
+/** Labels for the shared graph module, from the parsed model. */
+export function modelLabels(bundle: Pick<DomainBundle, "domains" | "types" | "relations">): ModelLabels {
+  return {
+    typeLabels: new Map(bundle.types.map((type) => [type.name, type.label])),
+    domainTitles: domainTitles(bundle.domains),
+    terms: new Map(bundle.relations.map((relation) => [relation.type, relation.term || null])),
+    readings: new Map(),
+  };
 }
 
 export function nodesIn(bundle: DomainBundle, domainId: string): EntityNode[] {
@@ -236,13 +291,28 @@ export function linkGroups(
   return { outgoing, incoming };
 }
 
-export function assignments(links: readonly DomainLink[], nodeId: string, domainId: string): DomainLink[] {
-  return links.filter(
-    (link) =>
-      link.toId === nodeId &&
-      link.fromDomain !== domainId &&
-      (link.term === "assignment" || link.relation === "OWNED_BY"),
-  );
+export interface AssignedItem {
+  id: string;
+  title: string;
+  domain: string;
+  relation: string;
+}
+
+/** Items in other domains whose relation to the node has the term assignment. A relation's name never counts. */
+export function assignments(links: readonly DomainLink[], nodeId: string, domainId: string): AssignedItem[] {
+  const items: AssignedItem[] = [];
+  for (const stored of links) {
+    if (stored.term !== ASSIGNMENT_TERM) continue;
+    const link = readLink(stored);
+    const outbound = link.fromId === nodeId;
+    if (!outbound && link.toId !== nodeId) continue;
+    const item = outbound
+      ? { id: link.toId, title: link.toTitle, domain: link.toDomain, relation: link.relation }
+      : { id: link.fromId, title: link.fromTitle, domain: link.fromDomain, relation: link.relation };
+    if (item.domain === domainId || items.some((known) => known.id === item.id)) continue;
+    items.push(item);
+  }
+  return items;
 }
 
 export function nodeLinks(links: readonly DomainLink[], nodeId: string, domainId: string): DomainLink[] {
@@ -346,29 +416,37 @@ export function nodesFromTree(domainId: string, rows: unknown, types: readonly T
   if (!Array.isArray(rows)) return [];
   const labelOf = new Map(types.map((type) => [type.name, type.label]));
   const nodes: EntityNode[] = [];
-  const seen = new Set<string>();
+  const byId = new Map<string, EntityNode>();
   for (const raw of rows) {
     const row = asRecord(raw);
     const id = text(row?.id);
-    // An id with two parents comes as two rows. The first row keeps its parent.
-    if (id === "" || seen.has(id)) continue;
-    seen.add(id);
+    if (id === "") continue;
     const type = text(row?.type);
-    const parent = row?.parent_id;
-    nodes.push({
+    const parent = text(row?.parent_id);
+    // An id with two parents comes as two rows: one node, the first row's parent first.
+    const known = byId.get(id);
+    if (known) {
+      if (parent !== "" && parent !== known.parentId && !known.otherParents?.includes(parent)) {
+        known.otherParents = [...(known.otherParents ?? []), parent];
+      }
+      continue;
+    }
+    const node: EntityNode = {
       id,
       domain: domainId,
       title: text(row?.title) || id,
       type,
       label: labelOf.get(type) ?? (type || "Entity"),
-      parentId: typeof parent === "string" ? parent : "",
-      state: "baseline",
+      parentId: parent,
+      state: row?.state === "target" ? "target" : "baseline",
       folder: "",
       expectedFolder: "",
       body: [],
       retired: false,
       status: text(row?.status),
-    });
+    };
+    byId.set(id, node);
+    nodes.push(node);
   }
   return nodes;
 }

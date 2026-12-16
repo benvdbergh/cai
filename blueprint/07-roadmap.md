@@ -32,7 +32,7 @@ Each default applies until the product owner decides.
 | Q9 | Can any past ingest batch be reverted, or only the latest? | Any, unless later changes conflict | Phase 2 |
 | Q11 | Which connectors come after v1, and when does Confluence sync start? | None until Phase 5 | After Phase 5 |
 | Q12 | Should a diagram viewpoint export as an image? | Not in v1 | After v1 |
-| Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
+| Q13 | Which view kinds and default bindings does the Studio ship beyond the hierarchy chart and the generic dashboard? | The model chooses between those two (D56, FEAT-066); more view kinds wait for FEAT-068 | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
 ## Open gaps
 
@@ -97,7 +97,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 ### Phase 3 — Studio v1
 
-- [ ] Decide Q4 and Q13
+- [ ] Decide Q4 and Q13 (D56 narrows Q13)
 - [x] Shared UI kit and view routing
 - [x] Studio typecheck, tests and build in CI on Windows and Linux
 - [x] Studio build: no engine source rewriting, one React bundle, no sample data in the extension, typed caid client from the registry
@@ -134,6 +134,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Neighborhood snippet in detail panels and the Review item panel (FEAT-065, implemented)
     - [x] Snippet in the shared detail panel of every host view except the Graph explorer, with groups above five neighbors per relation and a fixed layout without ELK.js
     - [x] Snippet under the change graph in the Review item panel (AC-065.8), folded until opened, after FEAT-064 phase 1
+  - [x] Hierarchy view on the 2D canvas; the model chooses the dashboard view kind (FEAT-066, implemented); Pages is a tab on every domain, and `domain-tree` rows carry state and status
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
@@ -275,4 +276,5 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |
 | D54 | Each entity type may declare one element kind from a neutral, engine-owned vocabulary that follows ArchiMate practice but never names ArchiMate, like the relation vocabulary under D27, which stays unchanged. Type names stay in the company's words, domains stay business areas, and the element group derived from the element kind is only a filter and a grouping. A relation whose term the element kinds of its ends do not allow is a warning (product owner, Dec 15, 2026; input `architecture/analysis/archimate-vs-business-types.md`; resolves Q16) |
 | D55 | The Studio draws the graph with three libraries with separate roles. 3d-force-graph stays the Graph explorer, for looking around the whole graph (3D, domain layers, its own 2D mode, local view, path and impact). React Flow (`@xyflow/react`, MIT) draws every other graph: snippets, change graphs, the hierarchy chart, viewpoint layouts and the diagram editor. ELK.js (`elkjs`, EPL-2.0) is only the layout engine behind React Flow, loaded on demand in a web worker; small fixed shapes may use a fixed layout. The worker is bundled inline as a blob, and the webview policy adds only `worker-src blob:` (product owner, Dec 15, 2026). Both renderers share one visual vocabulary, a node card, an edge card, one detail panel and the same hover and selection rules. The elkjs license waits for legal confirmation (Q17, closed by D57) (product owner, Dec 15, 2026; input `architecture/analysis/configurable-views-and-dashboards.md`; resolves Q15; specs FEAT-062 to FEAT-067) |
+| D56 | The model chooses a domain dashboard's view kind, never the domain ID: a domain whose hierarchy relation is a composition or aggregation gets the hierarchy chart, every other domain the generic dashboard (product owner, Dec 15, 2026; fixes the drift against 00 principle 1 in the Domains view; FEAT-066; narrows Q13) |
 | D57 | The vsix bundles elkjs (EPL-2.0) unchanged, as its own module. CAI is for the product owner's personal local use only. Before a vsix is published, the product owner examines the elkjs license again. ELK.js runs only in the inline web worker, and the build has no main-thread ELK.js. When the worker cannot start, the view shows the nodes in a grid with a message (product owner, Dec 16, 2026; resolves Q17; FEAT-062) |

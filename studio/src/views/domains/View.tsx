@@ -1,8 +1,10 @@
-// Domain dashboards (FEAT-036). Layout comes from studio/src/ui/kit.
+// Domain dashboards (FEAT-036, FEAT-066). Layout comes from studio/src/ui/kit.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
 import { browserCall, errorText, openStudioView, openVaultNote, type CaidCall } from "./caid.ts";
 import { SAMPLES } from "../../samples.ts";
-import { fixtureBundle } from "./fixture.ts";
+import type { LayoutService } from "../../graph/index.ts";
+import { fixtureBundle, fixtureCall } from "./fixture.ts";
+import { HierarchyView } from "./HierarchyView.tsx";
 import {
   childrenOf,
   CORE_ID,
@@ -17,11 +19,13 @@ import {
   isRetiredStatus,
   linkGroups,
   mergeDetail,
+  modelLabels,
   nextCoreId,
   nodeLinks,
   nodesFromTree,
   nodesIn,
   parseBundle,
+  pickDomain,
   roots,
   rowsOf,
   targetDomainIds,
@@ -32,7 +36,6 @@ import {
   type EntityNode,
   type NodeState,
 } from "./model.ts";
-import { OrgChart } from "./OrgChart.tsx";
 import {
   Card,
   ChoiceChips,
@@ -44,6 +47,7 @@ import {
   OfflineFixtureNotice,
   Pill,
   SectionLabel,
+  Segmented,
   Split,
   Toolbar,
 } from "../../ui/kit/index.tsx";
@@ -60,14 +64,23 @@ export const EMPTY_DETAIL = "This workspace has no domain yet.";
 export const DOMAIN_EMPTY_TITLE = "This domain is empty";
 export const DOMAIN_EMPTY_DETAIL = "This domain has no entity yet.";
 export const NO_ROUTE = "The view did not call caid.";
+export const VIEW_SWITCH_LABEL = "Dashboard view";
+export const PAGES_LABEL = "Pages";
+
+export function missingRelationText(relation: string): string {
+  return `The hierarchy relation ${relation} is not in the relation catalog, so this domain shows the generic dashboard.`;
+}
 
 export interface ViewProps {
   call?: CaidCall;
   connection?: ConnectionMode;
   initialDomainId?: string;
+  /** The hierarchy view's layout service. Defaults to the shared one. */
+  layoutService?: LayoutService;
 }
 
 type Panel = "none" | "add" | "move" | "edge" | "hard" | "skill";
+type Tab = "hierarchy" | "dashboard" | "pages";
 
 function targetStyle(state: NodeState): CSSProperties | undefined {
   if (state !== "target") return undefined;
@@ -76,11 +89,6 @@ function targetStyle(state: NodeState): CSSProperties | undefined {
 
 function firstId(bundle: DomainBundle, domainId: string): string {
   return roots(nodesIn(bundle, domainId))[0]?.id ?? "";
-}
-
-function shownDomain(domains: readonly DomainInfo[], requested?: string): string {
-  if (requested && domains.some((domain) => domain.id === requested)) return requested;
-  return domains[0]?.id ?? "";
 }
 
 function StateMarks(props: { node: EntityNode }): ReactElement {
@@ -95,7 +103,7 @@ function StateMarks(props: { node: EntityNode }): ReactElement {
 }
 
 /** Domain dashboards for the Domains group. */
-export function View({ call, connection = "probe", initialDomainId }: ViewProps): ReactElement {
+export function View({ call, connection = "probe", initialDomainId, layoutService }: ViewProps): ReactElement {
   const fixture = useMemo(() => (SAMPLES ? fixtureBundle() : undefined), []);
   const initial = useMemo(() => fixture ?? parseBundle({}), [fixture]);
   const loadModel = useCallback(async (run: CaidCall) => parseBundle(await run("GET", "/model")), []);
@@ -106,7 +114,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     fixture,
     deps: [initialDomainId],
   });
-  const startId = shownDomain(initial.domains, initialDomainId);
+  const startId = pickDomain(initial.domains, initialDomainId);
   const [bundle, setBundle] = useState(initial);
   const [domainId, setDomainId] = useState(startId);
   const [selected, setSelected] = useState(connection === "offline" ? firstId(initial, startId) : "");
@@ -126,11 +134,14 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   const [edgeRelation, setEdgeRelation] = useState("");
   const [edgeDomain, setEdgeDomain] = useState("");
   const [edgeTarget, setEdgeTarget] = useState("");
+  const [chosenTab, setChosenTab] = useState<{ domain: string; tab: Tab } | null>(null);
   const source = loaded.source;
+  const labels = useMemo(() => modelLabels(bundle), [bundle.domains, bundle.types, bundle.relations]);
+  const detailCall = useMemo(() => (SAMPLES && source === "fixture" ? fixtureCall(bundle) : call), [source, bundle, call]);
 
   useEffect(() => {
     if (loaded.status !== "ready" || loaded.source !== "fixture") return;
-    const id = shownDomain(loaded.data.domains, initialDomainId);
+    const id = pickDomain(loaded.data.domains, initialDomainId);
     setBundle(loaded.data);
     setDomainId(id);
     setSelected(firstId(loaded.data, id));
@@ -142,7 +153,7 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   useEffect(() => {
     if (loaded.status !== "ready" || loaded.source !== "live") return;
     if (loaded.data.domains.length === 0) return;
-    const id = shownDomain(loaded.data.domains, initialDomainId);
+    const id = pickDomain(loaded.data.domains, initialDomainId);
     if (id !== domainId) {
       setDomainId(id);
       return;
@@ -260,7 +271,10 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     );
   }
   const domain: DomainInfo = found;
-  const kind = dashboardKind(domain.id);
+  const choice = dashboardKind(domain, bundle.relations);
+  const defaultTab: Tab = choice.kind === "hierarchy" ? "hierarchy" : "dashboard";
+  const picked = chosenTab?.domain === domain.id ? chosenTab.tab : defaultTab;
+  const tab: Tab = picked === "hierarchy" && choice.kind !== "hierarchy" ? "dashboard" : picked;
   const nodes = nodesIn(bundle, domain.id);
   const current = nodes.find((node) => node.id === selected);
   const titles = domainTitles(bundle.domains);
@@ -547,11 +561,25 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     </Toolbar>
   );
 
+  const viewSwitch = (
+    <Segmented
+      label={VIEW_SWITCH_LABEL}
+      value={tab}
+      onChange={(id) => setChosenTab({ domain: domain.id, tab: id as Tab })}
+      options={[
+        ...(choice.kind === "hierarchy" ? [{ id: "hierarchy", label: "Hierarchy" }] : []),
+        { id: "dashboard", label: "Dashboard" },
+        { id: "pages", label: PAGES_LABEL },
+      ]}
+    />
+  );
+
   const hasFeedback = source === "fixture" || detailError !== "" || notice !== "" || panel !== "none";
 
   const feedbackAndPanels = (
     <>
       {source === "fixture" ? <OfflineFixtureNotice status={false} /> : null}
+      {choice.missingRelation ? <Notice tone="warn">{missingRelationText(domain.hierarchy)}</Notice> : null}
       {detailError !== "" ? (
         <Notice tone="warn">
           {`Could not load node details: ${detailError} `}
@@ -675,19 +703,22 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
     </>
   );
 
-  if (kind === "org-chart") {
+  if (tab === "hierarchy") {
     return (
-      <div className="cai-shell org-shell">
-        <header className="org-header">{toolbar}</header>
-        {hasFeedback ? <div className="org-drawer">{feedbackAndPanels}</div> : null}
+      <div className="cai-shell hierarchy-shell">
+        <header className="hierarchy-header">
+          {viewSwitch}
+          {toolbar}
+        </header>
+        {hasFeedback ? <div className="hierarchy-drawer">{feedbackAndPanels}</div> : null}
         {nodes.length === 0 ? (
           <EmptyState title={DOMAIN_EMPTY_TITLE} detail={DOMAIN_EMPTY_DETAIL} />
         ) : (
-          <OrgChart
+          <HierarchyView
+            domain={domain}
             nodes={nodes}
             links={bundle.links}
-            domainId={domain.id}
-            hierarchyRelation={domain.hierarchy}
+            labels={labels}
             selected={selected}
             folded={folded}
             onSelect={setSelected}
@@ -699,6 +730,9 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
                 return next;
               });
             }}
+            onExpandAll={() => setFolded(new Set())}
+            call={detailCall}
+            layoutService={layoutService}
           />
         )}
       </div>
@@ -708,11 +742,12 @@ export function View({ call, connection = "probe", initialDomainId }: ViewProps)
   return (
     <div className="cai-shell">
       <div className="cai-page">
+        {viewSwitch}
         {toolbar}
         {feedbackAndPanels}
         {nodes.length === 0 ? (
           <EmptyState title={DOMAIN_EMPTY_TITLE} detail={DOMAIN_EMPTY_DETAIL} />
-        ) : kind === "wiki" ? (
+        ) : tab === "pages" ? (
           <Wiki
             nodes={nodes}
             links={bundle.links}
@@ -779,7 +814,7 @@ function Wiki({
       sideFirst
       side={
         <Card>
-          <nav aria-label="Strategy pages">
+          <nav aria-label={PAGES_LABEL}>
             <input
               className="cai-input"
               aria-label="Search pages"
