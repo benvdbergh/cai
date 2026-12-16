@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaidError, installCaidBridge, resetCaidBridge, type CaidCall } from "../../caid/browser.ts";
 import { readModelLabels } from "../model.ts";
 import { fromNodeRead, noteToOpen } from "./data.ts";
@@ -19,6 +19,21 @@ import {
 } from "./DetailPanel.tsx";
 import { NodeDetailPanel } from "./NodeDetailPanel.tsx";
 
+/** jsdom has no layout: the panel's neighborhood snippet (React Flow) needs these to mount. */
+class NoResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+class IdentityMatrix {
+  m22 = 1;
+  constructor(_transform?: string) {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  vi.stubGlobal("DOMMatrixReadOnly", IdentityMatrix);
+});
 afterEach(() => {
   cleanup();
   resetCaidBridge();
@@ -94,6 +109,8 @@ async function open(id = "AP-1", props: Partial<Parameters<typeof NodeDetailPane
   const call = props.call ?? caid();
   render(<NodeDetailPanel nodeId={id} call={call} onClose={() => undefined} {...props} />);
   await screen.findByRole("heading", { level: 2 });
+  // Let the panel's mount effects and the snippet's layout settle before the test clicks.
+  await act(async () => undefined);
   return call;
 }
 

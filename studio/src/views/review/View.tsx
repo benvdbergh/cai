@@ -695,6 +695,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                   files={selected.kind === "model_proposal" ? modelFileLines(selected) : undefined}
                   onPickDomain={NOTE_KINDS.has(selected.kind) ? (domain) => setDomainChoice((current) => ({ ...current, [selected.id]: domain })) : undefined}
                   onOpenNode={(node) => setOpened({ itemId: selected.id, node })}
+                  call={isFixture ? undefined : (call ?? browserCall)}
                   domainField={
                     NOTE_KINDS.has(selected.kind) ? (
                       <div className="rq-domain">

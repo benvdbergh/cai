@@ -6,6 +6,7 @@ import { NO_ID_YET, OPEN_IN_EXPLORER_LABEL, PANEL_LABEL, PROPOSED_PANEL_LABEL, r
 import { FIXTURE_ITEMS, type ReviewItem } from "./fixture.ts";
 import { ago, panelFor, type PanelContext } from "./panel.ts";
 import { BACK_TO_ITEM, View, type ReviewCaller } from "./View.tsx";
+import { HIDE_CONTEXT, SHOW_CONTEXT } from "./ChangePanel.tsx";
 
 useFlowGlobals();
 afterEach(cleanup);
@@ -261,5 +262,80 @@ describe("review change graph (FEAT-064)", () => {
     expect(within(panel).queryByRole("button", { name: OPEN_IN_EXPLORER_LABEL })).toBeNull();
     fireEvent.keyDown(panel, { key: "Escape" });
     expect(screen.getByRole("button", { name: "Promote to core" })).toBeTruthy();
+  });
+});
+
+describe("current context of a review item (FEAT-065)", () => {
+  const modelBody = { types: [{ name: "Application", label: "Application", domain: "systems" }], domains: [{ id: "systems", title: "Systems and platforms" }] };
+  const head = (id: string, title: string) => ({ id, kind: "entity", layer: "core", type: "Application", domain: "systems", state: "baseline", title });
+  const reads: Record<string, unknown> = {
+    "XYZ-a1b2c3d4-e5f6": {
+      node: head("XYZ-a1b2c3d4-e5f6", "Payments Gateway"),
+      edges: [{ id: "EDG-current", type: "USES", direction: "out", layer: "core", state: "baseline", status: "active", confidence: 0.9, node: head("DB-1", "Payments database") }],
+      notes: [],
+      sources: [],
+    },
+    "SRV-b2c3d4e5-f6a7": { node: head("SRV-b2c3d4e5-f6a7", "Ledger Service"), edges: [], notes: [], sources: [] },
+    "APP-1": {
+      node: head("APP-1", "Invoicing"),
+      edges: [{ id: "EDG-own", type: "USES", direction: "in", layer: "core", state: "baseline", status: "active", confidence: 0.9, node: head("APP-2", "Shop") }],
+      notes: [],
+      sources: [],
+    },
+  };
+  const call = vi.fn(async (_method: string, path: string) => (path === "/model" ? modelBody : reads[decodeURIComponent(path.replace(/^\/node\//, "").split("?")[0]!)]));
+  const nodePaths = () => call.mock.calls.map(([, path]) => path).filter((path) => path.startsWith("/node/"));
+
+  async function show(item: ReviewItem) {
+    const caller: ReviewCaller = { list: async () => [item], decide: async () => ({ applied: true }), domains: async () => ["systems"], labels: async () => readModelLabels(modelBody) };
+    await act(async () => {
+      render(<View caller={caller} call={call} />);
+    });
+    await screen.findByRole("group", { name: "Change graph" });
+  }
+
+  const contextIds = (region: HTMLElement) => [...region.querySelectorAll(".react-flow__node")].map((el) => el.getAttribute("data-id"));
+
+  // covers: AC-065.8
+  it("AC-065.8 shows the current direct edges of the item's nodes under the change graph, folded until opened", async () => {
+    call.mockClear();
+    await show(byId("edge:EDG-a1b2c3d4-e5f6"));
+    const toggle = screen.getByRole("button", { name: SHOW_CONTEXT });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("region", { name: /^Neighborhood of / })).toBeNull();
+    expect(nodePaths()).toEqual([]);
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    const region = await screen.findByRole("region", { name: "Neighborhood of Payments Gateway and Ledger Service: 1 neighbor through 2 relations." });
+    expect(contextIds(region)).toEqual(["XYZ-a1b2c3d4-e5f6", "SRV-b2c3d4e5-f6a7", "DB-1"]);
+    expect(nodePaths()).toEqual(["/node/XYZ-a1b2c3d4-e5f6?include_working=true&include_target=true", "/node/SRV-b2c3d4e5-f6a7?include_working=true&include_target=true"]);
+    expect(screen.getByRole("group", { name: "Change graph" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: HIDE_CONTEXT }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  // covers: AC-065.8
+  it("AC-065.8 keeps the proposed change in its change tone in the current context", async () => {
+    const rename: ReviewItem = {
+      id: "node:APP-1",
+      kind: "node",
+      target_id: "APP-1",
+      confidence: 0.7,
+      evidence: [],
+      cross_domain: false,
+      title: "Billing",
+      path: null,
+      proposal: { title: "Billing", type: "Application" },
+      original: { id: "APP-1", title: "Invoicing", type: "Application", domain: "systems" },
+    };
+    await show(rename);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: SHOW_CONTEXT }));
+    });
+    const region = await screen.findByRole("region", { name: "Neighborhood of Invoicing: 1 neighbor through 1 relation." });
+    const card = (id: string) => region.querySelector(`.react-flow__node[data-id="${id}"] .cai-node-card`)!;
+    expect(card("APP-1").getAttribute("data-change")).toBe("changed");
+    expect(card("APP-2").getAttribute("data-change")).toBeNull();
   });
 });

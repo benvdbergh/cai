@@ -84,6 +84,8 @@ export interface DetailPanelProps {
   edgesNote?: string | null;
   /** Shown when the node has no edges. */
   noEdgesText?: string;
+  /** Where a neighborhood drawing goes (FEAT-065). */
+  snippet?: ReactNode;
 }
 
 export function DetailPanel(props: DetailPanelProps): ReactElement {
@@ -331,6 +333,8 @@ function ReadyPanel(props: DetailPanelProps & { detail: NodeDetail }): ReactElem
           </div>
         ) : null}
       </dl>
+
+      {props.snippet ?? null}
 
       <section aria-labelledby="cai-detail-edges">
         <h3 id="cai-detail-edges">Edges and linked nodes · {detail.edges.length}</h3>

@@ -1,0 +1,34 @@
+/* Neighborhood snippet (FEAT-065): a drawing inside a panel, never beside the explorer canvas. */
+
+.cai-snippet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.cai-snippet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cai-snippet-head h3 {
+  margin: 0;
+}
+
+.cai-snippet .cai-graph-canvas {
+  height: 280px;
+}
+
+.cai-snippet-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  list-style: none;
+}
