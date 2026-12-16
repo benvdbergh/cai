@@ -20,7 +20,7 @@ export interface NodeProposalValues {
 }
 
 /** Props that mark a node as a proposal; they go when it is accepted. */
-const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale"];
+const PROPOSAL_PROPS = ["proposes", "edited_by", "edited_at", "rationale", "review_run"];
 /** Props that belong to one version only; a superseded copy does not take them from the original. */
 const VERSION_PROPS = ["accepted_at", "previous_version", "rejected_at", "superseded_by"];
 

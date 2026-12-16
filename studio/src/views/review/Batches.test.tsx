@@ -1,0 +1,131 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetCaidBridge } from "../../caid/browser.ts";
+import { useFlowGlobals } from "../../graph/change/test-env.ts";
+import type { ReviewBatch } from "./queue.ts";
+import { View, type ReviewCaller, type ReviewItem } from "./View.tsx";
+
+useFlowGlobals();
+afterEach(() => {
+  cleanup();
+  resetCaidBridge();
+});
+
+function edge(id: string, title: string, confidence: number, batch: string | null): ReviewItem {
+  return {
+    id: `edge:${id}`,
+    kind: "edge",
+    target_id: id,
+    confidence,
+    evidence: ["meetings/sync.md"],
+    cross_domain: false,
+    title,
+    path: null,
+    proposal: { type: "DEPENDS_ON" },
+    batch,
+  };
+}
+
+const BATCH: ReviewBatch = {
+  id: "RUN-11111111-2222",
+  run_id: "RUN-11111111-2222",
+  part: 1,
+  parts: 1,
+  title: "Platform sync",
+  source_kind: "note",
+  source: "meetings/sync.md",
+  created_by: "user",
+  created_at: "2026-12-14T08:00:00Z",
+  items: ["edge:EDG-11111111-0001", "edge:EDG-11111111-0002", "edge:EDG-11111111-0003"],
+};
+
+function setup() {
+  const open = {
+    items: [
+      edge("EDG-11111111-0001", "Billing depends on Ledger", 0.9, BATCH.id),
+      edge("EDG-11111111-0002", "Billing depends on Kafka", 0.45, BATCH.id),
+      edge("EDG-11111111-0003", "Ledger depends on Kafka", 0.7, BATCH.id),
+      edge("EDG-99999999-0004", "Portal depends on Auth", 0.8, null),
+    ],
+  };
+  const decide = vi.fn(async (id: string, body: { decision: string; ids?: string[] }) => {
+    if (id === "bulk") open.items = open.items.filter((row) => !(body.ids ?? []).includes(row.id));
+    else open.items = open.items.filter((row) => row.id !== id);
+    return { applied: true };
+  });
+  const caller: ReviewCaller = {
+    list: async () => open.items,
+    listQueue: async () => ({ items: open.items, batches: [BATCH] }),
+    decide,
+    domains: async () => ["systems"],
+  };
+  render(<View caller={caller} />);
+  return { decide, open };
+}
+
+describe("Review batches (FEAT-069)", () => {
+  it("lists a batch as one stacked row that expands to its changes", async () => {
+    // covers: AC-069.5, AC-069.6
+    setup();
+    // The newest row, the batch, is selected and so open; collapse it first.
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse Platform sync" }));
+    const toggle = screen.getByRole("button", { name: "Expand Platform sync" });
+    expect(screen.getByText("3 changes: 3 edges")).toBeTruthy();
+    expect(screen.getByText("0.45–0.90")).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Review items" });
+    expect(within(list).queryByText("Billing depends on Kafka")).toBeNull();
+    fireEvent.click(toggle);
+    const kids = screen.getByRole("list", { name: "Changes in Platform sync" });
+    expect(within(kids).getAllByRole("button")).toHaveLength(3);
+    fireEvent.click(within(kids).getByRole("button", { name: /Billing depends on Kafka/ }));
+    const back = await screen.findByRole("button", { name: /Part of batch: Platform sync/ });
+    fireEvent.click(back);
+    expect(await screen.findByRole("button", { name: "Accept all 3" })).toBeTruthy();
+  });
+
+  it("accepts every change of the batch, whatever its confidence", async () => {
+    // covers: AC-069.9, AC-069.18
+    const { decide } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Note/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept all 3" }));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", ids: BATCH.items });
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /(Expand|Collapse) Platform sync/ })).toBeNull());
+    expect(screen.getAllByText("Portal depends on Auth").length).toBeGreaterThan(0);
+  });
+
+  it("accepts only the matching changes while a filter is on, and the rest stay in the batch", async () => {
+    // covers: AC-069.9, AC-069.11
+    const { decide, open } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Filter" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Confidence" }));
+    fireEvent.change(screen.getByLabelText("Lowest confidence"), { target: { value: "60" } });
+    expect(screen.getByText("2 of 3 match")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Batch · Note/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept 2 matching" }));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", ids: ["edge:EDG-11111111-0001", "edge:EDG-11111111-0003"] });
+    });
+    expect(open.items.map((i) => i.id)).toEqual(["edge:EDG-11111111-0002", "edge:EDG-99999999-0004"]);
+  });
+
+  it("rejects every open change of the batch", async () => {
+    // covers: AC-069.10
+    const { decide } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Note/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reject batch" }));
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "reject", ids: BATCH.items });
+    });
+  });
+
+  it("draws the batch's changes together as one change graph", async () => {
+    // covers: AC-069.7
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Note/ }));
+    const panel = await screen.findByLabelText("Batch");
+    expect(panel.querySelector(".react-flow")).toBeTruthy();
+    expect(within(panel).getByRole("list", { name: "Changes in this batch" }).querySelectorAll("li")).toHaveLength(3);
+  });
+});

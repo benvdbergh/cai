@@ -1,5 +1,6 @@
 // caid handler for extraction routing (FEAT-049): `ingest.extract` (`POST /ingest/extract`).
 // Reads one vault note, extracts its items (FEAT-025) and routes them (01 · Where extracted content goes).
+import { newReviewRun, stampReviewRun } from "../../review/index.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { ApiError, toApiError } from "../../api/index.ts";
@@ -99,7 +100,10 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
       };
 
       try {
-        return await routeExtraction(c.store, c.model, c.settings, path, extraction, {
+        // Everything this note proposes is one review batch (FEAT-069). A dry run writes nothing.
+        const title = typeof parsed.front_matter?.title === "string" && parsed.front_matter.title.trim() !== "" ? parsed.front_matter.title.trim() : (path.split("/").pop() ?? path).replace(/\.md$/i, "");
+        const store = dryRun ? c.store : stampReviewRun(c.store, newReviewRun({ title, source_kind: "note", source: path, created_by: ctx.actor }));
+        return await routeExtraction(store, c.model, c.settings, path, extraction, {
           dryRun,
           classify,
           decidePromotion,

@@ -34,6 +34,20 @@ const REVIEW_ITEM: JsonSchema = object({
     description: "Merge items: the working edges that move to the merge target.",
     items: object({ id: str, relation: str, direction: { type: "string", enum: ["out", "in"] }, other: str }),
   },
+  batch: { ...nullableStr, description: "The review batch that holds the item: the ingest run that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069)." },
+});
+
+const REVIEW_BATCH: JsonSchema = object({
+  id: str,
+  run_id: str,
+  part: { type: "integer", minimum: 1 },
+  parts: { type: "integer", minimum: 1 },
+  title: str,
+  source_kind: { type: "string", enum: ["note", "folder_plan", "inbox"] },
+  source: str,
+  created_by: nullableStr,
+  created_at: str,
+  items: { type: "array", items: str, description: "Queue ids of its open items." },
 });
 
 export const reviewOperations: Operation[] = [
@@ -46,7 +60,11 @@ export const reviewOperations: Operation[] = [
       kind: { ...kind, description: "Return only this kind of item." },
       min_confidence: { ...confidence, description: "Return items whose confidence is a number at or above this value." },
     },
-    response: object({ items: { type: "array", items: REVIEW_ITEM } }),
+    response: object({
+      items: { type: "array", items: REVIEW_ITEM },
+      batches: { type: "array", items: REVIEW_BATCH, description: "Batches that hold open items, newest first (FEAT-069)." },
+      max_batch_size: { type: "integer", minimum: 1, description: "review.max_batch_size, default 15." },
+    }, ["items"]),
     tool: {
       name: "list_review_items",
       description:
@@ -58,7 +76,7 @@ export const reviewOperations: Operation[] = [
     id: "review.decide",
     method: "POST",
     path: "/review/{id}/decide",
-    summary: "Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027).",
+    summary: "Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027), or confirms or rejects the listed ids whatever their confidence (FEAT-069).",
     pathParams: {
         id: {
         type: "string",
@@ -69,7 +87,8 @@ export const reviewOperations: Operation[] = [
     body: object(
       {
         decision: { ...decision, description: "confirm, reject, merge, or reassign. ignore is not this endpoint." },
-        min_confidence: { ...confidence, description: "Required when id is bulk. Confirms items at or above this confidence." },
+        min_confidence: { ...confidence, description: "When id is bulk and ids is absent: confirms items at or above this confidence." },
+        ids: { type: "array", items: { type: "string", minLength: 1 }, description: "When id is bulk: the queue ids to confirm or reject, whatever their confidence. Kinds that need a decision of their own are skipped (FEAT-069)." },
         domain: { ...str, description: "Domain id. Required when decision is reassign." },
       },
       ["decision"],
@@ -87,6 +106,7 @@ export const reviewOperations: Operation[] = [
           type: "array",
           items: object({ id: str, kind, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } }),
         },
+        skipped: { type: "array", items: str, description: "Bulk with ids: ids that were not decided." },
         status: { type: "string", enum: ["queued"] },
         front_matter: FRONT_MATTER_WRITES,
       },

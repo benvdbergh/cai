@@ -223,7 +223,7 @@ async function reconcile(store: Store, model: ModelLoadResult, settings: GraphSe
       created_by: p.created_by,
       valid_from: same.valid_from ?? undefined,
       recorded_at: new Date().toISOString(),
-      props: { ...same.props, ...p.props, proposes: same.id },
+      props: { ...same.props, review_run: undefined, ...p.props, proposes: same.id },
     });
     return { ...none, outcome: "update", edge_id: id, queued: true, proposes: same.id, reason: `A change to ${same.id} (confidence ${current} to ${p.confidence}) waits in the review queue.` };
   }

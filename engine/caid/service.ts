@@ -541,7 +541,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     }),
     ...ingestPlanHandlers({ workspace: dir, model, store, autonomy }),
     ...ingestBatchHandlers({ workspaceDir: dir }),
-    ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate }),
+    ...reviewHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir, migrate, workspace: live.doc }),
     ...inboxHandlers({
       workspaceDir: dir,
       workspace: live.doc,

@@ -1,3 +1,5 @@
+import type { ReviewBatch } from "./queue.ts";
+
 export type ReviewKind =
   | "edge"
   | "node"
@@ -28,6 +30,8 @@ export interface ReviewItem {
   follows?: { id: string; relation: string; direction: "out" | "in"; other: string }[];
   /** FEAT-060: the current item an edge or node proposal changes. Null for a new item. */
   original?: Record<string, unknown> | null;
+  /** FEAT-069: the review batch that holds the item, or null for a single change. Optional so an older caid still renders. */
+  batch?: string | null;
 }
 
 /** A node a review item names (FEAT-059). */
@@ -234,3 +238,20 @@ export const FIXTURE_ITEMS: ReviewItem[] = [
     nodes: [ref("APP-f2a3b4c5-d6e7", "Application", "systems", "Fraud scoring", { state: "target" })],
   },
 ];
+
+/** One sample batch: the edges a meeting note proposed (FEAT-069). */
+export const FIXTURE_BATCHES: ReviewBatch[] = [
+  {
+    id: "RUN-0f1e2d3c-4b5a",
+    run_id: "RUN-0f1e2d3c-4b5a",
+    part: 1,
+    parts: 1,
+    title: "Payments platform sync, 14 Dec",
+    source_kind: "note",
+    source: "systems/meetings/2026-12-14 payments-platform-sync.md",
+    created_by: "user",
+    created_at: "2026-12-14T08:00:00Z",
+    items: ["edge:EDG-a1b2c3d4-e5f6", "edge:EDG-9b5380e1-a4c2"],
+  },
+];
+for (const item of FIXTURE_ITEMS) item.batch = FIXTURE_BATCHES.find((b) => b.items.includes(item.id))?.id ?? null;
