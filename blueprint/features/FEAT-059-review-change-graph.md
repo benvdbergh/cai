@@ -48,6 +48,8 @@ Studio (item panel):
 
 > **Changed by FEAT-060 (D53).** `previous_confidence` is now the current item's confidence beside a proposed change, and the new `original` field holds the item as it is (AC-059.2, AC-059.7). Accept takes the edge to its proposed confidence, not 1 (AC-059.6).
 
+> **Changed by FEAT-061.** A proposed edge and a proposed node show Edit in the item panel. FEAT-061 lifts the "no Edit button" of this feature for those items. The product owner decides the new wording of AC-059.14.
+
 > **Changed by FEAT-064 (D55).** A shared change graph on the 2D canvas replaces the pair, fan and nodes layouts. AC-059.6 to AC-059.13, AC-059.15 and AC-059.16 still hold. The drawing also shows the edges that a merge moves and every relation of a model proposal. A click on a named node opens the shared detail panel.
 >
 > **Decided, Dec 16, 2026 (product owner).** For AC-059.12, the picked domain card stays unchanged and shows "chosen". Only the assign edge is added (FEAT-064).

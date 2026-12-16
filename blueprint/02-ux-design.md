@@ -89,7 +89,7 @@ The Studio draws the graph on three surfaces, one for each job (D55):
 
 - **One visual vocabulary.** Every drawing shows an element by its name, type label and domain. Shape shows the kind, a dashed outline shows a target element, and a dashed line shows a proposed or target edge, never color alone. The domain is text. Change marks follow principle 2 and add a text mark.
 - **Shared cards and one detail panel.** A node card and an edge card show an element the same way in every drawing and list. One detail panel shows a node or an edge with its links, notes and sources in every view, and the user can move to a linked node and back.
-- **Same interaction.** Hover names a node. A click selects it, highlights its direct neighbors and dims the rest.
+- **Same interaction.** Hover names a node. A click selects it, highlights its direct neighbors and dims the rest. On a change graph, that click opens the shared detail panel. The panel replaces the drawing, and Back returns to the change. A canvas that stays on screen still highlights the node and its neighbors.
 - **Handoffs.** Every element offers Open in Graph explorer, which opens the explorer around it. The explorer saves its scope as a viewpoint (Save as viewpoint). No snippet appears beside the explorer canvas, because the canvas already shows the neighborhood.
 
 ## Viewpoint layouts and the diagram editor
