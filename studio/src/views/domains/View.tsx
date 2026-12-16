@@ -356,7 +356,7 @@ export function View({ call, connection = "probe", initialDomainId, layoutServic
     setSelected(id);
     setAddTitle("");
     setPanel("none");
-    showNotice("The entity is on the fixture list.");
+    showNotice(`Created ${id}. The entity is on the fixture list.`);
   }
 
   function onMove(): void {

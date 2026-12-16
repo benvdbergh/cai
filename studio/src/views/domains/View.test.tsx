@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { fixedLayout, OPEN_IN_EXPLORER_LABEL, type LayoutRequest, type LayoutService } from "../../graph/index.ts";
@@ -445,7 +445,7 @@ describe("Domains view", () => {
   it("AC-036.5 shows core ids in the XYZ-a1b2c3d4-e5f6 form", async () => {
     await show({ connection: "offline" });
     for (const node of fixtureBundle().nodes) expect(node.id).toMatch(CORE_ID);
-    expect((await screen.findAllByText("OU-a1b2c3d4-e5f6")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(flowNode("OU-a1b2c3d4-e5f6")).toBeTruthy());
   });
 
   it("AC-036.14 shows live rows when the host session answers", async () => {
@@ -616,7 +616,7 @@ describe("Domains view", () => {
       fireEvent.click(screen.getByRole("button", { name: "Create entity" }));
     });
     expect(flowNode("OU-00000001-e5f6")).toBeTruthy();
-    expect((await screen.findAllByText("OU-00000001-e5f6"))[0]?.textContent).toMatch(CORE_ID);
+    expect(await screen.findByText(/Created OU-00000001-e5f6\./)).toBeTruthy();
   });
 
   it("AC-036.20 creates a live entity with POST /nodes", async () => {
