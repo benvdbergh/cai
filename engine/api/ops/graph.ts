@@ -31,8 +31,8 @@ export const NODE: JsonSchema = object(
   undefined,
 );
 
-/** The other end of an edge, as get_node lists it. */
-const NODE_REF: JsonSchema = object({ id: str, kind, layer, type: str, title: str, domain: nullableStr });
+/** The other end of an edge, as get_node lists it, with its type label and state (FEAT-063). */
+const NODE_REF: JsonSchema = object({ id: str, kind, layer, type: str, type_label: nullableStr, title: str, domain: nullableStr, state });
 
 const SEARCH_HIT: JsonSchema = object(
   {
@@ -126,6 +126,8 @@ export const graphOperations: Operation[] = [
           confidence: nullableNum,
           flagged: bool,
           status: nullableStr,
+          evidence: { ...list(str), description: "Vault paths or source locators that support the edge." },
+          valid_from: { ...nullableStr, description: "When the edge started to hold, or null when unknown." },
           node: NODE_REF,
         }),
       ),
