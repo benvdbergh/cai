@@ -1,0 +1,434 @@
+/*
+ * Shared graph vocabulary (FEAT-062, D34). Every color is a VS Code theme variable; a hex value is
+ * only the fallback outside VS Code (AC-062.10). Kind, target and change never rely on color alone.
+ */
+
+.cai-shell,
+.cai-graph {
+  --cai-graph-surface: var(--vscode-editorWidget-background, #252526);
+  --cai-graph-text: var(--vscode-foreground, #cccccc);
+  --cai-graph-muted: var(--vscode-descriptionForeground, #9d9d9d);
+  --cai-graph-outline: var(--vscode-contrastBorder, var(--vscode-widget-border, #6b6b6b));
+  --cai-graph-edge: var(--vscode-descriptionForeground, #9d9d9d);
+  --cai-graph-focus: var(--vscode-focusBorder, #0078d4);
+  --cai-graph-selection: var(--cai-highlight, var(--vscode-focusBorder, #0078d4));
+  --cai-graph-background: var(--vscode-editor-background, #1e1e1e);
+  --cai-graph-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+  --cai-graph-changed: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+  --cai-graph-removed: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+  --cai-graph-unchanged: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+/* ---- Node card ------------------------------------------------------------------------------ */
+
+.cai-node-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 6px 12px;
+  color: var(--cai-graph-text);
+  background: var(--cai-graph-surface);
+  border: 1px solid var(--cai-graph-outline);
+  border-radius: 16px;
+  font-family: var(--vscode-font-family);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.cai-node-card[data-shape="square"],
+.cai-node-card[data-shape="diamond"] {
+  border-radius: 2px;
+}
+
+.cai-node-card[data-target="true"] {
+  border-style: dashed;
+  border-width: 2px;
+}
+
+.cai-node-card[data-change="added"] {
+  border-color: var(--cai-graph-added);
+}
+
+.cai-node-card[data-change="changed"] {
+  border-color: var(--cai-graph-changed);
+}
+
+.cai-node-card[data-change="removed"] {
+  border-color: var(--cai-graph-removed);
+}
+
+.cai-node-card[data-change="unchanged"] {
+  border-color: var(--cai-graph-unchanged);
+}
+
+.cai-node-card[data-selected="true"],
+.cai-node-card[aria-pressed="true"],
+.cai-edge-card[aria-pressed="true"] {
+  outline: 2px solid var(--cai-graph-selection);
+  outline-offset: 2px;
+}
+
+.cai-node-card[data-highlighted="true"] {
+  outline: 1px solid var(--cai-graph-selection);
+  outline-offset: 1px;
+}
+
+.cai-node-card[data-dimmed="true"] {
+  opacity: 0.35;
+}
+
+button.cai-node-card {
+  cursor: pointer;
+}
+
+button.cai-node-card:hover {
+  background: var(--vscode-list-hoverBackground, var(--cai-graph-surface));
+}
+
+button.cai-node-card:focus-visible {
+  outline: 2px solid var(--cai-graph-focus);
+  outline-offset: 1px;
+}
+
+.cai-node-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cai-node-card-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--cai-graph-text);
+  transform: rotate(45deg);
+}
+
+.cai-node-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cai-node-card-title[data-id="true"] {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-weight: 400;
+}
+
+.cai-node-card-meta {
+  overflow: hidden;
+  color: var(--cai-graph-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cai-graph-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cai-graph-badge {
+  display: inline-block;
+  padding: 0 6px;
+  color: var(--cai-graph-muted);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.cai-graph-badge[data-tone="added"] {
+  color: var(--cai-graph-added);
+}
+
+.cai-graph-badge[data-tone="changed"] {
+  color: var(--cai-graph-changed);
+}
+
+.cai-graph-badge[data-tone="removed"] {
+  color: var(--cai-graph-removed);
+}
+
+.cai-graph-badge[data-tone="unchanged"] {
+  color: var(--cai-graph-unchanged);
+}
+
+/* ---- Edge card ------------------------------------------------------------------------------ */
+
+.cai-edge-card {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  color: var(--cai-graph-text);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+button.cai-edge-card {
+  cursor: pointer;
+}
+
+button.cai-edge-card:hover {
+  background: var(--vscode-list-hoverBackground, var(--cai-graph-surface));
+}
+
+button.cai-edge-card:focus-visible {
+  outline: 2px solid var(--cai-graph-focus);
+  outline-offset: -2px;
+}
+
+.cai-edge-card-line {
+  flex: none;
+  width: 18px;
+  border-top: 2px solid var(--cai-graph-edge);
+}
+
+.cai-edge-card-line[data-dashed="true"] {
+  border-top-style: dashed;
+}
+
+.cai-edge-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cai-edge-card-relation {
+  color: var(--cai-graph-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+}
+
+.cai-edge-card-other {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cai-edge-card-meta {
+  overflow: hidden;
+  color: var(--cai-graph-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- Legend --------------------------------------------------------------------------------- */
+
+.cai-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  color: var(--cai-graph-muted);
+  font-size: 11px;
+  list-style: none;
+}
+
+.cai-graph-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cai-graph-glyph {
+  box-sizing: border-box;
+  flex: none;
+  width: 14px;
+  height: 10px;
+  border: 1px solid var(--cai-graph-text);
+}
+
+.cai-graph-glyph[data-glyph="rounded"] {
+  border-radius: 5px;
+}
+
+.cai-graph-glyph[data-glyph="diamond"] {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  transform: rotate(45deg);
+}
+
+.cai-graph-glyph[data-glyph="dashed-outline"] {
+  border-style: dashed;
+  border-width: 2px;
+}
+
+.cai-graph-glyph[data-glyph="dashed-line"] {
+  height: 0;
+  border: 0;
+  border-top: 2px dashed var(--cai-graph-edge);
+}
+
+.cai-graph-glyph[data-glyph="tone-added"] {
+  border: 2px solid var(--cai-graph-added);
+}
+
+.cai-graph-glyph[data-glyph="tone-changed"] {
+  border: 2px solid var(--cai-graph-changed);
+}
+
+.cai-graph-glyph[data-glyph="tone-removed"] {
+  border: 2px solid var(--cai-graph-removed);
+}
+
+.cai-graph-glyph[data-glyph="tone-unchanged"] {
+  border: 2px solid var(--cai-graph-unchanged);
+}
+
+/* ---- 2D canvas ------------------------------------------------------------------------------ */
+
+.cai-graph-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  color: var(--cai-graph-text);
+}
+
+.cai-graph-canvas-flow {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.cai-graph-canvas .react-flow {
+  --xy-background-color: var(--cai-graph-background);
+  --xy-edge-stroke: var(--cai-graph-edge);
+  --xy-edge-stroke-selected: var(--cai-graph-selection);
+  --xy-node-border: none;
+  --xy-node-color: var(--cai-graph-text);
+  --xy-handle-background-color: var(--cai-graph-outline);
+  --xy-attribution-background-color: var(--cai-graph-background);
+}
+
+.cai-graph-canvas .react-flow__node {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.cai-graph-canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--cai-graph-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cai-graph-canvas .react-flow__handle {
+  visibility: hidden;
+}
+
+.cai-graph-canvas .react-flow__edge-path {
+  stroke: var(--cai-graph-edge);
+  stroke-width: 1.5;
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-dashed .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-highlighted .react-flow__edge-path {
+  stroke: var(--cai-graph-selection);
+  stroke-width: 2;
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-dimmed {
+  opacity: 0.2;
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-added .react-flow__edge-path {
+  stroke: var(--cai-graph-added);
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-changed .react-flow__edge-path {
+  stroke: var(--cai-graph-changed);
+}
+
+.cai-graph-canvas .react-flow__edge.cai-edge-removed .react-flow__edge-path {
+  stroke: var(--cai-graph-removed);
+}
+
+.cai-graph-canvas .react-flow__edge-text {
+  fill: var(--cai-graph-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10px;
+}
+
+.cai-graph-canvas .react-flow__edge-textbg {
+  fill: var(--cai-graph-background);
+}
+
+.cai-graph-canvas .react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cai-graph-outline);
+}
+
+.cai-graph-canvas .react-flow__controls-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  color: var(--cai-graph-text);
+  background: var(--cai-graph-surface);
+  border: 0;
+  cursor: pointer;
+}
+
+.cai-graph-canvas .react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+.cai-graph-canvas .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--cai-graph-focus);
+}
+
+.cai-graph-tooltip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  max-width: 60%;
+  padding: 4px 8px;
+  color: var(--vscode-editorHoverWidget-foreground, var(--cai-graph-text));
+  background: var(--vscode-editorHoverWidget-background, var(--cai-graph-surface));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--cai-graph-outline));
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.cai-graph-status {
+  margin: 4px 0;
+  color: var(--cai-graph-muted);
+  font-size: 11px;
+}
+
+.cai-graph-status[data-failed="true"] {
+  color: var(--vscode-editorWarning-foreground, var(--cai-graph-text));
+}

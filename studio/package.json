@@ -29,6 +29,8 @@
   },
   "dependencies": {
     "3d-force-graph": "^1.80.3",
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "three": "^0.187.0"

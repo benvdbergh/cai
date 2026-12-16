@@ -49,11 +49,18 @@ describe("Node and edge appearance", () => {
     expect(nodeShape("entity")).not.toBe(nodeShape("source"));
   });
 
-  it("draws proposed, target and working edges dashed", () => {
+  // covers: AC-062.11
+  it("AC-062.11 draws proposed and target edges dashed, and a weak current edge solid", () => {
     expect(edgeAppearance(edge, null).dashed).toBe(false);
+    expect(edgeAppearance({ ...edge, confidence: 0.2 }, null).dashed).toBe(false);
     expect(edgeAppearance({ ...edge, status: "proposed" }, null).dashed).toBe(true);
     expect(edgeAppearance({ ...edge, state: "target" }, null).dashed).toBe(true);
-    expect(edgeAppearance({ ...edge, layer: "working" }, null).dashed).toBe(true);
+  });
+
+  // covers: AC-062.5, AC-062.6
+  it("AC-062.5 AC-062.6 uses the shared shape per kind and a dashed ring for a target element", () => {
+    expect(["entity", "note", "working", "source"].map((kind) => nodeShape(kind as ExplorerNode["kind"]))).toEqual(["sphere", "box", "box", "octahedron"]);
+    expect(nodeAppearance({ ...entity, state: "target" }, { degree: 1, color: "#fff", emphasis: null }).outline).toBe("dashed");
   });
 
   it("shows the number of edges through size", () => {

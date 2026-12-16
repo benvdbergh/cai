@@ -25,6 +25,19 @@ describe("webview html", () => {
     expect(escapeHtml(`"&"`)).toBe("&quot;&amp;&quot;");
   });
 
+  it("lets only the inline layout worker run: worker-src blob:, script-src unchanged", () => {
+    const html = webviewDocument({
+      title: "Viewpoints",
+      viewId: "viewpoints",
+      cssHref: "vscode-webview://out/webview/webview.css",
+      scriptHref: "vscode-webview://out/webview/webview.js",
+      cspSource: "vscode-webview:",
+    });
+    expect(html).toContain(
+      `content="default-src 'none'; style-src vscode-webview: 'unsafe-inline'; script-src vscode-webview:; worker-src blob:;"`,
+    );
+  });
+
   it("omits inline accent variables when following the VS Code theme", () => {
     const html = webviewDocument({
       title: "Studio",

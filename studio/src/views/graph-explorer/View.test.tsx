@@ -133,6 +133,19 @@ describe("Graph explorer", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  // covers: AC-062.6
+  it("AC-062.6 says target in the hover text of a target node, and not for a baseline node", () => {
+    render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: "Target state" }));
+    const target = canvas.props?.graph.nodes.find((node) => node.state === "target");
+    if (!target) throw new Error("no target node drawn");
+    fireEvent.mouseEnter(nodeButton(target.id));
+    expect(screen.getByRole("tooltip").textContent).toContain("target");
+    fireEvent.mouseLeave(nodeButton(target.id));
+    fireEvent.mouseEnter(nodeButton(LEDGER_ID));
+    expect(screen.getByRole("tooltip").textContent).not.toContain("target");
+  });
+
   // covers: AC-045.16
   it("AC-045.16 selecting a node emphasizes it and its direct neighbors and dims the rest", () => {
     render(<View />);

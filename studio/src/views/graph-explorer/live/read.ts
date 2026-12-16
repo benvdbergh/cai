@@ -6,8 +6,6 @@ import type { ExplorerDomain, ExplorerEdge, ExplorerGraph, ExplorerNode, NodeKin
 export const EXPLORER_QUERY = "explorer-graph";
 /** The whole read: the Studio filters working items, target elements, notes and sources itself (FEAT-052). */
 export const EXPLORER_PARAMS = { include_working: true, include_target: true, include_notes: true } as const;
-/** Below this confidence a core edge waits in the review queue, so the explorer draws it as proposed. */
-export const TRUSTED_DEFAULT = 0.7;
 const ENGINE_RELATIONS = new Set(["DESCRIBES", "HAS_SOURCE"]);
 /** Domain of a node that has none and touches no node with one. */
 export const NO_DOMAIN: ExplorerDomain = { id: "unplaced", label: "No domain" };
@@ -55,7 +53,7 @@ export function readModel(body: unknown): ModelInfo {
 }
 
 /** Map the rows of `explorer-graph` to the explorer's graph. */
-export function toExplorerGraph(model: ModelInfo, answer: unknown, trusted = TRUSTED_DEFAULT): ExplorerGraph {
+export function toExplorerGraph(model: ModelInfo, answer: unknown): ExplorerGraph {
   const body = rec(answer);
   const rows = list(body?.rows).flatMap((raw) => (rec(raw) ? [rec(raw)!] : []));
   const nodeRows = rows.filter((r) => r.element === "node" && str(r.id) !== "");
@@ -111,7 +109,8 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown, trusted = TRU
       layer,
       state: r.state === "target" ? "target" : "baseline",
       confidence,
-      status: layer === "working" || confidence < trusted ? "proposed" : "confirmed",
+      // Only the status makes an edge proposed; a weak current edge is still current (D53, AC-062.11).
+      status: r.status === "proposed" ? "proposed" : "confirmed",
       validFrom: day(r.valid_from),
       validTo: day(r.valid_to),
     };
