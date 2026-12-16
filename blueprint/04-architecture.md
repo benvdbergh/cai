@@ -46,6 +46,7 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | Queries | Cypher templates from a named catalog |
 | Agent interface | MCP over stdio |
 | Front end | VS Code extension with webviews; Cursor after v1 (D24) |
+| Graph drawing | Three libraries with separate roles, bundled in the extension (D55). 3d-force-graph (Three.js, MIT) draws the Graph explorer, including its 2D mode. React Flow (`@xyflow/react`, MIT) draws every other graph. ELK.js (`elkjs`, EPL-2.0) is only the layout engine behind React Flow: it loads on demand and runs only in a web worker, bundled inline as a blob. The build has no main-thread ELK.js: when the worker cannot start, the view shows the nodes in a grid with a message. A shared Studio module (`studio/src/graph/`) holds the visual vocabulary that both renderers use; it never imports from a view. The vsix bundles elkjs unchanged while CAI is for personal local use; the license is examined again before a vsix is published (D57) |
 | Embeddings | Local Ollama-compatible model; hosted API optional |
 | Secrets | OS keychain |
 
@@ -92,6 +93,7 @@ v1 has no accounts or permissions (D6), so safety comes from staying local and k
 - **The actor header is trusted, not proven.** cai-mcp marks calls as an agent's; a caller with the token who leaves it out is the user. An agent running commands as the same OS user could bypass the autonomy levels. v1 accepts this: one local user, and cai-mcp is the contract agents are given.
 - Agents get only read-only named queries, never free-form writes. Tools that change settings, autonomy or the workspace are not exposed to agents. Skills grant no permissions.
 - Working memory is untrusted by default: excluded from default search until promoted.
+- Studio webviews load scripts and styles only from the extension's own resources. The content security policy also allows `worker-src blob:` for the inline layout worker (D55), and no worker from any other source.
 - Data leaves the machine only for a hosted provider the user chose, and the Studio shows an indicator when one is active.
 
 ## Decisions and trade-offs

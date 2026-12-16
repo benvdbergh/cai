@@ -74,7 +74,7 @@ export function webviewDocument(input: {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp};">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src ${csp}; worker-src blob:;">
 <link rel="stylesheet" href="${escapeHtml(input.cssHref)}">
 <title>${escapeHtml(input.title)}</title>
 </head>
