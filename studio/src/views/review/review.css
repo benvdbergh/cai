@@ -736,6 +736,17 @@ body:has(.review-queue) {
   margin-top: 6px;
 }
 
+.rq-context {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rq-context .cai-snippet {
+  align-self: stretch;
+}
+
 .rq-evidence {
   display: flex;
   flex-direction: column;

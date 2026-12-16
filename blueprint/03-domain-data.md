@@ -230,6 +230,7 @@ The vault can also be opened as an Obsidian vault.
 - **Expectation:** a rule saying what a well-formed model looks like for one type.
 - **Viewpoint:** a saved view that answers one stakeholder question.
 - **Change graph:** the drawing of a change to the graph as before and after, with what is added, changed and retired or removed marked apart from what stays.
+- **Neighborhood snippet:** a drawing that starts from one node or one change and shows its direct context, outside the Graph explorer.
 - **Resolved:** a note that is linked to an entity, queued for review, or ignored by decision.
 - **Retire:** set a node to deprecated or archived and supersede its edges.
 - **Supersede:** close an edge with `valid_to` and add its successor.
