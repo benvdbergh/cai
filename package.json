@@ -1,15 +1,43 @@
 {
-  "name": "cai",
+  "name": "@benvdbergh/cai",
   "version": "0.0.0",
-  "private": true,
-  "description": "CAI platform: engine (caid), connectors, methods, MCP server, CLI and Studio extension",
+  "description": "Corporate AI Infrastructure: a local knowledge graph and second brain for knowledge workers, shared by you and your AI agents over MCP. Ships the caid engine, the cai CLI and the cai-mcp server.",
+  "keywords": [
+    "knowledge-graph",
+    "second-brain",
+    "mcp",
+    "model-context-protocol",
+    "enterprise-architecture",
+    "ai-agents",
+    "local-first",
+    "claude-code"
+  ],
+  "homepage": "https://github.com/benvdbergh/cai#readme",
+  "bugs": {
+    "url": "https://github.com/benvdbergh/cai/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/benvdbergh/cai.git"
+  },
+  "license": "MIT",
+  "author": "benvdbergh (https://github.com/benvdbergh)",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "bin": {
-    "cai": "cli/main.ts",
-    "cai-mcp": "mcp/main.ts"
+    "cai": "dist/cli.js",
+    "cai-mcp": "dist/mcp.js"
+  },
+  "files": [
+    "dist/",
+    "methods/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -28,12 +56,15 @@
     "studio:preview": "npm --prefix studio run preview",
     "studio:test": "npm --prefix studio run test",
     "studio:typecheck": "npm --prefix studio run typecheck",
-    "studio:build": "npm --prefix studio run build"
+    "studio:build": "npm --prefix studio run build",
+    "build:package": "node tools/package/build.ts",
+    "prepack": "npm run build:package"
   },
   "devDependencies": {
     "@swc/core": "^1.16.30",
     "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.1",
+    "rolldown": "~1.4.0",
     "stemmer": "^2.0.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

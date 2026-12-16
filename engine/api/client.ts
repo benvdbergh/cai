@@ -5,14 +5,14 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { dirname, join, resolve } from "node:path";
-import { engineAsset } from "../assets.ts";
+import { engineCliEntry } from "../assets.ts";
 import type { ClientErrorCode, ErrorBody, ErrorCode } from "./errors.ts";
 import { ACTOR_HEADER, API_VERSION, fillPath, type Operation, PROFILE_HEADER, VERSION_HEADER } from "./operations.ts";
 import { EngineError } from "../errors.ts";
 
 /** The CLI entry point that `cai serve` runs; the client starts caid with it. */
 export function cliMain(): string {
-  return engineAsset("cli/main.ts");
+  return engineCliEntry();
 }
 export const START_TIMEOUT_MS = 60_000;
 

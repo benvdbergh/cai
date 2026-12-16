@@ -1,0 +1,88 @@
+# Release (D52, D61): a tag `v<version>` publishes every component at that one version.
+# - npm: `@benvdbergh/cai` (caid, `cai`, `cai-mcp`), bundled by tools/package/build.ts
+# - Open VSX: the CAI Studio extension (`benvdbergh.cai-studio`)
+# - GitHub release: the .vsix (for VS Code, which does not read Open VSX) and the npm tarball
+# The repository keeps version 0.0.0; the version comes from the tag only.
+# Versions are plain major.minor.patch (VS Code extensions allow no pre-release suffix), and there
+# are no release channels: every release is `latest`. CI must already be green on the tagged commit.
+#
+# Secrets: NPM_TOKEN (an npm automation token; not needed once npm trusted publishing is set up
+# for this workflow) and OVSX_PAT (an Open VSX access token for the `benvdbergh` namespace).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # the GitHub release
+  id-token: write # npm provenance and trusted publishing
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Version from the tag
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag $GITHUB_REF_NAME is not v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm ci --prefix studio
+      - name: Stamp the version
+        run: |
+          npm version "${{ steps.version.outputs.version }}" --no-git-tag-version
+          cd studio && npm version "${{ steps.version.outputs.version }}" --no-git-tag-version
+      - run: npm run typecheck
+      - run: npm run studio:typecheck
+
+      - name: Pack the npm package
+        run: npm pack
+      - name: Smoke-test the package
+        shell: bash
+        run: |
+          prefix="$RUNNER_TEMP/cai-prefix"
+          npm install -g --prefix "$prefix" ./benvdbergh-cai-${{ steps.version.outputs.version }}.tgz
+          "$prefix/bin/cai" help
+          "$prefix/bin/cai" check --workspace tests/fixtures/pellucid-labs
+
+      - name: Package the Studio
+        working-directory: studio
+        run: npx vsce package -o ../cai-studio-${{ steps.version.outputs.version }}.vsix
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish ./benvdbergh-cai-${{ steps.version.outputs.version }}.tgz --access public --provenance
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx@1 publish cai-studio-${{ steps.version.outputs.version }}.vsix
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          cai-studio-${{ steps.version.outputs.version }}.vsix
+          benvdbergh-cai-${{ steps.version.outputs.version }}.tgz
+          --title "$GITHUB_REF_NAME" --generate-notes

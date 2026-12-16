@@ -1,7 +1,7 @@
 // Studio caid lifecycle decisions (FEAT-048). This module does not import VS Code.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { isUnder } from "../../../engine/paths.ts";
 
@@ -68,7 +68,7 @@ const locateCache = new Map<string, { value: string | undefined; expiresAt: numb
 /** Clear cached filesystem and PATH lookups. Intended for tests. */
 export function clearLifecycleCaches(): void {
   locateCache.clear();
-  cachedNodePath = null;
+  pathCache.clear();
 }
 
 /** The workspace folder, or undefined when workspace.yaml is not in range. */
@@ -223,20 +223,48 @@ export function hostRuntime(input: { electron: boolean; execPath: string; nodeOn
   return input.nodeOnPath && input.nodeOnPath.length > 0 ? input.nodeOnPath : "node";
 }
 
-let cachedNodePath: string | undefined | null = null;
+const pathCache = new Map<string, string | undefined>();
+
+/** The first file on PATH for a command, when the host can see one. A miss is not cached, so a later install is found. */
+export function commandOnPath(name: string): string | undefined {
+  if (pathCache.has(name)) return pathCache.get(name);
+  let found: string | undefined;
+  try {
+    const finder = process.platform === "win32" ? "where.exe" : "which";
+    const out = execFileSync(finder, [name], { encoding: "utf8", windowsHide: true });
+    found = out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
+  } catch {
+    found = undefined;
+  }
+  if (found) pathCache.set(name, found);
+  return found;
+}
 
 /** The first `node` binary on PATH, when the host can see one. */
 export function nodeOnPath(): string | undefined {
-  if (cachedNodePath !== null) return cachedNodePath;
+  return commandOnPath("node");
+}
+
+/** The npm package that installs `cai` and `cai-mcp` (D52). */
+export const ENGINE_PACKAGE = "@benvdbergh/cai";
+
+/**
+ * The installed engine package's script for `cai` or `cai-mcp`, found through the command on PATH.
+ * The Studio runs it with node: Windows cannot spawn npm's `.cmd` shims without a shell.
+ */
+export function installedScript(kind: "cli" | "mcp", find: (name: string) => string | undefined = commandOnPath): string | undefined {
+  const bin = find(kind === "cli" ? "cai" : "cai-mcp");
+  if (!bin) return undefined;
+  const file = kind === "cli" ? "cli.js" : "mcp.js";
+  // Windows: the shims sit in the npm prefix, next to node_modules. Elsewhere the command links to the script.
+  const candidates = [join(dirname(bin), "node_modules", ...ENGINE_PACKAGE.split("/"), "dist", file)];
   try {
-    const finder = process.platform === "win32" ? "where.exe" : "which";
-    const out = execFileSync(finder, ["node"], { encoding: "utf8", windowsHide: true });
-    cachedNodePath = out.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0);
-    return cachedNodePath;
+    const real = realpathSync(bin);
+    if (real.endsWith(".js")) candidates.unshift(real);
   } catch {
-    cachedNodePath = undefined;
-    return undefined;
+    // A broken link: fall back to the prefix layout.
   }
+  return candidates.find((candidate) => existsSync(candidate));
 }
 
 function defaultRuntime(): string {
@@ -245,16 +273,26 @@ function defaultRuntime(): string {
 }
 
 /** The serve command for this extension folder and workspace. */
-export function serveLaunch(extensionPath: string, workspace: string, command = defaultRuntime()): { command: string; args: string[] } {
-  const script = checkoutScript(extensionPath, "cli");
+export function serveLaunch(
+  extensionPath: string,
+  workspace: string,
+  command = defaultRuntime(),
+  installed: (kind: "cli" | "mcp") => string | undefined = installedScript,
+): { command: string; args: string[] } {
+  const script = checkoutScript(extensionPath, "cli") ?? installed("cli");
   if (script) return { command, args: [script, "serve", "--workspace", workspace] };
   return { command: "cai", args: ["serve", "--workspace", workspace] };
 }
 
 /** The MCP registration for this extension folder and workspace. */
-export function mcpLaunch(extensionPath: string, workspace: string | undefined, command = defaultRuntime()): { command: string; args: string[] } {
+export function mcpLaunch(
+  extensionPath: string,
+  workspace: string | undefined,
+  command = defaultRuntime(),
+  installed: (kind: "cli" | "mcp") => string | undefined = installedScript,
+): { command: string; args: string[] } {
   const args = workspace ? ["--workspace", workspace] : [];
-  const script = checkoutScript(extensionPath, "mcp");
+  const script = checkoutScript(extensionPath, "mcp") ?? installed("mcp");
   if (script) return { command, args: [script, ...args] };
   return { command: "cai-mcp", args };
 }

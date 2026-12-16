@@ -44,7 +44,7 @@ All behavior is configured in the workspace's `workspace.yaml`, which caid reads
 
 ## Install and upgrade
 
-Clone the platform once; `cai setup` builds the engine and installs the Studio extension. Updating is a pull followed by `cai migrate`, which shows a dry-run diff before upgrading a workspace's schema.
+Install the engine once with `npm install -g @benvdbergh/cai`, which puts `cai` and `cai-mcp` on PATH. Install the Studio from Open VSX, or in VS Code from the vsix on the GitHub release; it starts the installed `cai` (D52, D61). Updating is the same install at `@latest`, then `cai migrate`, which shows a dry-run diff before upgrading a workspace's schema. A checkout still runs everything from source for development.
 
 ## Testing and release
 
@@ -52,7 +52,8 @@ Clone the platform once; `cai setup` builds the engine and installs the Studio e
 - Every automation ships with a fixture test.
 - CI runs typecheck and tests for the engine and the Studio on Windows and Linux for every pull request and on `main`, plus the engine on the minimum Node version. The search benchmark runs on `main` and on pull requests that touch search, storage, ingest or backup.
 - Each roadmap phase ends with an exit gate.
-- Distribution: `cai` and `cai-mcp` ship as one npm package, bundled, with the native database module kept external; the VS Code extension is a small vsix that starts the `cai` it finds on PATH (D52). Until that package exists, the extension starts caid from the checkout next to it. Versioning and release cadence are still open (G2).
+- Distribution: `cai` and `cai-mcp` ship as one npm package, bundled, with the native database module kept external; the VS Code extension is a small vsix that starts the `cai` it finds on PATH (D52). Run from a checkout, the extension starts caid from the checkout next to it.
+- Release: one version for every component, set by a tag `v<major>.<minor>.<patch>`; the tag publishes the package to npm, the Studio to Open VSX, and both files to a GitHub release. No release channels (D61).
 
 ## Observability
 
