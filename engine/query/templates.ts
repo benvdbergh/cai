@@ -41,7 +41,7 @@ export const SEED_TEMPLATES: QueryTemplate[] = [
   },
   {
     name: "domain-tree",
-    description: "Every entity of a domain with its parent over the domain's hierarchy relation (child to parent); no parent for a top-level entity.",
+    description: "Every entity of a domain with its state, status and parent over the domain's hierarchy relation (child to parent); no parent for a top-level entity.",
     params: {
       domain: { kind: "domain" },
     },
@@ -49,7 +49,7 @@ export const SEED_TEMPLATES: QueryTemplate[] = [
       "MATCH (n:{types:$domain})",
       `WHERE ${NOT_PROPOSED("n")}`,
       `OPTIONAL MATCH (n)-[h:{hierarchy:$domain}]->(p) WHERE ${NOT_PROPOSED("h")}`,
-      "RETURN n.id AS id, n.title AS title, n.type AS type, p.id AS parent_id",
+      "RETURN n.id AS id, n.title AS title, n.type AS type, n.state AS state, n.status AS status, p.id AS parent_id",
     ].join("\n"),
     sort: ["id", "parent_id"],
   },
