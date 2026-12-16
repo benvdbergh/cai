@@ -1,0 +1,90 @@
+/* The hierarchy view of a domain (FEAT-066). The canvas and the detail panel bring their own styles. */
+
+.hierarchy-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 480px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.hierarchy-header {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-editor-background);
+}
+
+.hierarchy-drawer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.hierarchy-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.hierarchy-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hierarchy-tools {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+}
+
+.hierarchy-counts {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+}
+
+.hierarchy-canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.hierarchy-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 340px;
+  max-width: 50%;
+  overflow-y: auto;
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+}
+
+.hierarchy-assigned {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.hierarchy-assigned-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}

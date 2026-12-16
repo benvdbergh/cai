@@ -98,11 +98,6 @@ export interface MatrixModel {
   rows: { id: string; name: string; cells: { text: string; on: boolean; target: boolean }[] }[];
 }
 
-export interface GraphModel {
-  nodes: { id: string; name: string; x: number; y: number; target: boolean; inScope: boolean }[];
-  lines: { key: string; x1: number; y1: number; x2: number; y2: number; target: boolean }[];
-}
-
 export interface AddedNode {
   id: string;
   name: string;
@@ -149,6 +144,3 @@ export const VIEWPOINT_TOOLS = [
 ] as const;
 
 export const HANDOFF_EVENT = "cai-agent-handoff";
-
-export const BOX_W = 168;
-export const BOX_H = 64;

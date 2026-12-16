@@ -1,10 +1,10 @@
+import type { ChangeTone } from "../../graph/index.ts";
 import type {
   Band,
   CatalogEntry,
   DiagramEdit,
   Domain,
   GraphEdge,
-  GraphModel,
   GraphNode,
   GroupBy,
   LayerFilter,
@@ -16,7 +16,6 @@ import type {
   Viewpoint,
   ViewpointBundle,
 } from "./types.ts";
-import { BOX_H, BOX_W } from "./types.ts";
 
 export function emptyDiagram(): DiagramEdit {
   return { mode: "saved", positions: {}, added: [], addedEdges: [], retired: [], renames: [] };
@@ -243,46 +242,27 @@ export function matrixModel(vp: Viewpoint, bundle: ViewpointBundle): MatrixModel
   };
 }
 
-export function graphModel(vp: Viewpoint, bundle: ViewpointBundle): GraphModel {
+/** The graph layout's scope: every node in scope, the nodes one followed relation away, and those edges. */
+export function graphScope(vp: Viewpoint, bundle: ViewpointBundle): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const rows = scopeRows(vp, bundle);
   const byId = new Map(bundle.nodes.map((node) => [node.id, node]));
-  const edges = visibleEdges(vp, bundle, byId).filter((edge) => vp.relations.includes(edge.relation));
-  const ids = rows.slice(0, 8).map((row) => row.id);
+  const ids = new Set(rows.map((row) => row.id));
+  const edges = visibleEdges(vp, bundle, byId).filter(
+    (edge) => vp.relations.includes(edge.relation) && (ids.has(edge.from) || ids.has(edge.to)),
+  );
   for (const edge of edges) {
-    if (ids.length >= 11) break;
-    for (const id of [edge.from, edge.to]) {
-      if (ids.length >= 11) break;
-      if (!ids.includes(id) && (ids.includes(edge.from) || ids.includes(edge.to))) ids.push(id);
-    }
+    ids.add(edge.from);
+    ids.add(edge.to);
   }
-  const nodes = ids.map((id, index) => {
-    const node = byId.get(id);
-    const angle = (index / Math.max(ids.length, 1)) * Math.PI * 2 - Math.PI / 2;
-    return {
-      id,
-      name: node?.name ?? id,
-      x: Math.round(320 + 220 * Math.cos(angle)),
-      y: Math.round(160 + 110 * Math.sin(angle)),
-      target: node?.state === "target",
-      inScope: rows.some((row) => row.id === id),
-    };
-  });
-  const at = new Map(nodes.map((node) => [node.id, node]));
-  const lines = edges
-    .filter((edge) => at.has(edge.from) && at.has(edge.to))
-    .map((edge) => {
-      const from = at.get(edge.from);
-      const to = at.get(edge.to);
-      return {
-        key: `${edge.from}:${edge.relation}:${edge.to}:${edge.state}`,
-        x1: from?.x ?? 0,
-        y1: from?.y ?? 0,
-        x2: to?.x ?? 0,
-        y2: to?.y ?? 0,
-        target: edge.state === "target",
-      };
-    });
-  return { nodes, lines };
+  return { nodes: [...ids].flatMap((id) => byId.get(id) ?? []), edges };
+}
+
+/** The visible edges of a diagram: in the followed relations and the viewpoint's state. */
+export function diagramEdgesOf(vp: Viewpoint, bundle: ViewpointBundle): GraphEdge[] {
+  const ids = new Set(bundle.nodes.map((node) => node.id));
+  return bundle.edges.filter(
+    (edge) => vp.relations.includes(edge.relation) && ids.has(edge.from) && ids.has(edge.to) && stateOk(vp.state, edge.state),
+  );
 }
 
 export interface DiagramItem {
@@ -291,21 +271,43 @@ export interface DiagramItem {
   type: string;
   domain: string;
   state: NodeState;
-  pending: boolean;
+  /** A staged add, rename or retire, until it is applied (AC-067.7). */
+  change?: ChangeTone;
 }
 
-export function autoPositions(items: DiagramItem[], domains: Domain[]): Record<string, { x: number; y: number }> {
-  const columns = domains.filter((domain) => items.some((item) => item.domain === domain.id));
-  const positions: Record<string, { x: number; y: number }> = {};
-  columns.forEach((domain, column) => {
-    const members = items
-      .filter((item) => item.domain === domain.id)
-      .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
-    members.forEach((item, row) => {
-      positions[item.id] = { x: 24 + column * 220, y: 24 + row * (BOX_H + 16) };
+/**
+ * The diagram's elements: the scope with staged renames, then staged adds. A staged retire stays
+ * drawn with the removed tone until it is applied; then the element leaves the diagram.
+ */
+export function diagramItems(edit: DiagramEdit, rows: ScopeRow[]): DiagramItem[] {
+  const retired = new Map(edit.retired.map((item) => [item.id, item.applied]));
+  const renames = new Map(edit.renames.map((item) => [item.id, item]));
+  const items: DiagramItem[] = [];
+  for (const row of rows) {
+    if (retired.get(row.id) === true) continue;
+    const rename = renames.get(row.id);
+    const change: ChangeTone | undefined = retired.has(row.id) ? "removed" : rename && !rename.applied ? "changed" : undefined;
+    items.push({
+      id: row.id,
+      name: rename?.to ?? row.name,
+      type: row.type,
+      domain: row.domain,
+      state: row.target ? "target" : "baseline",
+      ...(change ? { change } : {}),
     });
-  });
-  return positions;
+  }
+  for (const node of edit.added) {
+    if (retired.get(node.id) === true) continue;
+    const change: ChangeTone | undefined = retired.has(node.id) ? "removed" : node.applied ? undefined : "added";
+    items.push({ id: node.id, name: node.name, type: node.type, domain: node.domain, state: node.state, ...(change ? { change } : {}) });
+  }
+  return items;
+}
+
+/** One column per domain, in the model's domain order (02 · Viewpoint layouts). */
+export function diagramColumns(items: DiagramItem[], domains: Domain[]): Map<string, number> {
+  const order = new Map(domains.map((domain, index) => [domain.id, index]));
+  return new Map(items.map((item) => [item.id, order.get(item.domain) ?? domains.length]));
 }
 
 export function pendingLines(edit: DiagramEdit, nameOf: (id: string) => string): string[] {
@@ -493,14 +495,4 @@ function bandFor(value: number, binary: boolean): Band {
   if (value <= 0) return "fail";
   if (value === 1 && !binary) return "warn";
   return "ok";
-}
-
-export function canvasSize(points: { x: number; y: number }[]): { width: number; height: number } {
-  let width = 640;
-  let height = 320;
-  for (const point of points) {
-    width = Math.max(width, point.x + BOX_W + 48);
-    height = Math.max(height, point.y + BOX_H + 48);
-  }
-  return { width, height };
 }

@@ -63,7 +63,7 @@ Each domain and each viewpoint opens as its own editor tab. Domain dashboards ar
 ## Views
 
 - **Ingest.** Inbox mode lists arriving files and pasted text with the proposed domain, type, folder, link, confidence and evidence. Bulk mode walks scan, plan, apply, review and graduate, with coverage per folder. Both show batch history with revert and the current autonomy level.
-- **Domain dashboards.** The default shows the domain's hierarchy (with folder drift marked), its entities by type and its cross-domain links. Organization gets an org chart and Strategy a wiki-style browser. The user can add, move and retire entities and add cross-domain edges, offered only from the relations the catalog allows.
+- **Domain dashboards.** The default shows the domain's hierarchy (with folder drift marked), its entities by type and its cross-domain links. The model chooses the view kind, never the domain's name (D56). A domain whose hierarchy relation is a composition or aggregation gets a hierarchy chart, such as an org chart, that shows what other domains assign to each element. A wiki-style browser of pages is open to every domain. The user can add, move and retire entities and add cross-domain edges, offered only from the relations the catalog allows.
 - **Relation vocabulary.** Read-only: the catalog by vocabulary term and domain pair, unmapped relations, and an impact query.
 - **Viewpoints.** Create, edit with a live preview, duplicate, delete, open as YAML, hand a question to an agent, run the question-driven pipeline.
 - **Review queue.** Every kind of proposal, each drawn as a small graph of its change (added, removed or retired, changed, unchanged) with what accept and reject do, its confidence and its evidence (FEAT-059); edit a proposed edge's relation, ends, state and confidence, or a proposed node's values, before accepting it (FEAT-061); confirm, reject, merge, reassign, bulk accept above a confidence, open the note. Model proposals also open as a diff of the model files.
@@ -94,7 +94,7 @@ The Studio draws the graph on three surfaces, one for each job (D55):
 
 ## Viewpoint layouts and the diagram editor
 
-A viewpoint renders as a tree, list, graph, diagram, matrix or heatmap. A diagram is laid out automatically (a column per domain), keeps the positions the user sets by hand, tints elements by domain and draws target elements dashed. It is also an editor: the user adds, renames or retires elements and draws relations, picked from the catalog so every line is a valid typed relation. Edits are staged and applied together after a diff. Agents do not draw.
+A viewpoint renders as a tree, list, graph, diagram, matrix or heatmap. A diagram is laid out automatically (a column per domain), keeps the positions the user sets by hand, names each element's domain as text and draws target elements dashed. It is also an editor: the user adds, renames or retires elements and draws relations, picked from the catalog so every line is a valid typed relation. Edits are staged and applied together after a diff. Agents do not draw.
 
 ## Editor integration
 

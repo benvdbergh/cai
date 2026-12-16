@@ -229,6 +229,7 @@ The vault can also be opened as an Obsidian vault.
 - **Vocabulary term:** a framework-neutral relation kind (composition, serving and so on).
 - **Expectation:** a rule saying what a well-formed model looks like for one type.
 - **Viewpoint:** a saved view that answers one stakeholder question.
+- **View kind:** a generic way to draw graph data, such as a hierarchy chart or a wiki-style browser. The model chooses it, never a domain or type name.
 - **Change graph:** the drawing of a change to the graph as before and after, with what is added, changed and retired or removed marked apart from what stays.
 - **Neighborhood snippet:** a drawing that starts from one node or one change and shows its direct context, outside the Graph explorer.
 - **Resolved:** a note that is linked to an entity, queued for review, or ignored by decision.

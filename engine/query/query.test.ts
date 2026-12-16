@@ -187,11 +187,19 @@ describe("named query catalog (FEAT-004)", () => {
       await store.graph.writeEdge({ id: "EDG-2", type: "PART_OF", from: "TM-3", to: "TM-2", layer: "core" });
       await store.graph.writeEdge({ id: "EDG-3", type: "PART_OF", from: "TM-3", to: "TM-1", layer: "core" });
       expect(await catalog.run(store.graph, "domain-tree", { domain: "org" })).toEqual([
-        { id: "TM-1", title: "Finance", type: "Team", parent_id: null },
-        { id: "TM-2", title: "Accounting", type: "Team", parent_id: "TM-1" },
-        { id: "TM-3", title: "Payables", type: "Team", parent_id: "TM-1" },
-        { id: "TM-3", title: "Payables", type: "Team", parent_id: "TM-2" },
+        { id: "TM-1", title: "Finance", type: "Team", state: null, status: null, parent_id: null },
+        { id: "TM-2", title: "Accounting", type: "Team", state: null, status: null, parent_id: "TM-1" },
+        { id: "TM-3", title: "Payables", type: "Team", state: null, status: null, parent_id: "TM-1" },
+        { id: "TM-3", title: "Payables", type: "Team", state: null, status: null, parent_id: "TM-2" },
       ]);
+    });
+
+    it("AC-066.15: domain-tree rows carry each entity's state and status", async () => {
+      const { store, catalog } = await seeded();
+      await store.graph.writeNode({ id: "TM-4", kind: "entity", layer: "core", type: "Team", title: "Treasury", state: "target", status: "active" });
+      await store.graph.writeEdge({ id: "EDG-1", type: "PART_OF", from: "TM-4", to: "TM-1", layer: "core" });
+      const rows = await catalog.run(store.graph, "domain-tree", { domain: "org" });
+      expect(rows.find((row) => row.id === "TM-4")).toEqual({ id: "TM-4", title: "Treasury", type: "Team", state: "target", status: "active", parent_id: "TM-1" });
     });
 
     it("AC-004.9: a value parameter holding Cypher is matched as a value", async () => {

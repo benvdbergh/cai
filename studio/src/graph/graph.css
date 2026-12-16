@@ -432,3 +432,12 @@ button.cai-edge-card:focus-visible {
 .cai-graph-status[data-failed="true"] {
   color: var(--vscode-editorWarning-foreground, var(--cai-graph-text));
 }
+
+/* A canvas that connects (FEAT-067) shows the handles a connection starts and ends on. */
+.cai-graph-canvas[data-connectable="true"] .react-flow__handle {
+  visibility: visible;
+  width: 8px;
+  height: 8px;
+  background: var(--cai-graph-surface);
+  border: 1px solid var(--cai-graph-text);
+}

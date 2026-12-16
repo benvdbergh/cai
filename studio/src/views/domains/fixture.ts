@@ -1,3 +1,4 @@
+import { CaidError, type CaidCall } from "./caid.ts";
 import type { DomainBundle, DomainLink, EntityNode } from "./model.ts";
 
 function node(partial: EntityNode): EntityNode {
@@ -253,6 +254,45 @@ const links: DomainLink[] = [
   },
 ];
 
+/**
+ * Answers `GET /model` and `GET /node/{id}` from a bundle, so the shared detail panel shows fixture
+ * data when caid is down. It answers no other call.
+ */
+export function fixtureCall(bundle: DomainBundle): CaidCall {
+  return async (method, path) => {
+    if (method === "GET" && path === "/model") {
+      return {
+        domains: bundle.domains.map((domain) => ({ id: domain.id, title: domain.title })),
+        types: bundle.types.map((type) => ({ name: type.name, label: type.label, domain: type.domain })),
+        relations: bundle.relations.map((relation) => ({ type: relation.type, vocabulary: relation.term })),
+        vocabulary: [],
+      };
+    }
+    const id = method === "GET" && path.startsWith("/node/") ? decodeURIComponent(path.slice(6).split("?")[0] ?? "") : "";
+    const node = bundle.nodes.find((item) => item.id === id);
+    if (!node) throw new CaidError(404, `The fixture has no answer for ${method} ${path}.`);
+    const typeOf = new Map(bundle.nodes.map((item) => [item.id, item.type]));
+    const edges = bundle.links
+      .filter((link) => link.fromId === id || link.toId === id)
+      .map((link, index) => {
+        const out = link.fromId === id;
+        const otherId = out ? link.toId : link.fromId;
+        return {
+          id: `FIXTURE-EDGE-${index}`,
+          type: link.relation,
+          direction: out ? "out" : "in",
+          state: link.state,
+          node: { id: otherId, title: out ? link.toTitle : link.fromTitle, domain: out ? link.toDomain : link.fromDomain, type: typeOf.get(otherId) ?? "" },
+        };
+      });
+    return {
+      node: { id: node.id, title: node.title, type: node.type, domain: node.domain, state: node.state, status: node.retired ? "deprecated" : node.status ?? "" },
+      notes: [],
+      edges,
+    };
+  };
+}
+
 export function fixtureBundle(): DomainBundle {
   return structuredClone({
     domains: [
@@ -297,7 +337,7 @@ export function fixtureBundle(): DomainBundle {
         title: "Systems",
         description: "The applications that support the work.",
         root: "vault/systems",
-        hierarchy: "PART_OF_SYSTEM",
+        hierarchy: "",
         overlay: "model/domains/systems.md",
         hub: "vault/systems/_systems.md",
       },
@@ -319,6 +359,8 @@ export function fixtureBundle(): DomainBundle {
       { type: "OWNED_BY", from: ["Process", "Theme"], to: ["OrgUnit"], term: "assignment", inverse: true },
       { type: "REALIZED_BY", from: ["Epic"], to: ["Capability"], term: "realization" },
       { type: "PART_OF_PROCESS", from: ["Process", "ProcessStep"], to: ["Process"], term: "composition" },
+      { type: "PART_OF_STRATEGY", from: ["Theme", "Epic"], to: ["Goal", "Theme", "Regulation"], term: "composition" },
+      { type: "PART_OF_PORTFOLIO", from: ["Capability"], to: ["Capability"], term: "aggregation" },
     ],
     nodes,
     links,

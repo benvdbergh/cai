@@ -125,5 +125,6 @@ export {
   type LayoutResult,
   type LayoutService,
 } from "./layout/service.ts";
+export { KEY_MOVE_STEP } from "./flow/GraphCanvas.tsx";
 export { CHANGE_EDGES_LABEL, CHANGE_GRAPH_LABEL, CHOSEN_BADGE, ChangeGraph, type ChangeGraphProps } from "./change/ChangeGraph.tsx";
 export { changeLayout, describeChange, type ChangeEdge, type ChangeNode, type ChangeSet, type ProposedValue } from "./change/model.ts";
