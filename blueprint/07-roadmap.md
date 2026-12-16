@@ -86,6 +86,8 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
+- [ ] Confidence means strength only: no confidence on notes and sources, unrated items, pipeline scores only in proposals, thresholds per view, a back link on replacement (FEAT-070, spec proposed)
+- [ ] Typed relations for notes and sources, and creating a source by hand (FEAT-071, spec proposed; after FEAT-070)
 - [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
 - [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
 - [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
@@ -192,6 +194,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 16, 2026.** FEAT-070 and FEAT-071 specs proposed: confidence is strength on an edge and relevance on an entity, notes and sources have none, thresholds belong to views (D60 proposed), and notes and sources get typed relations.
 - **Dec 16, 2026.** FEAT-069 built: D59 decided and ingest runs become review batches (largest batch `cai.review.maxBatchSize`, default 15), the Review queue filters on kind, confidence, domain, node and proposer, and accepts a batch or a filtered set whatever its confidence.
 - **Dec 16, 2026.** D58 decided: confidence is information, not a gate for accept; bulk accept applies to any filtered set the user confirms; 02 updated (FEAT-069 proposed).
 - **Dec 16, 2026.** D57 decided: the vsix bundles elkjs while CAI is for personal local use, and ELK.js runs only in the inline worker; Q17 closed.
