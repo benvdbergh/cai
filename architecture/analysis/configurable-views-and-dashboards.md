@@ -35,7 +35,7 @@ The ideas are available, even though the platforms do not fit. CAI can copy five
 
    ECharts 6 covers the matrix, heatmap and KPI tiles [29][33][34][39].
 3. The neutral relation vocabulary of CAI can drive the views. Composition and aggregation draw as nesting. Triggering and flow draw as order. Assignment draws as attached items. The engine can then propose a default view without a company fact (section 5).
-4. The `cai-vault` model supports a product dashboard today. The `stackfleet` product (`PRD-cd8daa22-321f`) has 30 edges to 9 types. The model does not support a process canvas, a full team dashboard or a facility dashboard yet. It has no process-to-process relation, no relation for `Role` and no facility type (section 6).
+4. The `cai-vault` model supports a product dashboard today. The product (`PRD-cd8daa22-321f`) has 30 edges to 9 types. The model does not support a process canvas, a full team dashboard or a facility dashboard yet. It has no process-to-process relation, no relation for `Role` and no facility type (section 6).
 5. The Studio selects the org chart and the wiki view by hard-coded domain IDs. This conflicts with Principle 1 (section 8).
 
 **Strategic Recommendation:** Build a small library of generic **view kinds** (the term 01 already uses) on React Flow, ELK.js and ECharts. Bind each view kind to workspace types through the relation vocabulary, not through domain IDs. Add one declarative **dashboard** file next to the viewpoint file. Shape it like Perses or Grafana v2: panels, grid layout and typed variables, with a `subject` variable for entity dashboards. Each panel references a viewpoint or a named query template. Start with the hierarchy, flow canvas, matrix, table, KPI tile and entity card view kinds.
