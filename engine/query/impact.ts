@@ -71,6 +71,8 @@ const HOP_FILTER = [
   "AND (r.state = 'baseline' OR $include_target)",
   "AND (b.state IS NULL OR b.state = 'baseline' OR $include_target)",
   "AND (b.status IS NULL OR b.status <> 'archived')",
+  // FEAT-071: impact does not pass through a note or a source.
+  "AND NOT label(b) IN ['Note', 'Source']",
 ].join(" ");
 const HOP_COLUMNS =
   "a.id AS via, b.id AS id, b.title AS title, b.type AS type, b.type_label AS type_label, b.domain AS domain, b.state AS state, label(r) AS relation, r.id AS edge_id";

@@ -39,6 +39,11 @@ export interface NodeView {
       title: string;
       domain: string | null;
       state: StoredNode["state"];
+      /** A note's vault path, when the other end is a note (FEAT-071). */
+      path?: string | null;
+      /** A source's kind and locator, when the other end is a source (FEAT-071). */
+      source_kind?: string | null;
+      locator?: string | null;
     };
   }[];
 }
@@ -90,6 +95,8 @@ export async function nodeView(store: Store, id: string, options: NodeViewOption
           title: other.title,
           domain: other.domain,
           state: other.state,
+          ...(other.kind === "note" ? { path: str(other.props.path) } : {}),
+          ...(other.kind === "source" ? { source_kind: str(other.props.source_kind), locator: str(other.props.locator) } : {}),
         },
       });
     }

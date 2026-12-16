@@ -18,7 +18,7 @@ export interface CaidOperations {
         state?: "baseline" | "target";
         /** Default core. */
         layer?: "core" | "working";
-        /** References that justify it: vault file paths, source locators or session IDs. */
+        /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
         evidence?: string[];
       }[];
     };
@@ -796,7 +796,7 @@ export interface CaidOperations {
         confidence: number | null;
         flagged: boolean;
         status: string | null;
-        /** Vault paths or source locators that support the edge. */
+        /** Vault paths, source locators, or NOTE- and SRC- node IDs that support the edge. */
         evidence: string[];
         /** When the edge started to hold, or null when unknown. */
         valid_from: string | null;
@@ -813,6 +813,12 @@ export interface CaidOperations {
           title: string;
           domain: string | null;
           state: "baseline" | "target" | null;
+          /** A note's vault path, when the other end is a note (FEAT-071). */
+          path?: string | null;
+          /** A source's kind, when the other end is a source. */
+          source_kind?: string | null;
+          /** A source's locator, when the other end is a source. */
+          locator?: string | null;
         };
       }[];
     };
@@ -916,7 +922,7 @@ export interface CaidOperations {
         /** Nodes: typed properties to set. */
         props?: Record<string, unknown>;
       };
-      /** References that justify it: vault file paths, source locators or session IDs. */
+      /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
       evidence?: string[];
       /** Why: what the evidence says. Stored with the proposal. */
       rationale?: string;
@@ -1124,6 +1130,25 @@ export interface CaidOperations {
         priority: number;
         rank: number;
       }[];
+    };
+  };
+  /** POST /sources: Create a source node for an external location, such as a web page or a dashboard (FEAT-071). */
+  "sources.create": {
+    args: {
+      title: string;
+      /** What the location is, such as web, dashboard or confluence. */
+      source_kind: string;
+      /** Where it is: a URL. A source with the same locator (exact match after trimming) is not created again. */
+      locator: string;
+      summary?: string;
+      evidence?: string[];
+    };
+    response: {
+      node_id?: string;
+      proposed?: boolean;
+      existing?: boolean;
+      status?: string;
+      decision?: Record<string, unknown>;
     };
   };
   /** DELETE /viewpoints/{id}: Delete a viewpoint file. Changes no node, edge or type. */
@@ -1374,7 +1399,7 @@ export interface CaidOperations {
       /** A free-form label; preference for agent and user preferences. */
       label?: string;
       summary?: string;
-      /** References that justify it: vault file paths, source locators or session IDs. */
+      /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
       evidence?: string[];
       relations?: {
         relation: string;
@@ -1486,6 +1511,7 @@ export const OPERATION_ROUTES: Record<OperationId, OperationRoute> = {
   "review.decide": {"method":"POST","path":"/review/{id}/decide","query":[],"body":true},
   "review.list": {"method":"GET","path":"/review","query":["kind","min_confidence"],"body":false},
   "search": {"method":"POST","path":"/search","query":[],"body":true},
+  "sources.create": {"method":"POST","path":"/sources","query":[],"body":true},
   "viewpoints.delete": {"method":"DELETE","path":"/viewpoints/{id}","query":[],"body":false},
   "viewpoints.get": {"method":"GET","path":"/viewpoints/{id}","query":[],"body":false},
   "viewpoints.list": {"method":"GET","path":"/viewpoints","query":[],"body":false},

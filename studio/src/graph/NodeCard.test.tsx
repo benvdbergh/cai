@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EdgeCard } from "./EdgeCard.tsx";
 import { Legend } from "./Legend.tsx";
-import type { ChangeTone, EdgeView, NodeView } from "./model.ts";
+import { nodeSubtitle, type ChangeTone, type EdgeView, type NodeView } from "./model.ts";
 import { NodeCard } from "./NodeCard.tsx";
 
 afterEach(cleanup);
@@ -144,5 +144,15 @@ describe("Legend", () => {
     render(<Legend nodes={[APP, { ...APP, id: "S", kind: "source" }]} edges={[{ ...EDGE, status: "proposed" }]} />);
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual(["Round: entity", "Diamond: source", "Dashed line: proposed or target edge"]);
+  });
+});
+
+describe("source cards (FEAT-071)", () => {
+  it("shows a source's kind instead of a type and a domain", () => {
+    const source: NodeView = { ...APP, id: "SRC-1", title: "Ops dashboard", kind: "source", typeLabel: "Source", domain: null, domainTitle: "No domain", sourceKind: "dashboard" };
+    render(<NodeCard node={source} />);
+    expect(screen.getByText("Source · dashboard")).toBeTruthy();
+    expect(screen.queryByText(/No domain/)).toBeNull();
+    expect(nodeSubtitle(APP)).toBe("Application · Systems and applications");
   });
 });

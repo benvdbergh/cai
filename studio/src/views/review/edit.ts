@@ -66,7 +66,8 @@ function fits(type: string, relations: CatalogRelation[], from: ReviewNodeRef, t
   const engine = ENGINE_RELATIONS[type];
   if (engine) return from.kind === engine.from && to.kind === engine.to;
   const rel = relations.find((r) => r.type === type);
-  if (!rel || from.kind !== "entity" || to.kind !== "entity") return false;
+  // A catalog relation may name Note or Source as an end (FEAT-071).
+  if (!rel) return false;
   return rel.from.includes(tableOf(from)) && rel.to.includes(tableOf(to));
 }
 
@@ -77,8 +78,11 @@ export function relationChoice(relations: CatalogRelation[], from: ReviewNodeRef
   const reversed = types.filter((t) => !allowed.includes(t) && fits(t, relations, to, from));
   let hint: string | null = null;
   const note = from.kind === "note" ? from : to.kind === "note" ? to : undefined;
-  if (note) hint = `${note.title} is a note. A note links to an entity only through DESCRIBES; pick an entity for that end to use another relation.`;
-  else if (from.kind !== "entity" || to.kind !== "entity") hint = "Catalog relations join two entities.";
+  const source = from.kind === "source" ? from : to.kind === "source" ? to : undefined;
+  if (note && allowed.every((t) => ENGINE_RELATIONS[t]))
+    hint = `${note.title} is a note. A note links to an entity through DESCRIBES, or through a relation the catalog lists for Note; pick an entity for that end to use another relation.`;
+  else if (source && allowed.length === 0) hint = `${source.title} is a source. Only relations the catalog lists for Source can use it.`;
+  else if (from.layer === "working" || to.layer === "working") hint = "Catalog relations join two core nodes.";
   else if (allowed.length === 0) hint = `The model has no relation from ${from.type} to ${to.type}.`;
   return { allowed, reversed, hint };
 }

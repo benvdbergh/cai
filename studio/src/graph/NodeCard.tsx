@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import "./graph.css";
-import type { NodeView } from "./model.ts";
+import { nodeSubtitle, type NodeView } from "./model.ts";
 import { CHANGE_TONES, isTarget, KIND_RULES, nodeAccessibleName, statusMark } from "./rules.ts";
 
 /** Compact: title, type label and domain. Full: adds the state, status and change marks (FEAT-062 default). */
@@ -59,7 +59,7 @@ export function NodeCard(props: NodeCardProps): ReactElement {
         </span>
       </span>
       <span className="cai-node-card-meta">
-        {node.typeLabel} · {node.domainTitle}
+        {nodeSubtitle(node)}
       </span>
       {full && (isTarget(node) || mark || node.change || badge) ? (
         <span className="cai-graph-marks">
