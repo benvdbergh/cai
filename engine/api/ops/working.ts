@@ -63,7 +63,7 @@ export const workingOperations: Operation[] = [
     body: object(
       {
         type: { type: "string", minLength: 1, description: "The entity type the item becomes." },
-        confidence,
+        confidence: { ...confidence, description: "The new entity's relevance to the organization. Leave it out when you cannot judge it: the entity is then unrated." },
         props: { ...anyObject, description: "Typed properties of the new node." },
         merge_into: { ...nodeId, description: "Merge into this core node instead of creating one." },
         created_by: str,
@@ -74,7 +74,7 @@ export const workingOperations: Operation[] = [
     tool: {
       name: "promote",
       description:
-        "Propose that a working item is a real entity: give its type and your confidence, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
+        "Propose that a working item is a real entity: give its type, and its relevance as confidence when you can judge it, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
       readOnly: false,
     },
     actionClass: "working.promote",

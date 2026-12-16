@@ -236,7 +236,7 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(after!.last_seen).toMatch(/^2026-11-01/);
   });
 
-  it("AC-013.4: DESCRIBES links go through the edge rules and carry a state", async () => {
+  it("AC-013.4, AC-070.1, AC-070.2: DESCRIBES links go through the edge rules and carry a state; the link and the new entity start unrated, and the note has no confidence", async () => {
     const ws = workspace();
     put(join(ws, "vault"), "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, "# Portal"));
     const { store, model } = await open(ws);
@@ -244,7 +244,27 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     const n = await noteByPath(store, "systems/portal.md");
     const edges = await store.graph.findEdges({ from: n!.id, type: "DESCRIBES" });
     expect(edges).toHaveLength(1);
-    expect(edges[0]).toMatchObject({ state: "baseline", confidence: 1, created_by: "ingest" });
+    expect(edges[0]).toMatchObject({ state: "baseline", confidence: null, status: null, created_by: "ingest" });
+    expect(n!.confidence).toBeNull();
+    expect(await store.graph.getNode("AP-00000001-0001")).toMatchObject({ confidence: null, status: "active" });
+  });
+
+  it("AC-071.6: a note's typed catalog relation stays when the note is ingested again, and the front matter is unchanged", async () => {
+    const ws = workspace();
+    writeFileSync(join(ws, "model", "relations.yaml"), MODEL["relations.yaml"] + "- type: INFORMS\n  from: [Note]\n  to: [Team]\n  cardinality: many\n  vocabulary: association\n");
+    const text = note({ title: "Weekly", note_kind: "meeting", status: "active", summary: "Sync" }, "# Weekly");
+    put(join(ws, "vault"), "org/weekly.md", text);
+    const { store, model } = await open(ws);
+    await store.graph.writeNode({ id: "TM-00000001-0001", kind: "entity", layer: "core", type: "Team", state: "baseline", title: "Ops", status: "active" });
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "org/weekly.md"))!;
+    const { proposeEdge } = await import("../graph/index.ts");
+    const edge = await proposeEdge(store, model, DEFAULT_GRAPH_SETTINGS, { type: "INFORMS", from: n.id, to: "TM-00000001-0001", by_person: true });
+    expect(edge).toMatchObject({ outcome: "add" });
+    put(join(ws, "vault"), "org/weekly.md", text.replace("# Weekly", "# Weekly, again"));
+    await ingestVault(store, model, ws);
+    expect((await store.graph.getEdge(edge.edge_id!))!.valid_to).toBeNull();
+    expect(readFileSync(join(ws, "vault", "org", "weekly.md"), "utf8")).toBe(text.replace("# Weekly", "# Weekly, again"));
   });
 
   it("AC-013.7: an entity_id that moves to another note in one run is not a duplicate", async () => {

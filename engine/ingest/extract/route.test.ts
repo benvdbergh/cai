@@ -51,7 +51,7 @@ function options(over: Partial<RouteOptions> = {}, workspace: unknown = {}): Rou
   const settings = readAutonomySettings(workspace);
   return {
     classify: () => classification(),
-    decidePromotion: (facts) => decide(settings, { class: "working.promote", actor: "agent", target_type: facts.type, confidence: facts.confidence } satisfies Action),
+    decidePromotion: (facts) => decide(settings, { class: "working.promote", actor: "agent", target_type: facts.type } satisfies Action),
     ...over,
   };
 }
@@ -89,7 +89,7 @@ describe("FEAT-049 extraction routing", () => {
     });
   });
 
-  it("AC-049.3: a new entity waits in the review queue as a promotion at the lower confidence", async () => {
+  it("AC-049.3: a new entity waits in the review queue as a promotion that shows the lower score", async () => {
     // covers: AC-049.3
     await withGraph(async (g) => {
       const extraction = extractCandidates({ text: NOTE, path: PATH, extract: ["entities"] });
@@ -97,7 +97,7 @@ describe("FEAT-049 extraction routing", () => {
       const item = result.items[0]!;
       expect(item).toMatchObject({ text: "Rosterline", route: "review", type: "App", state: "baseline" });
       const queue = await listReviewItems(g.store, S, { kind: "promotion" });
-      expect(queue.map((q) => [q.target_id, q.proposal])).toEqual([[item.node_id, { type: "App", confidence: 0.6 }]]);
+      expect(queue.map((q) => [q.target_id, q.proposal])).toEqual([[item.node_id, { type: "App", confidence: null, score: 0.6 }]]);
     });
   });
 
@@ -109,26 +109,27 @@ describe("FEAT-049 extraction routing", () => {
       const planned = result.items.find((item) => item.destination === "target")!;
       expect(planned).toMatchObject({ text: "A crew portal is desired.", route: "review", state: "target" });
       const [queued] = await listReviewItems(g.store, S, { kind: "promotion" });
-      expect(queued!.proposal).toEqual({ type: "App", confidence: 0.8, state: "target" });
+      expect(queued!.proposal).toEqual({ type: "App", confidence: null, score: 0.8, state: "target" });
       await decideReviewItem(g.store, g.model, S, { id: queued!.id, decision: "confirm" });
       const promoted = (await g.store.graph.getNode(planned.node_id!))!.props.promoted_to as string;
-      expect(await g.store.graph.getNode(promoted)).toMatchObject({ layer: "core", type: "App", state: "target" });
+      // AC-070.8: the score is not written as the node's confidence.
+      expect(await g.store.graph.getNode(promoted)).toMatchObject({ layer: "core", type: "App", state: "target", confidence: null });
     });
   });
 
-  it("AC-049.5: autonomy promotes a confident type; an ambiguous type still waits", async () => {
-    // covers: AC-049.5
+  it("AC-049.5: routing is a pipeline, so a promotion waits for a person even at level auto; an ambiguous type waits too", async () => {
+    // covers: AC-049.5 (changed by FEAT-070)
     await withGraph(async (g) => {
-      const auto = { autonomy: { "working.promote": "auto" }, promotion: { auto_confidence: 0.5 } };
+      const auto = { autonomy: { "working.promote": "auto" } };
       const text = ["## Entities", "", "Entity: Rosterline", "Entity: Fleetbook"].join("\n");
       const extraction = extractCandidates({ text, path: PATH });
       const classify = (item: ExtractedItem) => classification({ ambiguous: item.text === "Fleetbook" });
       const result = await routeExtraction(g.store, g.model, S, PATH, extraction, options({ classify }, auto));
       expect(result.items.map((item) => [item.text, item.route])).toEqual([
-        ["Rosterline", "core"],
+        ["Rosterline", "review"],
         ["Fleetbook", "review"],
       ]);
-      expect(await g.store.graph.getNode(result.items[0]!.node_id!)).toMatchObject({ layer: "core", type: "App", state: "baseline", confidence: 0.8 });
+      expect(await g.store.graph.getNode(result.items[0]!.node_id!)).toMatchObject({ layer: "working" });
     });
   });
 

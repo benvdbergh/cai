@@ -103,7 +103,9 @@ describe("studio catalog", () => {
     expect(properties["cai.autoStart"]?.default).toBe(true);
     expect(properties["cai.workspace.path"]?.default).toBe("");
     expect(properties["cai.connectors.vault.root"]?.default).toBe("vault/");
-    expect(properties["cai.confidence.trusted"]?.default).toBe(0.7);
+    expect(properties["cai.classifier.sureScore"]?.default).toBe(0.7);
+    expect(properties["cai.minimumConfidence.expectations"]?.default).toBe(0);
+    expect(properties["cai.confidence.trusted"]).toBeUndefined();
     expect(properties["cai.ranking.core.halfLifeDays"]?.default).toBe(180);
     expect(properties["cai.autonomy.working.merge"]?.enum).not.toContain("auto");
     expect(properties["cai.autonomy.external.write"]?.enum).toEqual(["blocked"]);

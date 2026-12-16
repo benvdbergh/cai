@@ -11,7 +11,10 @@ export interface Expectation {
   /** Relation types, one per step, at most three. */
   path: string[];
   to: string;
+  /** How many `to` nodes each `for` node needs: a count. */
   min: number;
+  /** The minimum confidence of an edge that counts (FEAT-070). Absent: `minimum_confidence.expectations`, by default 0, so every current edge counts, rated or unrated. */
+  min_confidence?: number;
 }
 
 /**
@@ -36,7 +39,8 @@ export function loadExpectations(workspaceDir: string): Expectation[] {
     const path = Array.isArray(row.path) ? row.path.filter((x): x is string => typeof x === "string") : typeof row.path === "string" ? [row.path] : [];
     if (path.length === 0 || path.length > 3) continue;
     const min = typeof row.min === "number" && Number.isInteger(row.min) && row.min >= 1 ? row.min : 1;
-    out.push({ id: row.id, for: row.for, path, to: row.to, min });
+    const minConfidence = typeof row.min_confidence === "number" && row.min_confidence >= 0 && row.min_confidence <= 1 ? row.min_confidence : undefined;
+    out.push({ id: row.id, for: row.for, path, to: row.to, min, ...(minConfidence !== undefined ? { min_confidence: minConfidence } : {}) });
   }
   return out;
 }

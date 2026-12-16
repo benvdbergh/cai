@@ -84,7 +84,7 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
       const classify = (item: ExtractedItem) =>
         classifyNote({ path: classifyPath, text: `${item.text}\n${item.passage}`, frontMatter: { title: item.text } }, c.model, classifySettings);
       // Routing is automated classification, so promotion is decided at the agent levels whoever asked (01 · Autonomy levels).
-      const decidePromotion = (facts: { type: string; domain: string | null; confidence: number }) => {
+      const decidePromotion = (facts: { type: string; domain: string | null }) => {
         const action: Action = {
           class: "working.promote",
           actor: "agent",
@@ -92,7 +92,6 @@ export function extractHandlers(c: ExtractRouteContext): Record<string, Handler>
           ...(facts.domain ? { domain: facts.domain } : {}),
           ...(noteKind ? { input_type: noteKind } : {}),
           target_type: facts.type,
-          confidence: facts.confidence,
           targets: [path],
           summary: `route extracted item from ${path} to ${facts.type}`,
         };

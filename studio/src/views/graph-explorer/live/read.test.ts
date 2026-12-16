@@ -97,7 +97,8 @@ describe("live graph read (FEAT-051)", () => {
     });
     expect(edges.get("E-2")).toMatchObject({ state: "target", status: "confirmed" });
     expect(edges.get("E-3")).toMatchObject({ layer: "working", term: null, status: "confirmed" });
-    expect(edges.get("E-4")).toMatchObject({ term: "engine", confidence: 1, status: "confirmed" });
+    // covers: AC-070.22 (the explorer does not treat a missing confidence as 1)
+    expect(edges.get("E-4")).toMatchObject({ term: "engine", confidence: null, status: "confirmed" });
     expect(edges.get("E-5")).toMatchObject({ term: null, validTo: "2026-04-02" });
     expect(graph.truncated).toBe(false);
   });
@@ -111,6 +112,21 @@ describe("live graph read (FEAT-051)", () => {
     expect(status).toEqual({ WEAK: "confirmed", PROP: "proposed" });
   });
 
+  it("AC-071.11 keeps a source related to two domains under No domain", () => {
+    // covers: AC-071.11
+    const graph = toExplorerGraph(readModel(MODEL), {
+      rows: [
+        node("APP-1"),
+        node("TEAM-1", { type: "Team", domain: "org" }),
+        node("SRC-1", { kind: "source", type: "Source", domain: null, state: null, path: "https://bi.example/ops" }),
+        edge("E-1", "SRC-1", "APP-1", { type: "FEEDS" }),
+        edge("E-2", "SRC-1", "TEAM-1", { type: "FEEDS" }),
+      ],
+    });
+    expect(graph.nodes.find((n) => n.id === "SRC-1")!.domain).toBe(NO_DOMAIN.id);
+    expect(graph.domains.map((d) => d.id)).toContain(NO_DOMAIN.id);
+  });
+
   it("AC-051.5: says when caid cut the result", () => {
     expect(toExplorerGraph(readModel(MODEL), { rows: [node("APP-1")], truncated: true }).truncated).toBe(true);
   });
@@ -121,8 +137,17 @@ describe("live graph read (FEAT-051)", () => {
     expect(call.mock.calls).toEqual([
       ["GET", "/model"],
       ["POST", "/graph/query", { name: EXPLORER_QUERY, params: EXPLORER_PARAMS }],
+      ["GET", "/workspace"],
     ]);
     expect(graph.nodes.map((n) => n.id)).toEqual(["APP-1"]);
+  });
+
+  it("takes the low-confidence colour minimum from the workspace's minimum_confidence.explorer (FEAT-070)", async () => {
+    const call = vi.fn(async (method: string, path: string) =>
+      path === "/model" ? MODEL : path === "/workspace" ? { minimum_confidence: { explorer: 0.5 } } : { rows: [node("APP-1")] },
+    );
+    const graph = await loadExplorerGraph(call);
+    expect(graph.lowConfidence).toBe(0.5);
   });
 
   // covers: AC-052.3

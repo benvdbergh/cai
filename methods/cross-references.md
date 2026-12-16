@@ -12,9 +12,10 @@ The rules live in the domain model. This file is the agent procedure.
    Name both ends by node ID.
    Call `set_edges` for the edge.
    For a weak link from a note, set `related_entity_ids` in the front matter.
-4. Set the confidence from the evidence.
-   Do not raise the confidence to skip review.
-   Below the trust threshold, the edge waits in the review queue.
+   When the catalog lists `Note` or `Source` for the relation, the note or source can be an end.
+   For a URL, call `create_source` first.
+4. Set the confidence to the strength the evidence shows, or leave it out.
+   The autonomy level decides whether the edge applies or waits in the review queue.
 5. Store one edge for one fact.
    Use the direction in the catalog.
 6. Do not invent a core edge type.

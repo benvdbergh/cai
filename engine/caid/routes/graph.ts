@@ -1,6 +1,6 @@
 // caid handlers for graph writes (FEAT-010, FEAT-035; 05 · HTTP API and MCP tools):
 // `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `nodes.create` (`POST /nodes`),
-// `nodes.retire` (`POST /nodes/{id}/retire`), and the proposals of FEAT-060: `proposals.change`
+// `sources.create` (`POST /sources`, create_source; FEAT-071), `nodes.retire` (`POST /nodes/{id}/retire`), and the proposals of FEAT-060: `proposals.change`
 // (`POST /proposals`, propose_change) and `proposals.edit` (`PATCH /proposals/{id}`, edit_proposal).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016). caid checks create and retire
@@ -9,6 +9,7 @@ import { ApiError } from "../../api/index.ts";
 import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
 import {
   createEntity,
+  createSource,
   editEdgeProposal,
   editNodeProposal,
   type EdgeProposal,
@@ -61,7 +62,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
           class: proposal.layer === "working" ? "working.write" : "core.write",
           domain: from.domain ?? undefined,
           target_type: from.type,
-          confidence: proposal.confidence,
           targets: [id, proposal.to],
           summary: `set_edges ${proposal.type} ${id} -> ${proposal.to}`,
         };
@@ -82,7 +82,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
             class: "edge.supersede",
             domain: from.domain ?? undefined,
             target_type: from.type,
-            confidence: proposal.confidence,
             targets: [id, proposal.to, ...replaces],
             summary: replaces.length > 0 ? `supersede ${replaces.join(", ")} with ${proposal.type} ${id} -> ${proposal.to}` : `supersede ${proposal.type} ${id} -> ${proposal.to}`,
           };
@@ -123,7 +122,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         class: "core.write",
         domain: type?.domain,
         target_type: typeof body.type === "string" ? body.type : undefined,
-        confidence: typeof body.confidence === "number" ? body.confidence : 1,
         targets: [],
         summary: `create ${String(body.type)} ${String(body.title)}`,
       };
@@ -138,6 +136,26 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         evidence: body.evidence as string[] | undefined,
         props: body.props as Record<string, unknown> | undefined,
         created_by: typeof body.created_by === "string" ? body.created_by : ctx.actor,
+        propose: decision.outcome === "queue",
+      });
+    },
+    "sources.create": async (ctx) => {
+      const { body } = ctx;
+      const action: Omit<Action, "actor" | "profile"> = {
+        class: "core.write",
+        target_type: "Source",
+        targets: [],
+        summary: `create source ${String(body.locator)}`,
+      };
+      // FEAT-071: an agent's call follows its core.write level; at propose the source waits in the review queue.
+      const decision = gate(autonomy, ctx, action);
+      return createSource(store, {
+        title: body.title as string,
+        source_kind: body.source_kind as string,
+        locator: body.locator as string,
+        summary: body.summary as string | undefined,
+        evidence: body.evidence as string[] | undefined,
+        created_by: ctx.actor,
         propose: decision.outcome === "queue",
       });
     },

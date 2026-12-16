@@ -1,5 +1,6 @@
 // Edit form for a proposed node (FEAT-061): title, summary, state, confidence and its plain typed properties.
 import { Field } from "../../ui/kit/index.tsx";
+import { NOT_RATED } from "../../graph/EdgeCard.tsx";
 import { clampConfidence, parseProp, type NodeDraft } from "./edit.ts";
 
 export interface EditNodeFormProps {
@@ -44,7 +45,7 @@ export function EditNodeForm({ draft, onChange, refusal }: EditNodeFormProps) {
             min={0}
             max={1}
             step={0.05}
-            placeholder="none"
+            placeholder={NOT_RATED}
             value={draft.confidence ?? ""}
             onChange={(e) => onChange({ ...draft, confidence: e.target.value === "" ? null : clampConfidence(Number(e.target.value)) })}
           />

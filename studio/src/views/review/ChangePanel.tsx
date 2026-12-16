@@ -9,7 +9,7 @@ import type { ConfidenceBar, PanelModel } from "./panel.ts";
 
 function Confidence({ bar }: { bar: ConfidenceBar }) {
   const pct = (v: number) => `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
-  const fill = bar.label === "Similarity" ? (bar.band === "above threshold" ? "add" : "chg") : bar.band === "trusted" ? "add" : bar.band === "below floor" ? "del" : "chg";
+  const fill = bar.label === "Similarity" ? (bar.band === "above threshold" ? "add" : "chg") : bar.band === "sure" || bar.band === "meets minimum" ? "add" : bar.band === "below type score" || bar.band === "below minimum" ? "del" : "chg";
   const value = `${bar.previous !== null ? `${bar.previous.toFixed(2)} → ` : ""}${bar.value.toFixed(2)} · ${bar.band}`;
   return (
     <div className="rq-conf">

@@ -3,8 +3,9 @@
 // reciprocal rank fusion, filtered by the default visibility rules and ranked by
 // `fused_score × layer_weight × priority` (03 · Priority).
 import { type Layer, type NodeKind, NOT_IN_EFFECT, type State, type Store, type StoredNode, type UseCount } from "../store/index.ts";
-import { computePriority, DEFAULT_RANKING, DEFAULT_TRUSTED, fuse, type RankingSettings } from "./rank.ts";
+import { computePriority, DEFAULT_RANKING, DEFAULT_FLAG_BELOW, fuse, type RankingSettings } from "./rank.ts";
 import { EngineError } from "../errors.ts";
+import { meetsMinimum } from "../graph/settings.ts";
 import { toPosix, trimFolder } from "../paths.ts";
 
 export const DEFAULT_LIMIT = 10;
@@ -21,7 +22,10 @@ export interface SearchRequest {
   domain?: string;
   /** Vault folder, relative to the vault root: only notes under it. */
   folder?: string;
+  /** Only nodes at or above this confidence. Above 0 it leaves unrated entities out; notes and sources have no confidence and stay (FEAT-070). */
   min_confidence?: number;
+  /** Flag core entities below this confidence; default `minimum_confidence.search_flag`. Unrated entities are not flagged (FEAT-070). */
+  flag_below?: number;
   include_working?: boolean;
   include_target?: boolean;
   limit?: number;
@@ -29,8 +33,8 @@ export interface SearchRequest {
 
 export interface SearchOptions {
   ranking?: RankingSettings;
-  /** `confidence.trusted`: core nodes below it are returned flagged. */
-  trusted?: number;
+  /** `minimum_confidence.search_flag`: core nodes below it are returned flagged, unless the request sets `flag_below`. */
+  flagBelow?: number;
   /** Embeds the query text (FEAT-019). Without it, or when it throws, search is full-text only. */
   embed?: (text: string) => Promise<number[]>;
   now?: Date;
@@ -54,7 +58,7 @@ export interface SearchHit {
   title: string;
   summary: string | null;
   confidence: number | null;
-  /** A core node below `confidence.trusted`. */
+  /** A core entity rated below the flag minimum (`flag_below` or `minimum_confidence.search_flag`). An unrated one is not flagged. */
   flagged: boolean;
   /** Vault path of a note. */
   path?: string;
@@ -106,7 +110,7 @@ const LAYERS: readonly string[] = ["core", "working"];
 export function parseSearchRequest(body: unknown): SearchRequest {
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new SearchError('The body must be a JSON object with "text".');
   const b = body as Record<string, unknown>;
-  const known = new Set(["text", "kind", "layer", "type", "domain", "folder", "min_confidence", "include_working", "include_target", "limit"]);
+  const known = new Set(["text", "kind", "layer", "type", "domain", "folder", "min_confidence", "flag_below", "include_working", "include_target", "limit"]);
   const unknown = Object.keys(b).filter((k) => !known.has(k));
   if (unknown.length > 0) throw new SearchError(`Unknown search parameter${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}.`);
   if (typeof b.text !== "string" || b.text.trim() === "") throw new SearchError('"text" must be a non-empty string.');
@@ -118,8 +122,8 @@ export function parseSearchRequest(body: unknown): SearchRequest {
   for (const k of ["include_working", "include_target"] as const) {
     if (b[k] !== undefined && typeof b[k] !== "boolean") throw new SearchError(`"${k}" must be true or false.`);
   }
-  if (b.min_confidence !== undefined && (typeof b.min_confidence !== "number" || b.min_confidence < 0 || b.min_confidence > 1)) {
-    throw new SearchError('"min_confidence" must be a number from 0 to 1.');
+  for (const k of ["min_confidence", "flag_below"] as const) {
+    if (b[k] !== undefined && (typeof b[k] !== "number" || (b[k] as number) < 0 || (b[k] as number) > 1)) throw new SearchError(`"${k}" must be a number from 0 to 1.`);
   }
   if (b.limit !== undefined && (typeof b.limit !== "number" || !Number.isInteger(b.limit) || b.limit < 1 || b.limit > MAX_LIMIT)) {
     throw new SearchError(`"limit" must be a whole number from 1 to ${MAX_LIMIT}.`);
@@ -141,7 +145,8 @@ function visible(node: StoredNode, req: SearchRequest): boolean {
   if (req.kind && node.kind !== req.kind) return false;
   if (req.type !== undefined && node.type !== req.type) return false;
   if (req.domain !== undefined && node.domain !== req.domain) return false;
-  if (req.min_confidence !== undefined && node.confidence !== null && node.confidence < req.min_confidence) return false;
+  // FEAT-070: a minimum above 0 leaves unrated entities out. Notes and sources have no confidence, so the filter skips them.
+  if (req.min_confidence !== undefined && node.kind === "entity" && !meetsMinimum(node.confidence, req.min_confidence)) return false;
   if (req.folder !== undefined) {
     const path = notePath(node);
     const folder = trimFolder(req.folder);
@@ -156,7 +161,7 @@ export async function search(store: Store, request: SearchRequest, options: Sear
   const req = parseSearchRequest(request);
   const limit = req.limit ?? DEFAULT_LIMIT;
   const ranking = options.ranking ?? DEFAULT_RANKING;
-  const trusted = options.trusted ?? DEFAULT_TRUSTED;
+  const flagBelow = req.flag_below ?? options.flagBelow ?? DEFAULT_FLAG_BELOW;
   const now = options.now ?? new Date();
   const vector = options.embed ? await options.embed(req.text).catch(() => undefined) : undefined;
 
@@ -200,7 +205,7 @@ export async function search(store: Store, request: SearchRequest, options: Sear
         title: node.title,
         summary: node.summary,
         confidence: node.confidence,
-        flagged: node.layer === "core" && node.confidence !== null && node.confidence < trusted,
+        flagged: node.layer === "core" && node.kind === "entity" && node.confidence !== null && node.confidence < flagBelow,
         ...(path !== undefined ? { path } : {}),
         matched_by: matched,
         fused_score: fusedScore,

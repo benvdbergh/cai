@@ -34,13 +34,13 @@ describe("review queue (FEAT-027)", () => {
     expect(reviewOperations.find((op) => op.id === "review.list")?.path).toBe("/review");
   });
 
-  it("lists a core edge below confidence.trusted and marks a cross-domain edge", async () => {
+  it("lists a pipeline's core edge at any confidence and marks a cross-domain edge", async () => {
     // covers: AC-027.1
     await withGraph(async (g) => {
       await entities(g.store, ["TM-1", "TM-2", "TM-3", "PR-1", "AP-1"]);
       await g.store.graph.writeNode({ id: "MEM-9", kind: "entity", layer: "working", type: "fact", title: "Loose fact", status: "active" });
       const same = await proposeEdge(g.store, g.model, S, { type: "REPORTS_INTO", from: "TM-1", to: "TM-2", confidence: 0.5 });
-      await proposeEdge(g.store, g.model, S, { type: "REPORTS_INTO", from: "TM-1", to: "TM-3", confidence: 0.95 });
+      await proposeEdge(g.store, g.model, S, { type: "REPORTS_INTO", from: "TM-1", to: "TM-3", confidence: 0.95, propose: false });
       const cross = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.55 });
       await proposeEdge(g.store, g.model, S, { type: "about", from: "MEM-9", to: "AP-1", layer: "working", confidence: 0.2 });
       const items = await listReviewItems(g.store, S);
@@ -112,7 +112,7 @@ describe("review queue (FEAT-027)", () => {
       expect(await g.store.graph.getEdge(low.edge_id!)).toMatchObject({ confidence: 0.5, status: null });
       expect(await listReviewItems(g.store, S)).toEqual([]);
 
-      const old = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.9 });
+      const old = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.9, propose: false });
       const next = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-2", confidence: 0.5 });
       expect(next.queued).toBe(true);
       await decideReviewItem(g.store, g.model, S, { id: `edge:${next.edge_id}`, decision: "confirm" });

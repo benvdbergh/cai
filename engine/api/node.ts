@@ -7,8 +7,8 @@ import { ApiError } from "./errors.ts";
 export interface NodeViewOptions {
   include_working?: boolean;
   include_target?: boolean;
-  /** `confidence.trusted`: edges below it are returned flagged. */
-  trusted: number;
+  /** `minimum_confidence.search_flag`: core edges rated below it are returned flagged. Unrated edges are not flagged (FEAT-070). */
+  flagBelow: number;
 }
 
 export interface NodeView {
@@ -27,6 +27,9 @@ export interface NodeView {
     /** Vault paths or source locators that support the edge (FEAT-063). */
     evidence: string[];
     valid_from: string | null;
+    /** The edge this one replaced, and the edge that replaced this one (FEAT-070). */
+    replaces: string | null;
+    superseded_by: string | null;
     node: {
       id: string;
       kind: StoredNode["kind"];
@@ -36,6 +39,11 @@ export interface NodeView {
       title: string;
       domain: string | null;
       state: StoredNode["state"];
+      /** A note's vault path, when the other end is a note (FEAT-071). */
+      path?: string | null;
+      /** A source's kind and locator, when the other end is a source (FEAT-071). */
+      source_kind?: string | null;
+      locator?: string | null;
     };
   }[];
 }
@@ -72,10 +80,12 @@ export async function nodeView(store: Store, id: string, options: NodeViewOption
         layer: r.layer as "core" | "working",
         state: (r.state as "baseline" | "target" | null) ?? null,
         confidence,
-        flagged: r.layer === "core" && confidence !== null && confidence < options.trusted,
+        flagged: r.layer === "core" && confidence !== null && confidence < options.flagBelow,
         status: str(r.status),
         evidence: r.evidence,
         valid_from: r.valid_from,
+        replaces: str(props.replaces),
+        superseded_by: str(props.superseded_by),
         node: {
           id: other.id,
           kind: other.kind,
@@ -85,6 +95,8 @@ export async function nodeView(store: Store, id: string, options: NodeViewOption
           title: other.title,
           domain: other.domain,
           state: other.state,
+          ...(other.kind === "note" ? { path: str(other.props.path) } : {}),
+          ...(other.kind === "source" ? { source_kind: str(other.props.source_kind), locator: str(other.props.locator) } : {}),
         },
       });
     }

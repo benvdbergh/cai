@@ -97,7 +97,7 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
                 <span>{model?.title ?? item.title ?? item.target_id}</span>
                 {!dim && skip.includes(item) ? <span className="rq-muted rq-small">Needs a decision of its own</span> : null}
               </span>
-              <span className="rq-mono">{item.confidence === null ? "none" : item.confidence.toFixed(2)}</span>
+              <span className="rq-mono">{item.confidence === null ? "Not rated" : item.confidence.toFixed(2)}</span>
               <button type="button" className="cai-button" onClick={() => onOpenItem(item.id)}>
                 Review
               </button>

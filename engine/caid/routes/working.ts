@@ -33,7 +33,7 @@ export function workingHandlers(c: WorkingRouteContext): Record<string, Route> {
       // Only a live working node can be promoted or merged, queued or not (404 or 409 otherwise).
       await workingNode(store, id);
       if (typeof body.merge_into === "string") {
-        if (body.type !== undefined || body.confidence !== undefined) throw new ApiError("bad-param", "promote takes either merge_into, or type and confidence.");
+        if (body.type !== undefined || body.confidence !== undefined) throw new ApiError("bad-param", "promote takes either merge_into, or a type (with an optional confidence).");
         await liveCoreEntity(store, body.merge_into);
         const decision = gate(autonomy, ctx, { class: "working.merge", targets: [id, body.merge_into], summary: `merge ${id} into ${body.merge_into}` });
         if (decision.outcome === "queue") {
@@ -42,18 +42,20 @@ export function workingHandlers(c: WorkingRouteContext): Record<string, Route> {
         }
         return mergeWorking(store, model, settings, id, body.merge_into);
       }
-      if (typeof body.type !== "string" || typeof body.confidence !== "number") throw new ApiError("bad-param", "promote needs type and confidence, or merge_into.");
+      if (typeof body.type !== "string") throw new ApiError("bad-param", "promote needs a type, or merge_into.");
+      if (body.confidence !== undefined && body.confidence !== null && typeof body.confidence !== "number") throw new ApiError("bad-param", "confidence must be a number from 0 to 1.");
+      const confidence = typeof body.confidence === "number" ? body.confidence : undefined;
       const type = model.types.find((t) => t.name === body.type);
+      // FEAT-070: the level alone decides; the confidence is the new node's relevance, not a gate.
       const decision = gate(autonomy, ctx, {
         class: "working.promote",
         domain: type?.domain,
         target_type: body.type,
-        confidence: body.confidence,
         targets: [id],
         summary: `promote ${id} to ${body.type}`,
       });
       if (decision.outcome === "queue") {
-        await store.graph.updateNode(id, { props: { promotion_proposal: { type: body.type, confidence: body.confidence, by: ctx.actor } } });
+        await store.graph.updateNode(id, { props: { promotion_proposal: { type: body.type, ...(confidence !== undefined ? { confidence } : {}), by: ctx.actor } } });
         return queued(decision);
       }
       return promote(
@@ -63,7 +65,7 @@ export function workingHandlers(c: WorkingRouteContext): Record<string, Route> {
         {
           id,
           type: body.type,
-          confidence: body.confidence,
+          ...(confidence !== undefined ? { confidence } : {}),
           props: body.props as Record<string, unknown> | undefined,
           created_by: typeof body.created_by === "string" ? body.created_by : undefined,
         },

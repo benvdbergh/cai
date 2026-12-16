@@ -60,7 +60,7 @@ export const QUERY_TOOLS: QueryTool[] = [
     name: "impact",
     query: "impact",
     description:
-      "What depends on a node, so what is affected if it changes or is retired (direction dependents), or what the node depends on (direction dependencies). Follows the dependency-bearing relation kinds over current, trusted edges; one row per reached node with its distance, the node it was reached from, the relation and the vocabulary term. Add terms [\"assignment\"] for ownership questions.",
+      "What depends on a node, so what is affected if it changes or is retired (direction dependents), or what the node depends on (direction dependencies). Follows the dependency-bearing relation kinds over current edges at or above min_confidence (default: the workspace's minimum_confidence.impact; above 0 unrated edges are left out, at 0 every edge is followed); one row per reached node with its distance, the node it was reached from, the relation and the vocabulary term. Add terms [\"assignment\"] for ownership questions.",
     readOnly: true,
     input: {
       type: "object",
@@ -69,7 +69,7 @@ export const QUERY_TOOLS: QueryTool[] = [
         direction: { type: "string", enum: ["dependents", "dependencies"], default: "dependents" },
         depth: { type: "integer", minimum: 1, maximum: 5, default: 3 },
         include_target: includeTarget,
-        min_confidence: { type: "number", minimum: 0, maximum: 1 },
+        min_confidence: { type: "number", minimum: 0, maximum: 1, description: "The minimum edge strength to follow. Default: the workspace's minimum_confidence.impact." },
         terms: list({ type: "string", enum: ["serving", "realization", "flow", "triggering", "access", "composition", "aggregation", "assignment"] }),
       },
       required: ["node_id"],

@@ -104,10 +104,10 @@ describe("working layer with remember, resolution and promotion (FEAT-012)", () 
     expect(old[0]!.props.promoted_to).toBe(r.edges[0]!.edge_id);
   });
 
-  it("AC-012.14: promotion below confidence.floor is refused, and a promotion that fails half-way changes nothing", async () => {
+  it("AC-012.14: a promotion that fails half-way changes nothing", async () => {
     await entities(g.store, ["AP-1"]);
     const item = await rem({ title: "Month-end close", relations: [{ relation: "runs on", to: "AP-1" }] });
-    await expect(promote(g.store, g.model, S, { id: item.node_id, type: "Process", confidence: S.floor - 0.1 })).rejects.toMatchObject({ code: "bad-request" });
+    await expect(promote(g.store, g.model, S, { id: item.node_id, type: "Process", confidence: 2 })).rejects.toMatchObject({ code: "bad-request" });
     const failing: MapRelation = async () => {
       throw new Error("classifier unavailable");
     };

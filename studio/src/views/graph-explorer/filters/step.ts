@@ -45,7 +45,8 @@ export function nodePasses(node: ExplorerNode, filters: FiltersState): boolean {
 export function edgePasses(edge: ExplorerEdge, filters: FiltersState, instant: number): boolean {
   if (edge.state === "target" && !filters.show.target) return false;
   if (edge.layer === "working" && !filters.show.working) return false;
-  if (edge.confidence < filters.minConfidence - 1e-9) return false;
+  // FEAT-070: a minimum above 0 leaves unrated edges out.
+  if (filters.minConfidence > 0 && (edge.confidence === null || edge.confidence < filters.minConfidence - 1e-9)) return false;
   const term = termOf(edge);
   if (term !== null && filters.hiddenTerms.includes(term)) return false;
   return heldAt(edge, instant);

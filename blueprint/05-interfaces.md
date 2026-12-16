@@ -30,6 +30,8 @@ Rules for the contract:
 - Graph queries come only from the named, read-only catalog; result sizes are bounded.
 - Structural writes are dry-run by default where they act in bulk (ingest apply).
 - MCP tools return the same error codes as the HTTP API.
+- Confidence can be left out or set to empty on entities and core edges; the item is then unrated (FEAT-070). Tool descriptions call it strength on an edge and relevance on an entity. Impact, search and expectations take their own minimum confidence, with defaults under `minimum_confidence.*` in `workspace.yaml`. `get_node` and review items return `replaces` and `superseded_by` on an edge.
+- One call and MCP tool (`create_source`) add a source for a title, a source kind and a locator, and return the existing source or open proposal for the same locator. Evidence can cite NOTE- and SRC- node IDs. A source can have typed catalog relations; only HAS_SOURCE records whether its content is pulled or link-only (FEAT-071).
 
 ## Operational CLI
 

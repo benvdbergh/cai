@@ -60,12 +60,14 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown): ExplorerGrap
   const edgeRows = rows.filter((r) => r.element === "edge" && str(r.id) !== "");
 
   const own = new Map(nodeRows.map((r) => [str(r.id), str(r.domain)]));
-  // A working item, note or source without a domain takes the domain of a node it touches.
+  // A working item or a note without a domain takes the domain of a node it touches. A source has
+  // no domain and stays under No domain, however many domains it is related to (FEAT-071).
+  const sources = new Set(nodeRows.filter((r) => r.kind === "source" && r.layer !== "working").map((r) => str(r.id)));
   const borrowed = new Map<string, string>();
   for (const e of edgeRows) {
     const [from, to] = [str(e.from), str(e.to)];
-    if (own.get(from) === "" && !borrowed.has(from) && own.get(to)) borrowed.set(from, own.get(to)!);
-    if (own.get(to) === "" && !borrowed.has(to) && own.get(from)) borrowed.set(to, own.get(from)!);
+    if (own.get(from) === "" && !sources.has(from) && !borrowed.has(from) && own.get(to)) borrowed.set(from, own.get(to)!);
+    if (own.get(to) === "" && !sources.has(to) && !borrowed.has(to) && own.get(from)) borrowed.set(to, own.get(from)!);
   }
 
   let unplaced = false;
@@ -99,7 +101,8 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown): ExplorerGrap
   const edges: ExplorerEdge[] = edgeRows.map((r) => {
     const relation = str(r.type);
     const layer = r.layer === "working" ? "working" : "core";
-    const confidence = typeof r.confidence === "number" ? r.confidence : 1;
+    // FEAT-070: a missing confidence is unrated, not 1.
+    const confidence = typeof r.confidence === "number" ? r.confidence : null;
     return {
       id: str(r.id),
       from: str(r.from),
@@ -136,5 +139,13 @@ export async function loadExplorerGraph(call: CaidCall, asOf?: string | null): P
   const model = readModel(await call("GET", "/model"));
   const params = asOf ? { ...EXPLORER_PARAMS, as_of: asOf } : EXPLORER_PARAMS;
   const answer = await call("POST", "/graph/query", { name: EXPLORER_QUERY, params });
-  return toExplorerGraph(model, answer);
+  const graph = toExplorerGraph(model, answer);
+  const lowConfidence = await call("GET", "/workspace").then(explorerMinimum, () => undefined);
+  return lowConfidence !== undefined ? { ...graph, lowConfidence } : graph;
+}
+
+/** The workspace's `minimum_confidence.explorer` from `GET /workspace` (FEAT-070), when caid reports it. */
+export function explorerMinimum(body: unknown): number | undefined {
+  const min = (body as { minimum_confidence?: { explorer?: unknown } } | null)?.minimum_confidence?.explorer;
+  return typeof min === "number" && min >= 0 && min <= 1 ? min : undefined;
 }

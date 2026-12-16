@@ -56,13 +56,15 @@ export const CHANGE_TONES: Readonly<Record<ChangeTone, { badge: string; legend: 
 const TONE_ORDER: readonly ChangeTone[] = ["added", "changed", "removed", "unchanged"];
 
 /** What hover shows: title, type label and domain (AC-062.12). */
-export function hoverText(node: Pick<NodeView, "title" | "typeLabel" | "domainTitle">): string {
+export function hoverText(node: Pick<NodeView, "title" | "typeLabel" | "domainTitle"> & Partial<Pick<NodeView, "kind" | "sourceKind">>): string {
+  if (node.kind === "source") return `${node.title} · ${node.sourceKind ? `Source · ${node.sourceKind}` : "Source"}`;
   return `${node.title} · ${node.typeLabel} · ${node.domainTitle}`;
 }
 
 /** The accessible name of a node: what the card shows, and the marks in words (AC-062.6). */
 export function nodeAccessibleName(node: NodeView): string {
-  const parts = [node.title, node.typeLabel, node.domainTitle];
+  // A source has no type or domain: its card shows its source kind instead (FEAT-071).
+  const parts = node.kind === "source" ? [node.title, node.sourceKind ? `Source, ${node.sourceKind}` : "Source"] : [node.title, node.typeLabel, node.domainTitle];
   if (isTarget(node)) parts.push("target");
   const mark = statusMark(node.status);
   if (mark) parts.push(mark);

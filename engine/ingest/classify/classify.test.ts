@@ -131,7 +131,7 @@ describe("classifyNote", () => {
     expect(result.unclassified).toBe(false);
     expect(result.ambiguous).toBe(false);
     expect(result.evidence).toContain("Type \"Product\" scores 0.74 (template).");
-    expect(result.evidence).toContain("The confidence is at or above confidence.trusted (0.70).");
+    expect(result.evidence).toContain("The score is at or above classifier.sure_score (0.70).");
   });
 
   it("AC-024.7: session context proposes a domain, and a title proposes the type", () => {

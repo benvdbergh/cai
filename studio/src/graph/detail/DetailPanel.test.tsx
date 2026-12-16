@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaidError, installCaidBridge, resetCaidBridge, type CaidCall } from "../../caid/browser.ts";
+import { formatConfidence } from "../EdgeCard.tsx";
 import { readModelLabels } from "../model.ts";
 import { fromNodeRead, noteToOpen } from "./data.ts";
 import {
@@ -341,5 +342,14 @@ describe("node read adapter", () => {
   it("opens the only note without asking, and has nothing to open without a path", () => {
     expect(noteToOpen([{ id: "N", title: "N", path: "vault/n.md", primary: false }])).toMatchObject({ id: "N" });
     expect(noteToOpen([{ id: "N", title: "N", path: null, primary: true }])).toBeNull();
+  });
+});
+
+describe("unrated confidence (FEAT-070)", () => {
+  it("AC-070.22 shows an unrated core edge or entity as Not rated", () => {
+    // covers: AC-070.22
+    expect(formatConfidence(null)).toBe("Not rated");
+    expect(formatConfidence(undefined)).toBe("Not rated");
+    expect(formatConfidence(0.8)).toBe("0.80");
   });
 });

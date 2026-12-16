@@ -42,6 +42,17 @@ describe("review queue rows (FEAT-069)", () => {
     expect(buildRows(items, batches, { ...EMPTY_FILTER, by: ["nobody"] }, "all", "newest")).toEqual([]);
   });
 
+  it("AC-070.19 hides unrated items under a narrowed range unless unrated is chosen", () => {
+    // covers: AC-070.19
+    const low = item("edge:L", "edge", { confidence: 0.4 });
+    const high = item("edge:H", "edge", { confidence: 0.8 });
+    const none = item("edge:N", "edge", { confidence: null });
+    const range = { ...EMPTY_FILTER, min: 0.3, max: 1 };
+    expect([low, high, none].filter((i) => matches(i, range)).map((i) => i.id)).toEqual(["edge:L", "edge:H"]);
+    expect([low, high, none].filter((i) => matches(i, { ...range, unrated: true })).map((i) => i.id)).toEqual(["edge:L", "edge:H", "edge:N"]);
+    expect(matches(none, EMPTY_FILTER)).toBe(true);
+  });
+
   it("shows only batches or only single changes, with the filters still on", () => {
     // covers: AC-069.12
     expect(buildRows(items, batches, EMPTY_FILTER, "batches", "newest").every((r) => r.kind === "batch")).toBe(true);

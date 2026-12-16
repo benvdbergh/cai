@@ -66,10 +66,13 @@ export function relationVocabulary(model: ModelLoadResult): { terms: VocabularyE
 const HOP_FILTER = [
   "WHERE a.id IN $ids AND r.valid_to IS NULL",
   "AND (r.status IS NULL OR NOT r.status IN ['rejected', 'proposed', 'superseded'])",
-  "AND r.confidence >= $min_confidence",
+  // FEAT-070: a minimum above 0 leaves unrated edges out; at 0 every edge is followed.
+  "AND ($min_confidence <= 0 OR r.confidence >= $min_confidence)",
   "AND (r.state = 'baseline' OR $include_target)",
   "AND (b.state IS NULL OR b.state = 'baseline' OR $include_target)",
   "AND (b.status IS NULL OR b.status <> 'archived')",
+  // FEAT-071: impact does not pass through a note or a source.
+  "AND NOT label(b) IN ['Note', 'Source']",
 ].join(" ");
 const HOP_COLUMNS =
   "a.id AS via, b.id AS id, b.title AS title, b.type AS type, b.type_label AS type_label, b.domain AS domain, b.state AS state, label(r) AS relation, r.id AS edge_id";
@@ -135,7 +138,7 @@ export interface ImpactResult {
 const KEYS = new Set(["node_id", "direction", "depth", "include_target", "min_confidence", "terms"]);
 
 /** Check an untrusted impact request (`POST /graph/query` with name `impact`). */
-export function parseImpactRequest(body: unknown, trusted: number): Required<ImpactRequest> {
+export function parseImpactRequest(body: unknown, defaultMinimum: number): Required<ImpactRequest> {
   const bad = (m: string) => new QueryError("bad-param", `Query "impact": ${m}`);
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw bad("params must be an object.");
   const p = body as Record<string, unknown>;
@@ -147,7 +150,7 @@ export function parseImpactRequest(body: unknown, trusted: number): Required<Imp
   if (typeof depth !== "number" || !Number.isInteger(depth) || depth < 1 || depth > MAX_IMPACT_DEPTH) throw bad(`depth must be a whole number from 1 to ${MAX_IMPACT_DEPTH}.`);
   const includeTarget = p.include_target ?? false;
   if (typeof includeTarget !== "boolean") throw bad("include_target must be true or false.");
-  const min = p.min_confidence ?? trusted;
+  const min = p.min_confidence ?? defaultMinimum;
   if (typeof min !== "number" || !(min >= 0 && min <= 1)) throw bad("min_confidence must be a number from 0 to 1.");
   const followable = { ...IMPACT_TRAVEL, ...OPTIONAL_TRAVEL };
   const terms = p.terms ?? Object.keys(IMPACT_TRAVEL);

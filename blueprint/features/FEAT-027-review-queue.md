@@ -41,3 +41,5 @@ source: Phase 2 task "Review queue" (07)
 - **Unlinked note.** No operation links the note. Confirm and reject are refused. Ignore stays on FEAT-021.
 - **Held writes.** A propose-level `set_edges` or `remember` answer is not stored. The list cannot show it.
 - **Promotion edges.** Confirm calls `promote` with no relation map. Working edges stay working. A catalog map is not stored on the proposal.
+
+> **Changed by FEAT-070 (D60).** Unclassified and unlinked notes carry no confidence; a promotion item shows the classifier score next to the proposed confidence, which may be unrated (AC-027.8).

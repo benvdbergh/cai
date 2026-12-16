@@ -121,7 +121,7 @@ describe("FEAT-052 filters panel", () => {
     fireEvent.change(within(panel()).getByRole("slider"), { target: { value: "0.95" } });
     const edges = canvas.props?.graph.edges ?? [];
     expect(edges.length).toBeLessThan(before);
-    expect(edges.every((edge) => edge.confidence >= 0.95)).toBe(true);
+    expect(edges.every((edge) => edge.confidence !== null && edge.confidence >= 0.95)).toBe(true);
   });
 
   it("collapses and expands", () => {

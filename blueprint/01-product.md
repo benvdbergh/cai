@@ -12,7 +12,7 @@ What the product does and the business rules behind it. Each section serves one 
 
 ## Understand: search and grounded answers
 
-**Default visibility.** Default search returns core, baseline nodes across all domains (D20). Proposals are never returned (D53). Low-confidence nodes are returned but flagged; low-confidence edges, working items and target elements are left out unless the caller asks for them. Confidence says how strong and established an item is, so a low-confidence item is kept and filtered like any other property. Callers can filter by domain, kind, layer, type, folder, confidence and a point in time.
+**Default visibility.** Default search returns core, baseline nodes across all domains (D20). Proposals are never returned (D53). Core nodes rated below the search's minimum (`minimum_confidence.search_flag`, or the request's own) are returned but flagged; unrated nodes are not flagged. Working items and target elements are left out unless the caller asks for them. Confidence says how strong and established an item is, so a low-confidence item is kept and filtered like any other property. Callers can filter by domain, kind, layer, type, folder, confidence and a point in time.
 
 **Ranking.** Results are ordered by relevance, layer and priority. Priority rises with use and falls with age; core items keep a floor so stable architecture does not decay, while unused working items fade without disappearing.
 
@@ -25,7 +25,7 @@ The working layer holds short-term and unproven knowledge on top of the core.
 - Agents write with `remember`; the user can add items in the Studio. Every item keeps its evidence and writer.
 - Preferences are working items with the label `preference`. They rank like any other item and are never deleted (D38).
 - **Resolve before creating.** An exact title or alias match reuses the existing node. A near match creates the item and queues a merge proposal.
-- **Promotion.** An agent or the user proposes promoting a working item into the core. The proposal waits in the review queue for the user, unless autonomy is set to promote confident items automatically. Merges into a core node are never automatic. A rejected candidate comes back only once its evidence has grown. A daily pass that finds candidates by evidence and classifier confidence comes later.
+- **Promotion.** An agent or the user proposes promoting a working item into the core. The proposal waits in the review queue for the user. The new core node starts unrated unless a person or an agent sets a value; the classifier score shows on the proposal. Automated promotion comes with automations (Phase 4). Merges into a core node are never automatic. A rejected candidate comes back only once its evidence has grown. A daily pass that finds candidates by evidence and classifier score comes later.
 
 ## Connect: sources and platforms
 
@@ -55,7 +55,7 @@ Every entity can link to where its detail lives. v1 connectors only read.
 
 **Methods shipped with the engine** (`methods/`, agent-neutral, no company facts): modeling enterprise entities, from input to model, one generic method per reference domain plus a template, and the cross-reference procedure.
 
-**Notes are nodes too.** Hub notes, meetings, decks and documents are note nodes linked by DESCRIBES to the entity they describe, not entities themselves.
+**Notes are nodes too.** Hub notes, meetings, decks and documents are note nodes linked by DESCRIBES to the entity they describe, not entities themselves. A note, and a source such as a dashboard or a web page, can also have typed catalog relations to entities where the catalog lists `Note` or `Source` (FEAT-071); these live only in the graph.
 
 ## Ingest: cold start and everyday sorting
 
@@ -63,16 +63,16 @@ One workflow serves two situations: fitting a large existing pile into a new wor
 
 **Inputs.** Existing vault folders, files dropped in a watched inbox folder, pasted text, meeting notes and saved emails, session context from the session recorder, and connector pulls. Non-text files are listed as "needs text" and not classified in v1.
 
-**Classification is top-down.** Domain first, then a type within that domain, then the entity the note belongs to, each with a confidence and the evidence used.
+**Classification is top-down.** Domain first, then a type within that domain, then the entity the note belongs to, each with a classifier score and the evidence used.
 
 - Ambiguous notes go to the review queue and nothing is written to the file.
 - A note that spans domains is filed under what it mainly defines and linked to the others.
 - Content about something planned is proposed as a target element and never replaces a baseline element.
-- Below the confidence floor no type is proposed; the note is queued as unclassified.
+- Below the classifier's type score (`classifier.min_type_score`) no type is proposed; the note is queued as unclassified.
 
 **Bulk adoption:** scan, plan (a dry-run diff per folder), apply by folder, review the queue, then graduate the folder to enforced validation once its coverage target is met.
 
-**Everyday sorting:** a file arrives, it is classified, the user (or autonomy) applies, edits or ignores it. *Apply all trusted* applies everything above the trust threshold in one step. A note is *resolved* once it is linked, queued for review, or ignored by decision.
+**Everyday sorting:** a file arrives, it is classified, the user (or autonomy) applies, edits or ignores it. *Apply all sure* applies everything at or above the classifier's sure score (`classifier.sure_score`) in one step, after the person confirms the list. A note is *resolved* once it is linked, queued for review, or ignored by decision.
 
 **Batches and undo.** An applied batch is one Git commit in the workspace, so it can be reverted; the change check then ingests the difference. An ignored item is recorded so it is not proposed again.
 
@@ -81,8 +81,8 @@ One workflow serves two situations: fitting a large existing pile into a new wor
 | Found | Destination |
 | --- | --- |
 | The note belongs to an existing entity | Linked; `entity_id` written; file placed under the entity's domain root |
-| A new entity or relation that fits the model | Core, through the review queue unless confident enough for autonomy |
-| A cross-domain relation | A core edge at its confidence; never a folder move |
+| A new entity or relation that fits the model | Core, always as a proposal in the review queue when a pipeline writes it |
+| A cross-domain relation | A core edge with its strength, or unrated; never a folder move |
 | Something planned or desired | A target element in the core |
 | A free-form fact, action, question or idea | Working layer (or updates a matching working item) |
 | Ambiguous, duplicate, or fits no type or domain | Review queue (unlinked note, merge proposal or model proposal) |
@@ -101,7 +101,7 @@ The built-in checks cover:
 
 - **Coverage and placement:** notes linked to an entity, notes under the right domain root, folders that drift from the domain hierarchy, inbox age.
 - **Validity:** front matter, dangling references, cardinality conflicts, viewpoints that name things that no longer exist, generic projections out of step with the typed tables.
-- **Model quality:** expectations met, question readiness per viewpoint, orphan nodes, edges without evidence, relations without a vocabulary term, types without an element kind, relations whose vocabulary term the element kinds of their end types do not allow, low-confidence edges.
+- **Model quality:** expectations met, question readiness per viewpoint, orphan nodes, edges without evidence, relations without a vocabulary term, types without an element kind, relations whose vocabulary term the element kinds of their end types do not allow, core edges below the health check's minimum (`minimum_confidence.health`), with unrated edges counted.
 - **Freshness and duplicates:** stale notes, connector sync age, broken source links, duplicate entities, working items that duplicate core, promotion backlog.
 
 The overall score is a weighted mean of the checks.
@@ -142,7 +142,7 @@ Each domain has one top-down skill, assembled by `cai sync-agents` from three pa
 
 ### Cross-reference procedure
 
-When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by entity ID (a note links to its entity through front matter); set confidence to how strong and established the relation is, from a passing mention in a note to an organization-wide practice; to change an existing item, propose the full new values with evidence; store one edge per fact in the catalog's direction. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
+When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by node ID: an entity, or a note or a source where the catalog lists `Note` or `Source` (a note's DESCRIBES link still comes from front matter); set confidence to how strong and established the relation is from the evidence, from a passing mention in a note to an organization-wide practice, or leave it out; the autonomy level decides between applied and proposed; to change an existing item, propose the full new values with evidence; store one edge per fact in the catalog's direction. Add a source for a URL first; an existing source with the same locator is reused. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
 
 ### Autonomy levels
 
@@ -166,6 +166,8 @@ This table is the single authority on what happens automatically (D4). Every act
 | Promote a working item; realize a target element; model changes; hard delete; bulk changes above the limit | propose |
 | Merge a working node into a core node | propose, never auto |
 | External writes of any kind | blocked in v1 |
+
+No level depends on confidence (D60). At `auto` or `notify`, an agent's own core write applies at any confidence. Applying ingest items at `auto` applies only placement and classification at or above `classifier.auto_apply_score`; a core edge it writes is still a proposal.
 
 ## Workspace lifecycle
 

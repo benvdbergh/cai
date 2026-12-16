@@ -369,6 +369,10 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(notes.map((row) => row.path)).toEqual(expect.arrayContaining(["systems/apps/booking.md", "org/teams/relief.md", "org/teams/bridge.md", "org/_org.md"]));
     const entities = (await store.graph.readQuery("MATCH (n:Node) WHERE n.kind = 'entity' RETURN n.id AS id, n.title AS title")) as { id: string; title: string }[];
     expect(entities.map((row) => row.title).sort()).toEqual(["Bridge watch", "Relief crew", "Ticket desk"]);
+    // AC-070.7: the plan showed the type score; the new entity is unrated, and the note has no confidence.
+    expect((await store.graph.getNode(booking.front_matter?.entity_id as string))!.confidence).toBeNull();
+    const bookingNote = notes.find((row) => row.path === "systems/apps/booking.md")!;
+    expect((await store.graph.getNode(bookingNote.id))!.confidence).toBeNull();
     const edges = (await store.graph.readQuery(
       "MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE e.valid_to IS NULL RETURN a.path AS path, b.id AS to, e.role AS role",
     )) as { path: string; to: string; role: string }[];

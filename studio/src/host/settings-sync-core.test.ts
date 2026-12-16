@@ -8,7 +8,8 @@ const BASE = "# Sample workspace\nname: sample\nconnectors:\n  vault:\n    root:
 
 describe("settings sync to workspace.yaml (FEAT-041)", () => {
   it("AC-041.1: maps setting ids to the workspace.yaml keys caid reads", () => {
-    expect(yamlPath("cai.confidence.ambiguityMargin")).toEqual(["confidence", "ambiguity_margin"]);
+    expect(yamlPath("cai.classifier.ambiguityMargin")).toEqual(["classifier", "ambiguity_margin"]);
+    expect(yamlPath("cai.minimumConfidence.searchFlag")).toEqual(["minimum_confidence", "search_flag"]);
     expect(yamlPath("cai.ranking.core.halfLifeDays")).toEqual(["ranking", "core", "half_life_days"]);
     expect(yamlPath("cai.excludedFolders")).toEqual(["excluded_folders"]);
     expect(yamlPath("cai.ingest.watchFolders")).toEqual(["ingest", "watch_folders"]);
@@ -32,12 +33,12 @@ describe("settings sync to workspace.yaml (FEAT-041)", () => {
 
   it("AC-041.2: sets a value and keeps comments", () => {
     const out = applySettingChanges(BASE, [
-      { key: "cai.confidence.trusted", value: 0.8 },
+      { key: "cai.minimumConfidence.impact", value: 0.8 },
       { key: "cai.autonomy.ingest.apply", value: "auto" },
     ]);
     expect(out).toContain("# Sample workspace");
     expect(out).toContain("# the notes");
-    expect(parse(out)).toMatchObject({ confidence: { trusted: 0.8 }, autonomy: { "ingest.apply": "auto" } });
+    expect(parse(out)).toMatchObject({ minimum_confidence: { impact: 0.8 }, autonomy: { "ingest.apply": "auto" } });
   });
 
   it("AC-041.3: removes a reset setting and its empty parent", () => {

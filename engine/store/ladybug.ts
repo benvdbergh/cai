@@ -746,7 +746,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       const rows = await this.run("MATCH (n:Node {id: $id}) RETURN n.kind AS kind, n.layer AS layer, n.type AS type, n.props AS props", { id });
       const g = rows[0];
       if (!g) throw new StoreError("not-found", `Node "${id}" does not exist.`);
-      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
+      if (patch.confidence !== undefined && patch.confidence !== null && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
       const typed = g.layer === "working" ? undefined : g.kind === "note" ? "Note" : g.kind === "source" ? "Source" : (g.type as string);
       if (patch.props && g.kind === "entity" && typed) {
         const declared = new Set((this.plan.propertyColumns.get(typed) ?? []).map((c) => c.name));
@@ -897,7 +897,7 @@ class LadybugStore implements Store, GraphStore, VectorStore {
       const rows = await this.run("MATCH (a:Node)-[e:Edge {id: $id}]->() RETURN a.id AS from, e.type AS type, e.layer AS layer, e.props AS props", { id });
       const g = rows[0];
       if (!g) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
-      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
+      if (patch.confidence !== undefined && patch.confidence !== null && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
       const common = EDGE_COLUMNS.filter((c) => !["id", "type", "layer", "recorded_at", "created_by"].includes(c.name));
       const values = patch as Record<string, unknown>;
       await this.transaction(async () => {

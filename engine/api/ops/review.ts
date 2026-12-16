@@ -24,7 +24,7 @@ const REVIEW_ITEM: JsonSchema = object({
   nodes: {
     type: "array",
     description: "Every node the item names: edge ends, the retired edge's ends, the merge target and the item's own node.",
-    items: object({ id: str, kind: str, layer: str, type: str, domain: nullableStr, state: nullableStr, title: str }),
+    items: object({ id: str, kind: str, layer: str, type: str, domain: nullableStr, state: nullableStr, title: str, source_kind: { type: "string", description: "A source's kind (FEAT-071)." } }, ["id", "kind", "layer", "type", "domain", "state", "title"]),
   },
   previous_confidence: { ...nullableNum, description: "Proposals that change a current item: its confidence now. Same as original.confidence." },
   original: { type: ["object", "null"], description: "Proposals that change a current item: the item as it is now. Null for a new item and other kinds." },

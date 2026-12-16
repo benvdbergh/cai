@@ -57,3 +57,7 @@ Outcome: in the item panel the person edits a proposal, then accepts it. They ca
 - **One step or two.** Should "Accept with changes" save the edit and accept in one press, or does the person save first and accept second?
 - **Node picker reach.** Should the end picker search only entities, or also target-state and working nodes?
 - **Unknown relations.** When no relation fits the pair of types, should the panel offer to draft a model proposal (FEAT-022)?
+
+> **Changed by FEAT-070 (D60).** The edit form can clear a confidence back to unrated: an empty field means unrated.
+
+> **Changed by FEAT-071.** DESCRIBES is no longer the only relation from a note (line 15, AC-061.2). The relation choice also offers catalog relations that list `Note` or `Source` for that end, and says so when none fits.

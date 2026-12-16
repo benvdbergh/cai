@@ -123,7 +123,6 @@ export function modelProposalHandlers(c: ProposalRouteContext): Record<string, R
             type: "model",
             title: proposal.id,
             status: "active",
-            confidence: 1,
             evidence: [],
             props: { model_proposal: { id: proposal.id } },
           });

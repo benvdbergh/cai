@@ -70,3 +70,5 @@ Outcome: a person reviews inbox files and folder plans. The view shows a diff be
 - Q9 stays open. Revert is offered for every batch with no `revertedAt`.
 - No event route is registered yet. Refresh uses the load in step 1.
 - 01 and 07 stay unchanged in this change.
+
+> **Changed by FEAT-070 (D60).** *Apply all trusted* is *Apply all sure*, at `classifier.sure_score` (AC-035.12).

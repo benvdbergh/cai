@@ -211,14 +211,31 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect((await call(caid, "POST", "/working/MEM-404/promote", { type: "App", confidence: 0.95 })).status).toBe(404);
   });
 
-  it("AC-012.12: at autonomy level auto, an agent's promote at or above promotion.auto_confidence runs", async () => {
+  it("AC-012.12, AC-070.8: at autonomy level auto, an agent's promote runs at any confidence, and the node takes the value the agent set", async () => {
     const dir = await workspaceWith([], "name: graph-test\nautonomy:\n  working.promote: auto\n");
     const caid = await start(dir);
     const id = (await call(caid, "POST", "/working", { title: "Ledger service" })).body.node_id as string;
-    expect((await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.6 })).body.status).toBe("queued");
-    const r = await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.9 });
+    const r = await call(caid, "POST", `/working/${id}/promote`, { type: "App", confidence: 0.4 });
     expect(r.status).toBe(200);
     expect(r.body.node_id).toMatch(/^AP-/);
+    expect((await call(caid, "GET", `/node/${r.body.node_id}`)).body.node.confidence).toBe(0.4);
+    const other = (await call(caid, "POST", "/working", { title: "Payroll service" })).body.node_id as string;
+    const unrated = await call(caid, "POST", `/working/${other}/promote`, { type: "App" });
+    expect((await call(caid, "GET", `/node/${unrated.body.node_id}`)).body.node.confidence).toBeNull();
+  });
+
+  it("AC-071.7, AC-071.8: POST /sources creates a source once per URL; an agent at core.write propose gets a proposal", async () => {
+    const dir = await workspaceWith([], "name: graph-test\nautonomy:\n  core.write: propose\n");
+    const caid = await start(dir);
+    const body = { title: "Ops dashboard", source_kind: "dashboard", locator: "https://bi.example/ops" };
+    const mine = await call(caid, "POST", "/sources", body, "user");
+    expect(mine.status).toBe(200);
+    expect(mine.body.node_id).toMatch(/^SRC-/);
+    expect((await call(caid, "GET", `/node/${mine.body.node_id}`)).body.node).toMatchObject({ kind: "source", status: "active", domain: null });
+    expect((await call(caid, "POST", "/sources", body, "user")).body).toMatchObject({ node_id: mine.body.node_id, existing: true });
+    const agent = await call(caid, "POST", "/sources", { ...body, locator: "https://wiki.example/p" });
+    expect(agent.body).toMatchObject({ proposed: true });
+    expect((await call(caid, "POST", "/sources", { ...body, locator: "https://wiki.example/p" })).body).toMatchObject({ node_id: agent.body.node_id, existing: true, proposed: true });
   });
 
   it("AC-021.1: a typed-node read reports ignored after a user ignore", async () => {

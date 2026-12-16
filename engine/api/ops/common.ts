@@ -10,7 +10,7 @@ export const studioNodeId: JsonSchema = { type: "string", minLength: 1, descript
 export const includeWorking: JsonSchema = { type: "boolean", default: false, description: "Also return working-layer items." };
 export const includeTarget: JsonSchema = { type: "boolean", default: false, description: "Also return target-state nodes and edges." };
 export const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
-export const evidence: JsonSchema = { ...list({ type: "string", minLength: 1 }), description: "References that justify it: vault file paths, source locators or session IDs." };
+export const evidence: JsonSchema = { ...list({ type: "string", minLength: 1 }), description: "References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs." };
 
 /** An autonomy decision that held a write back (FEAT-006): the write waits for a person. */
 export const QUEUED_FIELDS: Record<string, JsonSchema> = {

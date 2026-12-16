@@ -82,3 +82,5 @@ One ingest, such as a meeting note, usually proposes several changes that belong
 - caid stamps each proposal an ingest run writes with the run's id (`review_run`), and groups the queue into batches when it lists it. Changing the largest batch size therefore reshapes open batches at once. A new node stays in the same part as the edge that names it.
 - Runs are recorded for note ingest and for applied folder plans.
 - `POST /review/bulk/decide` takes `ids` with `confirm` or `reject`. Kinds that need a decision of their own (notes, classifications, model proposals) come back as `skipped`.
+
+> **Changed by FEAT-070 (D60).** The confidence range filter leaves unrated items out unless the person also chooses unrated, and a batch's range ignores unrated changes and counts them.

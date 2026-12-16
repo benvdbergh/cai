@@ -2,6 +2,7 @@
 // domain's hierarchy relation, a child's primary note sits in its parent's folder or below it.
 // Folders are a convenience (00 · Principle 3), so drift is reported, never enforced.
 import { nodeTarget } from "../engine/health/context.ts";
+import { meetsMinimum } from "../engine/graph/settings.ts";
 import { parentFolder, withinFolder } from "../engine/paths.ts";
 import type { HealthCheckDef, Problem, Subject } from "../engine/health/types.ts";
 
@@ -20,7 +21,7 @@ export const hierarchyDrift: HealthCheckDef = {
     const seen = new Set<string>();
     for (const e of ctx.catalogEdges) {
       const domain = hierarchy.get(e.type);
-      if (!domain || e.state === "target" || e.confidence === null || e.confidence < ctx.graph.trusted) continue;
+      if (!domain || e.state === "target" || !meetsMinimum(e.confidence, ctx.graph.minimums.health)) continue;
       const child = notePath.get(e.from);
       const parent = notePath.get(e.to);
       if (child === undefined || parent === undefined || seen.has(e.from)) continue;

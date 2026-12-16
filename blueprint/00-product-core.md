@@ -3,7 +3,7 @@ id: "00"
 title: Product Core
 status: approved
 owner: Product owner
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 ---
 
 # 00 — Product Core
@@ -51,7 +51,7 @@ Everything runs on the user's own PC.
 3. **The graph is authoritative; notes hold the detail.** The graph never stores note bodies. Folders are a filing convenience; no automation depends on their shape.
 4. **Entities have notes and sources.** Every note links to an entity or waits in the review queue. Nothing is silently dropped.
 5. **Core is typed; working is free-form.** Core never depends on working, and the baseline never depends on the target state. The working layer can be removed without touching the core.
-6. **Confidence over gates.** Classifications and edges carry a confidence score. For a classification it says how sure the classifier is; for an edge or entity it says how strong and established the item is in the organization. Weak items are kept and filtered, not refused; ambiguous ones and every suggested change go to review as proposals.
+6. **Confidence over gates.** Confidence is the strength of a core edge and the relevance of an entity; an item nobody rated is unrated. A classification score is not graph confidence. Weak items are kept and filtered, not refused; every suggested change goes to review as a proposal, and each view sets its own minimum.
 7. **Rank, don't delete.** Priority rises with use and falls with age. Core items are retired, not deleted; facts are superseded, not overwritten. A rejected proposal is kept as rejected, and the version an accepted change replaces is kept as superseded.
 8. **Graduated agent autonomy** per action class, configurable by the user. The user's own actions need no autonomy level.
 9. **Show the change before writing it.** Anything that writes the model, the vault or settings can be seen as a diff first and undone after. Accepting a proposal keeps the version it replaced, so it can be restored; rejecting one keeps it as rejected.

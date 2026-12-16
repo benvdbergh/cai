@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import type { ModelLoadResult } from "../model/load.ts";
+import { meetsMinimum } from "../graph/settings.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { EngineError } from "../errors.ts";
 
@@ -28,6 +29,11 @@ export interface Viewpoint {
     layer: "core" | "core+working";
     /** A filter on one node field, for example `{ status: active }`. */
     where: Record<string, unknown>;
+    /**
+     * The minimum edge confidence (strength), for all relations, or per relation as a map (FEAT-070).
+     * Above 0 an edge below it, or unrated, is left out. Absent: every edge counts.
+     */
+    min_confidence?: number | Record<string, number>;
   };
   layout: Layout;
   group_by: (typeof GROUP_BY)[number];
@@ -58,6 +64,14 @@ function assertId(id: string): void {
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
+/** The scope's minimum confidence in its normal form; a value that is not valid is left out (`validate` reports it). */
+function minConfidenceOf(raw: unknown): { min_confidence?: number | Record<string, number> } {
+  if (typeof raw === "number" && raw >= 0 && raw <= 1) return { min_confidence: raw };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const map = Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === "number" && v >= 0 && v <= 1)) as Record<string, number>;
+  return Object.keys(map).length > 0 ? { min_confidence: map } : {};
+}
+
 /** Read a viewpoint document into its normal form. Unknown values fall back to defaults; `validate` reports them. */
 export function normalize(id: string, raw: unknown): Viewpoint {
   const doc = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -81,6 +95,7 @@ export function normalize(id: string, raw: unknown): Viewpoint {
       state: scope.state === "target" || scope.state === "both" ? scope.state : "baseline",
       layer: scope.layer === "core+working" ? "core+working" : "core",
       where: typeof scope.where === "object" && scope.where !== null ? (scope.where as Record<string, unknown>) : {},
+      ...minConfidenceOf(scope.min_confidence),
     },
     layout: (LAYOUTS as readonly string[]).includes(doc.layout as string) ? (doc.layout as Layout) : "list",
     group_by: (GROUP_BY as readonly string[]).includes(doc.group_by as string) ? (doc.group_by as Viewpoint["group_by"]) : "none",
@@ -109,6 +124,16 @@ export function validate(raw: unknown, model: ModelLoadResult): string[] {
     else if (!vp.scope.domains.includes(type.domain)) issues.push(`Type ${t} is not in the selected domains.`);
   }
   for (const r of vp.scope.relations) if (!model.relations.some((x) => x.type === r)) issues.push(`Relation ${r} is not in the catalog.`);
+  const min = scope.min_confidence;
+  const share = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1;
+  if (min !== undefined) {
+    if (typeof min === "object" && min !== null && !Array.isArray(min)) {
+      for (const [r, v] of Object.entries(min)) {
+        if (!model.relations.some((x) => x.type === r)) issues.push(`scope.min_confidence names relation ${r}, which is not in the catalog.`);
+        if (!share(v)) issues.push(`scope.min_confidence.${r} must be a number from 0 to 1.`);
+      }
+    } else if (!share(min)) issues.push("scope.min_confidence must be a number from 0 to 1, or a map of relation to number.");
+  }
   if (vp.measure !== undefined && !MEASURE.test(vp.measure)) issues.push("measure must be count(REL), has(REL), share(expectation-id) or a numeric property.");
   const counted = /^(?:count|has)\(\s*([A-Za-z0-9_-]+)\s*\)$/.exec(vp.measure ?? "")?.[1];
   if (counted && !vp.scope.relations.includes(counted)) issues.push(`measure counts ${counted}, which is not in scope.relations.`);
@@ -200,8 +225,11 @@ export async function runViewpoint(store: Store, model: ModelLoadResult, vp: Vie
   const visible = all.filter((n) => stateOk(n.state) && layerOk(n.layer));
   const byId = new Map(visible.map((n) => [n.id, n]));
   const seeds = visible.filter((n) => n.layer === "core" && types.has(n.type) && whereOk(n));
+  const minimum = vp.scope.min_confidence;
+  const strongEnough = (e: StoredEdge) =>
+    minimum === undefined ? true : typeof minimum === "number" ? meetsMinimum(e.confidence, minimum) : meetsMinimum(e.confidence, minimum[e.type] ?? 0);
   const edges = candidates.filter(
-    (e) => (relations.size === 0 || relations.has(e.type)) && stateOk(e.state) && layerOk(e.layer) && byId.has(e.from) && byId.has(e.to),
+    (e) => (relations.size === 0 || relations.has(e.type)) && stateOk(e.state) && layerOk(e.layer) && byId.has(e.from) && byId.has(e.to) && strongEnough(e),
   );
 
   const reached = new Set(seeds.map((n) => n.id));

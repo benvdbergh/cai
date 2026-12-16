@@ -18,7 +18,7 @@ The engine knows only these kinds and relations. Everything else is workspace da
 | --- | --- | --- |
 | Entity node | A typed enterprise entity (core) or a free-form item (working) | core or working |
 | Note node | A vault file classified as a note | core |
-| Source node | An external location, such as a Confluence page | core |
+| Source node | An external location, such as a web page, a dashboard or a Confluence page. A person or an agent can add one for a URL (FEAT-071) | core |
 
 | Engine relation | Meaning |
 | --- | --- |
@@ -38,7 +38,7 @@ A domain is a named part of the company's model with its own natural shape: the 
 1. Every entity type declares exactly one domain. Model load refuses a type without one.
 2. Every domain owns exactly one folder root inside the vault. Roots never nest or overlap. A folder outside every root (inbox, journal, reviews) belongs to no domain.
 3. A domain has at most one hierarchy relation (child to parent), declared only in `domains.yaml` (D11). Its endpoint types all lie in that domain. Hierarchies need not be clean trees. A domain without one is flat.
-4. A node's domain is derived, never stored by hand: an entity takes its type's domain; a note takes the domain of its primary entity, or else of the root its file sits under, or else none. Working nodes have no domain until promoted.
+4. A node's domain is derived, never stored by hand: an entity takes its type's domain; a note takes the domain of its primary entity, or else of the root its file sits under, or else none. A source has no domain, and cross-domain derivation ignores a source end. Working nodes have no domain until promoted.
 5. Adding, renaming or removing a domain is a model change that shows the affected nodes first.
 
 **Reference domains** (guidance, not a model). The modeling method suggests seven starting domains, from why the company exists down to what it runs on: Strategy and governance, Customers and markets, Portfolio (what the company sells), Processes (how work happens), Organization (units, teams, roles; people link to roles), Data and information, and Systems and applications (D30). A workspace adopts, renames, merges, splits or drops them. Decisions, meetings and similar files are notes, not entities.
@@ -65,7 +65,7 @@ The engine holds the full list of element kinds and the vocabulary terms that ea
 
 ## Relations and the relation vocabulary
 
-Every relation in `relations.yaml` names its allowed from and to types and a cardinality (`one` or `many`, counted within one state). Core edges that break the catalog are warnings when doubtful and errors when confident.
+Every relation in `relations.yaml` names its allowed from and to types and a cardinality (`one` or `many`, counted within one state). Core edges that break the catalog are errors, whatever their confidence (FEAT-070). An end can also be `Note` or `Source`, the engine's note and source nodes (FEAT-071); both ends of such an edge are core, and the element-kind check skips those ends.
 
 Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may declare a term from a small, framework-neutral **vocabulary** (D27). Agents pick the term first and the company name second, so catalogs stay small and consistent. A relation without a term is allowed but reported as unmapped. `inverse: true` marks a relation whose stored direction runs against the term's reading. When the element kinds of the end types do not allow the vocabulary term of a relation, the engine reports a warning, not an error.
 
@@ -81,7 +81,7 @@ Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may 
 | specialization | is a kind of |
 | association | is related (use sparingly) |
 
-**Impact.** The `impact` query answers "what is affected if this node changes or is retired" by following the dependency-bearing terms: serving, realization, flow and triggering from source to target; access from the data object to what uses it; composition from whole to parts (D21). Ownership questions follow assignment.
+**Impact.** The `impact` query answers "what is affected if this node changes or is retired" by following the dependency-bearing terms: serving, realization, flow and triggering from source to target; access from the data object to what uses it; composition from whole to parts (D21). Ownership questions follow assignment. Impact does not pass through a note or a source.
 
 ## Cross-domain references
 
@@ -91,7 +91,7 @@ Domains connect only through relations in the graph.
 2. Reference by node ID, never by path. Folder names, file names and note bodies carry no cross-domain meaning.
 3. Link, don't copy: content lives once, in its own domain's folder tree.
 4. One edge per fact, in the catalog's direction; the reverse reading is a query.
-5. Cross-domain edges follow the same confidence rules as any core edge.
+5. Cross-domain edges follow the same rules as any core edge.
 6. A missing relation is a model change. Agents never invent a free-text core edge; free text stays in the working layer.
 
 ## Layers: core and working
@@ -119,11 +119,11 @@ Every core node and edge has a `state`: `baseline` (what exists today, the defau
 
 ## Expectations
 
-An expectation says what a well-formed model looks like for one type: nodes of type X should reach at least N nodes of type Y along a path of up to three relations, possibly across domains. Only current, confident, unrejected edges count. An expectation's score is the share of nodes that satisfy it. Expectations drive the Completeness view and the Expectations check.
+An expectation says what a well-formed model looks like for one type: nodes of type X should reach at least N nodes of type Y along a path of up to three relations, possibly across domains. Every current, accepted edge counts, rated or unrated. An expectation can set its own `min_confidence`; then only edges at or above it count (`min` stays a count). Expectation paths do not pass through notes or sources. An expectation's score is the share of nodes that satisfy it. Expectations drive the Completeness view and the Expectations check.
 
 ## Viewpoint definition
 
-A viewpoint is a YAML file in `model/viewpoints/` that answers one stakeholder question. It declares an optional `question`, a scope (domains, types, relations, depth, state, layer, filters), a layout (tree, list, graph, diagram, matrix, heatmap) and optionally a grouping and a measure from a small fixed set (D1). It stores no nodes; a diagram stores only the positions the user moved. The engine validates a viewpoint on save. Domain dashboards are generated, not viewpoint files.
+A viewpoint is a YAML file in `model/viewpoints/` that answers one stakeholder question. It declares an optional `question`, a scope (domains, types, relations, depth, state, layer, filters, and a `min_confidence` for all relations or per relation), a layout (tree, list, graph, diagram, matrix, heatmap) and optionally a grouping and a measure from a small fixed set (D1). It stores no nodes; a diagram stores only the positions the user moved. The engine validates a viewpoint on save. Domain dashboards are generated, not viewpoint files.
 
 ## Storage structure
 
@@ -139,10 +139,10 @@ The engine contains no company type: every typed table is generated from `model/
 Every node shares the common columns (identity, kind, layer, type and label, derived domain, state, title, summary, aliases, confidence, status, evidence, writer, timestamps and ranking values); every edge shares its own (endpoints, type, layer, state, confidence, validity, evidence, writer). The exact lists are in `engine/store/`. The meaning that matters:
 
 - `status` is draft, active, deprecated or archived; `proposed` for a proposal, `rejected` for a rejected one, and `superseded` for the version an accepted change replaced (D53).
-- `evidence` names vault file paths, source locators or session IDs, never Git (D32).
+- `evidence` names vault file paths, source locators, NOTE- and SRC- node IDs or session IDs, never Git (D32).
 - `last_modified` changes with content and drives staleness (D10); `last_seen` and `use_count` change with use; `priority` is derived.
 - An edge is current while `valid_to` is empty. `valid_from`/`valid_to` say when a fact held in the world; `recorded_at` says when the graph learned it. Both are engine-managed.
-- An edge's status is `proposed` while it waits for a person, `rejected` once a person rejects it, `superseded` for the version an accepted change replaced, otherwise empty. Default reads leave out proposed, rejected and superseded nodes and edges. Confidence says how strong and established the relation is, not whether a person has seen it.
+- An edge's status is `proposed` while it waits for a person, `rejected` once a person rejects it, `superseded` for the version an accepted change replaced, otherwise empty. Default reads leave out proposed, rejected and superseded nodes and edges. Confidence says how strong and established the relation is, not whether a person has seen it. An edge with no confidence is unrated. When an accepted change or a successor closes an edge, the new edge stores `replaces` with the old edge's ID and the old edge keeps `superseded_by` with the new edge's ID.
 - A proposal that changes a current item names it (`proposes`). Proposals are left out of every read unless it asks for them.
 
 ## IDs
@@ -151,13 +151,13 @@ Core IDs carry the type's prefix, such as `XYZ-a1b2c3d4-e5f6` (D42). Working IDs
 
 ## Links and ownership
 
-A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations.
+A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations. A note or a source can also have typed catalog relations, each with its own confidence and evidence, where the catalog lists `Note` or `Source` (FEAT-071).
 
 Nodes have no owner, steward or reviewer field. Ownership is a relation to an organization node, so "who owns this" is a graph query that follows the org model.
 
 ## Front matter
 
-Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph. The tag `cai/vault-only` in `tags` marks a note as ignored by decision: it is indexed for search but never planned, classified or listed as unlinked.
+Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph. A note's typed catalog relations live only in the graph and are not written back. The tag `cai/vault-only` in `tags` marks a note as ignored by decision: it is indexed for search but never planned, classified or listed as unlinked.
 
 **Rules between front matter and graph** (D18)
 
@@ -169,7 +169,9 @@ Front matter describes the note and declares its links. It is an input to the gr
 
 ## Confidence
 
-Scores run from 0 to 1 and mean two things (D53). For a classification (domain, type, entity) confidence is how sure the classifier is: below `confidence.floor` no type is proposed, and when the two best candidates are within `confidence.ambiguity_margin` the item is ambiguous and goes to the review queue, for domain as well as type. For a core edge or entity confidence is how strong and established it is in the organization, from a passing mention in a note (about 0.1) to an organization-wide practice modeled to EA conventions (near 1). Evidence can raise or lower it through a proposal. Nothing is refused for being weak: `confidence.trusted` is the default minimum for impact and the mark for flagged items in search, and readers can filter on confidence like any other property. An automated pipeline that writes a core edge below `confidence.trusted`, or below the edge's current confidence, stores it as a proposal.
+Confidence runs from 0 to 1 and means one thing (D53, D60): for a core edge it is the **strength** of the relation, and for an entity its **relevance**, from a passing mention in a note (about 0.1) to an organization-wide practice modeled to EA conventions (near 1). Notes and sources have no confidence. An entity or core edge with no value is **unrated**: nobody rated it yet. Front matter links and new entities start unrated unless a person or an agent sets a value. Evidence can raise or lower a value through a proposal, and a person can clear it back to unrated. No rubric defines the values.
+
+Confidence is not a gate. Nothing is refused or turned into a proposal for being weak: pipelines always propose, and the autonomy level alone decides whether an agent's own core write applies. Thresholds belong to readers. Impact, the search flag, the explorer, the health check and expectations each take a minimum (`minimum_confidence.*` in `workspace.yaml`, overridable per request or expectation). Impact, a search confidence filter, expectations and viewpoints leave unrated edges out when their minimum is above 0, and take every edge at 0. Search does not flag an unrated node. The health check reports core edges below its minimum and unrated core edges. The explorer colours an edge below its minimum as low and an unrated edge as not rated; at 0 it colours nothing as low. A classifier score (domain, type, entity) is not confidence: the classifier's own settings (`classifier.min_type_score`, `classifier.sure_score`, `classifier.ambiguity_margin`, `classifier.auto_apply_score`) decide whether to propose a type and whether an item is ambiguous, and the score shows on the proposal, never as a node's confidence.
 
 ## Validation tiers
 
@@ -182,7 +184,7 @@ Enforcement is per folder (D19). A folder becomes enforced when it reaches its c
 
 ## Lifecycle
 
-- **Supersede, don't overwrite.** A fact that stops being true gets a `valid_to`, and its successor is added. Superseded edges stay.
+- **Supersede, don't overwrite.** A fact that stops being true gets a `valid_to`, and its successor is added. Superseded edges stay. The successor names the edge it replaced (`replaces`), and the old edge keeps its earlier versions.
 - **Reconciliation.** A new edge compared with the graph is added, updates the matching edge (as a proposed change when it is a proposal), supersedes a conflicting edge of a `one` relation in the same state (a proposal waits in review), or is ignored as a duplicate.
 - **Retire versus delete.** Retiring (status deprecated or archived, edges superseded) is the normal removal (D2). Hard delete is an explicit action that agents can only propose.
 - **Promotion** creates a typed core node (the working ID goes into its aliases and the working node is archived) or merges the working node into an existing core node. Working edges follow: when both ends are core, the classifier maps the phrase to a catalog relation; otherwise the edge stays working.
@@ -233,7 +235,12 @@ The vault can also be opened as an Obsidian vault.
 - **Neighborhood snippet:** a drawing that starts from one node or one change and shows its direct context, outside the Graph explorer.
 - **Resolved:** a note that is linked to an entity, queued for review, or ignored by decision.
 - **Retire:** set a node to deprecated or archived and supersede its edges.
-- **Supersede:** close an edge with `valid_to` and add its successor.
+- **Supersede:** close an edge with `valid_to` and add its successor, which names the old edge in `replaces`.
+- **Strength:** the confidence of a core edge.
+- **Relevance:** the confidence of an entity.
+- **Unrated:** an entity or core edge with no confidence yet.
+- **Source kind:** what an external location is, such as web, dashboard or confluence.
+- **Locator:** where a source is, such as a URL; two sources with the same locator after trimming are the same source.
 - **Hub note:** a folder's `_{folder-name}.md` note; needs no entity link.
 - **Type label:** the human-readable name of a node's type, for people only.
 - **Element kind:** a neutral term that tells what sort of element a type is, such as actor, process or work package.

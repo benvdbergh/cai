@@ -45,3 +45,5 @@ Outcome: caid reads the autonomy settings from `workspace.yaml` and refuses to s
 - AC-006.8: Given `autonomy.external.write: auto`, an unknown action class, an unknown level, or an override without a match key, when caid starts, then it refuses at the workspace step and names the setting.
 - AC-006.9: Given an agent write at the defaults below `confidence.trusted`, when it is decided, then it is queued; at or above it, it executes.
 - AC-006.10: Given any decision, when it is made, then one line is appended to `.state/logs/actions.jsonl` with the actor, profile, class, level, outcome and reason; a user action is logged with level `user` and executes even where an agent would be refused.
+
+> **Changed by FEAT-070 (D60).** Autonomy no longer depends on confidence (D60). `confidence.auto` and `promotion.auto_confidence` stop gating core writes, and `edge.supersede` loses "notify at 0.7 or above" (line 24, AC-006.2, AC-006.6, AC-006.9). At `auto`, `ingest.apply` keeps a score cut under `classifier.auto_apply_score` and applies only placement and classification.

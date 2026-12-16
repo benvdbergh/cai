@@ -8,7 +8,7 @@ import { isMap, parseDocument } from "yaml";
 export const STUDIO_ONLY_SETTINGS = new Set(["cai.autoStart", "cai.workspace.path"]);
 
 export interface SettingChange {
-  /** The full setting id, such as `cai.confidence.ambiguityMargin`. */
+  /** The full setting id, such as `cai.classifier.ambiguityMargin`. */
   key: string;
   /** The value set by the person, or undefined when they reset the setting. */
   value: unknown;

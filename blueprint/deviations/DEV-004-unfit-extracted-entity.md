@@ -12,7 +12,7 @@ review_by: Phase 2 exit gate
 
 ## What the code does
 
-Extraction routing (FEAT-049) sends an ambiguous type to the review queue as a promotion proposal, and a near-duplicate of a core entity as a merge proposal (through `remember`). An extracted entity that no type fits, or whose confidence is below `confidence.floor`, becomes a working item with no proposal. Nothing is queued for it.
+Extraction routing (FEAT-049) sends an ambiguous type to the review queue as a promotion proposal, and a near-duplicate of a core entity as a merge proposal (through `remember`). An extracted entity that no type fits, or whose classifier score is below `classifier.min_type_score`, becomes a working item with no proposal. Nothing is queued for it.
 
 ## Why
 

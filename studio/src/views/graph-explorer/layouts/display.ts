@@ -41,10 +41,10 @@ export interface Display {
 }
 
 /**
- * Below this an edge counts as low confidence: caid's default `confidence.trusted` (FEAT-010),
- * under which edges wait in the review queue.
+ * Below this an edge counts as low confidence: the default of the workspace setting
+ * `minimum_confidence.explorer` (FEAT-070). At 0 no edge is low. The live graph carries the workspace's value.
  */
-export const LOW_CONFIDENCE = 0.7;
+export const LOW_CONFIDENCE = 0;
 /** Distance between domain planes. */
 export const PLANE_GAP = 120;
 /** Automatic labels name about a tenth of the nodes, at most this many. */
@@ -127,14 +127,17 @@ export function domainPlanes(graph: ExplorerGraph, visible: Pick<ExplorerGraph, 
   }));
 }
 
-function lowConfidenceNodes(edges: readonly ExplorerEdge[]): Set<string> {
+/** Nodes with an edge rated below the minimum, and nodes with an unrated edge (FEAT-070). */
+function lowConfidenceNodes(edges: readonly ExplorerEdge[], minimum: number): { low: Set<string>; unrated: Set<string> } {
   const low = new Set<string>();
+  const unrated = new Set<string>();
   for (const edge of edges) {
-    if (edge.confidence >= LOW_CONFIDENCE) continue;
-    low.add(edge.from);
-    low.add(edge.to);
+    const into = edge.confidence === null ? unrated : edge.confidence < minimum ? low : undefined;
+    if (!into) continue;
+    into.add(edge.from);
+    into.add(edge.to);
   }
-  return low;
+  return { low, unrated };
 }
 
 /** Each visible node's color and the legend that names them (AC-054.5). */
@@ -160,15 +163,18 @@ export function coloring(
       colors.set(node.id, byKey.get(key) ?? "muted");
     }
   } else if (colorBy === "confidence") {
+    const minimum = graph.lowConfidence ?? LOW_CONFIDENCE;
     entries = [
-      { key: "low", label: `Low confidence (an edge below ${LOW_CONFIDENCE.toFixed(2)})`, color: { chart: ORANGE } },
+      { key: "low", label: `Low confidence (an edge below ${minimum.toFixed(2)})`, color: { chart: ORANGE } },
+      { key: "unrated", label: "Not rated (an edge nobody rated yet)", color: "muted" },
       { key: "ok", label: "No low-confidence edge", color: { chart: BLUE } },
     ];
-    const low = lowConfidenceNodes(visible.edges);
+    const byKey = new Map(entries.map((entry) => [entry.key, entry.color]));
+    const { low, unrated } = lowConfidenceNodes(visible.edges, minimum);
     for (const node of visible.nodes) {
-      const key = low.has(node.id) ? "low" : "ok";
+      const key = low.has(node.id) ? "low" : unrated.has(node.id) ? "unrated" : "ok";
       used.add(key);
-      colors.set(node.id, key === "low" ? { chart: ORANGE } : { chart: BLUE });
+      colors.set(node.id, byKey.get(key) ?? { chart: BLUE });
     }
   } else {
     const indexOf = domainIndexOf(graph);

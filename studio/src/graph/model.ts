@@ -29,6 +29,8 @@ export interface NodeView {
   state: ElementState;
   status: string | null;
   confidence: number | null;
+  /** A source's kind, such as web or dashboard (FEAT-071). A source has no type or domain, so cards show this instead. */
+  sourceKind?: string;
   change?: ChangeTone;
   /** A short text mark that the host view adds, such as "chosen". */
   badge?: string;
@@ -134,8 +136,20 @@ export function toNodeView(raw: unknown, labels: ModelLabels, change?: ChangeTon
     state: row.state === "target" ? "target" : "baseline",
     status: str(row.status) || null,
     confidence: num(row.confidence),
+    ...(kind === "source" && sourceKindOf(row) !== "" ? { sourceKind: sourceKindOf(row) } : {}),
     ...(change ? { change } : {}),
   };
+}
+
+/** A source's kind: top level on an edge's other end and a review node, under `props` on `GET /node`'s own node. */
+function sourceKindOf(row: Record<string, unknown>): string {
+  return str(row.source_kind) || str(rec(row.props)?.source_kind);
+}
+
+/** The line under a node's title: type and domain, or for a source its kind (FEAT-071). */
+export function nodeSubtitle(node: NodeView): string {
+  if (node.kind === "source") return node.sourceKind ? `Source · ${node.sourceKind}` : "Source";
+  return `${node.typeLabel} · ${node.domainTitle}`;
 }
 
 /** The vocabulary term of a relation: null when unmapped, and for the engine's own relations. */

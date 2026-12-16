@@ -65,3 +65,5 @@ Proposed defaults, used by the implementation unless the product owner decides o
 - `confidence` is the type score when a type is proposed. The domain scores stay in `evidence`.
 - A realization candidate needs the graph. This feature does not build one.
 - Domain methods in `methods/domains/` stay a separate task. This classifier does not load them.
+
+> **Changed by FEAT-070 (D60).** The classifier's thresholds are classifier scores under `classifier.*` (`min_type_score`, `sure_score`, `ambiguity_margin`, `auto_apply_score`); the score is never written as a node's confidence.

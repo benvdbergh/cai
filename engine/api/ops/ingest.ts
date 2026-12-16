@@ -208,7 +208,7 @@ export const ingestOperations: Operation[] = [
     response: applyResponse,
     tool: {
       name: "ingest_apply",
-      description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items at or above confidence.auto are applied and the rest are queued.",
+      description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items whose classifier score is at or above classifier.auto_apply_score are filed and the rest are queued. A core edge is always a proposal.",
       readOnly: false,
     },
     actionClass: "ingest.apply",
