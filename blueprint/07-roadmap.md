@@ -185,7 +185,7 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). On Dec 16, 2026 the canvas got a proposed redraw of the Review queue list for review by the product owner: ingest batches as stacked rows with a batch panel, filters on kind, confidence range, domain, node and proposer, and bulk accept of what the filters show. It replaces the fixed bulk thresholds of FEAT-038 in the canvas only; 02 and FEAT-038 stay as they are until a spec is agreed. The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 
