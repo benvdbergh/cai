@@ -42,13 +42,13 @@ Studio (item panel):
 - AC-059.11: Given a realization, when it is selected, then the panel draws the element going from target to baseline.
 - AC-059.12: Given an ambiguous or unclassified note, when the user picks a candidate domain in the graph, then that domain is marked chosen and accept sends reassign with it.
 - AC-059.13: Given any item, when it is selected, then the panel lists what accept does and what reject does.
-- AC-059.14: Given any item, when it is selected, then no Edit button is shown.
+- AC-059.14: Given an item that is not a proposed edge or a proposed node, when it is selected, then no Edit button is shown.
 - AC-059.15: Given a model proposal, when it is selected, then the panel draws its new types and relation, and the model-file diff stays available.
 - AC-059.16: Given an item whose nodes caid does not name, when it is selected, then the panel shows the node IDs.
 
 > **Changed by FEAT-060 (D53).** `previous_confidence` is now the current item's confidence beside a proposed change, and the new `original` field holds the item as it is (AC-059.2, AC-059.7). Accept takes the edge to its proposed confidence, not 1 (AC-059.6).
 
-> **Changed by FEAT-061.** A proposed edge and a proposed node show Edit in the item panel. FEAT-061 lifts the "no Edit button" of this feature for those items. The product owner decides the new wording of AC-059.14.
+> **Changed by FEAT-061.** A proposed edge and a proposed node show Edit in the item panel. FEAT-061 lifts the "no Edit button" of this feature for those items. AC-059.14 has the wording that the product owner approved on 16 December 2026.
 
 > **Changed by FEAT-064 (D55).** A shared change graph on the 2D canvas replaces the pair, fan and nodes layouts. AC-059.6 to AC-059.13, AC-059.15 and AC-059.16 still hold. The drawing also shows the edges that a merge moves and every relation of a model proposal. A click on a named node opens the shared detail panel.
 >
