@@ -3,7 +3,7 @@ id: "00"
 title: Product Core
 status: approved
 owner: Product owner
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 ---
 
 # 00 — Product Core
