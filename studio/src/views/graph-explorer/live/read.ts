@@ -60,12 +60,14 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown): ExplorerGrap
   const edgeRows = rows.filter((r) => r.element === "edge" && str(r.id) !== "");
 
   const own = new Map(nodeRows.map((r) => [str(r.id), str(r.domain)]));
-  // A working item, note or source without a domain takes the domain of a node it touches.
+  // A working item or a note without a domain takes the domain of a node it touches. A source has
+  // no domain and stays under No domain, however many domains it is related to (FEAT-071).
+  const sources = new Set(nodeRows.filter((r) => r.kind === "source" && r.layer !== "working").map((r) => str(r.id)));
   const borrowed = new Map<string, string>();
   for (const e of edgeRows) {
     const [from, to] = [str(e.from), str(e.to)];
-    if (own.get(from) === "" && !borrowed.has(from) && own.get(to)) borrowed.set(from, own.get(to)!);
-    if (own.get(to) === "" && !borrowed.has(to) && own.get(from)) borrowed.set(to, own.get(from)!);
+    if (own.get(from) === "" && !sources.has(from) && !borrowed.has(from) && own.get(to)) borrowed.set(from, own.get(to)!);
+    if (own.get(to) === "" && !sources.has(to) && !borrowed.has(to) && own.get(from)) borrowed.set(to, own.get(from)!);
   }
 
   let unplaced = false;

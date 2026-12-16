@@ -112,6 +112,21 @@ describe("live graph read (FEAT-051)", () => {
     expect(status).toEqual({ WEAK: "confirmed", PROP: "proposed" });
   });
 
+  it("AC-071.11 keeps a source related to two domains under No domain", () => {
+    // covers: AC-071.11
+    const graph = toExplorerGraph(readModel(MODEL), {
+      rows: [
+        node("APP-1"),
+        node("TEAM-1", { type: "Team", domain: "org" }),
+        node("SRC-1", { kind: "source", type: "Source", domain: null, state: null, path: "https://bi.example/ops" }),
+        edge("E-1", "SRC-1", "APP-1", { type: "FEEDS" }),
+        edge("E-2", "SRC-1", "TEAM-1", { type: "FEEDS" }),
+      ],
+    });
+    expect(graph.nodes.find((n) => n.id === "SRC-1")!.domain).toBe(NO_DOMAIN.id);
+    expect(graph.domains.map((d) => d.id)).toContain(NO_DOMAIN.id);
+  });
+
   it("AC-051.5: says when caid cut the result", () => {
     expect(toExplorerGraph(readModel(MODEL), { rows: [node("APP-1")], truncated: true }).truncated).toBe(true);
   });

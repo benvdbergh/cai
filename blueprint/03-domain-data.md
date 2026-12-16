@@ -151,7 +151,7 @@ Core IDs carry the type's prefix, such as `XYZ-a1b2c3d4-e5f6` (D42). Working IDs
 
 ## Links and ownership
 
-A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE); a note or a source can also have typed catalog relations, each with its own confidence and evidence, where the catalog lists `Note` or `Source` as an end (FEAT-071) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations.
+A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations. A note or a source can also have typed catalog relations, each with its own confidence and evidence, where the catalog lists `Note` or `Source` (FEAT-071).
 
 Nodes have no owner, steward or reviewer field. Ownership is a relation to an organization node, so "who owns this" is a graph query that follows the org model.
 
