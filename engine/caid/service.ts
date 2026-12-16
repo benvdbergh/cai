@@ -553,6 +553,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       workspaceDir: dir,
       actionLogPath: autonomy.logPath,
       lastIngest: () => lastIngest,
+      lookup: {
+        nodes: async (ids) => (await store.graph.getNodes(ids)).map((n) => ({ id: n.id, title: n.title })),
+        edge: (id) => store.graph.getEdge(id),
+      },
     }),
     "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
     "model.get": async () => ({

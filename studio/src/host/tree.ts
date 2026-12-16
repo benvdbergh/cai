@@ -10,9 +10,11 @@ import { forwardCaidCall } from "./caid-call.ts";
 import { bindHost } from "./diagnostics.ts";
 import { viewErrorDocument, webviewDocument } from "./html.ts";
 import { connectedCaid, locateOpenWorkspace } from "./live-workspace.ts";
-import { getActivePanelId, onActivePanelChange, openStudioView } from "./panels.ts";
+import { getActivePanelId, onActivePanelChange, onCaidWrite, openStudioView } from "./panels.ts";
 
 const REFRESH_COOLDOWN_MS = 2_000;
+/** Wait this long after a view's write before the side panel reads its counts again. */
+const WRITE_REFRESH_MS = 300;
 
 function readGitBranch(workspacePath: string): string | undefined {
   try {
@@ -33,6 +35,15 @@ function listCount(body: unknown): number | undefined {
   return undefined;
 }
 
+/** The notifications badge counts what the user has not marked seen (FEAT-062). */
+export function unseenCount(body: unknown): number | undefined {
+  if (typeof body === "object" && body !== null) {
+    const unseen = (body as { unseen?: unknown }).unseen;
+    if (typeof unseen === "number" && Number.isInteger(unseen) && unseen >= 0) return unseen;
+  }
+  return listCount(body);
+}
+
 function workspaceField(body: unknown, key: "name" | "path"): string | undefined {
   if (typeof body !== "object" || body === null) return undefined;
   const value = (body as Record<string, unknown>)[key];
@@ -45,6 +56,7 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
   private generation = 0;
   private inFlight: Promise<void> | undefined;
   private lastRefreshAt = 0;
+  private writeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -88,6 +100,16 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
     } catch {
       // Webview disposed.
     }
+  }
+
+  /** Read the counts again after a view wrote to caid. Writes close together share one read. */
+  refreshAfterWrite(): void {
+    if (this.writeTimer) clearTimeout(this.writeTimer);
+    this.writeTimer = setTimeout(() => {
+      this.writeTimer = undefined;
+      void (this.inFlight ?? Promise.resolve()).then(() => this.refresh());
+    }, WRITE_REFRESH_MS);
+    if (typeof this.writeTimer === "object" && this.writeTimer !== null && "unref" in this.writeTimer) this.writeTimer.unref();
   }
 
   refresh(): Promise<void> {
@@ -175,7 +197,7 @@ export class StudioSidebarProvider implements vscode.WebviewViewProvider {
 
       const notificationsTask = forwardCaidCall(session, "GET", "/notifications", undefined).then((res) => {
         if (res.kind !== "ok") return;
-        updateBadge("notifications", listCount(res.body));
+        updateBadge("notifications", unseenCount(res.body));
       });
 
       const reviewTask = forwardCaidCall(session, "GET", "/review", undefined).then((res) => {
@@ -289,6 +311,8 @@ export function registerSidebar(context: vscode.ExtensionContext): StudioSidebar
   );
   const stopListening = onActivePanelChange((activeId) => provider.setActive(activeId));
   context.subscriptions.push({ dispose: stopListening });
+  const stopWrites = typeof onCaidWrite === "function" ? onCaidWrite(() => provider.refreshAfterWrite()) : undefined;
+  if (stopWrites) context.subscriptions.push({ dispose: stopWrites });
   let wasRunning = false;
   if (typeof bindHost === "function") {
     bindHost(context, (report) => {

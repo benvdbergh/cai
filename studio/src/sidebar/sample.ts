@@ -44,7 +44,7 @@ export function sampleBadges(): SidebarBadges {
   return {
     ingest: FIXTURE_FILES.length,
     review: FIXTURE_REVIEW_ITEMS.length,
-    notifications: FIXTURE_NOTIFICATIONS.length,
+    notifications: FIXTURE_NOTIFICATIONS.filter((row) => !row.seen).length,
     workingMemory: FIXTURE_WORKING_ITEMS.length,
     frontMatter: frontMatterFixture.problems.length,
     health: overallScore(healthFixture.checks),

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CaidClient, operation, validate } from "../api/index.ts";
 import { appendPendingBatch } from "../ingest/batch/batch.ts";
-import { listNotifications } from "./notifications.ts";
+import { describeAction, listNotifications, markSeen, nameTargets } from "./notifications.ts";
 import { type Caid, startCaid } from "./service.ts";
 
 const STORE_OPTS = { dimensions: 4, bufferPoolBytes: 64 * 1024 * 1024 };
@@ -126,7 +126,10 @@ describe("notifications (notifications.list)", () => {
       targets: [{ kind: "file", path: "vault/systems/new.md" }],
     });
     expect(items[1]).toMatchObject({
-      title: "confirm promotion:MEM-9",
+      ref: "NT-0003",
+      title: "Promotion confirmed",
+      detail: "You confirmed this promotion in the review queue.",
+      seen: false,
       targets: [
         { kind: "node", id: "MEM-9" },
         { kind: "note", id: "NOTE-5" },
@@ -137,14 +140,16 @@ describe("notifications (notifications.list)", () => {
       targets: [{ kind: "file", path: "vault/systems/app.md" }],
     });
     expect(items[3]).toMatchObject({
-      title: "Superseded edge on AP-1",
+      title: "Edge superseded",
+      detail: "Agent general: Superseded edge on AP-1. It ran at notify level, so no review item was opened.",
       targets: [
         { kind: "node", id: "AP-1" },
         { kind: "note", id: "NOTE-2" },
         { kind: "file", path: "vault/systems/app.md" },
+        { kind: "edge", id: "EDG-1" },
       ],
     });
-    expect(validate(operation("notifications.list").response, { items })).toEqual([]);
+    expect(validate(operation("notifications.list").response, { items, unseen: items.length, total: items.length })).toEqual([]);
   });
 
   it("serves GET /notifications over HTTP with empty and populated states", async () => {
@@ -164,7 +169,7 @@ describe("notifications (notifications.list)", () => {
 
     const empty = await client.call(op, {});
     expect(empty.status).toBe(200);
-    expect(empty.body).toEqual({ items: [] });
+    expect(empty.body).toEqual({ items: [], unseen: 0, total: 0 });
     expect(validate(op.response, empty.body)).toEqual([]);
 
     // Record a real notify-level action and a batch, then query again.
@@ -181,11 +186,66 @@ describe("notifications (notifications.list)", () => {
     const populated = await client.call(op, {});
     expect(populated.status).toBe(200);
     expect(validate(op.response, populated.body)).toEqual([]);
-    const body = populated.body as { items: { kind: string; title: string; at: string }[] };
+    const body = populated.body as { items: { id: string; kind: string; title: string; at: string }[] };
     expect(body.items).toHaveLength(2);
     expect(body.items[0]?.kind).toBe("notify");
-    expect(body.items[0]?.title).toBe("Retired AP-1");
+    expect(body.items[0]?.title).toBe("Node retired");
     expect(body.items[1]?.kind).toBe("result");
     expect(Date.parse(body.items[0]!.at)).toBeGreaterThanOrEqual(Date.parse(body.items[1]!.at));
+    expect(populated.body).toMatchObject({ unseen: 2, total: 2 });
+
+    // covers: AC-062.4, AC-062.5
+    const seen = operation("notifications.seen");
+    const one = await client.call(seen, { ids: [body.items[1]!.id] });
+    expect([one.status, one.body]).toEqual([200, { unseen: 1 }]);
+    const all = await client.call(seen, { all: true });
+    expect([all.status, all.body]).toEqual([200, { unseen: 0 }]);
+    const after = await client.call(op, {});
+    expect(after.body).toMatchObject({ unseen: 0, total: 2 });
   }, 60_000);
+
+  it("titles a review decision in plain words, without the action class or the gate reason", () => {
+    // covers: AC-062.1
+    expect(describeAction("review.decide", "confirm edge:EDG-44bd", undefined, false)).toEqual({
+      title: "Edge confirmed",
+      detail: "You confirmed this edge in the review queue.",
+    });
+    expect(describeAction("node.retire", "retire AP-1", "general", true).title).toBe("Node retired");
+    expect(describeAction("review.decide", "bulk-accept above 0.9", undefined, false).title).toBe("Review items accepted in bulk");
+  });
+
+  it("names node, note and edge targets from the graph and keeps the id when the graph has none", async () => {
+    // covers: AC-062.2
+    const dir = makeWorkspace();
+    const logPath = join(dir, "actions.jsonl");
+    writeFileSync(
+      logPath,
+      `${JSON.stringify({ at: "2026-12-09T10:00:00.000Z", actor: "user", class: "review.decide", outcome: "execute", notify: false, targets: ["edge:EDG-1", "AP-9"], summary: "confirm edge:EDG-1" })}\n`,
+    );
+    const items = listNotifications({ workspaceDir: dir, actionLogPath: logPath });
+    await nameTargets(items, {
+      nodes: async (ids) => ids.filter((id) => id !== "AP-9").map((id) => ({ id, title: id === "AP-1" ? "Payments" : "Ledger" })),
+      edge: async (id) => ({ id, type: "DEPENDS_ON", from: "AP-1", to: "AP-2" }),
+    });
+    expect(items[0]?.targets).toEqual([
+      { kind: "edge", id: "EDG-1", from: "AP-1", label: "Payments DEPENDS_ON Ledger" },
+      { kind: "node", id: "AP-9" },
+    ]);
+  });
+
+  it("marks one item or every item seen; a later item is unseen again", () => {
+    // covers: AC-062.4, AC-062.5, AC-062.6
+    const dir = makeWorkspace();
+    const logPath = join(dir, "actions.jsonl");
+    const line = (at: string) =>
+      JSON.stringify({ at, actor: "agent", class: "node.retire", outcome: "execute", notify: true, targets: ["AP-1"], summary: "retire AP-1" });
+    writeFileSync(logPath, `${line("2026-12-09T10:00:00.000Z")}\n${line("2026-12-09T11:00:00.000Z")}\n`);
+    const ctx = { workspaceDir: dir, actionLogPath: logPath };
+    const [newest] = listNotifications(ctx);
+    expect(markSeen(ctx, { ids: [newest!.id, "unknown"] })).toBe(1);
+    expect(listNotifications(ctx).map((item) => item.seen)).toEqual([true, false]);
+    expect(markSeen(ctx, { all: true })).toBe(0);
+    appendFileSync(logPath, `${line("2026-12-09T12:00:00.000Z")}\n`);
+    expect(listNotifications(ctx).map((item) => item.seen)).toEqual([false, true, true]);
+  });
 });

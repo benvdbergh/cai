@@ -177,6 +177,13 @@ describe("Graph explorer", () => {
     expect(screen.queryByRole("slider", { name: /Depth/ })).toBeNull();
   });
 
+  it("selects an edge's from node when another view names the edge (AC-062.8)", () => {
+    // covers: AC-062.8
+    const edge = FIXTURE.edges[0]!;
+    render(<View initialNodeId={edge.id} />);
+    expect(canvas.props?.selectedId).toBe(edge.from);
+  });
+
   it("ignores an unknown node named on open", () => {
     render(<View initialNodeId="APP-00000000-0000" />);
     expect(canvas.props?.selectedId).toBeNull();

@@ -134,6 +134,17 @@ function ExplorerHeader(props: {
   );
 }
 
+/**
+ * The node to select when the explorer opens from another view. An edge id selects the edge's from node,
+ * whose detail panel lists the edge (FEAT-062). An id the graph does not hold selects nothing.
+ */
+export function initialSelectionOf(graph: ExplorerGraph, id: string | undefined): string | null {
+  if (!id) return null;
+  if (graph.nodes.some((node) => node.id === id)) return id;
+  const edge = graph.edges.find((item) => item.id === id);
+  return edge && graph.nodes.some((node) => node.id === edge.from) ? edge.from : null;
+}
+
 function Explorer(props: {
   graph: ExplorerGraph;
   sample: boolean;
@@ -144,7 +155,7 @@ function Explorer(props: {
 }): ReactElement {
   const [state, dispatch] = useReducer(
     explorerReducer,
-    props.initialNodeId && props.graph.nodes.some((node) => node.id === props.initialNodeId) ? props.initialNodeId : null,
+    initialSelectionOf(props.graph, props.initialNodeId),
     initialExplorerState,
   );
   const { graph, read: asOfRead } = useAsOfGraph(props.graph, state.filters.asOf, props.readAsOf);

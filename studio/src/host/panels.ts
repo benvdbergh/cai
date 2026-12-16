@@ -43,6 +43,7 @@ const openPanels = new Map<string, vscode.WebviewPanel>();
 const panelSessions = new Set<SessionHandle>();
 const panelActiveIds = new Map<string, string>();
 const activeListeners = new Set<(activeId: string | undefined) => void>();
+const writeListeners = new Set<() => void>();
 let currentActiveId: string | undefined;
 
 /** Invalidate cached caid sessions on every open panel. */
@@ -71,11 +72,23 @@ export function onActivePanelChange(listener: (activeId: string | undefined) => 
   };
 }
 
+/**
+ * Called after a view's write to caid succeeded, such as marking notifications seen or deciding a
+ * review item, so the side panel can read its counts again (FEAT-062).
+ */
+export function onCaidWrite(listener: () => void): () => void {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
 export function clearOpenViews(): void {
   openPanels.clear();
   panelSessions.clear();
   panelActiveIds.clear();
   activeListeners.clear();
+  writeListeners.clear();
   currentActiveId = undefined;
 }
 
@@ -289,6 +302,9 @@ async function answerCaid(
       if (refreshed && refreshed.baseUrl !== live.baseUrl) {
         result = await forwardCaidCall(refreshed, message.method, message.path, message.body);
       }
+    }
+    if (result.kind === "ok" && message.method !== "GET") {
+      for (const listener of writeListeners) listener();
     }
     await panel.webview.postMessage({
       type: "cai-result",
