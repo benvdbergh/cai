@@ -50,7 +50,7 @@ function panel(): HTMLElement {
 function edgeTo(title: string): HTMLElement {
   const found = within(panel())
     .getAllByRole("button")
-    .find((button) => button.classList.contains("graph-panel-edge") && button.textContent?.includes(title));
+    .find((button) => button.classList.contains("cai-edge-card") && button.textContent?.includes(title));
   if (!found) throw new Error(`no edge to ${title}`);
   return found;
 }
@@ -65,13 +65,14 @@ describe("Node detail panel", () => {
     expect(screen.queryByRole("complementary", { name: PANEL_LABEL })).toBeNull();
   });
 
-  // covers: AC-053.1
-  it("AC-053.1 lists the selected node's properties, edges, notes and sources", () => {
+  // covers: AC-053.1, AC-063.20
+  it("AC-053.1 AC-063.20 lists the selected node's properties, edges, notes and sources in the shared panel", () => {
     render(<View initialNodeId={GATEWAY_ID} />);
     const aside = panel();
     expect(within(aside).getByRole("heading", { level: 2 }).textContent).toBe("Payments Gateway");
     expect(aside.textContent).toContain(GATEWAY_ID);
-    expect(within(aside).getByText("Status").nextElementSibling?.textContent).toBe("active");
+    expect(aside.textContent).toContain("Application · ");
+    expect(within(aside).getByText("Confidence").nextElementSibling?.textContent).toMatch(/^\d\.\d\d$|^unknown$/);
     expect(within(aside).getByText("Outgoing · DEPENDS_ON")).toBeTruthy();
     expect(within(aside).getByText("Incoming · DEPENDS_ON")).toBeTruthy();
     expect(edgeTo("Ledger Service").textContent).toContain("0.91");
@@ -195,6 +196,27 @@ describe("Node detail panel", () => {
     render(<View initialNodeId={GATEWAY_ID} />);
     fireEvent.keyDown(edgeTo("Ledger Service"), { key: "Escape" });
     expect(canvas.props?.selectedId).toBeNull();
+  });
+
+  // covers: AC-063.8
+  it("AC-063.8 offers Local view, Path and Impact inside the explorer, and not Open in Graph explorer", () => {
+    render(<View initialNodeId={GATEWAY_ID} />);
+    const toolbar = within(panel()).getByRole("toolbar", { name: "Node actions" });
+    const names = within(toolbar).getAllByRole("button").map((button) => button.textContent);
+    expect(names).toEqual(expect.arrayContaining(["Local view", "Path to…", "Impact"]));
+    expect(names).not.toContain("Open in Graph explorer");
+  });
+
+  it("reads the summary and edge evidence from caid on live data", async () => {
+    const read = vi.fn(async (_method: string, path: string) =>
+      path === "/model"
+        ? { types: [], domains: [], relations: [], vocabulary: [] }
+        : { node: { id: GATEWAY_ID, title: "Payments Gateway", type: "App", summary: "Routes card payments.", evidence: ["a", "b"] }, edges: [], notes: [], sources: [] },
+    );
+    const state = initialExplorerState(GATEWAY_ID);
+    render(<DetailPanel graph={FIXTURE} visible={visibleGraph(FIXTURE, state)} state={state} dispatch={vi.fn()} read={read} />);
+    expect(await within(panel()).findByText("Routes card payments.")).toBeTruthy();
+    expect(read).toHaveBeenCalledWith("GET", `/node/${GATEWAY_ID}?include_working=true&include_target=true`);
   });
 
   it("shows entry points other features register, and only those", () => {

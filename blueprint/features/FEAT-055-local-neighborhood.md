@@ -35,6 +35,8 @@ Builds on FEAT-045.
 - AC-055.4: Given another view that opens a node in the explorer, when the explorer opens, then it shows that node's local view with the node selected.
 - AC-055.5: Given the local view, when the user returns to the whole graph, then the selection stays.
 
+> **Changed by FEAT-063.** Every view that shows a node offers Open in Graph explorer through the shared detail panel. Each one opens the explorer as AC-055.4 says.
+
 ## Open questions
 
 - **Depth range and default.** Default: 1 to 4, starting at 2.

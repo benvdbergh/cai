@@ -325,7 +325,7 @@ function Explorer(props: {
             <Legend {...slot} />
           </div>
         </div>
-        <DetailPanel {...slot} />
+        <DetailPanel {...slot} read={props.sample ? undefined : props.call} />
       </div>
     </section>
   );

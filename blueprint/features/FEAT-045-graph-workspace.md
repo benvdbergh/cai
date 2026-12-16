@@ -71,7 +71,7 @@ These described the list-based neighborhood browser. Their numbers are not reuse
 | AC-045.5, AC-045.6 | FEAT-056 |
 | AC-045.9, AC-045.10 | AC-045.18, AC-045.19 |
 
-> **Changed by FEAT-062 (D55).** The explorer uses the shared graph vocabulary: the same shapes, outlines, tokens and hover text as every 2D drawing. AC-045.15 to AC-045.17 still hold. The explorer draws an edge as proposed only from its status, not from a low confidence (AC-062.11). D55 decides the rendering library: 3d-force-graph stays, and Q15 is closed.
+> **Changed by FEAT-062 and FEAT-063 (D55).** The explorer uses the shared graph vocabulary: the same shapes, outlines, tokens and hover text as every 2D drawing. AC-045.15 to AC-045.17 still hold. The explorer draws an edge as proposed only from its status, not from a low confidence (AC-062.11). The shared detail panel replaces the explorer's own panel. D55 decides the rendering library: 3d-force-graph stays, and Q15 is closed.
 
 ## Open questions
 

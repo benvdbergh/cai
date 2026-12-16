@@ -38,6 +38,8 @@ Builds on FEAT-045 and FEAT-053.
 - AC-056.6: Given a highlight, when the user clears it, then the normal selection highlight returns.
 - AC-056.7: Given an affected or path node that a filter hides, when the result shows, then the view says how many are hidden.
 
+> **Changed by FEAT-063.** The Path and Impact entries move into the shared detail panel as entries of the explorer host view. The criteria do not change.
+
 ## Open questions
 
 - **Where the path is computed.** The Studio is a thin front end (02). Default: shortest path over the graph already loaded, so it matches what is on screen. Alternative: a named query in caid.

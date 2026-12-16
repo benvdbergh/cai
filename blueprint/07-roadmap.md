@@ -124,6 +124,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Live graph read in caid (FEAT-051, G5)
 - [ ] Graph drawing (D55, D56): FEAT-062 first, then FEAT-063, then FEAT-064 to FEAT-067 in parallel
   - [x] Shared graph vocabulary, cards, 2D canvas and layout service; the 3D explorer adopts the rules (FEAT-062, implemented)
+  - [x] Shared detail panel for nodes and edges, in the explorer and Completeness (FEAT-063, implemented); `GET /node/{id}` edges carry evidence, valid-from and the other end's type label and state
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
@@ -181,6 +182,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 Newest first. One line per milestone.
 
 - **Dec 16, 2026.** D57 decided: the vsix bundles elkjs while CAI is for personal local use, and ELK.js runs only in the inline worker; Q17 closed.
+- **Dec 15, 2026.** FEAT-062 and FEAT-063 built: the shared graph module (`studio/src/graph/`) with cards, legend, 2D canvas, ELK.js layout in an inline web worker and the shared detail panel; the Graph explorer and Completeness adopt it, and the explorer no longer draws weak current edges as proposed (D53).
 - **Dec 15, 2026.** D55 and D56 decided: three graph libraries with separate roles and one visual vocabulary, and the model chooses a domain dashboard's view kind; FEAT-062 to FEAT-068 proposed, Q15 closed, Q17 opened.
 - **Dec 15, 2026.** D54 decided: each type may declare a neutral element kind; 00, 01, 03 and 04 updated, and Q16 closed.
 - **Dec 15, 2026.** FEAT-061 built: the Review queue edits a proposed edge (relation, ends, direction, state, confidence) or node before accepting it.

@@ -1,0 +1,193 @@
+.cai-detail {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  max-width: 100%;
+  padding: 12px;
+  overflow-y: auto;
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background, #252526));
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  font-size: 12px;
+}
+
+.cai-detail h2 {
+  margin: 2px 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cai-detail h2:focus-visible {
+  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 2px;
+}
+
+.cai-detail h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cai-detail h4 {
+  margin: 8px 0 2px;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.cai-detail ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cai-detail p {
+  margin: 0;
+}
+
+.cai-detail-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.cai-detail-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cai-detail-meta {
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-detail-close,
+.cai-detail-link {
+  color: var(--vscode-descriptionForeground);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cai-detail-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.cai-detail-link {
+  flex: none;
+  padding: 0 4px;
+  color: var(--vscode-textLink-foreground);
+}
+
+.cai-detail-close:hover,
+.cai-detail-link:hover {
+  background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+.cai-detail-close:focus-visible,
+.cai-detail-link:focus-visible {
+  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: -2px;
+}
+
+.cai-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cai-detail-actions .cai-button[aria-pressed="true"] {
+  border-color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.cai-detail-report:empty {
+  display: none;
+}
+
+.cai-detail-report {
+  padding: 6px 10px;
+  background: var(--vscode-inputValidation-infoBackground, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-widget-border, transparent));
+  border-radius: 6px;
+}
+
+.cai-detail-summary {
+  line-height: 1.45;
+}
+
+.cai-detail-props {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 3px 8px;
+  margin: 0;
+}
+
+.cai-detail-props > div {
+  display: contents;
+}
+
+.cai-detail-props dt {
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-detail-props dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cai-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.cai-detail-empty {
+  color: var(--vscode-descriptionForeground);
+}
+
+.cai-detail-files li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.cai-detail-path {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.cai-detail-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cai-detail-ends {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cai-detail-ends .cai-node-card {
+  height: auto;
+  min-height: 52px;
+}
+
+.cai-detail-reading {
+  color: var(--vscode-descriptionForeground);
+}
