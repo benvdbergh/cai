@@ -1,305 +1,737 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CAI Deployment</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAI · Deployment architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
 <style>
-/* Layout: one wide figure, left to right: clients, caid, workspace files; connected platforms on the far right. */
 :root {
-  --bg: #f4f6f8; --fg: #18222e; --fg2: #4a586a; --line: #7d8a9c; --ink: #34414f; --surface: #ffffff;
-  --eng: #e3eef8; --engc: #edf3f9; --eng-line: #2e6da4; --ws: #f8efe0; --ws-line: #a8793a; --accent: #b3510a;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --paper: #f5f5f3; --paper-2: #ececea; --surface: #ffffff;
+  --ink: #2d3142; --muted: #4f5d75; --soft: #6b7489;
+  --rule: rgba(45,49,66,.14); --rule-solid: #c4c6c8;
+  --accent: #e0612b; --accent-text: #b4470f; --accent-tint: rgba(224,97,43,.08);
+  --eng-fill: #e9eff8; --eng-cont: #f1f5fb; --eng-line: #3b64ad;
+  --ws-fill: #f5ecdc; --ws-line: #946c2e;
+  --os-line: #8a93a6; --x-fill: #efefed;
+  --serif: "Instrument Serif", Georgia, serif;
+  --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
-    --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
-    --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047; color-scheme: dark;
+    --paper: #1e212b; --paper-2: #262a36; --surface: #2a2e3b;
+    --ink: #eceef2; --muted: #b6bdcb; --soft: #9099ab;
+    --rule: rgba(236,238,242,.14); --rule-solid: #4a5061;
+    --accent: #f08a59; --accent-text: #f4a27a; --accent-tint: rgba(240,138,89,.12);
+    --eng-fill: #25334b; --eng-cont: #222b3c; --eng-line: #82a6e3;
+    --ws-fill: #3a3123; --ws-line: #d3a764; --os-line: #7d869a; --x-fill: #2f3340;
+    color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #11161c; --fg: #e4e9ef; --fg2: #a2aebd; --line: #5f6c7d; --ink: #b9c4d1;
-  --surface: #1a212a; --eng: #1c3144; --engc: #172635; --eng-line: #6fb0ea;
-  --ws: #33291b; --ws-line: #d1a05e; --accent: #f0a047; color-scheme: dark;
+  --paper: #1e212b; --paper-2: #262a36; --surface: #2a2e3b;
+  --ink: #eceef2; --muted: #b6bdcb; --soft: #9099ab;
+  --rule: rgba(236,238,242,.14); --rule-solid: #4a5061;
+  --accent: #f08a59; --accent-text: #f4a27a; --accent-tint: rgba(240,138,89,.12);
+  --eng-fill: #25334b; --eng-cont: #222b3c; --eng-line: #82a6e3;
+  --ws-fill: #3a3123; --ws-line: #d3a764; --os-line: #7d869a; --x-fill: #2f3340;
+  color-scheme: dark;
 }
-body {
-  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans);
-  padding-block: 28px 40px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-}
-.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-.kicker { font: 600 12px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); margin: 0 0 8px; }
-h1 { font: 600 28px/1.15 var(--font-sans); margin: 0 0 8px; text-wrap: balance; }
-.lead { margin: 0; max-width: 72ch; color: var(--fg2); font-size: 15px; line-height: 1.5; }
-.lead a { color: var(--eng-line); }
-figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.scroll svg { display: block; min-width: 900px; width: 100%; height: auto; }
-figcaption { color: var(--fg2); font-size: 13px; line-height: 1.5; max-width: 90ch; }
-.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 28px; margin: 0; padding: 0; list-style: none; }
-.notes li { min-width: 0; font-size: 14px; line-height: 1.5; color: var(--fg2); }
-.notes b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 2px; }
-.notes code { font: 500 12.5px var(--font-mono); color: var(--fg); }
 
-/* SVG parts */
-.zone { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
-.box { stroke-width: 1.4; }
-.neutral { fill: var(--surface); stroke: var(--line); }
-.eng { fill: var(--eng); stroke: var(--eng-line); }
-.engc { fill: var(--engc); stroke: var(--eng-line); stroke-width: 1.8; }
-.engi { fill: var(--surface); stroke: var(--eng-line); stroke-width: 1; }
-.engz { fill: none; stroke: var(--eng-line); stroke-width: 1; stroke-dasharray: 4 3; }
-.ws { fill: var(--ws); stroke: var(--ws-line); }
-.ws2 { fill: var(--surface); stroke: var(--ws-line); stroke-width: 1; }
-.ln { fill: none; stroke: var(--ink); stroke-width: 1.5; }
-.lna { fill: none; stroke: var(--accent); stroke-width: 1.8; }
-.dash { stroke-dasharray: 6 4; }
-.mk-ink { fill: var(--ink); }
-.mk-amb { fill: var(--accent); }
-.nm { font: 600 12px var(--font-mono); fill: var(--fg); }
-.tt { font: 600 13px var(--font-mono); fill: var(--fg); }
-.sb { font: 400 11px var(--font-sans); fill: var(--fg2); }
-.lb { font: 500 11px var(--font-sans); fill: var(--fg2); }
-.lba { font: 500 11px var(--font-sans); fill: var(--accent); }
-.zl { font: 600 11px var(--font-sans); letter-spacing: .09em; fill: var(--fg2); }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 14px/1.5 var(--sans); }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 40px) 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+
+/* Title band */
+.band { display: flex; gap: 24px; align-items: flex-start; justify-content: space-between; }
+.kicker { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+h1 { font: 400 clamp(1.6rem, 2.6vw, 2.2rem)/1.15 var(--serif); margin: 0 0 8px; text-wrap: balance; max-width: 34ch; }
+.lead { margin: 0; color: var(--muted); max-width: 80ch; }
+.theme { flex: none; }
+
+/* KPI strip */
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.kpis li { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; min-width: 0; }
+.kpis b { display: block; font: 600 22px/1.1 var(--sans); letter-spacing: -.01em; }
+.kpis span { font-size: 12.5px; color: var(--muted); }
+
+/* Toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.eyebrow { font: 500 10.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+button { font: 500 12.5px/1 var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--rule-solid); border-radius: 6px; padding: 7px 11px; cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+button:focus-visible, .node:focus-visible { outline: 2px solid var(--eng-line); outline-offset: 2px; }
+.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+
+/* Stage */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+#dia { display: block; width: 100%; min-width: 900px; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 12px; color: var(--muted); padding: 2px 4px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-tag { width: 16px; height: 16px; border-radius: 3px; display: inline-grid; place-items: center; font: 600 10px var(--mono); color: #fff; }
+.lg-line { width: 28px; height: 0; border-top: 2px solid var(--ink); }
+
+/* Panel */
+aside { position: sticky; top: 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 18px 20px; max-height: calc(100vh - 32px); overflow: auto; }
+aside h2 { font: 400 1.5rem/1.2 var(--serif); margin: 4px 0 8px; }
+aside h3 { font: 500 10.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+aside p { margin: 0 0 10px; }
+aside ul { margin: 0; padding-left: 18px; }
+aside li { margin: 3px 0; }
+aside code { font: 500 12px var(--mono); }
+.muted { color: var(--muted); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-tint); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 0 0 12px; }
+.principles { display: grid; gap: 6px; }
+.principles button { text-align: left; line-height: 1.4; padding: 9px 11px; font-weight: 400; display: block; width: 100%; }
+.principles button b { display: block; font-weight: 600; }
+.principles button[aria-pressed="true"] span { color: var(--paper); opacity: .85; }
+.principles button span { color: var(--muted); font-size: 12.5px; }
+.chipline { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipline button { padding: 5px 9px; font-size: 12px; }
+.own { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.meta { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin-top: 14px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.dots { display: flex; gap: 6px; margin: 10px 0 12px; }
+.dots button { width: 26px; height: 26px; padding: 0; border-radius: 50%; font: 600 11px var(--mono); }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.steps button { width: 100%; text-align: left; font-weight: 400; line-height: 1.45; padding: 8px 10px; display: grid; grid-template-columns: 22px 1fr; gap: 6px; border-color: var(--rule); }
+.steps button i { font: 600 11px/1.6 var(--mono); font-style: normal; color: var(--muted); }
+.steps button[aria-current="step"] { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
+.ctrls { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+.source { font-size: 12px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 12px; }
+
+/* SVG */
+.zone { fill: none; stroke: var(--rule-solid); stroke-width: 1.2; stroke-dasharray: 6 4; }
+.zone-off { fill: var(--accent-tint); stroke: var(--accent); stroke-opacity: .5; stroke-width: 1.2; stroke-dasharray: 6 4; }
+.zone-in { fill: none; stroke: var(--eng-line); stroke-width: 1; stroke-dasharray: 4 3; }
+.zl { font: 500 9.5px var(--mono); letter-spacing: .14em; fill: var(--muted); }
+.zl-off { fill: var(--accent-text); }
+.node { cursor: pointer; transition: opacity .2s; }
+.node .box { stroke-width: 1.2; transition: stroke-width .15s; }
+.k-e .box { fill: var(--eng-fill); stroke: var(--eng-line); }
+.k-e.cont .box { fill: var(--eng-cont); stroke-width: 1.6; }
+.k-w .box { fill: var(--ws-fill); stroke: var(--ws-line); }
+.k-o .box { fill: var(--surface); stroke: var(--os-line); }
+.k-o.cont .box { fill: var(--paper-2); }
+.k-x .box { fill: var(--x-fill); stroke: var(--os-line); }
+.chip .box { fill: var(--surface); }
+.layer .box { fill: var(--eng-fill); }
+.focal .box { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.dash .box { stroke-dasharray: 5 4; }
+.node:hover .box { stroke-width: 2.2; }
+.nt { font: 600 12px var(--sans); fill: var(--ink); }
+.nt.mono { font: 600 11.5px var(--mono); }
+.ns { font: 400 11px var(--sans); fill: var(--muted); }
+.chip .ns, .layer .ns { font-size: 10.5px; }
+.hdr { font: 600 16px var(--sans); fill: var(--ink); }
+.hdrs { font: 400 11px var(--sans); fill: var(--muted); }
+.hdrm { font: 400 10px var(--mono); fill: var(--muted); }
+.tag { stroke: none; }
+.k-e .tag { fill: var(--eng-line); } .k-w .tag { fill: var(--ws-line); } .k-o .tag { fill: var(--os-line); }
+.k-x .tag { fill: none; stroke: var(--muted); stroke-width: 1; }
+.tagt { font: 600 9px var(--mono); fill: #fff; pointer-events: none; }
+.k-x .tagt { fill: var(--muted); }
+.edge { fill: none; stroke-width: 1.4; transition: opacity .2s, stroke-width .15s; }
+.edge.call { stroke: var(--ink); }
+.edge.file { stroke: var(--ink); stroke-dasharray: 6 4; }
+.edge.egress { stroke: var(--accent); stroke-width: 1.8; }
+.edge.opt { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 6 4; }
+.mk-ink { fill: var(--ink); } .mk-acc { fill: var(--accent); }
+.el rect { fill: var(--paper); }
+.el.in-db rect { fill: var(--surface); }
+.el text { font: 400 9.5px var(--mono); fill: var(--muted); letter-spacing: .03em; }
+.el.acc text { fill: var(--accent-text); }
+.dim { opacity: .2; }
+.cont.dim { opacity: .45; }
+.lit .box { stroke-width: 2.2; }
+.cur .box { stroke: var(--ink); stroke-width: 2.8; }
+.edge.lit { stroke-width: 2.4; }
+.edge.cur { stroke-width: 2.6; stroke-dasharray: 7 5; animation: run .9s linear infinite; }
+.sel .box { stroke: var(--ink); stroke-width: 2.8; }
+@keyframes run { to { stroke-dashoffset: -24; } }
+.badge rect { fill: var(--muted); }
+.badge text { font: 600 10px var(--mono); fill: var(--paper); }
+.badge.cur rect { fill: var(--ink); }
+.badge.cur .ring { fill: none; stroke: var(--ink); stroke-width: 1.5; animation: pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.6); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .edge.cur, .badge.cur .ring { animation: none; }
+  .node, .edge { transition: none; }
+}
+@media (max-width: 1100px) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; max-height: none; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+@media print {
+  :root { color-scheme: light; }
+  .toolbar, .theme, .ctrls, .dots { display: none !important; }
+  .stage { grid-template-columns: 1fr; }
+  aside { position: static; max-height: none; border: 0; padding: 0; }
+  .scroll { overflow: visible; border: 0; }
+}
 </style>
-</head><body>
-
+</head>
+<body>
 <div class="wrap">
-  <header>
-    <p class="kicker">CAI · Corporate AI Infrastructure</p>
-    <h1>Deployment architecture</h1>
-    <p class="lead">Everything runs on one workstation. One local service owns the graph database, three kinds of client talk to it, and a company's content sits in a single workspace folder that can be swapped. The graph is the source of truth for structure and memory: a typed enterprise-architecture core, organized into domains, plus a free-form working layer. Notes in the vault and connected platforms hold the detail that nodes link to. The model itself (domains, entity types, relations, expectations) belongs to the workspace; the engine ships only the mechanisms and the methods for building it. Graph changes stay in the live database, and recovery is a backup and a restore. Companion to the CAI platform specification, revision 4.1 (blueprint documents 00 to 07; topology in 04, processes and storage in 06, interfaces in 05).</p>
+
+  <header class="band">
+    <div>
+      <p class="kicker">CAI · Corporate AI Infrastructure · Deployment</p>
+      <h1>One local engine owns the company graph; each company is one folder you can swap</h1>
+      <p class="lead">Everything runs on one workstation. Read top to bottom: who acts, how they connect, what <code>caid</code> does, where data sits. Click a box for details, trace a flow, or switch a lens.</p>
+    </div>
+    <button class="theme" id="theme" type="button" aria-label="Switch colour theme">Dark</button>
   </header>
 
-  <figure>
-    <div class="scroll">
-      <svg viewBox="0 0 1100 745" role="img" aria-label="Deployment diagram. On one workstation, the agent edits note files in the vault directly and also calls caid through cai-mcp to search, remember and validate, while the Studio extension in VS Code and the operational cai CLI call the caid service on port 7421. caid owns one embedded graph database with typed tables per entity type and relation, generic Node and Edge tables, a Chunk table, and vector and full-text indexes. The database holds a typed core layer and a free-form working layer. caid writes graph backups into the workspace backups folder, reads and writes the notes in the vault folder through the vault connector, loads the workspace's own model, settings in workspace.yaml and workspace-specific checks and automations, keeps the live database and usage counters in the ignored state folder, loads code and methods from the platform repository clone, reads tokens from the OS keychain and calls an embedding model. Its connectors read from Jira over HTTPS and import an org chart from a local CSV or JSON file in the v1 reference set, and link notes to Confluence pages without calling Confluence; an agent may search Confluence through its own tools. Further platforms are added the same way. v1 makes no external writes. Only connector reads, agent searches of Confluence and an optional hosted embedding or model API leave the machine.">
-        <defs>
-          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-ink"/></marker>
-          <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-amb"/></marker>
-        </defs>
-
-        <!-- zones -->
-        <rect class="zone" x="16" y="40" width="868" height="660" rx="10"/>
-        <text class="zl" x="32" y="62">THE WORKSTATION · SERVICES LISTEN ON 127.0.0.1 ONLY</text>
-        <rect class="zone" x="904" y="40" width="180" height="660" rx="10"/>
-        <text class="zl" x="920" y="62">CONNECTED PLATFORMS</text>
-
-        <!-- column A: clients -->
-        <rect class="box neutral" x="36" y="84" width="190" height="214" rx="8"/>
-        <text class="tt" x="48" y="104">VS Code</text>
-        <rect class="box eng" x="50" y="118" width="162" height="76" rx="6"/>
-        <text class="nm" x="62" y="142">Studio extension</text>
-        <text class="sb" x="62" y="160">ingest, review, domains,</text>
-        <text class="sb" x="62" y="172">viewpoints, memory, health,</text>
-        <text class="sb" x="62" y="184">connectors, settings, runs</text>
-        <rect class="box neutral" x="50" y="214" width="162" height="70" rx="6"/>
-        <text class="nm" x="62" y="242">Agent</text>
-        <text class="sb" x="62" y="258">Claude Code, Cursor, MCP</text>
-        <text class="sb" x="62" y="272">hooks log touched notes</text>
-
-        <line class="ln" x1="131" y1="284" x2="131" y2="336" marker-end="url(#ah)"/>
-        <text class="lb" x="140" y="312">search, remember,</text>
-        <text class="lb" x="140" y="324">validate, stdio</text>
-        <polyline class="ln" points="200,84 200,72 771,72 771,84" marker-end="url(#ah)"/>
-        <text class="lb" x="486" y="67" text-anchor="middle">agent edits note files directly</text>
-
-        <rect class="box eng" x="36" y="336" width="190" height="60" rx="8"/>
-        <text class="nm" x="48" y="360">cai-mcp</text>
-        <text class="sb" x="48" y="378">stateless proxy, one per session</text>
-
-        <rect class="box neutral" x="36" y="424" width="190" height="140" rx="8"/>
-        <text class="tt" x="48" y="444">Hooks, OS scheduler</text>
-        <rect class="box eng" x="50" y="456" width="162" height="94" rx="6"/>
-        <text class="nm" x="62" y="476">cai CLI (operational)</text>
-        <text class="sb" x="62" y="493">ingest run, check, backup,</text>
-        <text class="sb" x="62" y="506">restore, run, test, setup,</text>
-        <text class="sb" x="62" y="519">migrate, serve, workspace,</text>
-        <text class="sb" x="62" y="532">session, sync-agents</text>
-
-        <!-- clients to caid -->
-        <line class="ln" x1="212" y1="158" x2="316" y2="158" marker-end="url(#ah)"/>
-        <text class="lb" x="264" y="150" text-anchor="middle">HTTP + SSE</text>
-        <line class="ln" x1="226" y1="366" x2="316" y2="366" marker-end="url(#ah)"/>
-        <text class="lb" x="271" y="358" text-anchor="middle">HTTP</text>
-        <line class="ln" x1="212" y1="493" x2="316" y2="493" marker-end="url(#ah)"/>
-        <text class="lb" x="264" y="471" text-anchor="middle">HTTP, or</text>
-        <text class="lb" x="264" y="483" text-anchor="middle">one-shot</text>
-
-        <!-- column B: caid -->
-        <rect class="box engc" x="316" y="84" width="250" height="512" rx="10"/>
-        <text class="tt" x="332" y="108">caid</text>
-        <text class="sb" x="332" y="124">127.0.0.1:7421 · single writer · token</text>
-
-        <rect class="box engi" x="332" y="132" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="147">HTTP API + SSE events</text>
-        <text class="sb" x="344" y="160">search, graph, review, model, ingest</text>
-
-        <rect class="box engi" x="332" y="172" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="187">Model + schema</text>
-        <text class="sb" x="344" y="200">validates model/, generates tables</text>
-
-        <rect class="box engi" x="332" y="212" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="227">Search + named queries</text>
-        <text class="sb" x="344" y="240">vector + full-text, read-only Cypher</text>
-
-        <rect class="box engi" x="332" y="252" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="267">Ingestion + classifier</text>
-        <text class="sb" x="344" y="280">domain first, then type, then link</text>
-
-        <rect class="box engi" x="332" y="292" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="307">Review + working memory</text>
-        <text class="sb" x="344" y="320">proposals, decisions, promote</text>
-
-        <rect class="box engi" x="332" y="332" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="347">Connectors</text>
-        <text class="sb" x="344" y="360">vault, Jira, org chart, links</text>
-
-        <rect class="box engi" x="332" y="372" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="387">Checks + automations</text>
-        <text class="sb" x="344" y="400">autonomy levels, dry-run first</text>
-
-        <rect class="box engi" x="332" y="412" width="218" height="34" rx="6"/>
-        <text class="nm" x="344" y="427">Vault change check</text>
-        <text class="sb" x="344" y="440">git diff + status · 5 s poll, Studio open</text>
-
-        <rect class="engz" x="332" y="454" width="218" height="130" rx="6"/>
-        <text class="sb" x="342" y="469">Embedded, in-process</text>
-        <rect class="box engi" x="344" y="476" width="194" height="58" rx="6"/>
-        <text class="nm" x="352" y="494">Graph database</text>
-        <text class="sb" x="352" y="508">typed tables + generic Node, Edge</text>
-        <text class="sb" x="352" y="522">Chunk · core + working · indexes</text>
-        <rect class="box engi" x="344" y="542" width="194" height="34" rx="6"/>
-        <text class="nm" x="352" y="557">Graph backup</text>
-        <text class="sb" x="352" y="570">daily or on request</text>
-
-        <!-- column C: workspace + platform -->
-        <rect class="box ws" x="676" y="84" width="190" height="240" rx="8"/>
-        <text class="tt" x="690" y="104">workspaces/acme/</text>
-        <text class="sb" x="690" y="118">one Git repo per company</text>
-        <rect class="box ws2" x="690" y="124" width="162" height="42" rx="6"/>
-        <text class="nm" x="700" y="141">vault/</text>
-        <text class="sb" x="700" y="156">notes, inbox, other files</text>
-        <rect class="box ws2" x="690" y="172" width="162" height="42" rx="6"/>
-        <text class="nm" x="700" y="189">backups/</text>
-        <text class="sb" x="700" y="204">git-ignored graph backups</text>
-        <rect class="box ws2" x="690" y="220" width="162" height="40" rx="6"/>
-        <text class="nm" x="700" y="236">model/</text>
-        <text class="sb" x="700" y="251">domains, types, relations</text>
-        <rect class="box ws2" x="690" y="264" width="162" height="24" rx="6"/>
-        <text class="nm" x="700" y="280">workspace.yaml</text>
-        <text class="sb" x="808" y="280">settings</text>
-        <rect class="box ws2" x="690" y="292" width="162" height="24" rx="6"/>
-        <text class="nm" x="700" y="308">checks/</text>
-        <text class="sb" x="760" y="308">automations/</text>
-
-        <rect class="box ws" x="676" y="376" width="190" height="140" rx="8"/>
-        <text class="tt" x="690" y="398">.state/</text>
-        <text class="sb" x="690" y="414">git-ignored; restore a backup</text>
-        <text class="nm" x="690" y="438">db/  usage.jsonl</text>
-        <text class="nm" x="690" y="456">cache/  health/</text>
-        <text class="nm" x="690" y="474">logs/  sessions/</text><text class="nm" x="690" y="492">last-commit</text>
-
-        <rect class="box eng" x="676" y="530" width="190" height="72" rx="8"/>
-        <text class="nm" x="690" y="552">cai/ (platform)</text>
-        <text class="sb" x="690" y="568">Git clone: engine, methods,</text>
-        <text class="sb" x="690" y="582">connectors, checks, workflows</text>
-
-        <!-- caid to column C -->
-        <line class="ln" x1="676" y1="140" x2="566" y2="140" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="133" text-anchor="middle">reads notes</text>
-        <line class="ln" x1="566" y1="156" x2="676" y2="156" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="169" text-anchor="middle">writes notes</text>
-        <line class="ln" x1="566" y1="193" x2="676" y2="193" marker-start="url(#ah)" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="186" text-anchor="middle">backup, restore</text>
-        <line class="ln" x1="676" y1="234" x2="566" y2="234" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="227" text-anchor="middle">loads model</text>
-        <line class="ln" x1="538" y1="490" x2="676" y2="490" marker-start="url(#ah)" marker-end="url(#ah)"/>
-        <text class="lb" x="613" y="482" text-anchor="middle">database files</text>
-        <line class="ln" x1="676" y1="276" x2="566" y2="276" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="269" text-anchor="middle">loads settings</text>
-        <line class="ln" x1="676" y1="304" x2="566" y2="304" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="297" text-anchor="middle">loads additions</text>
-        <line class="ln" x1="676" y1="566" x2="566" y2="566" marker-end="url(#ah)"/>
-        <text class="lb" x="621" y="548" text-anchor="middle">loads methods,</text>
-        <text class="lb" x="621" y="559" text-anchor="middle">checks, built-ins</text>
-
-        <!-- connectors out -->
-        <line class="lna" x1="550" y1="357" x2="916" y2="357"/>
-        <text class="lba" x="741" y="337" text-anchor="middle">read-only over HTTPS with API tokens</text>
-        <text class="lba" x="741" y="350" text-anchor="middle">v1: Jira · no external writes</text>
-        <line class="lna" x1="916" y1="109" x2="916" y2="357"/>
-        <line class="lna dash" x1="916" y1="109" x2="930" y2="109" marker-end="url(#aha)"/>
-        <line class="lna" x1="916" y1="171" x2="930" y2="171" marker-end="url(#aha)"/>
-        <line class="ln dash" x1="916" y1="233" x2="930" y2="233" marker-end="url(#ah)"/>
-        <line class="lna dash" x1="916" y1="295" x2="930" y2="295" marker-end="url(#aha)"/>
-
-        <rect class="box neutral" x="930" y="84" width="136" height="50" rx="6"/>
-        <text class="nm" x="942" y="102">Confluence</text>
-        <text class="sb" x="942" y="117">links only, no calls;</text>
-        <text class="sb" x="942" y="129">agents may search</text>
-        <rect class="box neutral" x="930" y="146" width="136" height="50" rx="6"/>
-        <text class="nm" x="942" y="168">Jira</text>
-        <text class="sb" x="942" y="184">work items, read-only</text>
-        <rect class="box neutral" x="930" y="208" width="136" height="50" rx="6"/>
-        <text class="nm" x="942" y="228">Org chart</text>
-        <text class="sb" x="942" y="244">CSV or JSON file,</text>
-        <text class="sb" x="942" y="255">manual import</text>
-        <rect class="box neutral" x="930" y="270" width="136" height="50" rx="6" stroke-dasharray="5 4"/>
-        <text class="nm" x="942" y="292">Next platform</text>
-        <text class="sb" x="942" y="308">SharePoint, DevOps…</text>
-
-        <!-- bottom row -->
-        <rect class="box neutral" x="316" y="624" width="118" height="60" rx="6"/>
-        <text class="nm" x="326" y="648">OS keychain</text>
-        <text class="sb" x="326" y="664">connector tokens</text>
-        <line class="ln" x1="375" y1="624" x2="375" y2="596" marker-end="url(#ah)"/>
-        <text class="lb" x="383" y="614">tokens</text>
-
-        <rect class="box neutral" x="446" y="624" width="130" height="60" rx="6"/>
-        <text class="nm" x="456" y="642">Embeddings</text>
-        <text class="sb" x="456" y="656">local model :11434</text>
-        <text class="sb" x="456" y="670">or hosted API</text>
-        <line class="ln" x1="511" y1="624" x2="511" y2="596" marker-start="url(#ah)" marker-end="url(#ah)"/>
-        <text class="lb" x="519" y="614">chunks, vectors</text>
-
-        <line class="lna dash" x1="576" y1="654" x2="930" y2="654" marker-end="url(#aha)"/>
-        <text class="lba" x="753" y="646" text-anchor="middle">only if a hosted provider is chosen</text>
-        <rect class="box neutral" x="930" y="624" width="136" height="60" rx="6"/>
-        <text class="nm" x="942" y="648">Hosted model API</text>
-        <text class="sb" x="942" y="664">embeddings, agent</text>
-        <text class="sb" x="942" y="677">steps · optional</text>
-
-        <!-- legend -->
-        <rect class="box eng" x="36" y="714" width="18" height="12" rx="2"/>
-        <text class="lb" x="62" y="724">Engine, kept by the user</text>
-        <rect class="box ws" x="206" y="714" width="18" height="12" rx="2"/>
-        <text class="lb" x="232" y="724">Workspace, swapped per company</text>
-        <line class="ln" x1="452" y1="720" x2="482" y2="720" marker-end="url(#ah)"/>
-        <text class="lb" x="490" y="724">call on this machine</text>
-        <line class="lna" x1="660" y1="720" x2="690" y2="720" marker-end="url(#aha)"/>
-        <text class="lb" x="698" y="724">leaves the machine</text>
-        <line class="lna dash" x1="850" y1="720" x2="880" y2="720" marker-end="url(#aha)"/>
-        <text class="lb" x="888" y="724">optional or link only</text>
-        <line class="ln dash" x1="1000" y1="720" x2="1030" y2="720" marker-end="url(#ah)"/>
-        <text class="lb" x="1036" y="724">local file</text>
-      </svg>
-    </div>
-    <figcaption>The agent edits note prose in the vault directly and uses cai-mcp to search, remember and validate. The Studio (a VS Code extension) and the small operational CLI are also clients of caid, which is the only process that writes the graph database. The database holds a typed table per entity type and per relation, generic Node and Edge tables for search and traversal, and a Chunk table; a layer column separates the typed core from the free-form working layer. Recovery is a backup and a restore; the workspace has no tracked <code>graph/</code> export. Blue parts are the platform the user keeps. The warm boxes are the only company data on disk, including the company's own model in <code>model/</code>, its settings in <code>workspace.yaml</code> and its own <code>checks/</code> and <code>automations/</code>. Amber lines are the only traffic that leaves the machine; v1 reads Jira and makes no external writes, the org chart is imported from a local file, and Confluence is linked from notes without any calls from caid (an agent may search it through its own tools and cite page links as evidence). Connectors share one interface (the vault itself is one), so the reference platforms are examples: any further platform joins the same graph by adding a connector.</figcaption>
-  </figure>
-
-  <ul class="notes">
-    <li><b>Graph first, notes for detail</b>Entities, relations, review decisions and working memory live in the graph. Notes and platform pages hold the detail that nodes link to, and the graph never stores note bodies.</li>
-    <li><b>Two layers, one store</b>Core holds the entities and relations defined by the workspace's own model, organized into domains. Working holds free-form nodes and relations, ranked by recency and use, and promoted into core under autonomy levels set in the Studio. Core never depends on working.</li>
-    <li><b>Model in the workspace, method in the engine</b>Domains, entity types, relations and completeness expectations are files in <code>model/</code>. The engine ships guidance on how to model an enterprise and how to turn raw input into entities and relations, never a company's structure.</li>
-    <li><b>Agents are interchangeable</b>Swapping one agent for another changes only who spawns <code>cai-mcp</code> and which adapter <code>cai sync-agents</code> generates. The agent keeps editing plain note files, and the Studio, the daemon and the database stay as they are.</li>
-    <li><b>A job change is a folder change</b>Archive or wipe <code>workspaces/acme/</code> (wipe also removes its keychain entries), create a new workspace and point the connectors at the new employer's platforms and vault. Nothing blue is touched.</li>
-    <li><b>Git decides, nothing idles</b>No watcher runs between checks. Git hooks call the CLI, and a 5-second poll runs only while the Studio is open. On start, <code>caid</code> compares the last indexed commit with <code>HEAD</code> and re-ingests only the difference; with caid stopped nothing runs, and scheduled work goes through the OS scheduler. A lost <code>.state/</code> is restored from a graph backup; only usage counters reset.</li>
-    <li><b>Confidence, not gates</b>Each note is linked to an entity node, waits in the review queue, or is ignored by decision. Edges and classifications keep a confidence score, so the graph fills fast and low-confidence items are validated later. Agents act freely on routine changes and need approval only for risky ones, as configured in Settings.</li>
+  <ul class="kpis" aria-label="Key facts">
+    <li><b>1 writer</b><span><code>caid</code> owns the graph database</span></li>
+    <li><b>3 clients</b><span>agent through MCP, Studio, CLI</span></li>
+    <li><b>1 folder</b><span>per company · swap it to change employer</span></li>
+    <li><b>0 writes out</b><span>v1 only reads connected platforms</span></li>
+    <li><b>127.0.0.1</b><span>loopback only, per-session token</span></li>
   </ul>
+
+  <div class="toolbar">
+    <div class="group" role="group" aria-label="Trace a flow" id="flows"><span class="eyebrow">Trace a flow</span></div>
+    <div class="group" role="group" aria-label="Lens" id="lenses"><span class="eyebrow">Lens</span></div>
+    <button class="ghost" id="reset" type="button">Reset</button>
+  </div>
+
+  <div class="stage">
+    <figure>
+      <div class="scroll">
+        <svg id="dia" viewBox="0 0 1240 900" role="group" aria-label="Deployment diagram of CAI on one workstation. Actors at the top: the agent, the Studio VS Code extension and the OS scheduler. Interfaces below: cai-mcp over stdio and the cai CLI. In the middle the caid engine service with an HTTP API, eight functional modules and one embedded graph database with a core and a working layer. At the bottom, files on disk: the company workspace folder, the cai platform clone and local services. On the right, the platforms off the machine: Confluence, Jira, further platforms and an optional hosted model API. Each box is a button that opens its details.">
+          <defs>
+            <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-ink"/></marker>
+            <marker id="m-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" class="mk-acc"/></marker>
+          </defs>
+          <g id="g-zones"></g><g id="g-cont"></g><g id="g-edges"></g><g id="g-nodes"></g><g id="g-labels"></g><g id="g-badges"></g>
+        </svg>
+      </div>
+      <div class="legend" aria-label="Legend">
+        <span><i class="lg-tag" style="background:var(--eng-line)">E</i>Engine, kept by the user</span>
+        <span><i class="lg-tag" style="background:var(--ws-line)">W</i>Workspace, swapped per company</span>
+        <span><i class="lg-tag" style="background:var(--os-line)">O</i>OS or third-party tool</span>
+        <span><i class="lg-tag" style="background:none;border:1px solid var(--muted);color:var(--muted)">X</i>Off the machine</span>
+        <span><i class="lg-line"></i>Call on this machine</span>
+        <span><i class="lg-line" style="border-top-style:dashed"></i>File access</span>
+        <span><i class="lg-line" style="border-color:var(--accent)"></i>Leaves the machine</span>
+        <span><i class="lg-line" style="border-color:var(--accent);border-top-style:dashed"></i>Optional or link only</span>
+      </div>
+      <noscript><p>This page needs JavaScript to draw the diagram. The facts are in blueprint documents 04, 05 and 06.</p></noscript>
+    </figure>
+
+    <aside id="panel" aria-live="polite">
+      <section id="p-overview"></section>
+      <section id="p-node" hidden></section>
+      <section id="p-flow" hidden></section>
+    </aside>
+  </div>
+
+  <p class="source">Source: CAI platform specification revision 4.1, blueprint 04 (architecture), 05 (interfaces) and 06 (deployment). Topology as of 16 Dec 2026.</p>
 </div>
 
-</body></html>
+<script>
+const TAG = { e: 'E', w: 'W', o: 'O', x: 'X' };
+const OWN = { e: 'Engine · kept by the user', w: 'Workspace · swapped per company', o: 'OS or third-party tool on this machine', x: 'Off the machine' };
+
+/* Nodes. c = container, p = parent, tag = show ownership letter, m = mono title. */
+const N = [
+  { id: 'caid', name: 'caid', x: 48, y: 284, w: 888, h: 404, k: 'e', c: 1, tag: 1,
+    xt: [[172, 308, 'hdr', 'caid'], [214, 308, 'hdrs', 'local engine service · only writer of the graph'], [512, 308, 'hdrm', '127.0.0.1:7421 · per-session token']] },
+  { id: 'db', x: 80, y: 556, w: 824, h: 104, k: 'e', c: 1, p: 'caid', focal: 1, t: 'Graph database', tx: 16, ty: 22,
+    s: ['typed table per entity type and relation · generic Node, Edge · Chunk · vector + full-text indexes'] },
+  { id: 'ws', x: 48, y: 728, w: 560, h: 140, k: 'w', c: 1, tag: 1, t: 'workspaces/acme/', m: 1, tx: 16, ty: 20,
+    xt: [[188, 748, 'hdrs', 'one Git repo per company · swap it to change employer']] },
+  { id: 'local', x: 792, y: 728, w: 144, h: 140, k: 'o', c: 1, tag: 1, t: 'Local services', ty: 18 },
+
+  { id: 'agent', x: 48, y: 92, w: 216, h: 64, k: 'o', tag: 1, t: 'Agent', s: ['Claude Code · Cursor · MCP clients', 'hooks log touched notes'] },
+  { id: 'studio', x: 384, y: 92, w: 216, h: 64, k: 'e', tag: 1, t: 'Studio', s: ['VS Code extension · webviews', 'review, domains, health, settings'] },
+  { id: 'sched', x: 720, y: 92, w: 216, h: 64, k: 'o', tag: 1, t: 'OS scheduler', s: ['syncs · daily + weekly jobs', 'Git hooks: later'] },
+  { id: 'mcp', x: 48, y: 196, w: 216, h: 56, k: 'e', tag: 1, t: 'cai-mcp', m: 1, s: ['MCP over stdio · one per session'] },
+  { id: 'cli', x: 720, y: 196, w: 216, h: 56, k: 'e', tag: 1, t: 'cai CLI', m: 1, s: ['uses caid, or runs one-shot'] },
+
+  { id: 'api', x: 64, y: 320, w: 856, h: 40, k: 'e', p: 'caid', t: 'HTTP API + SSE events',
+    s: ['search · graph · review · model · ingest — one operation registry for HTTP, MCP tools and Studio types'] },
+  { id: 'change', x: 64, y: 380, w: 202, h: 60, k: 'e', p: 'caid', t: 'Vault change check', s: ['git diff + status · no watcher', '5 s poll while Studio is open'] },
+  { id: 'ingest', x: 282, y: 380, w: 202, h: 60, k: 'e', p: 'caid', t: 'Ingestion + classifier', s: ['domain, then type, then link', 'confidence on every result'] },
+  { id: 'review', x: 500, y: 380, w: 202, h: 60, k: 'e', p: 'caid', t: 'Review + working memory', s: ['proposals · decisions', 'remember · promote'] },
+  { id: 'conn', x: 718, y: 380, w: 202, h: 60, k: 'e', p: 'caid', t: 'Connectors', s: ['one interface, inside caid', 'vault · Jira · org chart · links'] },
+  { id: 'modelmod', x: 64, y: 456, w: 202, h: 60, k: 'e', p: 'caid', t: 'Model + schema', s: ['validates model/', 'generates typed tables'] },
+  { id: 'search', x: 282, y: 456, w: 202, h: 60, k: 'e', p: 'caid', t: 'Search + named queries', s: ['full-text + vector, fused', 'read-only Cypher templates'] },
+  { id: 'checks', x: 500, y: 456, w: 202, h: 60, k: 'e', p: 'caid', t: 'Checks + automations', s: ['built-ins + workspace additions', 'autonomy levels · dry-run first'] },
+  { id: 'backup', x: 718, y: 456, w: 202, h: 60, k: 'e', p: 'caid', t: 'Graph backup', s: ['daily · on request', 'before every migration'] },
+
+  { id: 'core', x: 96, y: 604, w: 560, h: 44, k: 'e', p: 'db', layer: 1, t: 'Core layer', s: ['typed entities + relations from model/, organized into domains · default search target'] },
+  { id: 'working', x: 720, y: 604, w: 168, h: 44, k: 'e', p: 'db', layer: 1, t: 'Working layer', s: ['free-form · ranked by use'] },
+
+  { id: 'vault', x: 64, y: 766, w: 160, h: 40, k: 'w', p: 'ws', t: 'vault/', m: 1, s: ['notes · inbox · files'] },
+  { id: 'model', x: 236, y: 766, w: 160, h: 40, k: 'w', p: 'ws', t: 'model/', m: 1, s: ['domains · types · relations'] },
+  { id: 'yaml', x: 408, y: 766, w: 184, h: 40, k: 'w', p: 'ws', t: 'workspace.yaml', m: 1, s: ['all settings · no secrets'] },
+  { id: 'addons', x: 64, y: 814, w: 160, h: 40, k: 'w', p: 'ws', t: 'checks/ automations/', m: 1, s: ['workspace additions'] },
+  { id: 'backups', x: 236, y: 814, w: 160, h: 40, k: 'w', p: 'ws', t: 'backups/', m: 1, s: ['graph backups · ignored'] },
+  { id: 'state', x: 408, y: 814, w: 184, h: 40, k: 'w', p: 'ws', t: '.state/', m: 1, s: ['live db · usage · logs · ignored'] },
+
+  { id: 'cai', x: 628, y: 728, w: 148, h: 140, k: 'e', tag: 1, t: 'cai/ (platform)', m: 1, ss: 16,
+    s: ['Git clone', 'engine · methods', 'connectors', 'built-in checks', 'and automations', 'no company data'] },
+
+  { id: 'keychain', x: 800, y: 756, w: 128, h: 32, k: 'o', p: 'local', t: 'OS keychain', s: ['connector tokens'] },
+  { id: 'org', x: 800, y: 792, w: 128, h: 32, k: 'o', p: 'local', t: 'Org chart file', s: ['CSV or JSON import'] },
+  { id: 'embed', x: 800, y: 828, w: 128, h: 32, k: 'o', p: 'local', t: 'Embeddings', s: ['local model :11434'] },
+
+  { id: 'confluence', x: 996, y: 300, w: 188, h: 56, k: 'x', tag: 1, t: 'Confluence', s: ['linked from notes · no calls'] },
+  { id: 'jira', x: 996, y: 382, w: 188, h: 56, k: 'x', tag: 1, t: 'Jira', s: ['read-only HTTPS + API token'] },
+  { id: 'next', x: 996, y: 460, w: 188, h: 56, k: 'x', tag: 1, dash: 1, t: 'Next platform', s: ['SharePoint, DevOps …'] },
+  { id: 'hosted', x: 996, y: 816, w: 188, h: 56, k: 'x', tag: 1, t: 'Hosted model API', s: ['optional · embeddings + steps'] }
+];
+
+/* Edges. a/b = endpoints for "what connects here"; kind: call | file | egress | opt. */
+const E = [
+  { id: 'e_agent_mcp', a: 'agent', b: 'mcp', kind: 'call', pts: [[156, 156], [156, 196]], label: 'spawns · stdio', lx: 156, ly: 176 },
+  { id: 'e_mcp_api', a: 'mcp', b: 'api', kind: 'call', pts: [[156, 252], [156, 320]], label: 'HTTP', lx: 156, ly: 268 },
+  { id: 'e_studio_api', a: 'studio', b: 'api', kind: 'call', pts: [[492, 156], [492, 320]], label: 'HTTP + SSE', lx: 492, ly: 224 },
+  { id: 'e_sched_cli', a: 'sched', b: 'cli', kind: 'call', pts: [[828, 156], [828, 196]], label: 'calls', lx: 828, ly: 176 },
+  { id: 'e_cli_api', a: 'cli', b: 'api', kind: 'call', pts: [[828, 252], [828, 320]], label: 'HTTP or one-shot', lx: 828, ly: 268 },
+  { id: 'e_agent_vault', a: 'agent', b: 'vault', kind: 'file', pts: [[48, 124], [36, 124], [36, 786], [64, 786]], label: 'edits notes', lx: 76, ly: 270 },
+  { id: 'e_agent_conf', a: 'agent', b: 'confluence', kind: 'opt', pts: [[232, 92], [232, 62], [1200, 62], [1200, 328], [1184, 328]], label: 'agent search · own tools', lx: 620, ly: 62 },
+  { id: 'e_caid_ws', a: 'caid', b: 'ws', kind: 'file', both: 1, pts: [[328, 688], [328, 728]], label: 'reads + writes files', lx: 328, ly: 708 },
+  { id: 'e_cai_caid', a: 'cai', b: 'caid', kind: 'file', pts: [[702, 728], [702, 688]], label: 'loads code + methods', lx: 702, ly: 708 },
+  { id: 'e_caid_local', a: 'caid', b: 'local', kind: 'call', both: 1, pts: [[864, 688], [864, 728]], label: 'tokens · vectors · import', lx: 864, ly: 708 },
+  { id: 'e_conn_jira', a: 'conn', b: 'jira', kind: 'egress', pts: [[920, 410], [972, 410], [996, 410]] },
+  { id: 'e_conn_conf', a: 'conn', b: 'confluence', kind: 'opt', pts: [[920, 410], [972, 410], [972, 328], [996, 328]] },
+  { id: 'e_conn_next', a: 'conn', b: 'next', kind: 'opt', pts: [[920, 410], [972, 410], [972, 488], [996, 488]] },
+  { id: 'e_embed_hosted', a: 'embed', b: 'hosted', kind: 'opt', pts: [[928, 844], [996, 844]], label: 'if chosen', lx: 962, ly: 844 },
+  { id: 'e_promote', a: 'working', b: 'core', kind: 'call', pts: [[720, 626], [656, 626]], label: 'promote', lx: 688, ly: 626, inDb: 1 }
+];
+
+/* Details per node. */
+const D = {
+  caid: { lead: 'The local engine service and the only writer of the graph.', b: ['Binds to 127.0.0.1:7421; needs a per-session token from a user-only file', 'Serves one active workspace at a time', 'Started by the Studio, `cai serve`, a login item, or on demand', 'Nothing runs while caid is stopped; on start it catches up from Git'], path: 'engine/', ref: '04 · Components' },
+  api: { lead: 'One HTTP surface for every client, with SSE events.', b: ['Search, graph, review, model and ingest operations', 'One operation registry drives the MCP tools and the Studio types', 'Rejects non-local origins'], path: 'engine/api', ref: '05 · Interfaces' },
+  change: { lead: 'Finds what changed in the vault through Git, not a watcher.', b: ['Compares the last indexed commit with HEAD, plus `git status`', 'Runs on caid start and on `cai ingest run`', '5-second poll only while the Studio is open', 'A vault outside Git falls back to content hashes'], ref: '04 · Key mechanisms' },
+  ingest: { lead: 'Turns a changed note or source into linked graph nodes.', b: ['Parses front matter and assigns a validation tier', 'Decides the domain first, then the type, then the links', 'Reconciles: add, update, supersede or ignore', 'Sends ambiguous items to the review queue'], ref: '04 · Key mechanisms' },
+  review: { lead: 'Holds proposals, decisions and free-form working memory.', b: ['Agents remember into the working layer', 'Promotion into core follows autonomy levels set in the Studio', 'Risky agent changes wait for approval'], ref: '01 · Product' },
+  conn: { lead: 'Pulls or links knowledge from platforms behind one interface.', b: ['v1 reference set: vault, Jira, org chart, Confluence links', 'Runs inside caid; reads tokens from the OS keychain', 'v1 makes no external writes', 'A new platform needs only a new connector'], path: 'connectors/', ref: '04 · Components' },
+  modelmod: { lead: 'Reads the workspace model and generates the typed schema.', b: ['Validates `model/`: domains, types, relations, expectations', 'A model change backs up, rebuilds, copies every row and swaps in', 'Never drops data: retire, do not delete'], ref: '04 · Key mechanisms' },
+  search: { lead: 'Finds nodes and passages, and runs read-only graph queries.', b: ['Full-text and vector search in parallel, fused by reciprocal rank fusion', 'Final rank = fused score × layer weight × priority', 'Named, parameterized Cypher templates only; no free-form writes', 'Working memory stays out of default search'], ref: '04 · Key mechanisms' },
+  checks: { lead: 'Health checks and automations that run inside caid.', b: ['Built-ins from `cai/`, additions from the workspace', 'Versioned workflow files: trigger, steps, outputs, autonomy, tests', 'Dry-run first', 'Each agent action is logged with its autonomy level'], ref: '04 · Key mechanisms' },
+  backup: { lead: 'Copies the live graph to backups/.', b: ['Daily, on request, and before a schema migration', 'A restore runs with caid stopped', 'The replaced database stays aside as `.state/db.replaced`', 'No tracked `graph/` export: recovery is backup and restore'], ref: '06 · Backup and recovery' },
+  db: { lead: 'One embedded database: the source of truth for structure and memory.', b: ['Typed table per entity type and per relation', 'Generic Node and Edge tables for search and traversal; a Chunk table', 'Vector and full-text indexes in the same store', 'One writer, plus a small pool of read connections'], path: '.state/db/', ref: '04 · Technology stack' },
+  core: { lead: 'Typed entities and relations defined by the workspace model, organized into domains.', b: ['Target of default search', 'Core never depends on working'], ref: '03 · Domain data' },
+  working: { lead: 'Free-form nodes and relations, ranked by recency and use.', b: ['Untrusted by default: out of default search', 'Promoted into core under autonomy levels'], ref: '03 · Domain data' },
+  ws: { lead: 'Everything company-specific, in one Git repository per company.', b: ['Swap the folder to change company', 'Archive it with a graph backup, or wipe it with its keychain entries'], path: 'workspaces/acme/', ref: '06 · Storage locations' },
+  vault: { lead: 'Notes, inbox and other files: the detail that nodes link to.', b: ['Agents edit prose directly', 'The graph never stores note bodies', 'Git history drives change detection'], path: 'workspaces/acme/vault/', ref: '06 · Storage locations' },
+  model: { lead: 'The company\'s own model.', b: ['Domains, entity types, relations, prefixes, templates, expectations, viewpoints', 'How this company works per domain: `model/domains/<domain>.md`'], path: 'workspaces/acme/model/', ref: '04 · Engine and workspace boundary' },
+  yaml: { lead: 'All settings, read by caid through one loader.', b: ['Holds keychain entry names, never secrets', 'caid reads it again on change; port, embedding and backup need a restart', 'An invalid value is not applied; caid keeps the last good settings'], path: 'workspaces/acme/workspace.yaml', ref: '06 · Configuration' },
+  addons: { lead: 'The company\'s additions to the built-in checks and automations.', b: ['Versioned with the workspace', 'Run inside caid with the built-ins'], path: 'workspaces/acme/checks/, automations/', ref: '04 · Engine and workspace boundary' },
+  backups: { lead: 'Graph backups, ignored by Git.', b: ['Written by a running caid', 'Includes the `-migration` backup taken before a schema change'], path: 'workspaces/acme/backups/', ref: '06 · Backup and recovery' },
+  state: { lead: 'Live state, ignored by Git. Restore a backup to rebuild it.', b: ['`db/` and its lock; the session file with port and token', '`usage.jsonl`, `cache/`, `health/`, `logs/`, `sessions/`', '`last-commit`: the last indexed Git commit', 'If lost: restore the graph; only usage counters reset'], path: 'workspaces/acme/.state/', ref: '06 · Storage locations' },
+  cai: { lead: 'Platform repository: engine, methods, connectors, built-in checks and workflows.', b: ['Git clone; update = `git pull` + `cai migrate`', 'Methods: how to model an enterprise and turn input into entities', 'Never holds company data'], path: 'cai/', ref: '04 · Engine and workspace boundary' },
+  local: { lead: 'OS services and local files that caid uses.', b: ['OS keychain for tokens', 'Org chart import from a local file', 'Local embedding model, started on demand'], ref: '06 · Environment' },
+  keychain: { lead: 'Connector tokens, scoped per workspace.', b: ['Windows Credential Manager first', '`workspace.yaml` holds only the entry name', 'Logs redact tokens'], ref: '04 · Security architecture' },
+  org: { lead: 'Org chart from a local CSV or JSON file.', b: ['Manual import through the org chart connector', 'No network call'], ref: '05 · Interfaces' },
+  embed: { lead: 'Local Ollama-compatible embedding model.', b: ['Listens on :11434; starts on demand, stops when idle', 'Lazy and batched: only changed notes and summaries', 'A hosted API can replace it'], ref: '06 · Processes' },
+  agent: { lead: 'Edits note prose as plain files; uses MCP for anything structural.', b: ['Claude Code, Cursor or any MCP client', 'Spawns one cai-mcp per session', 'Hooks log which notes a session read or edited', 'May search Confluence with its own tools and cite page links'], ref: '04 · Components' },
+  studio: { lead: 'VS Code extension: webviews over caid HTTP and SSE.', b: ['Ingest, review, domains, viewpoints, memory, health, connectors, settings, runs', 'Starts caid in a trusted window (`cai.autoStart`)', 'Sets the autonomy levels for agents', 'Writes confirmed settings into `workspace.yaml`'], path: 'studio/', ref: '02 · UX design' },
+  sched: { lead: 'Runs scheduled work through the CLI, so it works with the IDE closed.', b: ['Connector syncs and daily and weekly automations', 'Calls the CLI one-shot', 'Git hooks that call the CLI come later'], ref: '06 · Processes' },
+  mcp: { lead: 'MCP over stdio: a stateless proxy to caid.', b: ['One per agent session', 'Tools come from the same operation registry as the HTTP API', 'Marks calls as an agent\'s (actor header)', 'Only read-only named queries; no tools for settings or autonomy'], path: 'mcp/', ref: '05 · Interfaces' },
+  cli: { lead: 'The few commands that hooks, the scheduler, install and tests need.', b: ['`ingest run`, `check`, `backup`, `restore`, `run`, `test`, `setup`, `migrate`, `serve`, `workspace`, `session`, `sync-agents`', 'Uses the running caid, or runs one-shot when caid is stopped', 'A one-shot run defers to a running caid (single writer)'], path: 'cli/', ref: '04 · Components' },
+  confluence: { lead: 'Linked from notes; caid never calls Confluence.', b: ['Agents may search it with their own tools', 'Page links serve as evidence'], ref: '05 · Interfaces' },
+  jira: { lead: 'Work items, read over HTTPS with an API token.', b: ['v1 reference connector', 'Read-only: v1 makes no external writes'], ref: '05 · Interfaces' },
+  next: { lead: 'Any further platform joins through the same connector interface.', b: ['Examples: SharePoint, Azure DevOps', 'Joins the same graph; nothing else changes'], ref: '04 · Components' },
+  hosted: { lead: 'Optional hosted provider for embeddings or agent steps.', b: ['Data leaves the machine only if the user chooses it', 'The Studio shows an indicator while one is active'], ref: '04 · Security architecture' }
+};
+
+/* Flows: each step lights nodes (n) and edges (e). */
+const F = {
+  edit: { label: 'Edit a note', title: 'An agent edits a note', why: 'Git, not a watcher, decides what caid ingests.', steps: [
+    { n: ['agent', 'vault'], e: ['e_agent_vault'], t: '**Edit**: the agent writes note prose straight to a file in `vault/`.' },
+    { n: ['change'], e: ['e_caid_ws'], t: '**Detect**: caid compares the last indexed commit with `git diff` and `git status`. Runs on start, on `cai ingest run`, and every 5 s while the Studio is open.' },
+    { n: ['ingest'], t: '**Classify**: parse front matter, then decide domain, type and links, each with a confidence.' },
+    { n: ['embed'], e: ['e_caid_local'], t: '**Embed**: only the changed notes, packed into full batches.' },
+    { n: ['core'], t: '**Reconcile**: add, update, supersede or ignore, in one transaction.' },
+    { n: ['review'], t: '**Queue**: ambiguous items wait in the review queue. The next agent query sees the new context.' }
+  ] },
+  search: { label: 'Search', title: 'An agent searches', why: 'Every client reaches the same engine, so results are identical.', steps: [
+    { n: ['agent', 'mcp'], e: ['e_agent_mcp'], t: '**Ask**: the agent calls a cai-mcp tool over stdio.' },
+    { n: ['api'], e: ['e_mcp_api'], t: '**Forward**: the stateless proxy calls caid over HTTP and marks the call as an agent\'s.' },
+    { n: ['search'], t: '**Rank**: full-text and vector search run in parallel; reciprocal rank fusion merges them.' },
+    { n: ['core'], t: '**Read**: reads run beside the writer. Default results: typed core, current state. Working memory stays out until promoted.' },
+    { n: ['confluence'], e: ['e_agent_conf'], t: '**Extend**: the agent may also search Confluence with its own tools and cite page links.' }
+  ] },
+  remember: { label: 'Remember', title: 'An agent remembers something', why: 'Memory fills fast; the typed core stays clean.', steps: [
+    { n: ['agent', 'mcp', 'api'], e: ['e_agent_mcp', 'e_mcp_api'], t: '**Remember**: the agent calls `remember` through cai-mcp.' },
+    { n: ['review'], t: '**Hold**: caid stores the item as working memory.' },
+    { n: ['working'], t: '**Rank**: free-form nodes rank by recency and use.' },
+    { n: ['studio'], e: ['e_studio_api'], t: '**Govern**: autonomy levels set in the Studio decide: promote freely, or ask for approval.' },
+    { n: ['core'], e: ['e_promote'], t: '**Promote**: the item becomes typed core. Core never depends on working.' }
+  ] },
+  sync: { label: 'Connector sync', title: 'A scheduled connector sync', why: 'Platform reads run with the IDE closed and never write back.', steps: [
+    { n: ['sched', 'cli'], e: ['e_sched_cli'], t: '**Trigger**: the OS scheduler calls the CLI, also with the IDE closed.' },
+    { n: ['api'], e: ['e_cli_api'], t: '**Route**: the CLI uses the running caid, or runs one-shot. There is only one writer.' },
+    { n: ['conn', 'keychain'], e: ['e_caid_local'], t: '**Authorize**: the connector reads its API token from the OS keychain.' },
+    { n: ['jira'], e: ['e_conn_jira'], t: '**Read**: Jira work items over HTTPS. v1 makes no external writes.' },
+    { n: ['org'], t: '**Import**: the org chart comes from a local CSV or JSON file.' },
+    { n: ['ingest', 'core'], t: '**Ingest**: connector input goes through the same pipeline as notes.' }
+  ] },
+  model: { label: 'Model change', title: 'The company changes its model', why: 'The structure belongs to the workspace; the engine only builds it.', steps: [
+    { n: ['model'], e: ['e_caid_ws'], t: '**Edit**: the company changes `model/`: domains, types, relations, expectations.' },
+    { n: ['modelmod'], t: '**Validate**: caid checks the model and generates the typed schema.' },
+    { n: ['backup', 'backups'], t: '**Back up**: caid backs up the graph before the migration.' },
+    { n: ['db'], t: '**Migrate**: build a new database, copy every row, swap it in. Data never drops: retire, do not delete.' },
+    { n: ['cai'], e: ['e_cai_caid'], t: '**Method only**: `cai/` ships the generator and the modeling methods, never a company structure.' }
+  ] },
+  restore: { label: 'Backup + restore', title: 'Back up and restore the graph', why: 'Recovery is one backup and one restore; derived data rebuilds.', steps: [
+    { n: ['backup'], t: '**Back up**: daily, on request, and before a migration.' },
+    { n: ['backups'], e: ['e_caid_ws'], t: '**Store**: copies land in `backups/`, ignored by Git.' },
+    { n: ['state'], t: '**Lose**: `.state/` is lost or corrupted.' },
+    { n: ['cli'], t: '**Restore**: `cai restore`, with caid stopped. The replaced database stays aside as `.state/db.replaced`.' },
+    { n: ['db'], t: '**Rebuild**: the graph is back. Usage counters reset and derived data rebuilds.' }
+  ] },
+  settings: { label: 'Settings change', title: 'Change a setting', why: 'One file holds all settings; the Studio is a safe editor for it.', steps: [
+    { n: ['studio'], t: '**Edit**: change a `cai.*` setting in VS Code.' },
+    { n: ['yaml'], t: '**Confirm**: after you accept the diff, the Studio writes `workspace.yaml`.' },
+    { n: ['api'], e: ['e_caid_ws'], t: '**Apply**: caid reads the file again and applies it from the next request. Port, embedding and backup need a restart. An invalid value is not applied.' }
+  ] },
+  job: { label: 'Job change', title: 'Change employer', why: 'A job change is a folder change. Nothing in the engine is touched.', steps: [
+    { n: ['ws'], t: '**Archive or wipe**: archive `workspaces/acme/` with a graph backup, or wipe it.' },
+    { n: ['keychain'], t: '**Clear**: a wipe also removes its keychain entries.' },
+    { n: ['conn', 'jira', 'confluence'], t: '**Reconnect**: create a new workspace and point the connectors at the new platforms and vault.' },
+    { n: ['caid', 'studio', 'mcp', 'cli', 'cai'], t: '**Keep**: nothing in the engine changes.' }
+  ] }
+};
+
+const L = {
+  all: { label: 'Everything' },
+  egress: { label: 'Leaves the machine', text: 'Only these leave the machine: connector reads (v1: Jira over HTTPS), agent searches of Confluence with the agent\'s own tools, and a hosted model API if you choose one. v1 makes no external writes.',
+    n: ['agent', 'conn', 'confluence', 'jira', 'next', 'embed', 'hosted'], e: ['e_agent_conf', 'e_conn_jira', 'e_conn_conf', 'e_conn_next', 'e_embed_hosted'] },
+  process: { label: 'Running processes', text: 'Processes: caid (started by the Studio, `cai serve`, a login item, or on demand), one cai-mcp per agent session, the CLI (one-shot when caid is stopped) and the embedding model on demand. Nothing runs while caid is stopped.',
+    n: ['agent', 'studio', 'sched', 'mcp', 'cli', 'caid', 'embed'], e: ['e_agent_mcp', 'e_mcp_api', 'e_studio_api', 'e_sched_cli', 'e_cli_api', 'e_caid_local'] },
+  data: { label: 'Company data', text: 'Company data sits only here: the workspace folder, its keychain entries and the graph in `.state/db/`. Archive or wipe these to leave a company.',
+    n: ['ws', 'keychain', 'core', 'working'], e: ['e_caid_ws'] }
+};
+
+const P = [
+  { id: 'graph', h: 'Graph first, notes for detail', t: 'The graph holds entities, relations, decisions and memory. Notes and platforms hold the detail.', n: ['db', 'vault', 'confluence', 'jira'] },
+  { id: 'layers', h: 'Two layers, one store', t: 'Core is typed by your model. Working is free-form and is promoted under autonomy levels.', n: ['core', 'working', 'review'], e: ['e_promote'] },
+  { id: 'model', h: 'Model in the workspace, method in the engine', t: 'Domains, types and relations are files in model/. The engine ships methods only.', n: ['model', 'modelmod', 'cai'], e: ['e_cai_caid'] },
+  { id: 'agents', h: 'Agents are interchangeable', t: 'A new agent changes only who spawns cai-mcp and which adapter `cai sync-agents` writes.', n: ['agent', 'mcp'], e: ['e_agent_mcp', 'e_mcp_api'] },
+  { id: 'job', h: 'A job change is a folder change', t: 'Archive or wipe the workspace and its keychain entries. The engine stays.', n: ['ws', 'keychain'] },
+  { id: 'git', h: 'Git decides, nothing idles', t: 'No watcher: Git diff on start, a 5 s poll only with the Studio open, the OS scheduler for the rest.', n: ['change', 'sched', 'cli', 'vault', 'state'], e: ['e_sched_cli'] },
+  { id: 'conf', h: 'Confidence, not gates', t: 'Each edge keeps a confidence. Low scores wait in review; only risky agent changes need approval.', n: ['ingest', 'review', 'studio'] },
+  { id: 'sec', h: 'One writer, loopback only', t: 'One caid writes the database. Services bind to 127.0.0.1 and need a per-session token.', n: ['api', 'db'] }
+];
+
+/* ---------- rendering ---------- */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const $ = (q, r = document) => r.querySelector(q);
+function mk(tag, attrs, parent, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+const nameOf = id => byId[id].name || byId[id].t;
+
+const byId = {}, kids = {};
+N.forEach(n => { byId[n.id] = n; if (n.p) (kids[n.p] = kids[n.p] || []).push(n.id); });
+const ancestors = id => { const a = []; let p = byId[id].p; while (p) { a.push(p); p = byId[p].p; } return a; };
+const descendants = id => (kids[id] || []).flatMap(k => [k, ...descendants(k)]);
+
+function drawZones() {
+  const g = $('#g-zones');
+  mk('rect', { class: 'zone', x: 24, y: 24, width: 936, height: 852, rx: 10 }, g);
+  mk('text', { class: 'zl', x: 40, y: 48 }, g, 'THE WORKSTATION · SERVICES LISTEN ON 127.0.0.1 ONLY');
+  mk('rect', { class: 'zone-off', x: 984, y: 24, width: 232, height: 852, rx: 10 }, g);
+  mk('text', { class: 'zl zl-off', x: 1000, y: 48 }, g, 'OFF THE MACHINE');
+  mk('text', { class: 'zl', x: 48, y: 84 }, g, 'ACTORS');
+  mk('text', { class: 'zl', x: 48, y: 188 }, g, 'INTERFACES');
+  mk('text', { class: 'zl', x: 48, y: 720 }, g, 'ON DISK');
+}
+
+function drawDbZone() {
+  mk('rect', { class: 'zone-in', x: 64, y: 532, width: 856, height: 140, rx: 6 }, $('#g-cont'));
+  mk('text', { class: 'zl', x: 76, y: 548 }, $('#g-cont'), 'EMBEDDED, IN-PROCESS · LADYBUGDB');
+}
+
+function drawNode(n, layer) {
+  const chip = n.p && byId[n.p].k === n.k && !n.layer;
+  const cls = ['node', 'k-' + n.k];
+  if (n.c) cls.push('cont');
+  if (chip && !n.c) cls.push('chip');
+  if (n.layer) cls.push('layer');
+  if (n.focal) cls.push('focal');
+  if (n.dash) cls.push('dash');
+  const g = mk('g', { class: cls.join(' '), 'data-id': n.id, tabindex: 0, role: 'button', 'aria-label': `${nameOf(n.id)}. ${D[n.id].lead}` }, layer);
+  mk('title', {}, g, `${nameOf(n.id)}: ${D[n.id].lead}`);
+  mk('rect', { class: 'box', x: n.x, y: n.y, width: n.w, height: n.h, rx: n.c ? 8 : 6 }, g);
+  const ty = n.ty ?? (n.h <= 36 ? 14 : n.h <= 44 ? 16 : 21);
+  const tx = n.tx ?? 12;
+  if (n.t) mk('text', { class: 'nt' + (n.m ? ' mono' : ''), x: n.x + tx, y: n.y + ty }, g, n.t);
+  const sy = ty + (n.h <= 44 ? 13 : 16);
+  (n.s || []).forEach((line, i) => mk('text', { class: 'ns', x: n.x + tx, y: n.y + sy + i * (n.ss || 13) }, g, line));
+  (n.xt || []).forEach(([x, y, c, t]) => mk('text', { class: c, x, y }, g, t));
+  if (n.tag) {
+    mk('rect', { class: 'tag', x: n.x + n.w - 22, y: n.y + 8, width: 14, height: 14, rx: 3 }, g);
+    mk('text', { class: 'tagt', x: n.x + n.w - 15, y: n.y + 18.5, 'text-anchor': 'middle' }, g, TAG[n.k]);
+  }
+}
+
+function drawEdge(ed) {
+  const d = ed.pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  const acc = ed.kind === 'egress' || ed.kind === 'opt';
+  const m = `url(#${acc ? 'm-acc' : 'm-ink'})`;
+  const attrs = { class: `edge ${ed.kind}`, d, 'data-e': ed.id, 'marker-end': m };
+  if (ed.both) attrs['marker-start'] = m;
+  mk('path', attrs, $('#g-edges'));
+  if (!ed.label) return;
+  const g = mk('g', { class: 'el' + (acc ? ' acc' : '') + (ed.inDb ? ' in-db' : ''), 'data-e': ed.id }, $('#g-labels'));
+  const r = mk('rect', {}, g);
+  const t = mk('text', { x: ed.lx, y: ed.ly + 3.5, 'text-anchor': 'middle' }, g, ed.label);
+  const b = t.getBBox();
+  Object.entries({ x: b.x - 4, y: ed.ly - 7, width: b.width + 8, height: 14, rx: 3 }).forEach(([k, v]) => r.setAttribute(k, v));
+}
+
+drawZones();
+N.filter(n => n.c).forEach(n => { drawNode(n, $('#g-cont')); if (n.id === 'caid') drawDbZone(); });
+E.forEach(drawEdge);
+N.filter(n => !n.c).forEach(n => drawNode(n, $('#g-nodes')));
+
+/* ---------- state + focus ---------- */
+const state = { flow: null, step: 0, lens: 'all', principle: null, sel: null };
+let timer = null;
+
+function focusSets() {
+  if (state.flow) {
+    const n = new Set(), e = new Set(), cn = new Set(), ce = new Set();
+    F[state.flow].steps.forEach((st, i) => {
+      st.n.forEach(x => n.add(x)); (st.e || []).forEach(x => e.add(x));
+      if (i === state.step) { st.n.forEach(x => cn.add(x)); (st.e || []).forEach(x => ce.add(x)); }
+    });
+    return { n, e, cn, ce };
+  }
+  if (state.principle) { const p = P.find(x => x.id === state.principle); return { n: new Set(p.n), e: new Set(p.e || []) }; }
+  if (state.lens !== 'all') { const l = L[state.lens]; return { n: new Set(l.n), e: new Set(l.e) }; }
+  if (state.sel) {
+    const ids = [state.sel, ...descendants(state.sel)];
+    const e = new Set(E.filter(x => ids.includes(x.a) || ids.includes(x.b)).map(x => x.id));
+    const n = new Set(ids);
+    E.forEach(x => { if (e.has(x.id)) { n.add(x.a); n.add(x.b); } });
+    return { n, e };
+  }
+  return null;
+}
+
+function render() {
+  const f = focusSets();
+  document.querySelectorAll('#dia .node').forEach(g => {
+    const id = g.dataset.id;
+    const on = !f || f.n.has(id) || ancestors(id).some(a => f.n.has(a)) || descendants(id).some(d => f.n.has(d));
+    g.classList.toggle('dim', !on);
+    g.classList.toggle('lit', !!f && f.n.has(id) && !state.sel);
+    g.classList.toggle('cur', !!(f && f.cn && f.cn.has(id)));
+    g.classList.toggle('sel', state.sel === id);
+  });
+  document.querySelectorAll('#dia [data-e]').forEach(el => {
+    const id = el.dataset.e;
+    el.classList.toggle('dim', !!f && !f.e.has(id));
+    if (el.tagName === 'path') {
+      el.classList.toggle('lit', !!f && f.e.has(id));
+      el.classList.toggle('cur', !!(f && f.ce && f.ce.has(id)));
+    }
+  });
+  drawBadges();
+  syncToolbar();
+  renderPanel();
+  writeHash();
+}
+
+function writeHash() {
+  const q = new URLSearchParams();
+  if (state.flow) { q.set('flow', state.flow); q.set('step', state.step + 1); }
+  else if (state.principle) q.set('principle', state.principle);
+  else if (state.lens !== 'all') q.set('lens', state.lens);
+  if (state.sel) q.set('node', state.sel);
+  const h = q.toString();
+  history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+}
+
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (F[q.get('flow')]) { state.flow = q.get('flow'); state.step = Math.max(0, Math.min(F[state.flow].steps.length - 1, (+q.get('step') || 1) - 1)); }
+  else if (P.some(p => p.id === q.get('principle'))) state.principle = q.get('principle');
+  else if (L[q.get('lens')]) state.lens = q.get('lens');
+  if (byId[q.get('node')]) state.sel = q.get('node');
+}
+
+function drawBadges() {
+  const g = $('#g-badges');
+  g.replaceChildren();
+  if (!state.flow) return;
+  const nums = {};
+  F[state.flow].steps.forEach((st, i) => st.n.forEach(id => (nums[id] = nums[id] || []).push(i + 1)));
+  Object.entries(nums).forEach(([id, list]) => {
+    const n = byId[id];
+    const txt = [...new Set(list)].join(' · ');
+    const w = Math.max(18, txt.length * 6.4 + 10);
+    const cur = list.includes(state.step + 1);
+    const b = mk('g', { class: 'badge' + (cur ? ' cur' : '') }, g);
+    if (cur) mk('rect', { class: 'ring', x: n.x - 6, y: n.y - 9, width: w, height: 18, rx: 9 }, b);
+    mk('rect', { x: n.x - 6, y: n.y - 9, width: w, height: 18, rx: 9 }, b);
+    mk('text', { x: n.x - 6 + w / 2, y: n.y + 3.5, 'text-anchor': 'middle' }, b, txt);
+  });
+}
+
+/* ---------- toolbar ---------- */
+const flowsEl = $('#flows'), lensEl = $('#lenses');
+Object.entries(F).forEach(([id, f]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.flow = id; b.textContent = f.label; b.setAttribute('aria-pressed', 'false');
+  flowsEl.appendChild(b);
+});
+Object.entries(L).forEach(([id, l]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.lens = id; b.textContent = l.label; b.setAttribute('aria-pressed', String(id === 'all'));
+  lensEl.appendChild(b);
+});
+function syncToolbar() {
+  flowsEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.flow === state.flow)));
+  lensEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lens === state.lens && !state.flow && !state.principle)));
+}
+
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; } }
+function startFlow(id) {
+  stopPlay();
+  if (state.flow === id) { state.flow = null; } else { state.flow = id; state.step = 0; }
+  state.principle = null; state.lens = 'all'; state.sel = null;
+  render();
+}
+function setLens(id) { stopPlay(); state.lens = id; state.flow = null; state.principle = null; state.sel = null; render(); }
+function setStep(i) {
+  const n = F[state.flow].steps.length;
+  state.step = Math.max(0, Math.min(n - 1, i));
+  render();
+}
+function togglePlay() {
+  if (timer) { stopPlay(); render(); return; }
+  if (state.step >= F[state.flow].steps.length - 1) state.step = 0;
+  timer = setInterval(() => {
+    if (state.step >= F[state.flow].steps.length - 1) { stopPlay(); render(); return; }
+    setStep(state.step + 1);
+  }, 2400);
+  render();
+}
+function reset() { stopPlay(); Object.assign(state, { flow: null, step: 0, lens: 'all', principle: null, sel: null }); render(); }
+
+/* ---------- panel ---------- */
+const pOv = $('#p-overview'), pNode = $('#p-node'), pFlow = $('#p-flow');
+function renderPanel() {
+  pOv.hidden = pNode.hidden = pFlow.hidden = true;
+  if (state.sel) { fillNode(); pNode.hidden = false; }
+  else if (state.flow) { fillFlow(); pFlow.hidden = false; }
+  else { fillOverview(); pOv.hidden = false; }
+}
+
+function fillOverview() {
+  const l = L[state.lens];
+  pOv.innerHTML = `
+    <p class="eyebrow">Overview</p>
+    <h2>How to read it</h2>
+    ${l.text ? `<p class="note">${md(l.text)}</p>` : ''}
+    <p class="muted">Top to bottom: who acts, how they connect, what caid does, where data sits. The orange zone on the right is the only traffic that leaves the machine.</p>
+    <h3>Principles · click to highlight</h3>
+    <div class="principles">${P.map(p => `<button type="button" data-p="${p.id}" aria-pressed="${state.principle === p.id}"><b>${esc(p.h)}</b><span>${md(p.t)}</span></button>`).join('')}</div>`;
+}
+
+function fillNode() {
+  const n = byId[state.sel], d = D[state.sel];
+  const flows = Object.entries(F).filter(([, f]) => f.steps.some(st => st.n.includes(state.sel)));
+  const back = state.flow ? 'Back to flow' : 'Back to overview';
+  pNode.innerHTML = `
+    <span class="own"><i class="lg-tag" style="${n.k === 'x' ? 'background:none;border:1px solid var(--muted);color:var(--muted)' : `background:var(--${{ e: 'eng', w: 'ws', o: 'os' }[n.k]}-line)`}">${TAG[n.k]}</i>${OWN[n.k]}</span>
+    <h2>${esc(nameOf(state.sel))}</h2>
+    <p>${md(d.lead)}</p>
+    <ul>${d.b.map(x => `<li>${md(x)}</li>`).join('')}</ul>
+    <dl class="meta">
+      ${d.path ? `<dt>Lives in</dt><dd><code>${esc(d.path)}</code></dd>` : ''}
+      <dt>Blueprint</dt><dd>${esc(d.ref)}</dd>
+    </dl>
+    ${flows.length ? `<h3>Appears in flows</h3><div class="chipline">${flows.map(([id, f]) => `<button type="button" data-flow="${id}">${esc(f.label)}</button>`).join('')}</div>` : ''}
+    <div class="ctrls"><button type="button" data-act="back">${back}</button></div>`;
+}
+
+function fillFlow() {
+  const f = F[state.flow];
+  pFlow.innerHTML = `
+    <p class="eyebrow">Flow · step ${state.step + 1} of ${f.steps.length}</p>
+    <h2>${esc(f.title)}</h2>
+    <p class="note">${esc(f.why)}</p>
+    <div class="dots" role="group" aria-label="Steps">${f.steps.map((_, i) => `<button type="button" data-step="${i}" aria-pressed="${i === state.step}" aria-label="Step ${i + 1}">${i + 1}</button>`).join('')}</div>
+    <ol class="steps">${f.steps.map((st, i) => `<li><button type="button" data-step="${i}" ${i === state.step ? 'aria-current="step"' : ''}><i>${i + 1}</i><span>${md(st.t)}</span></button></li>`).join('')}</ol>
+    <div class="ctrls">
+      <button type="button" data-act="prev" ${state.step === 0 ? 'disabled' : ''}>Previous</button>
+      <button type="button" data-act="play">${timer ? 'Pause' : 'Play'}</button>
+      <button type="button" data-act="next" ${state.step === f.steps.length - 1 ? 'disabled' : ''}>Next</button>
+      <button type="button" class="ghost" data-act="close">Close</button>
+    </div>
+    <p class="muted" style="margin-top:12px;font-size:12px">Use the left and right arrow keys to step. Click a box for its details.</p>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button, .node');
+  if (!t) { if (ev.target.closest('#dia') && state.sel) { state.sel = null; render(); } return; }
+  if (t.classList.contains('node')) { state.sel = state.sel === t.dataset.id ? null : t.dataset.id; render(); return; }
+  if (t.dataset.flow) return startFlow(t.dataset.flow);
+  if (t.dataset.lens) return setLens(t.dataset.lens);
+  if (t.dataset.step) { stopPlay(); return setStep(+t.dataset.step); }
+  if (t.dataset.p) { stopPlay(); state.principle = state.principle === t.dataset.p ? null : t.dataset.p; state.lens = 'all'; state.flow = null; return render(); }
+  const act = t.dataset.act;
+  if (act === 'prev') { stopPlay(); setStep(state.step - 1); }
+  else if (act === 'next') { stopPlay(); setStep(state.step + 1); }
+  else if (act === 'play') togglePlay();
+  else if (act === 'close') { stopPlay(); state.flow = null; render(); }
+  else if (act === 'back') { state.sel = null; render(); }
+  else if (t.id === 'reset') reset();
+});
+document.addEventListener('keydown', ev => {
+  const node = ev.target.closest && ev.target.closest('.node');
+  if (node && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); state.sel = node.dataset.id; render(); return; }
+  if (ev.key === 'Escape') { if (state.sel) { state.sel = null; render(); } else reset(); return; }
+  if (state.flow && !state.sel && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+    if (ev.key === 'ArrowRight') { stopPlay(); setStep(state.step + 1); }
+    if (ev.key === 'ArrowLeft') { stopPlay(); setStep(state.step - 1); }
+  }
+});
+
+/* ---------- theme ---------- */
+const themeBtn = $('#theme');
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+function syncTheme() { themeBtn.textContent = isDark() ? 'Light' : 'Dark'; }
+try { const s = localStorage.getItem('cai-theme'); if (s) document.documentElement.dataset.theme = s; } catch (e) { /* storage blocked */ }
+themeBtn.addEventListener('click', () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('cai-theme', next); } catch (e) { /* storage blocked */ }
+  syncTheme();
+});
+syncTheme();
+
+readHash();
+render();
+</script>
+</body>
+</html>
