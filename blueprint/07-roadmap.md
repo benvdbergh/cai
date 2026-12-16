@@ -163,7 +163,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Second fictional workspace end to end
 - [ ] Agent adapters from `cai sync-agents`, for two agents
 - [x] npm package for `cai` and `cai-mcp`, and a vsix that uses it (D52); a version tag publishes both (D61)
-- [ ] First public release: npm, Open VSX and GitHub release (D61)
+- [ ] First public release: npm and GitHub release (D61)
 - [x] Versioning and release cadence (G2, closed by D61)
 - [ ] Exit gate
 
@@ -195,7 +195,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
-- **Dec 16, 2026.** D61 decided: CAI is public under MIT, released at one version from a tag to npm (`@benvdbergh/cai`), Open VSX (`benvdbergh.cai-studio`) and a GitHub release; G2 closed.
+- **Dec 16, 2026.** D61 decided: CAI is public under MIT, released at one version from a tag to npm (`@benvdbergh/cai`) and a GitHub release with the Studio vsix (`benvdbergh.cai-studio`); G2 closed.
 - **Dec 16, 2026.** FEAT-071 built: the catalog can name `Note` and `Source` as relation ends, `create_source` adds a source once per locator, impact does not pass through notes or sources, and ingest proposes a note's one fitting catalog relation.
 - **Dec 16, 2026.** FEAT-070 built: D60 in effect; unrated items, no confidence on notes and sources, a one-time migration of existence flags, pipelines always propose, `minimum_confidence.*` per reader and `classifier.*` scores replace `confidence.*`, and a replacing edge names the edge it replaced.
 - **Dec 16, 2026.** FEAT-070 and FEAT-071 specs proposed: confidence is strength on an edge and relevance on an entity, notes and sources have none, thresholds belong to views (D60 proposed), and notes and sources get typed relations.
@@ -290,4 +290,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D58 | Confidence is information, not a gate for accepting. A low confidence records a weak link, and accepting keeps it at that confidence. The user reviews every change, one by one or as a set they confirm (an ingest batch or a filtered list), and bulk accept applies to that set whatever its confidence unless the user filters on confidence (product owner, Dec 16, 2026; FEAT-069) |
 | D59 | Accepting a review batch accepts all its open changes, or only those that match the filters when a filter is on; the batch panel has no per-change checkboxes, and each change can still be decided on its own (product owner, Dec 16, 2026; FEAT-069) |
 | D60 | Confidence is strength on a core edge and relevance on an entity, and nothing else: notes and sources have none, an item nobody rated is unrated, a classifier score is never written as confidence, pipelines always propose, no write is refused or gated on confidence, and each reader (impact, search flag, explorer, health check, expectations, viewpoints) takes its own minimum; a new edge that replaces an old one names it (product owner asked to build FEAT-070 and approved the new 00 principle 6, Dec 16, 2026) |
-| D61 | CAI is published openly under the MIT license. Every component shares one version, set by a tag `v<major>.<minor>.<patch>`, with no release channels: the latest release is the only one. A tag publishes the engine package `@benvdbergh/cai` (`cai`, `cai-mcp`) to npm, the Studio `benvdbergh.cai-studio` to Open VSX, and both files to a GitHub release, where VS Code users get the vsix. This replaces D57's "personal local use only"; the vsix keeps elkjs unchanged and lists it in `studio/THIRD-PARTY-NOTICES.md` (product owner, Dec 16, 2026; resolves G2) |
+| D61 | CAI is published openly under the MIT license. Every component shares one version, set by a tag `v<major>.<minor>.<patch>`, with no release channels: the latest release is the only one. A tag publishes the engine package `@benvdbergh/cai` (`cai`, `cai-mcp`) to npm and both files to a GitHub release, where the Studio `benvdbergh.cai-studio` is installed and updated from its vsix. Open VSX and the VS Code Marketplace are optional later (Open VSX publishes once its token is set) This replaces D57's "personal local use only"; the vsix keeps elkjs unchanged and lists it in `studio/THIRD-PARTY-NOTICES.md` (product owner, Dec 16, 2026; resolves G2) |

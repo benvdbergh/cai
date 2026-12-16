@@ -24,7 +24,7 @@ Everything runs on your own machine. There are no accounts and no cloud service.
 | **caid** | The local engine and the only writer of the graph. HTTP on loopback with a per-session token | npm: [`@benvdbergh/cai`](https://www.npmjs.com/package/@benvdbergh/cai) |
 | **cai** | The command line: start caid, check the model, ingest, back up and restore | Same package |
 | **cai-mcp** | MCP server over stdio for any agent. Starts caid when it isn't running | Same package |
-| **CAI Studio** | VS Code extension: dashboards, graph explorer, review queue, settings and service controls | [Open VSX](https://open-vsx.org/extension/benvdbergh/cai-studio), or the `.vsix` on each [GitHub release](https://github.com/benvdbergh/cai/releases) |
+| **CAI Studio** | VS Code extension: dashboards, graph explorer, review queue, settings and service controls | The `.vsix` on each [GitHub release](https://github.com/benvdbergh/cai/releases) |
 
 ## Install
 
@@ -37,7 +37,7 @@ cai help
 
 Update to the latest release the same way: `npm install -g @benvdbergh/cai@latest`.
 
-For the Studio, install **CAI Studio** from Open VSX in Cursor, VSCodium or Windsurf. In VS Code, download `cai-studio-<version>.vsix` from the latest [release](https://github.com/benvdbergh/cai/releases) and run `code --install-extension cai-studio-<version>.vsix`. The Studio uses the `cai` you installed with npm.
+For the Studio, download `cai-studio-<version>.vsix` from the latest [release](https://github.com/benvdbergh/cai/releases) and install it: `code --install-extension cai-studio-<version>.vsix`, or `cursor --install-extension …` in Cursor. To update, install the newer vsix the same way. The Studio uses the `cai` you installed with npm.
 
 The database's vector and full-text extensions download from LadybugDB's server the first time a workspace opens. On a machine that blocks the download, set `CAI_LBUG_EXTENSION_DIR` to a folder with local builds.
 
@@ -86,7 +86,7 @@ npm run studio:preview           # the Studio in a browser, with sample data
 
 ## Releases
 
-Every component shares one version. Pushing a tag `v<version>` runs the [release workflow](.github/workflows/release.yml): it tests, publishes the npm package and the Studio to Open VSX, and attaches the `.vsix` and the package to a GitHub release.
+Every component shares one version. Pushing a tag `v<version>` runs the [release workflow](.github/workflows/release.yml): it tests, publishes the npm package, and attaches the Studio's `.vsix` and the package to a GitHub release.
 
 ## License
 
