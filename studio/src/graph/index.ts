@@ -67,6 +67,7 @@ export {
   LOAD_FAILED,
   LOADING_LABEL,
   NO_EDGES,
+  NO_ID_YET,
   NO_EVIDENCE,
   NO_NOTE,
   NO_SOURCE,
@@ -76,12 +77,39 @@ export {
   OPEN_NOTE_LABEL,
   PANEL_LABEL,
   PICK_NOTE,
+  PROPOSED_PANEL_LABEL,
   UNMAPPED,
   type DetailAction,
   type DetailPanelProps,
   type DetailState,
 } from "./detail/DetailPanel.tsx";
 export { EXPLORER_ONLY_IN_VS_CODE, NodeDetailPanel, type NodeDetailPanelProps } from "./detail/NodeDetailPanel.tsx";
+export {
+  ChangeSnippet,
+  NeighborhoodSnippet,
+  NodeSnippet,
+  OPEN_SNIPPET_IN_EXPLORER,
+  SNIPPET_HEADING,
+  SNIPPET_LOAD_FAILED,
+  SNIPPET_LOADING,
+  SNIPPET_NO_EDGES,
+  SNIPPET_NOT_IN_GRAPH,
+  type ChangeSnippetProps,
+  type NeighborhoodSnippetProps,
+  type NodeSnippetProps,
+} from "./snippet/NeighborhoodSnippet.tsx";
+export {
+  buildNeighborhood,
+  buildSnippet,
+  GROUP_SIZE,
+  snippetLayout,
+  snippetSummary,
+  withChange,
+  type Neighborhood,
+  type Snippet,
+  type SnippetGroup,
+  type SnippetOptions,
+} from "./snippet/data.ts";
 export type { FlatEdge, FlatNode, PlacedNode } from "./layout/elk-layout.ts";
 export { fixedLayout, type FixedLayoutKind } from "./layout/fixed.ts";
 export {
@@ -97,3 +125,5 @@ export {
   type LayoutResult,
   type LayoutService,
 } from "./layout/service.ts";
+export { CHANGE_EDGES_LABEL, CHANGE_GRAPH_LABEL, CHOSEN_BADGE, ChangeGraph, type ChangeGraphProps } from "./change/ChangeGraph.tsx";
+export { changeLayout, describeChange, type ChangeEdge, type ChangeNode, type ChangeSet, type ProposedValue } from "./change/model.ts";

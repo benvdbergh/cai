@@ -119,6 +119,8 @@ This is what caid returns for one element today, in the explorer graph (`explore
 - AC-062.19: Given a layout that fails, when the canvas renders, then it shows the nodes in a simple grid and says that the layout failed.
 - AC-062.20: Given a legend beside a drawing, when it renders, then it names only the shapes, outlines and tones that the drawing uses.
 
+> **Changed by FEAT-064.** A click on a node in a change graph opens the shared detail panel (AC-064.7). The neighborhood highlight (AC-062.13) stays the rule for a canvas that remains on screen.
+
 ## Open questions
 
 Default accepted by the product owner, Dec 16, 2026, for each item below that has a default.

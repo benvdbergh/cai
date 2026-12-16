@@ -1,11 +1,39 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaidError, installCaidBridge, resetCaidBridge, type CaidCall } from "../../caid/browser.ts";
 import { readModelLabels } from "../model.ts";
 import { fromNodeRead, noteToOpen } from "./data.ts";
-import { EVIDENCE_NOT_AVAILABLE, NO_NOTE, NO_SOURCE, NOT_IN_GRAPH, OPEN_IN_EXPLORER_LABEL, OPEN_NOTE_LABEL, PICK_NOTE, UNMAPPED } from "./DetailPanel.tsx";
+import {
+  COPY_ID_LABEL,
+  DetailPanel,
+  EVIDENCE_NOT_AVAILABLE,
+  NO_ID_YET,
+  NO_NOTE,
+  NO_SOURCE,
+  NOT_IN_GRAPH,
+  OPEN_IN_EXPLORER_LABEL,
+  OPEN_NOTE_LABEL,
+  PICK_NOTE,
+  PROPOSED_PANEL_LABEL,
+  UNMAPPED,
+} from "./DetailPanel.tsx";
 import { NodeDetailPanel } from "./NodeDetailPanel.tsx";
 
+/** jsdom has no layout: the panel's neighborhood snippet (React Flow) needs these to mount. */
+class NoResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+class IdentityMatrix {
+  m22 = 1;
+  constructor(_transform?: string) {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  vi.stubGlobal("DOMMatrixReadOnly", IdentityMatrix);
+});
 afterEach(() => {
   cleanup();
   resetCaidBridge();
@@ -81,6 +109,8 @@ async function open(id = "AP-1", props: Partial<Parameters<typeof NodeDetailPane
   const call = props.call ?? caid();
   render(<NodeDetailPanel nodeId={id} call={call} onClose={() => undefined} {...props} />);
   await screen.findByRole("heading", { level: 2 });
+  // Let the panel's mount effects and the snippet's layout settle before the test clicks.
+  await act(async () => undefined);
   return call;
 }
 
@@ -278,6 +308,22 @@ describe("Shared detail panel", () => {
     fireEvent.keyDown(screen.getByRole("complementary", { name: "Edge details" }), { key: "Escape" });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("complementary", { name: "Node details" }), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  // covers: AC-064.8
+  it("AC-064.8 shows a proposed node with no ID with its values and no action that needs an ID", () => {
+    const onClose = vi.fn();
+    const node = { ...fromNodeRead(NODES["AP-1"], readModelLabels(MODEL))!.node, id: "new", title: "Refund step", change: "added" as const };
+    const actions = [{ id: "explorer", label: OPEN_IN_EXPLORER_LABEL, run: () => undefined }];
+    render(<DetailPanel state={{ status: "proposed", node, values: [{ label: "ID", value: "assigned on accept" }] }} actions={actions} onClose={onClose} />);
+    const aside = screen.getByRole("complementary", { name: PROPOSED_PANEL_LABEL });
+    expect(within(aside).getByText(NO_ID_YET)).toBeTruthy();
+    expect(document.activeElement).toBe(within(aside).getByRole("heading", { level: 2, name: "Refund step" }));
+    expect(within(aside).getByText("assigned on accept")).toBeTruthy();
+    expect(within(aside).getByText("added")).toBeTruthy();
+    for (const name of [COPY_ID_LABEL, OPEN_NOTE_LABEL, OPEN_IN_EXPLORER_LABEL]) expect(within(aside).queryByRole("button", { name })).toBeNull();
+    fireEvent.keyDown(aside, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

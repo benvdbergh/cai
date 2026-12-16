@@ -38,6 +38,8 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 - AC-038.14: Given an error from caid, when the view opens, then the error state is shown and the fixture list stays hidden.
 - AC-038.15: Given a list that has not returned, when the view opens, then the loading state is shown.
 
+> **Changed by FEAT-064 and FEAT-065.** The item panel draws each change with the shared change graph and can show the current context of its nodes in a neighborhood snippet. The labels, diffs and decisions above do not change.
+
 ## Open questions
 
 - **Session token.** The browser preview cannot read `.state/caid.json`. caid sends no CORS headers. The preview shows fixtures until a host supplies the call. The Studio host forwards each call to the session in `.state/caid.json`. The token stays in the extension host.
