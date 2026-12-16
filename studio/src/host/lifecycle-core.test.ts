@@ -164,7 +164,7 @@ describe("FEAT-048 spawn and MCP commands", () => {
   });
 
   it("runs the installed package's script with node when cai is on PATH", () => {
-    // covers: AC-048.9
+    // covers: AC-048.9, AC-048.18
     const prefix = tempDir();
     const dist = join(prefix, "node_modules", "@benvdbergh", "cai", "dist");
     mkdirSync(dist, { recursive: true });

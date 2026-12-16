@@ -30,7 +30,7 @@ The Studio is the VS Code extension. Phase 3 needs a shell before the views. The
 - AC-034.6: Given a primary control, when the shell draws it, then the accent is the highlight variable or the focus border.
 - AC-034.7: Given the browser preview, when the page loads, then a dark stand-in supplies the theme variables.
 - AC-034.8: Given activation, when the extension starts, then the extension calls registerStatusBar.
-- AC-034.9: Given the command CAI: Open settings, when the user runs it, then VS Code opens native Settings filtered to `@ext:cai.cai-studio`.
+- AC-034.9: Given the command CAI: Open settings, when the user runs it, then VS Code opens native Settings filtered to `@ext:benvdbergh.cai-studio`.
 - AC-034.10: Given the command CAI: Switch workspace, when the user runs it, then VS Code opens a native QuickPick with discovered workspaces and workspace actions.
 
 ## Open questions
