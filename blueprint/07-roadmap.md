@@ -17,6 +17,7 @@ The active tracker: where the build stands, what is next, what is still undecide
 - **Current phase:** Phase 2 (Model and ingest) is in progress; its exit gate is not met. Phase 3 (Studio) runs alongside it.
 - **Phase 1 exit gate met:** caid search scores 83 of 90 on the synthetic benchmark after a backup restore, against the keyword baseline's 80.
 - **Still open from Phase 0:** set up the first real workspace, move the CAI skill's guidance into `methods/`, pick the first three stakeholder questions (D39), draft the first model.
+- **Fix on the next pass:** `npm run lint:deps` warns that dependency-cruiser does not support TypeScript 7.0, so the import-boundary check may miss TypeScript dependencies. Move to a TypeScript version it supports, or a dependency-cruiser release that supports 7.0.
 - **Revisit before real vault data enters this repository:** there is no automated guard against company strings in the engine (D46, D47).
 
 ## Open questions
