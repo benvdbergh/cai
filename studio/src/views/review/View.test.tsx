@@ -3,9 +3,11 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
+import { useFlowGlobals } from "../../graph/change/test-env.ts";
 import { OFFLINE_FIXTURE_LABEL } from "../../ui/kit/index.tsx";
 import { BULK_WHY, CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
 
+useFlowGlobals();
 afterEach(() => {
   cleanup();
   resetCaidBridge();
@@ -55,7 +57,7 @@ describe("Review queue view", () => {
     expect(screen.getByText("10 open · sorted by confidence")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept all above confidence 0.85 (2)" })).toBeTruthy();
     expect(screen.getAllByText("Cross-domain").length).toBeGreaterThan(0);
-    expect(screen.getByRole("status").textContent).toContain(OFFLINE_FIXTURE_LABEL);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain(OFFLINE_FIXTURE_LABEL));
   });
 
   it("shows a model-file diff and the Apply label", async () => {

@@ -229,6 +229,7 @@ The vault can also be opened as an Obsidian vault.
 - **Vocabulary term:** a framework-neutral relation kind (composition, serving and so on).
 - **Expectation:** a rule saying what a well-formed model looks like for one type.
 - **Viewpoint:** a saved view that answers one stakeholder question.
+- **Change graph:** the drawing of a change to the graph as before and after, with what is added, changed and retired or removed marked apart from what stays.
 - **Resolved:** a note that is linked to an entity, queued for review, or ignored by decision.
 - **Retire:** set a node to deprecated or archived and supersede its edges.
 - **Supersede:** close an edge with `valid_to` and add its successor.

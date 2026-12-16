@@ -509,7 +509,7 @@ body:has(.review-queue) {
 }
 
 /*
- * Item panel (FEAT-059): the change as a small graph.
+ * Item panel (FEAT-059). The change graph is the shared one (FEAT-064, graph/change/).
  * add = written on accept, del = removed or retired, chg = changed, ctx = unchanged.
  * Colors follow the editor's Git decoration colors, so both themes read the same way.
  */
@@ -519,7 +519,6 @@ body:has(.review-queue) {
   --rq-chg: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorWarning-foreground));
   --rq-ctx: var(--vscode-descriptionForeground);
   --rq-line: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-descriptionForeground)));
-  --rq-card: var(--vscode-editorWidget-background, var(--vscode-editor-background));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -566,222 +565,30 @@ body:has(.review-queue) {
   background: var(--vscode-textCodeBlock-background, var(--vscode-sideBar-background));
 }
 
-.rq-graph {
-  margin: 0;
-}
-
-.rq-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px minmax(0, 1fr);
-  align-items: center;
-}
-
-.rq-fan {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  align-items: center;
-}
-
-.rq-fan-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-left: 6px;
-  padding-left: 10px;
-  border-left: 2px solid var(--rq-line);
-}
-
-.rq-fan-row {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-}
-
-.rq-nodes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.rq-nodes > .rq-node {
-  flex: 1 1 160px;
-}
-
-.rq-node {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid var(--rq-line);
-  border-radius: 8px;
-  background: var(--rq-card);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-button.rq-node {
-  min-height: 44px;
-  cursor: pointer;
-}
-
-button.rq-node:focus-visible {
-  outline: 2px solid var(--cai-highlight, var(--vscode-focusBorder));
-  outline-offset: 2px;
-}
-
-.rq-node.rq-add {
-  border: 1.5px solid var(--rq-add);
-  background: color-mix(in srgb, var(--rq-add) 13%, transparent);
-}
-
-.rq-node.rq-del {
-  border: 1.5px dashed var(--rq-del);
-  background: color-mix(in srgb, var(--rq-del) 10%, transparent);
-}
-
-.rq-node.rq-del .rq-node-title {
-  text-decoration: line-through;
-}
-
-.rq-node.rq-chg {
-  border: 1.5px solid var(--rq-chg);
-  background: color-mix(in srgb, var(--rq-chg) 12%, transparent);
-}
-
-.rq-node.rq-work {
-  border: 1.5px dashed var(--rq-ctx);
-  background: transparent;
-}
-
-.rq-node.rq-target {
-  border: 1.5px dashed var(--vscode-foreground);
-  background: transparent;
-}
-
-.rq-node.rq-pick {
-  border: 1.5px dashed var(--rq-line);
-  background: transparent;
-}
-
-.rq-node-meta,
-.rq-node-id {
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground);
-  overflow-wrap: anywhere;
-}
-
-.rq-node-id {
-  font-family: var(--vscode-editor-font-family, monospace);
-}
-
 .rq-node-title {
-  font-size: 14px;
   font-weight: 600;
   color: var(--vscode-foreground);
   overflow-wrap: anywhere;
 }
 
-.rq-badge,
-.rq-pill {
-  align-self: flex-start;
-  padding: 1px 7px;
-  border-radius: 999px;
+.rq-node-id {
+  font-family: var(--vscode-editor-font-family, monospace);
   font-size: 11px;
-  font-weight: 600;
   color: var(--vscode-descriptionForeground);
-  background: var(--vscode-badge-background);
 }
 
-.rq-pill {
-  align-self: center;
-  font-family: var(--vscode-editor-font-family, monospace);
+/* A node opened from the change graph replaces the item panel until Back (FEAT-064). */
+.rq-opened {
+  max-width: 760px;
 }
 
-.rq-badge {
-  margin-top: 4px;
+.rq-back {
+  align-self: flex-start;
 }
 
-.rq-add > .rq-badge,
-.rq-pill.rq-add {
-  color: var(--rq-add);
-  background: color-mix(in srgb, var(--rq-add) 13%, transparent);
-}
-
-.rq-del > .rq-badge,
-.rq-pill.rq-del {
-  color: var(--rq-del);
-  background: color-mix(in srgb, var(--rq-del) 10%, transparent);
-}
-
-.rq-chg > .rq-badge,
-.rq-pill.rq-chg {
-  color: var(--rq-chg);
-  background: color-mix(in srgb, var(--rq-chg) 12%, transparent);
-}
-
-.rq-edge {
-  --rq-stroke: var(--rq-ctx);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-}
-
-.rq-edge.rq-add {
-  --rq-stroke: var(--rq-add);
-}
-
-.rq-edge.rq-del {
-  --rq-stroke: var(--rq-del);
-}
-
-.rq-edge.rq-chg {
-  --rq-stroke: var(--rq-chg);
-}
-
-.rq-edge.rq-pick {
-  --rq-stroke: var(--rq-line);
-}
-
-.rq-edge-label {
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-  overflow-wrap: anywhere;
-  color: var(--rq-stroke);
-}
-
-.rq-edge.rq-ctx .rq-edge-label {
-  color: var(--vscode-foreground);
-}
-
-.rq-edge-line {
-  display: flex;
-  align-items: center;
+.rq-opened > .cai-detail {
   width: 100%;
-}
-
-.rq-edge-stroke {
-  flex: 1;
-  border-top: 2px solid var(--rq-stroke);
-}
-
-.rq-edge.rq-del .rq-edge-stroke,
-.rq-edge.rq-pick .rq-edge-stroke {
-  border-top-style: dashed;
-}
-
-.rq-edge-head {
-  width: 0;
-  height: 0;
-  border-left: 8px solid var(--rq-stroke);
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
+  border-left: 0;
 }
 
 .rq-follows {
@@ -791,7 +598,6 @@ button.rq-node:focus-visible {
 }
 
 .rq-follows ul,
-.rq-legend,
 .rq-outcome {
   margin: 0;
   padding: 0;
@@ -813,39 +619,6 @@ button.rq-node:focus-visible {
 
 .rq-chg-text {
   color: var(--rq-chg);
-}
-
-.rq-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rq-line);
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground);
-}
-
-.rq-legend li {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.rq-swatch {
-  width: 14px;
-  border-top: 2px solid var(--rq-ctx);
-}
-
-.rq-swatch.rq-add {
-  border-top-color: var(--rq-add);
-}
-
-.rq-swatch.rq-del {
-  border-top: 2px dashed var(--rq-del);
-}
-
-.rq-swatch.rq-chg {
-  border-top-color: var(--rq-chg);
 }
 
 .rq-chips {

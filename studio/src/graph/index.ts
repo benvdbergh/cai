@@ -67,6 +67,7 @@ export {
   LOAD_FAILED,
   LOADING_LABEL,
   NO_EDGES,
+  NO_ID_YET,
   NO_EVIDENCE,
   NO_NOTE,
   NO_SOURCE,
@@ -76,6 +77,7 @@ export {
   OPEN_NOTE_LABEL,
   PANEL_LABEL,
   PICK_NOTE,
+  PROPOSED_PANEL_LABEL,
   UNMAPPED,
   type DetailAction,
   type DetailPanelProps,
@@ -97,3 +99,5 @@ export {
   type LayoutResult,
   type LayoutService,
 } from "./layout/service.ts";
+export { CHANGE_EDGES_LABEL, CHANGE_GRAPH_LABEL, CHOSEN_BADGE, ChangeGraph, type ChangeGraphProps } from "./change/ChangeGraph.tsx";
+export { changeLayout, describeChange, type ChangeEdge, type ChangeNode, type ChangeSet, type ProposedValue } from "./change/model.ts";
