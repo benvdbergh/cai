@@ -107,14 +107,17 @@ describe("Color by", () => {
           term: "serving",
           layer: "core",
           state: "baseline",
-          confidence: LOW_CONFIDENCE - 0.1,
+          confidence: 0.6,
           status: "proposed",
           validFrom: null,
           validTo: null,
         },
       ],
       truncated: false,
+      lowConfidence: 0.7,
     };
+    // FEAT-070: the default minimum is 0, so nothing is low until the workspace sets one.
+    expect(LOW_CONFIDENCE).toBe(0);
     const shown = coloring(graph, graph, "confidence");
     expect(shown.colors.get("a")).toEqual(shown.colors.get("b"));
     expect(shown.colors.get("a")).not.toEqual(shown.colors.get("c"));

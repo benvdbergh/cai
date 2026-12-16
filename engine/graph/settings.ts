@@ -41,7 +41,7 @@ export interface GraphSettings {
   minScore: number;
 }
 
-export const DEFAULT_MINIMUMS: ConfidenceMinimums = { impact: 0.7, search_flag: 0.7, explorer: 0.7, health: 0.7, expectations: 0 };
+export const DEFAULT_MINIMUMS: ConfidenceMinimums = { impact: 0.7, search_flag: 0.7, explorer: 0, health: 0.7, expectations: 0 };
 export const DEFAULT_CLASSIFIER: ClassifierSettings = { minTypeScore: 0.4, sureScore: 0.7, ambiguityMargin: 0.1, autoApplyScore: 0.85 };
 
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {

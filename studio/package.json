@@ -229,11 +229,11 @@
           },
           "cai.minimumConfidence.explorer": {
             "type": "number",
-            "default": 0.7,
+            "default": 0,
             "minimum": 0,
             "maximum": 1,
             "scope": "resource",
-            "description": "The graph explorer colours edges below this strength as low confidence."
+            "description": "The graph explorer colours edges below this strength as low confidence. 0 colours none."
           },
           "cai.minimumConfidence.health": {
             "type": "number",

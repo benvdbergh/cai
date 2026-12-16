@@ -42,9 +42,9 @@ export interface Display {
 
 /**
  * Below this an edge counts as low confidence: the default of the workspace setting
- * `minimum_confidence.explorer` (FEAT-070). The live graph carries the workspace's value.
+ * `minimum_confidence.explorer` (FEAT-070). At 0 no edge is low. The live graph carries the workspace's value.
  */
-export const LOW_CONFIDENCE = 0.7;
+export const LOW_CONFIDENCE = 0;
 /** Distance between domain planes. */
 export const PLANE_GAP = 120;
 /** Automatic labels name about a tenth of the nodes, at most this many. */

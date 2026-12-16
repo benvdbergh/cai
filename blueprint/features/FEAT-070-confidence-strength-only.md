@@ -165,6 +165,6 @@ Status alone says if an item exists or waits for review. There is no rubric. An 
 
 ## Open questions
 
-- **Default minimums.** Should each view start at the current 0.7, or at 0? Proposed: 0.7 for impact, the search flag and the health check, and 0 elsewhere.
+- **Default minimums.** Should each view start at the current 0.7, or at 0? Proposed: 0.7 for impact, the search flag and the health check, and 0 elsewhere. Decided (product owner, Dec 16, 2026): as proposed; the explorer starts at 0.
 - **Old keys.** How long does caid keep reading the old `confidence.*` keys? Proposed: until the next minor version.
 - **Primary links.** Should a primary DESCRIBES link also start unrated? Proposed: yes, because no rubric sets a start value.
