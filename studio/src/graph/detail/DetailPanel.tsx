@@ -213,9 +213,8 @@ function ReadyPanel(props: DetailPanelProps & { detail: NodeDetail }): ReactElem
     <aside className="cai-detail" aria-label={PANEL_LABEL} onKeyDown={onKeyDown}>
       <div className="cai-detail-head">
         <div className="cai-detail-title">
-          <Id>{node.id}</Id>
           <h2 ref={heading} tabIndex={-1}>
-            {node.title}
+            {node.named ? node.title : <Id>{node.id}</Id>}
           </h2>
           <span className="cai-detail-meta">
             {node.typeLabel} · {node.domainTitle}

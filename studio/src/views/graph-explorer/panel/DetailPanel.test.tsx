@@ -70,7 +70,7 @@ describe("Node detail panel", () => {
     render(<View initialNodeId={GATEWAY_ID} />);
     const aside = panel();
     expect(within(aside).getByRole("heading", { level: 2 }).textContent).toBe("Payments Gateway");
-    expect(aside.textContent).toContain(GATEWAY_ID);
+    expect(aside.querySelector(".cai-detail-head .cai-id")).toBeNull();
     expect(aside.textContent).toContain("Application · ");
     expect(within(aside).getByText("Confidence").nextElementSibling?.textContent).toMatch(/^\d\.\d\d$|^unknown$/);
     expect(within(aside).getByText("Outgoing · DEPENDS_ON")).toBeTruthy();

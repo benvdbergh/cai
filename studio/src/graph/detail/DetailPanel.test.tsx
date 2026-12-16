@@ -212,6 +212,15 @@ describe("Shared detail panel", () => {
     expect(screen.getByTestId("panel-report").textContent).toBe("Copied AP-1.");
   });
 
+  it("shows a node's ID only when the node has no title (02 · node IDs)", async () => {
+    await open();
+    expect(panel().querySelector(".cai-detail-head .cai-id")).toBeNull();
+    cleanup();
+    const untitled = { ...(NODES["TM-1"] as Record<string, unknown>), node: { ...(NODES["TM-1"] as { node: object }).node, id: "TM-9", title: "" } };
+    await open("TM-9", { call: caid({ "TM-9": untitled }) });
+    expect(screen.getByRole("heading", { level: 2 }).querySelector(".cai-id")?.textContent).toBe("TM-9");
+  });
+
   // covers: AC-063.12
   it("AC-063.12 shows the ID of a node caid does not find and says it is not in the graph", async () => {
     render(<NodeDetailPanel nodeId="AP-404" call={caid()} onClose={() => undefined} />);
