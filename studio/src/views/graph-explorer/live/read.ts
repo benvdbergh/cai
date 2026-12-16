@@ -99,7 +99,8 @@ export function toExplorerGraph(model: ModelInfo, answer: unknown): ExplorerGrap
   const edges: ExplorerEdge[] = edgeRows.map((r) => {
     const relation = str(r.type);
     const layer = r.layer === "working" ? "working" : "core";
-    const confidence = typeof r.confidence === "number" ? r.confidence : 1;
+    // FEAT-070: a missing confidence is unrated, not 1.
+    const confidence = typeof r.confidence === "number" ? r.confidence : null;
     return {
       id: str(r.id),
       from: str(r.from),
@@ -136,5 +137,13 @@ export async function loadExplorerGraph(call: CaidCall, asOf?: string | null): P
   const model = readModel(await call("GET", "/model"));
   const params = asOf ? { ...EXPLORER_PARAMS, as_of: asOf } : EXPLORER_PARAMS;
   const answer = await call("POST", "/graph/query", { name: EXPLORER_QUERY, params });
-  return toExplorerGraph(model, answer);
+  const graph = toExplorerGraph(model, answer);
+  const lowConfidence = await call("GET", "/workspace").then(explorerMinimum, () => undefined);
+  return lowConfidence !== undefined ? { ...graph, lowConfidence } : graph;
+}
+
+/** The workspace's `minimum_confidence.explorer` from `GET /workspace` (FEAT-070), when caid reports it. */
+export function explorerMinimum(body: unknown): number | undefined {
+  const min = (body as { minimum_confidence?: { explorer?: unknown } } | null)?.minimum_confidence?.explorer;
+  return typeof min === "number" && min >= 0 && min <= 1 ? min : undefined;
 }

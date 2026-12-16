@@ -2,7 +2,7 @@
 // Propose a domain, then a type in that domain, then a target entity.
 // Return a value. Do not write a file. Do not read the graph.
 import type { Domain, EntityType, ModelLoadResult } from "../../model/load.ts";
-import { GraphConfigError, readGraphSettings } from "../../graph/settings.ts";
+import { readClassifierSettings } from "../../graph/settings.ts";
 import { normalizeRoot, withinFolder } from "../../paths.ts";
 
 export interface Classification {
@@ -25,7 +25,11 @@ export interface ClassifyInput {
   sessionPaths?: string[];
 }
 
-/** Thresholds from 03 · Confidence. `ambiguityMargin` is `confidence.ambiguity_margin`. */
+/**
+ * The classifier's score thresholds (FEAT-070). A score is the classifier's certainty, not graph
+ * confidence. `floor` is `classifier.min_type_score`, `trusted` is `classifier.sure_score` and
+ * `ambiguityMargin` is `classifier.ambiguity_margin`.
+ */
 export interface ClassifySettings {
   floor: number;
   trusted: number;
@@ -90,15 +94,10 @@ function resolveSettings(over?: Partial<ClassifySettings>): ClassifySettings {
   return settings;
 }
 
-/** Read `confidence.floor`, `confidence.trusted` and `confidence.ambiguity_margin` from a parsed workspace.yaml. */
+/** Read `classifier.min_type_score`, `classifier.sure_score` and `classifier.ambiguity_margin` (or their old `confidence.*` keys). */
 export function readClassifySettings(workspace: unknown): ClassifySettings {
-  const graph = readGraphSettings(workspace);
-  const raw = asRecord(asRecord(workspace).confidence).ambiguity_margin;
-  if (raw === undefined) return { floor: graph.floor, trusted: graph.trusted, ambiguityMargin: DEFAULT_CLASSIFY_SETTINGS.ambiguityMargin };
-  if (typeof raw !== "number" || !(raw >= 0 && raw <= 1)) {
-    throw new GraphConfigError(`workspace.yaml: confidence.ambiguity_margin must be a number from 0 to 1, not ${JSON.stringify(raw)}.`);
-  }
-  return { floor: graph.floor, trusted: graph.trusted, ambiguityMargin: raw };
+  const c = readClassifierSettings(workspace);
+  return { floor: c.minTypeScore, trusted: c.sureScore, ambiguityMargin: c.ambiguityMargin };
 }
 
 function fmt(points: number): string {
@@ -424,7 +423,7 @@ export function classifyNote(input: ClassifyInput, model: ModelLoadResult, setti
   const secondTarget = targetIds[1];
   if (targetAmbiguous && firstTarget && secondTarget) evidence.push(`Target ${firstTarget} and target ${secondTarget} are ambiguous.`);
   else if (targetId) evidence.push(`Target entity is ${targetId}.`);
-  if (proposed && reaches(proposed.points, cfg.trusted)) evidence.push(`The confidence is at or above confidence.trusted (${fmtSetting(cfg.trusted)}).`);
+  if (proposed && reaches(proposed.points, cfg.trusted)) evidence.push(`The score is at or above classifier.sure_score (${fmtSetting(cfg.trusted)}).`);
 
   if (targetId) extra.push("entity-id");
   const fired = new Set([...methods(chosen ?? best ?? {}), ...methods(proposed ?? bestType ?? {}), ...extra]);

@@ -143,12 +143,30 @@ describe("FEAT-050 health checks", () => {
     expect(validate(operation("health.get").response, JSON.parse(JSON.stringify(r)))).toEqual([]);
   });
 
+  it("AC-070.16, AC-070.18: expectations count every current edge by default; a minimum leaves weak and unrated edges out; the health check counts unrated edges", async () => {
+    const yaml = (extra: string) => `- id: app-owned\n  for: App\n  path: [OWNED_BY]\n  to: Team\n  min: 1\n${extra}`;
+    const nodes = [entity("TM-1"), entity("AP-1"), entity("AP-2"), entity("AP-3")];
+    const edges = [
+      edge("EDG-1", "OWNED_BY", "AP-1", "TM-1", { confidence: 0.2 }),
+      edge("EDG-2", "OWNED_BY", "AP-2", "TM-1", { confidence: null }),
+      edge("EDG-3", "OWNED_BY", "AP-3", "TM-1", { confidence: 0.9 }),
+    ];
+    const all = await run(workspace(undefined, { "model/expectations.yaml": yaml("") }), fakeStore(nodes, edges));
+    expect(texts(all, "expectations")).toEqual([]);
+    const strict = await run(workspace(undefined, { "model/expectations.yaml": yaml("  min_confidence: 0.5\n") }), fakeStore(nodes, edges));
+    expect(texts(strict, "expectations")).toEqual([
+      "AP-1 reaches fewer than 1 Team along OWNED_BY (expectation app-owned).",
+      "AP-2 reaches fewer than 1 Team along OWNED_BY (expectation app-owned).",
+    ]);
+    expect(texts(all, "low-confidence-edges")).toEqual(["AP-1 OWNED_BY TM-1 has confidence 0.2, below 0.7.", "AP-2 OWNED_BY TM-1 is not rated."]);
+  });
+
   it("AC-050.2: each check returns a score from 0 to 100 and the offending nodes", async () => {
     const dir = workspace(undefined, {
       "vault/TO BE SORTED/old.md": "old",
       "vault/TO BE SORTED/new.md": "new",
       "vault/systems/exists.pdf": "x",
-      "model/expectations.yaml": "- id: app-owned\n  for: App\n  path: [OWNED_BY]\n  to: Team\n  min: 1\n",
+      "model/expectations.yaml": "- id: app-owned\n  for: App\n  path: [OWNED_BY]\n  to: Team\n  min: 1\n  min_confidence: 0.7\n",
       "model/viewpoints/apps.yaml": "id: apps\nquestion: Who owns each app?\nexpectations: [app-owned]\ntypes: [App, Robot]\nnodes: [AP-1, AP-404]\n",
     });
     utimesSync(join(dir, "vault", "TO BE SORTED", "old.md"), new Date(ago(30)), new Date(ago(30)));
@@ -204,7 +222,7 @@ describe("FEAT-050 health checks", () => {
     expect(check(r, "viewpoint-validity").problems[0]!.target).toEqual({ kind: "viewpoint", id: "apps" });
     expect(texts(r, "projection-in-sync")).toEqual(["AP-3: title differ between the App row and the generic row.", "PR-1 has a generic row but no Process row."]);
     expect(check(r, "projection-in-sync").band).toBe("fail");
-    // AP-2's owner edge is below trusted, so it does not count: AP-2 and AP-3 miss the expectation.
+    // AP-2's owner edge is below the expectation's min_confidence, so it does not count: AP-2 and AP-3 miss the expectation.
     expect(texts(r, "expectations")).toEqual([
       "AP-2 reaches fewer than 1 Team along OWNED_BY (expectation app-owned).",
       "AP-3 reaches fewer than 1 Team along OWNED_BY (expectation app-owned).",

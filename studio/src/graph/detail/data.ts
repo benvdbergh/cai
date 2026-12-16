@@ -15,6 +15,9 @@ export interface DetailEdge extends EdgeView {
   evidence: readonly string[] | null;
   /** ISO date or timestamp, or null when unknown. */
   validFrom: string | null;
+  /** The edge this one replaced, and the edge that replaced it (FEAT-070). Null when there is none or the read does not say. */
+  replaces?: string | null;
+  supersededBy?: string | null;
 }
 
 export interface DetailNote {
@@ -115,6 +118,8 @@ export function fromNodeRead(body: unknown, labels: ModelLabels): NodeDetail | n
         other: otherView,
         evidence: Array.isArray(row.evidence) ? row.evidence.filter((item): item is string => typeof item === "string") : null,
         validFrom: str(row.valid_from) || null,
+        replaces: str(row.replaces) || null,
+        supersededBy: str(row.superseded_by) || null,
       },
     ];
   });

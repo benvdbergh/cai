@@ -54,3 +54,5 @@ Outcome: `POST /working` remembers an item, reusing a core node on an exact matc
 ## Decisions
 
 Decided by the product owner on Nov 22, 2026, after the Phase 1 review (D49): `remember`, promotion and merge each run as one store transaction (`GraphStore.atomic`), so a failure part-way leaves the item, the new core node and the edges as they were; a promotion below `confidence.floor` is refused; a queued promote or merge is refused for a node that is not a live working item.
+
+> **Changed by FEAT-070 (D60).** Promotion needs no confidence and refuses none; the new core node is unrated unless a value is set, and mapped core edges are proposals (AC-012.8, AC-012.12, AC-012.14). The D49 text (line 56) is replaced by D53 and D60. `promotion.min_confidence` is now `promotion.min_score`.

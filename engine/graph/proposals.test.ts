@@ -113,7 +113,7 @@ describe("proposals (FEAT-060)", () => {
     await entities(g.store, ["PR-1", "AP-1", "AP-2"]);
     await g.store.graph.writeEdge({ id: "EDG-old", type: "RUNS_ON", from: "PR-1", to: "AP-1", layer: "core", state: "baseline", confidence: 0.5 });
     await g.store.graph.writeEdge({ id: "EDG-ok", type: "RUNS_ON", from: "PR-1", to: "AP-2", layer: "core", state: "baseline", confidence: 0.5, props: { accepted_at: "2026-12-01T00:00:00.000Z" } });
-    expect(await convertLegacyQueue(g.store, S.trusted)).toEqual(["EDG-old"]);
+    expect(await convertLegacyQueue(g.store, S.classifier.sureScore)).toEqual(["EDG-old"]);
     expect((await g.store.graph.getEdge("EDG-old"))!.status).toBe("proposed");
     expect((await g.store.graph.getEdge("EDG-ok"))!.status).toBeNull();
   });

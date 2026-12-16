@@ -167,12 +167,20 @@ describe("FEAT-008 ranking and filters", () => {
     expect(calls.vector[0]).toMatchObject({ domain: "systems", layer: undefined });
   });
 
-  it("AC-008.6: core nodes below confidence.trusted are returned flagged", async () => {
+  it("AC-008.6: core nodes below the flag minimum are returned flagged", async () => {
     const { store } = fakeStore([node("LOW", { confidence: 0.5 }), node("OK", { confidence: 0.7 })], ["LOW", "OK"]);
     const r = await search(store, { text: "x" }, { now: NOW });
     expect(Object.fromEntries(r.nodes.map((h) => [h.id, h.flagged]))).toEqual({ LOW: true, OK: false });
-    const strict = await search(store, { text: "x" }, { now: NOW, trusted: 0.8 });
+    const strict = await search(store, { text: "x" }, { now: NOW, flagBelow: 0.8 });
     expect(strict.nodes.every((h) => h.flagged)).toBe(true);
+  });
+
+  it("AC-070.15: an unrated node is not flagged; a minimum confidence filter above 0 leaves it out", async () => {
+    const { store } = fakeStore([node("UNRATED", { confidence: null }), node("LOW", { confidence: 0.2 })], ["UNRATED", "LOW"]);
+    const r = await search(store, { text: "x", flag_below: 0.5 }, { now: NOW });
+    expect(Object.fromEntries(r.nodes.map((h) => [h.id, h.flagged]))).toEqual({ UNRATED: false, LOW: true });
+    const filtered = await search(store, { text: "x", min_confidence: 0.1 }, { now: NOW });
+    expect(filtered.nodes.map((h) => h.id)).toEqual(["LOW"]);
   });
 
   it("AC-008.7: rank is fused score × layer weight × priority, with the stored priority when there is one", async () => {
@@ -295,12 +303,13 @@ describe("FEAT-008 ranking and filters", () => {
     expect(calls.text).toEqual([]);
   });
 
-  it("AC-008.11: reads ranking and confidence.trusted from workspace.yaml and refuses a bad value", () => {
-    const s = searchSettingsFrom({ ranking: { working: { layer_weight: 0.3 } }, confidence: { trusted: 0.8 } });
+  it("AC-008.11: reads ranking and the search flag minimum from workspace.yaml and refuses a bad value", () => {
+    const s = searchSettingsFrom({ ranking: { working: { layer_weight: 0.3 } }, minimum_confidence: { search_flag: 0.8 } });
     expect(s.ranking.working).toEqual({ ...DEFAULT_RANKING.working, layer_weight: 0.3 });
     expect(s.ranking.core).toEqual(DEFAULT_RANKING.core);
-    expect(s.trusted).toBe(0.8);
-    expect(searchSettingsFrom({})).toEqual({ ranking: DEFAULT_RANKING, trusted: 0.7 });
+    expect(s.flagBelow).toBe(0.8);
+    expect(searchSettingsFrom({ confidence: { trusted: 0.6 } }).flagBelow).toBe(0.6);
+    expect(searchSettingsFrom({})).toEqual({ ranking: DEFAULT_RANKING, flagBelow: 0.7 });
     expect(() => searchSettingsFrom({ ranking: { core: { floor: "high" } } })).toThrow(/ranking\.core\.floor/);
   });
 });

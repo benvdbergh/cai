@@ -97,7 +97,8 @@ describe("live graph read (FEAT-051)", () => {
     });
     expect(edges.get("E-2")).toMatchObject({ state: "target", status: "confirmed" });
     expect(edges.get("E-3")).toMatchObject({ layer: "working", term: null, status: "confirmed" });
-    expect(edges.get("E-4")).toMatchObject({ term: "engine", confidence: 1, status: "confirmed" });
+    // covers: AC-070.22 (the explorer does not treat a missing confidence as 1)
+    expect(edges.get("E-4")).toMatchObject({ term: "engine", confidence: null, status: "confirmed" });
     expect(edges.get("E-5")).toMatchObject({ term: null, validTo: "2026-04-02" });
     expect(graph.truncated).toBe(false);
   });
@@ -121,8 +122,17 @@ describe("live graph read (FEAT-051)", () => {
     expect(call.mock.calls).toEqual([
       ["GET", "/model"],
       ["POST", "/graph/query", { name: EXPLORER_QUERY, params: EXPLORER_PARAMS }],
+      ["GET", "/workspace"],
     ]);
     expect(graph.nodes.map((n) => n.id)).toEqual(["APP-1"]);
+  });
+
+  it("takes the low-confidence colour minimum from the workspace's minimum_confidence.explorer (FEAT-070)", async () => {
+    const call = vi.fn(async (method: string, path: string) =>
+      path === "/model" ? MODEL : path === "/workspace" ? { minimum_confidence: { explorer: 0.5 } } : { rows: [node("APP-1")] },
+    );
+    const graph = await loadExplorerGraph(call);
+    expect(graph.lowConfidence).toBe(0.5);
   });
 
   // covers: AC-052.3

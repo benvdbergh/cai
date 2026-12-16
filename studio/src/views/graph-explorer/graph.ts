@@ -45,7 +45,8 @@ export interface ExplorerEdge {
   term: string | null;
   layer: Layer;
   state: ElementState;
-  confidence: number;
+  /** The edge's strength, or null when nobody rated it (FEAT-070). */
+  confidence: number | null;
   status: EdgeStatus;
   /** ISO date, or null when unknown. */
   validFrom: string | null;
@@ -60,6 +61,8 @@ export interface ExplorerGraph {
   edges: ExplorerEdge[];
   /** True when a bound cut the result (AC-051.5). */
   truncated: boolean;
+  /** The workspace's `minimum_confidence.explorer`: below it an edge is coloured as low confidence (FEAT-070). Default LOW_CONFIDENCE. */
+  lowConfidence?: number;
 }
 
 export const EMPTY_GRAPH: ExplorerGraph = { domains: [], nodes: [], edges: [], truncated: false };

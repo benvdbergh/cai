@@ -14,7 +14,8 @@ export interface NodeProposalValues {
   title?: string;
   summary?: string | null;
   state?: State;
-  confidence?: number;
+  /** The entity's relevance from 0 to 1, or null to make it unrated (FEAT-070). */
+  confidence?: number | null;
   /** Typed properties of the node's type. Merged over the current ones. */
   props?: Record<string, unknown>;
 }
@@ -27,7 +28,9 @@ const VERSION_PROPS = ["accepted_at", "previous_version", "rejected_at", "supers
 function checkValues(v: NodeProposalValues): void {
   const bad = (m: string) => new EdgeError("bad-request", m);
   if (v.title !== undefined && (typeof v.title !== "string" || v.title.trim() === "")) throw bad("A node needs a title.");
-  if (v.confidence !== undefined && !(typeof v.confidence === "number" && v.confidence >= 0 && v.confidence <= 1)) throw bad("confidence must be from 0 to 1.");
+  if (v.confidence !== undefined && v.confidence !== null && !(typeof v.confidence === "number" && v.confidence >= 0 && v.confidence <= 1)) {
+    throw bad("confidence must be from 0 to 1, or null to leave the node unrated.");
+  }
   if (v.state !== undefined && v.state !== "baseline" && v.state !== "target") throw bad('state must be "baseline" or "target".');
   if (v.props !== undefined && (typeof v.props !== "object" || v.props === null || Array.isArray(v.props))) throw bad("props must be an object.");
 }
@@ -90,7 +93,7 @@ export async function proposeNodeChange(
       title: v.title?.trim() ?? base.title,
       summary: v.summary === undefined ? (base.summary ?? undefined) : (v.summary ?? undefined),
       state: v.state ?? base.state ?? "baseline",
-      confidence: v.confidence ?? base.confidence ?? undefined,
+      confidence: (v.confidence !== undefined ? v.confidence : base.confidence) ?? undefined,
     };
     if (open) {
       await rewrite(store, model, { ...inputOf(open), ...values, evidence: union(open.evidence, request.evidence), last_modified: at }, props);
@@ -162,15 +165,17 @@ export async function editNodeProposal(
   checkValues(values);
   return store.graph.atomic(async () => {
     const node = await proposedNode(store, id);
+    const { confidence: _kept, ...current } = inputOf(node);
+    const confidence = values.confidence !== undefined ? values.confidence : node.confidence;
     await rewrite(
       store,
       model,
       {
-        ...inputOf(node),
+        ...current,
+        ...(confidence !== null ? { confidence } : {}),
         ...(values.title !== undefined ? { title: values.title.trim() } : {}),
         ...(values.summary !== undefined ? { summary: values.summary ?? undefined } : {}),
         ...(values.state !== undefined ? { state: values.state } : {}),
-        ...(values.confidence !== undefined ? { confidence: values.confidence } : {}),
         last_modified: at,
       },
       { ...node.props, ...values.props, edited_by: values.by ?? null, edited_at: at },
@@ -203,11 +208,13 @@ export async function acceptNode(store: Store, model: ModelLoadResult, id: strin
     const old = inputOf(original);
     await store.graph.writeNode({ ...old, id: previousId, aliases: [], status: SUPERSEDED, last_modified: at, props: declared });
     await store.graph.updateNode(previousId, { props: marks });
+    // The proposal holds the full new values: an unrated proposal makes the original unrated (FEAT-070).
+    const { confidence: _replaced, ...originalInput } = old;
     await rewrite(
       store,
       model,
       {
-        ...inputOf(original),
+        ...originalInput,
         title: node.title,
         ...(node.summary !== null ? { summary: node.summary } : {}),
         ...(node.state !== null ? { state: node.state } : {}),

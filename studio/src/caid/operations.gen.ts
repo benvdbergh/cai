@@ -12,7 +12,8 @@ export interface CaidOperations {
         type: string;
         /** A node ID, for example a prefixed entity ID or NOTE-… */
         to: string;
-        confidence: number;
+        /** The relation's strength in the organization. Leave it out when you cannot judge it: the edge is then unrated. */
+        confidence?: number;
         /** Core edges only; default baseline. */
         state?: "baseline" | "target";
         /** Default core. */
@@ -799,6 +800,10 @@ export interface CaidOperations {
         evidence: string[];
         /** When the edge started to hold, or null when unknown. */
         valid_from: string | null;
+        /** The edge this one replaced, when an accepted change or a cardinality-one successor closed it (FEAT-070). */
+        replaces: string | null;
+        /** The edge that replaced this one, when it was closed by a replacement. */
+        superseded_by: string | null;
         node: {
           id: string;
           kind: "entity" | "note" | "source";
@@ -820,6 +825,7 @@ export interface CaidOperations {
       title: string;
       summary?: string;
       state?: "baseline" | "target";
+      /** The entity's relevance to the organization. Leave it out when you cannot judge it: the entity is then unrated. */
       confidence?: number;
       evidence?: string[];
       /** Typed properties of the new node. */
@@ -894,8 +900,8 @@ export interface CaidOperations {
       /** The ID of the current core entity or edge (EDG-…) to change. */
       target: string;
       values: {
-        /** The new confidence, as an absolute value: how strong and established the item is. */
-        confidence?: number;
+        /** The new confidence, as an absolute value: an edge's strength or an entity's relevance. null makes the item unrated. */
+        confidence?: number | null;
         state?: "baseline" | "target";
         /** Edges: another catalog relation. */
         type?: string;
@@ -936,7 +942,8 @@ export interface CaidOperations {
       /** Edges: the to node. */
       to?: string;
       state?: "baseline" | "target";
-      confidence?: number;
+      /** An edge's strength or an entity's relevance. null clears it back to unrated. */
+      confidence?: number | null;
       /** Nodes. */
       title?: string;
       /** Nodes. */
@@ -1075,7 +1082,10 @@ export interface CaidOperations {
       domain?: string;
       /** Only notes under this vault folder. */
       folder?: string;
+      /** Only entities at or above this confidence (relevance). Above 0 it leaves unrated entities out. Notes and sources have no confidence and are not filtered. */
       min_confidence?: number;
+      /** Flag core entities rated below this confidence. Default: the workspace's minimum_confidence.search_flag. Unrated entities are not flagged. */
+      flag_below?: number;
       /** Also return working-layer items. */
       include_working?: boolean;
       /** Also return target-state nodes and edges. */
@@ -1149,6 +1159,8 @@ export interface CaidOperations {
           state?: "baseline" | "target" | "both";
           layer?: "core" | "core+working";
           where?: Record<string, unknown>;
+          /** The minimum edge strength, from 0 to 1: one number for all relations, or a map of relation to number. Above 0 weak and unrated edges are left out. */
+          min_confidence?: number | Record<string, unknown>;
         };
         layout?: "tree" | "list" | "graph" | "diagram" | "matrix" | "heatmap";
         group_by?: "none" | "parent" | "type" | "domain";
@@ -1175,6 +1187,8 @@ export interface CaidOperations {
           state?: "baseline" | "target" | "both";
           layer?: "core" | "core+working";
           where?: Record<string, unknown>;
+          /** The minimum edge strength, from 0 to 1: one number for all relations, or a map of relation to number. Above 0 weak and unrated edges are left out. */
+          min_confidence?: number | Record<string, unknown>;
         };
         layout?: "tree" | "list" | "graph" | "diagram" | "matrix" | "heatmap";
         group_by?: "none" | "parent" | "type" | "domain";
@@ -1233,6 +1247,8 @@ export interface CaidOperations {
           state?: "baseline" | "target" | "both";
           layer?: "core" | "core+working";
           where?: Record<string, unknown>;
+          /** The minimum edge strength, from 0 to 1: one number for all relations, or a map of relation to number. Above 0 weak and unrated edges are left out. */
+          min_confidence?: number | Record<string, unknown>;
         };
         layout?: "tree" | "list" | "graph" | "diagram" | "matrix" | "heatmap";
         group_by?: "none" | "parent" | "type" | "domain";
@@ -1255,6 +1271,8 @@ export interface CaidOperations {
           state?: "baseline" | "target" | "both";
           layer?: "core" | "core+working";
           where?: Record<string, unknown>;
+          /** The minimum edge strength, from 0 to 1: one number for all relations, or a map of relation to number. Above 0 weak and unrated edges are left out. */
+          min_confidence?: number | Record<string, unknown>;
         };
         layout?: "tree" | "list" | "graph" | "diagram" | "matrix" | "heatmap";
         group_by?: "none" | "parent" | "type" | "domain";
@@ -1310,6 +1328,7 @@ export interface CaidOperations {
       id: string;
       /** The entity type the item becomes. */
       type?: string;
+      /** The new entity's relevance to the organization. Leave it out when you cannot judge it: the entity is then unrated. */
       confidence?: number;
       /** Typed properties of the new node. */
       props?: Record<string, unknown>;
@@ -1415,6 +1434,14 @@ export interface CaidOperations {
         types: number;
         relations: number;
         warnings: number;
+      };
+      /** Each view's default minimum confidence (FEAT-070). Above 0 a view leaves unrated items out. */
+      minimum_confidence?: {
+        impact: number;
+        search_flag: number;
+        explorer: number;
+        health: number;
+        expectations: number;
       };
     };
   };

@@ -55,3 +55,5 @@ The user, an agent or the scheduler can now run the 21 built-in checks of 01 and
 - The saved viewpoint format is not settled (FEAT-037). Viewpoint validity reads the keys `types`, `relations`, `domain`, `nodes`, `root` and `expectations`.
 - Should caid also take the day's snapshot on a schedule, so the trend has a point on days nobody looks? Today a snapshot is written whenever the whole-workspace report runs.
 - Source link integrity cannot tell a web page that was removed from one that still exists without a network call.
+
+> **Changed by FEAT-070 (D60).** Expectations count every current, accepted edge by default; an expectation can set `min_confidence` next to `min` (line 51). The low-confidence check uses `minimum_confidence.health` and counts unrated edges.

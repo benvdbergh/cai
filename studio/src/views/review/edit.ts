@@ -30,7 +30,8 @@ export interface EdgeDraft {
   from: ReviewNodeRef;
   to: ReviewNodeRef;
   state: "baseline" | "target";
-  confidence: number;
+  /** The edge's strength, or null when it is unrated: an empty field clears it (FEAT-070). */
+  confidence: number | null;
 }
 
 function rec(value: unknown): Record<string, unknown> | null {
@@ -90,7 +91,7 @@ export function edgeDraftOf(item: ReviewItem): EdgeDraft | undefined {
   const from = find(p.from);
   const to = find(p.to);
   if (typeof p.type !== "string" || !from || !to) return undefined;
-  return { type: p.type, from, to, state: p.state === "target" ? "target" : "baseline", confidence: item.confidence ?? 0 };
+  return { type: p.type, from, to, state: p.state === "target" ? "target" : "baseline", confidence: item.confidence };
 }
 
 /** Swap the ends (AC-061.4). The relation stays only when it still fits; otherwise the first allowed one is taken. */
@@ -130,7 +131,7 @@ export function isChanged(item: ReviewItem, draft: EdgeDraft): boolean {
 
 /** True when the draft's relation fits its ends, so save may be pressed. */
 export function isValid(draft: EdgeDraft, relations: CatalogRelation[]): boolean {
-  return fits(draft.type, relations, draft.from, draft.to) && draft.confidence >= 0 && draft.confidence <= 1;
+  return fits(draft.type, relations, draft.from, draft.to) && (draft.confidence === null || (draft.confidence >= 0 && draft.confidence <= 1));
 }
 
 /** The item as the edited draft would store it, for the change graph before save (AC-061.5). */
@@ -178,7 +179,7 @@ export interface NodeDraft {
   title: string;
   summary: string;
   state: "baseline" | "target";
-  /** Null when the node has no confidence yet (common for nodes ingest created). */
+  /** The entity's relevance, or null when it is unrated: an empty field clears it (FEAT-070). */
   confidence: number | null;
   /** Typed properties with a plain value (text, number or yes/no). Other values are not offered. */
   props: Record<string, string | number | boolean>;

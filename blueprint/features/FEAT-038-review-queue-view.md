@@ -51,3 +51,5 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 - **Model files.** FEAT-027 confirm applies the stored proposal. A second apply of an applied proposal keeps the version (FEAT-022). This screen calls POST /model/apply first, so it can show a held proposal before confirm.
 - **Events.** GET /events is not in the operation registry. This screen does not subscribe.
 - **Bulk kinds.** The engine confirms an edge, a promotion, a merge, and a realization. A note and a model proposal stay for inspection.
+
+> **Changed by FEAT-070 (D60).** The confidence bar marks the minimum for edges and nodes, and the type score and sure score for notes (line 48). An unrated item shows "Not rated".

@@ -247,7 +247,14 @@ function ReadyPanel(props: DetailPanelProps & { detail: NodeDetail }): ReactElem
   if (openEdge) {
     return (
       <aside className="cai-detail" aria-label={EDGE_PANEL_LABEL} onKeyDown={onKeyDown}>
-        <EdgeDetail edge={openEdge} node={detail} onFollow={follow} onDone={() => setEdgeId(null)} onClose={props.onClose} />
+        <EdgeDetail
+          edge={openEdge}
+          node={detail}
+          onFollow={follow}
+          onOpenEdge={detail.edges.some((edge) => edge.id === openEdge.replaces || edge.id === openEdge.supersededBy) ? setEdgeId : undefined}
+          onDone={() => setEdgeId(null)}
+          onClose={props.onClose}
+        />
       </aside>
     );
   }
@@ -322,10 +329,13 @@ function ReadyPanel(props: DetailPanelProps & { detail: NodeDetail }): ReactElem
       {detail.summary ? <p className="cai-detail-summary">{detail.summary}</p> : null}
 
       <dl className="cai-detail-props">
-        <div>
-          <dt>Confidence</dt>
-          <dd>{formatConfidence(node.confidence)}</dd>
-        </div>
+        {node.kind === "entity" ? (
+          // FEAT-070: an entity's confidence is its relevance. A note or a source has none, so no row.
+          <div>
+            <dt>Confidence</dt>
+            <dd>{formatConfidence(node.confidence)}</dd>
+          </div>
+        ) : null}
         {detail.evidenceCount !== null ? (
           <div>
             <dt>Evidence</dt>
@@ -423,10 +433,23 @@ export function edgeReading(edge: DetailEdge, node: NodeDetail): string | null {
   return `${from.title} ${reads} ${to.title}`;
 }
 
+/** A link to another edge of the node, by its ID; plain text when that edge is not in the read. */
+function EdgeLink(props: { id: string; node: NodeDetail; onOpen: ((id: string) => void) | undefined }): ReactElement {
+  const target = props.node.edges.find((edge) => edge.id === props.id);
+  if (!target || !props.onOpen) return <span className="cai-detail-path">{props.id}</span>;
+  return (
+    <button type="button" className="cai-detail-link" onClick={() => props.onOpen!(props.id)} title={props.id}>
+      {`${target.relation} ${target.other.title}`}
+    </button>
+  );
+}
+
 function EdgeDetail(props: {
   edge: DetailEdge;
   node: NodeDetail;
   onFollow: (id: string) => void;
+  /** Open another edge of this node: the edge this one replaced or the edge that replaced it (FEAT-070). */
+  onOpenEdge?: (id: string) => void;
   onDone: () => void;
   onClose: () => void;
 }): ReactElement {
@@ -490,6 +513,22 @@ function EdgeDetail(props: {
           <dt>Valid from</dt>
           <dd>{edge.validFrom ? edge.validFrom.slice(0, 10) : "not recorded"}</dd>
         </div>
+        {edge.replaces ? (
+          <div>
+            <dt>Replaces</dt>
+            <dd>
+              <EdgeLink id={edge.replaces} node={props.node} onOpen={props.onOpenEdge} />
+            </dd>
+          </div>
+        ) : null}
+        {edge.supersededBy ? (
+          <div>
+            <dt>Replaced by</dt>
+            <dd>
+              <EdgeLink id={edge.supersededBy} node={props.node} onOpen={props.onOpenEdge} />
+            </dd>
+          </div>
+        ) : null}
       </dl>
       <section aria-labelledby="cai-detail-evidence">
         <h3 id="cai-detail-evidence">Evidence</h3>

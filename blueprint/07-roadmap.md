@@ -86,7 +86,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
-- [ ] Confidence means strength only: no confidence on notes and sources, unrated items, pipeline scores only in proposals, thresholds per view, a back link on replacement (FEAT-070, spec proposed)
+- [x] Confidence means strength only: no confidence on notes and sources, unrated items, pipeline scores only in proposals, thresholds per view, a back link on replacement (FEAT-070)
 - [ ] Typed relations for notes and sources, and creating a source by hand (FEAT-071, spec proposed; after FEAT-070)
 - [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
 - [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
@@ -182,7 +182,7 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 - **Untuned defaults.** Thresholds, ranking and autonomy are guesses until the real vault is ingested. All are settings.
 - **Synthetic benchmark bias.** A benchmark built with its vault can flatter search. Mitigated by several companies, questions from another model or by hand, frozen versions and the real-vault email replay. Real questions stay in a private file outside this repository.
-- **Single maintainer.** Review backlog is the bottleneck; confidence thresholds, bulk accept and per-folder graduation keep it manageable.
+- **Single maintainer.** Review backlog is the bottleneck; review batches, filtered bulk accept and per-folder graduation keep it manageable.
 - **Employer data.** Mitigated by local-first, fictional fixtures and no hosted providers.
 - **Storage technology.** Extension behavior is verified on Windows and Linux CI; adapters hide the database. CI caches the downloaded extensions, so a fresh download is tested only when the database version changes.
 
@@ -194,6 +194,7 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 16, 2026.** FEAT-070 built: D60 in effect; unrated items, no confidence on notes and sources, a one-time migration of existence flags, pipelines always propose, `minimum_confidence.*` per reader and `classifier.*` scores replace `confidence.*`, and a replacing edge names the edge it replaced.
 - **Dec 16, 2026.** FEAT-070 and FEAT-071 specs proposed: confidence is strength on an edge and relevance on an entity, notes and sources have none, thresholds belong to views (D60 proposed), and notes and sources get typed relations.
 - **Dec 16, 2026.** FEAT-069 built: D59 decided and ingest runs become review batches (largest batch `cai.review.maxBatchSize`, default 15), the Review queue filters on kind, confidence, domain, node and proposer, and accepts a batch or a filtered set whatever its confidence.
 - **Dec 16, 2026.** D58 decided: confidence is information, not a gate for accept; bulk accept applies to any filtered set the user confirms; 02 updated (FEAT-069 proposed).
@@ -247,7 +248,7 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D17 | Review decisions are stored in the graph |
 | D18 | Front matter is authoritative for the links it declares; rejections are not revived (a rejected proposal stays rejected under D53) |
 | D19 | Validation is enforced per folder |
-| D20 | Default search returns core baseline and flags low confidence |
+| D20 | Default search returns core baseline and flags core entities rated below the search's minimum confidence, which each query can set (D60) |
 | D21 | Impact direction per vocabulary term is fixed; relations may be `inverse` |
 | D22 | `kind_label` is renamed `type_label` |
 | D23 | Studio text uses American spelling |
@@ -275,7 +276,7 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D46 | No engine hygiene lint for now |
 | D47 | No engine hygiene health check for now |
 | D48 | The first model review gates Phase 2, not Phase 1 |
-| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 (the confidence part is replaced by D53) |
+| D49 | Multi-write graph operations are one transaction; accepting a queued edge sets confidence to 1 (both confidence parts, this one and "a promotion below `confidence.floor` is refused", are replaced by D53 and D60) |
 | D50 | Settings are native VS Code settings that the Studio writes to `workspace.yaml`; a QuickPick switches workspaces; no Settings view, Workspace view or workspace wizard |
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
@@ -285,3 +286,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D57 | The vsix bundles elkjs (EPL-2.0) unchanged, as its own module. CAI is for the product owner's personal local use only. Before a vsix is published, the product owner examines the elkjs license again. ELK.js runs only in the inline web worker, and the build has no main-thread ELK.js. When the worker cannot start, the view shows the nodes in a grid with a message (product owner, Dec 16, 2026; resolves Q17; FEAT-062) |
 | D58 | Confidence is information, not a gate for accepting. A low confidence records a weak link, and accepting keeps it at that confidence. The user reviews every change, one by one or as a set they confirm (an ingest batch or a filtered list), and bulk accept applies to that set whatever its confidence unless the user filters on confidence (product owner, Dec 16, 2026; FEAT-069) |
 | D59 | Accepting a review batch accepts all its open changes, or only those that match the filters when a filter is on; the batch panel has no per-change checkboxes, and each change can still be decided on its own (product owner, Dec 16, 2026; FEAT-069) |
+| D60 | Confidence is strength on a core edge and relevance on an entity, and nothing else: notes and sources have none, an item nobody rated is unrated, a classifier score is never written as confidence, pipelines always propose, no write is refused or gated on confidence, and each reader (impact, search flag, explorer, health check, expectations, viewpoints) takes its own minimum; a new edge that replaces an old one names it (product owner asked to build FEAT-070, Dec 16, 2026) |

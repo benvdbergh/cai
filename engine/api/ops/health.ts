@@ -53,7 +53,7 @@ export const healthOperations: Operation[] = [
     tool: {
       name: "get_health",
       description:
-        "Check the quality of the knowledge graph: note coverage and placement, front matter and reference validity, expectations, orphan nodes, edges without evidence or below the trusted confidence, stale notes, broken source links and duplicates. Each check has a score from 0 to 100, a band (ok, warn, fail) and its problems with the node to open. Give domain to cut it to one domain. Use it to find what to fix or to review next.",
+        "Check the quality of the knowledge graph: note coverage and placement, front matter and reference validity, expectations, orphan nodes, edges without evidence, core edges that are unrated or below the health minimum confidence, stale notes, broken source links and duplicates. Each check has a score from 0 to 100, a band (ok, warn, fail) and its problems with the node to open. Give domain to cut it to one domain. Use it to find what to fix or to review next.",
       readOnly: true,
     },
   },

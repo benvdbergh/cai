@@ -120,7 +120,8 @@ export interface StoredEdge {
 export interface NodePatch {
   state?: State | null;
   status?: string;
-  confidence?: number;
+  /** null clears it: the item is unrated (FEAT-070). */
+  confidence?: number | null;
   aliases?: string[];
   evidence?: string[];
   last_modified?: string;
@@ -136,7 +137,8 @@ export interface NodePatch {
 /** Fields an update may change on an edge (FEAT-010, FEAT-011). */
 export interface EdgePatch {
   state?: State;
-  confidence?: number;
+  /** null clears it: the edge is unrated (FEAT-070). */
+  confidence?: number | null;
   status?: string | null;
   valid_from?: string;
   valid_to?: string | null;

@@ -61,7 +61,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
           class: proposal.layer === "working" ? "working.write" : "core.write",
           domain: from.domain ?? undefined,
           target_type: from.type,
-          confidence: proposal.confidence,
           targets: [id, proposal.to],
           summary: `set_edges ${proposal.type} ${id} -> ${proposal.to}`,
         };
@@ -82,7 +81,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
             class: "edge.supersede",
             domain: from.domain ?? undefined,
             target_type: from.type,
-            confidence: proposal.confidence,
             targets: [id, proposal.to, ...replaces],
             summary: replaces.length > 0 ? `supersede ${replaces.join(", ")} with ${proposal.type} ${id} -> ${proposal.to}` : `supersede ${proposal.type} ${id} -> ${proposal.to}`,
           };
@@ -123,7 +121,6 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         class: "core.write",
         domain: type?.domain,
         target_type: typeof body.type === "string" ? body.type : undefined,
-        confidence: typeof body.confidence === "number" ? body.confidence : 1,
         targets: [],
         summary: `create ${String(body.type)} ${String(body.title)}`,
       };

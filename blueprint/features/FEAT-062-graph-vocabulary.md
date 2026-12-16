@@ -142,3 +142,5 @@ Files that this feature adds or changes. Parallel work on FEAT-063 to FEAT-067 s
 - **Not touched:** `studio/src/views/graph-explorer/panel/`, `studio/src/views/review/`, `studio/src/views/domains/`, `studio/src/views/viewpoints/`.
 - **As built, layout:** ELK.js runs only in the inline worker (`layout/layout-worker.ts`), and the build has no main-thread ELK.js chunk (D57). When the worker cannot start or a layout fails, the service gives a grid, and the canvas says that the layout failed (AC-062.18, AC-062.19). Tests use `elkjs/lib/elk.bundled.js` as a stand-in for the worker.
 - **Added later, backward-compatible:** an edge note on the line, and a host's text badge on the node card, such as "chosen" (FEAT-064). A card that is a choice says if it is pressed. On the 2D canvas, an edge with a change tone also has the tone as text on its line (AC-062.8).
+
+> **Changed by FEAT-070 (D60).** The explorer does not treat a missing confidence as 1; an unrated edge is drawn as unrated, and the low-confidence colour uses `minimum_confidence.explorer` (AC-062.11).

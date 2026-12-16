@@ -13,7 +13,8 @@ export interface CreateEntityRequest {
   title: string;
   summary?: string;
   state?: State;
-  confidence?: number;
+  /** The entity's relevance, from 0 to 1. Left out or null: unrated (FEAT-070). */
+  confidence?: number | null;
   evidence?: string[];
   props?: Record<string, unknown>;
   created_by?: string;
@@ -27,9 +28,9 @@ export async function createEntity(store: Store, model: ModelLoadResult, _settin
   if (!type) throw new EdgeError("unknown-type", `Type "${request.type}" is not declared in the model.`);
   const title = request.title.trim();
   if (title === "") throw new EdgeError("bad-request", "A node needs a title.");
-  const confidence = request.confidence ?? 1;
-  if (!(confidence >= 0 && confidence <= 1)) throw new EdgeError("bad-request", "confidence must be from 0 to 1.");
-  // FEAT-060: confidence is strength. A weak node is kept, so there is no floor here.
+  // FEAT-070: confidence is the entity's relevance. Left out, the entity is unrated; there is no floor.
+  const confidence = request.confidence ?? null;
+  if (confidence !== null && !(typeof confidence === "number" && confidence >= 0 && confidence <= 1)) throw new EdgeError("bad-request", "confidence must be from 0 to 1, or left out.");
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
   await store.graph.writeNode({
@@ -41,7 +42,7 @@ export async function createEntity(store: Store, model: ModelLoadResult, _settin
     title,
     summary: request.summary,
     evidence: request.evidence ?? [],
-    confidence,
+    ...(confidence !== null ? { confidence } : {}),
     status: request.propose ? PROPOSED : "active",
     created_by: request.created_by,
     created_at: at,

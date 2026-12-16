@@ -236,7 +236,7 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(after!.last_seen).toMatch(/^2026-11-01/);
   });
 
-  it("AC-013.4: DESCRIBES links go through the edge rules and carry a state", async () => {
+  it("AC-013.4, AC-070.1, AC-070.2: DESCRIBES links go through the edge rules and carry a state; the link and the new entity start unrated, and the note has no confidence", async () => {
     const ws = workspace();
     put(join(ws, "vault"), "systems/portal.md", note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001" }, "# Portal"));
     const { store, model } = await open(ws);
@@ -244,7 +244,9 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     const n = await noteByPath(store, "systems/portal.md");
     const edges = await store.graph.findEdges({ from: n!.id, type: "DESCRIBES" });
     expect(edges).toHaveLength(1);
-    expect(edges[0]).toMatchObject({ state: "baseline", confidence: 1, created_by: "ingest" });
+    expect(edges[0]).toMatchObject({ state: "baseline", confidence: null, status: null, created_by: "ingest" });
+    expect(n!.confidence).toBeNull();
+    expect(await store.graph.getNode("AP-00000001-0001")).toMatchObject({ confidence: null, status: "active" });
   });
 
   it("AC-013.7: an entity_id that moves to another note in one run is not a duplicate", async () => {

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadModel } from "../model/load.ts";
 import { impact, parseImpactRequest, prepareQueries, QueryError, relationVocabulary } from "../query/index.ts";
-import { acceptEdge, DEFAULT_GRAPH_SETTINGS as S, EdgeError, proposeEdge, readGraphSettings, realize, rejectEdge, supersedeEdge } from "./index.ts";
+import { acceptEdge, DEFAULT_GRAPH_SETTINGS as S, EdgeError, proposeEdge, movedSettings, readGraphSettings, realize, rejectEdge, supersedeEdge } from "./index.ts";
 import { entities, openTestGraph, type TestGraph, testWorkspace } from "./testing.ts";
 
 let g: TestGraph;
@@ -15,7 +15,11 @@ afterEach(async () => {
   await g.cleanup();
 });
 
-const core = (type: string, from: string, to: string, confidence = 0.9, over = {}) => proposeEdge(g.store, g.model, S, { type, from, to, confidence, evidence: ["vault/a.md"], ...over });
+// An agent's write at autonomy level auto: caid passes propose false (FEAT-060, FEAT-070).
+const core = (type: string, from: string, to: string, confidence: number | null = 0.9, over = {}) =>
+  proposeEdge(g.store, g.model, S, { type, from, to, confidence, evidence: ["vault/a.md"], propose: false, ...over });
+// A pipeline's write: nobody set propose, so it is a proposal whatever its score (FEAT-070).
+const piped = (type: string, from: string, to: string, confidence = 0.9, over = {}) => proposeEdge(g.store, g.model, S, { type, from, to, confidence, evidence: ["vault/a.md"], ...over });
 
 describe("generic edge model with confidence and reconciliation (FEAT-010)", () => {
   it("AC-010.1: a new edge is added with valid_from equal to recorded_at, current, in the typed and generic tables", async () => {
@@ -29,9 +33,10 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect(await g.store.graph.getTypedEdge(r.edge_id!)).toMatchObject({ confidence: 0.9, valid_to: null, evidence: ["vault/a.md"] });
   });
 
-  it("AC-060.1: a weak edge is kept; an automated edge below trusted is stored as a proposal at its confidence", async () => {
-    await entities(g.store, ["PR-1", "AP-1", "AP-2"]);
-    const weak = await core("RUNS_ON", "PR-1", "AP-1", 0.1);
+  it("AC-060.1, AC-070.6: a weak edge is kept; a pipeline's edge is stored as a proposal at its confidence, whatever its score", async () => {
+    await entities(g.store, ["PR-1", "AP-1", "AP-2", "AP-3"]);
+    expect(await piped("RUNS_ON", "PR-1", "AP-3", 0.9)).toMatchObject({ outcome: "add", queued: true });
+    const weak = await piped("RUNS_ON", "PR-1", "AP-1", 0.1);
     expect(weak).toMatchObject({ outcome: "add", queued: true });
     expect(await g.store.graph.getEdge(weak.edge_id!)).toMatchObject({ confidence: 0.1, status: "proposed" });
     // Proposals are left out of default reads.
@@ -40,8 +45,8 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect(await core("RUNS_ON", "PR-1", "AP-2", 0.2, { by_person: true })).toMatchObject({ outcome: "add", queued: false });
     expect((await g.store.graph.findEdges({ from: "PR-1" })).map((e) => e.confidence)).toEqual([0.2]);
     // The same proposal again updates the open one instead of adding a second.
-    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.15)).toMatchObject({ outcome: "update", edge_id: weak.edge_id, queued: true });
-    expect(await g.store.graph.findEdges({ from: "PR-1", proposals: "only" })).toHaveLength(1);
+    expect(await piped("RUNS_ON", "PR-1", "AP-1", 0.15)).toMatchObject({ outcome: "update", edge_id: weak.edge_id, queued: true });
+    expect(await g.store.graph.findEdges({ from: "PR-1", to: "AP-1", proposals: "only" })).toHaveLength(1);
   });
 
   it("AC-010.3: the same edge with new evidence is updated; with nothing new it is ignored", async () => {
@@ -58,7 +63,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
   it("AC-060.2, AC-060.3: a lower confidence for a current edge is a proposed change; accepting it lowers the edge, which keeps its ID", async () => {
     await entities(g.store, ["PR-1", "AP-1"]);
     const first = await core("RUNS_ON", "PR-1", "AP-1", 0.9);
-    const change = await core("RUNS_ON", "PR-1", "AP-1", 0.85, { evidence: ["vault/meeting.md"] });
+    const change = await piped("RUNS_ON", "PR-1", "AP-1", 0.85, { evidence: ["vault/meeting.md"] });
     expect(change).toMatchObject({ outcome: "update", queued: true, proposes: first.edge_id });
     expect(change.edge_id).not.toBe(first.edge_id);
     expect((await g.store.graph.getEdge(first.edge_id!))!.confidence).toBe(0.9);
@@ -93,7 +98,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
   it("AC-010.5: below trusted the successor waits in the review queue and the old edge stays current until a person decides", async () => {
     await entities(g.store, ["PR-1", "TM-1", "TM-2"]);
     const old = await core("OWNED_BY", "PR-1", "TM-1");
-    const next = await core("OWNED_BY", "PR-1", "TM-2", 0.6);
+    const next = await piped("OWNED_BY", "PR-1", "TM-2", 0.6);
     expect(next).toMatchObject({ outcome: "supersede", queued: true, superseded: [], pending_supersede: old.edge_id });
     expect((await g.store.graph.getEdge(old.edge_id!))!.valid_to).toBeNull();
     expect((await g.store.graph.getEdge(next.edge_id!))!.props.supersedes).toBe(old.edge_id);
@@ -107,14 +112,16 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
 
   it("AC-060.4: acceptEdge makes a proposed edge current at its own confidence and closes the edge a successor replaces", async () => {
     await entities(g.store, ["PR-1", "TM-1", "TM-2", "AP-1"]);
-    const low = await core("RUNS_ON", "PR-1", "AP-1", 0.3);
+    const low = await piped("RUNS_ON", "PR-1", "AP-1", 0.3);
     expect(await acceptEdge(g.store, low.edge_id!)).toEqual({ edge_id: low.edge_id, superseded: [] });
     expect(await g.store.graph.getEdge(low.edge_id!)).toMatchObject({ confidence: 0.3, status: null });
     expect(await core("RUNS_ON", "PR-1", "AP-1", 0.3)).toMatchObject({ outcome: "ignore", queued: false });
 
     const old = await core("OWNED_BY", "PR-1", "TM-1");
-    const next = await core("OWNED_BY", "PR-1", "TM-2", 0.6);
+    const next = await piped("OWNED_BY", "PR-1", "TM-2", 0.6);
     expect(await acceptEdge(g.store, next.edge_id!)).toEqual({ edge_id: next.edge_id, superseded: [old.edge_id] });
+    // AC-070.21: the new edge names the edge it replaced.
+    expect((await g.store.graph.getEdge(next.edge_id!))!.props.replaces).toBe(old.edge_id);
     expect((await g.store.graph.getEdge(old.edge_id!))!).toMatchObject({ valid_to: (await g.store.graph.getEdge(next.edge_id!))!.valid_from, props: { superseded_by: next.edge_id } });
     await expect(acceptEdge(g.store, old.edge_id!)).rejects.toMatchObject({ code: "not-current" });
   });
@@ -123,7 +130,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     await entities(g.store, ["PR-1", "TM-1", "TM-2", "TM-3"]);
     const old = await core("OWNED_BY", "PR-1", "TM-1");
     const first = await core("OWNED_BY", "PR-1", "TM-2", 0.6, { by_person: true, propose: true });
-    const second = await core("OWNED_BY", "PR-1", "TM-3", 0.6);
+    const second = await piped("OWNED_BY", "PR-1", "TM-3", 0.6);
     await acceptEdge(g.store, first.edge_id!);
     const { superseded } = await acceptEdge(g.store, second.edge_id!);
     expect(superseded).toEqual([first.edge_id]);
@@ -134,7 +141,7 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
   it("AC-060.7: a rejected proposal is kept as rejected, out of default reads, and leaves the original unchanged", async () => {
     await entities(g.store, ["PR-1", "AP-1"]);
     const first = await core("RUNS_ON", "PR-1", "AP-1", 0.9);
-    const change = await core("RUNS_ON", "PR-1", "AP-1", 0.5);
+    const change = await piped("RUNS_ON", "PR-1", "AP-1", 0.5);
     await rejectEdge(g.store, change.edge_id!);
     expect(await g.store.graph.getEdge(change.edge_id!)).toMatchObject({ status: "rejected", confidence: 0.5, props: { proposes: first.edge_id } });
     expect((await g.store.graph.getEdge(change.edge_id!))!.props.rejected_at).toEqual(expect.any(String));
@@ -146,14 +153,14 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
   it("AC-060.15: automated writes do not propose a rejected change or a rejected new edge again", async () => {
     await entities(g.store, ["PR-1", "AP-1", "AP-2"]);
     const first = await core("RUNS_ON", "PR-1", "AP-1", 0.9);
-    const change = await core("RUNS_ON", "PR-1", "AP-1", 0.5);
+    const change = await piped("RUNS_ON", "PR-1", "AP-1", 0.5);
     await rejectEdge(g.store, change.edge_id!);
-    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.5)).toMatchObject({ outcome: "ignore", edge_id: first.edge_id, queued: false });
+    expect(await piped("RUNS_ON", "PR-1", "AP-1", 0.5)).toMatchObject({ outcome: "ignore", edge_id: first.edge_id, queued: false });
     // A different value is a new proposal.
-    expect(await core("RUNS_ON", "PR-1", "AP-1", 0.4)).toMatchObject({ outcome: "update", queued: true, proposes: first.edge_id });
-    const added = await core("RUNS_ON", "PR-1", "AP-2", 0.5);
+    expect(await piped("RUNS_ON", "PR-1", "AP-1", 0.4)).toMatchObject({ outcome: "update", queued: true, proposes: first.edge_id });
+    const added = await piped("RUNS_ON", "PR-1", "AP-2", 0.5);
     await rejectEdge(g.store, added.edge_id!);
-    expect(await core("RUNS_ON", "PR-1", "AP-2", 0.6)).toMatchObject({ outcome: "ignore", edge_id: added.edge_id });
+    expect(await piped("RUNS_ON", "PR-1", "AP-2", 0.6)).toMatchObject({ outcome: "ignore", edge_id: added.edge_id });
     // A person's write revives it.
     expect(await core("RUNS_ON", "PR-1", "AP-2", 0.6, { by_person: true })).toMatchObject({ outcome: "update", edge_id: added.edge_id });
     expect((await g.store.graph.getEdge(added.edge_id!))!.status).toBeNull();
@@ -166,9 +173,10 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     await expect(realize(g.store, g.model, plan.edge_id!)).rejects.toMatchObject({ code: "not-current" });
   });
 
-  it("AC-010.6: an edge the catalog does not allow is refused, as a warning below trusted and an error at or above it", async () => {
+  it("AC-010.6, AC-070.12: an edge the catalog does not allow is refused as an error, at any confidence or with none", async () => {
     await entities(g.store, ["PR-1", "TM-1"]);
-    expect(await core("RUNS_ON", "PR-1", "TM-1", 0.5)).toMatchObject({ outcome: "refused", finding: { severity: "warning", rule: "endpoint-not-allowed" } });
+    expect(await core("RUNS_ON", "PR-1", "TM-1", 0.1)).toMatchObject({ outcome: "refused", finding: { severity: "error", rule: "endpoint-not-allowed" } });
+    expect(await core("RUNS_ON", "PR-1", "TM-1", null)).toMatchObject({ outcome: "refused", finding: { severity: "error", rule: "endpoint-not-allowed" } });
     expect(await core("RUNS_ON", "PR-1", "TM-1", 0.9)).toMatchObject({ outcome: "refused", finding: { severity: "error", rule: "endpoint-not-allowed" } });
     expect(await core("INVENTED", "PR-1", "TM-1", 0.9)).toMatchObject({ outcome: "refused", finding: { rule: "unknown-relation" } });
     expect(await g.store.graph.findEdges({})).toHaveLength(0);
@@ -197,14 +205,32 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     await g.store.graph.writeNode({ id: "MEM-1", kind: "entity", layer: "working", title: "Idea" });
     expect(await proposeEdge(g.store, g.model, S, { type: "talked about", from: "MEM-1", to: "PR-1", layer: "working", confidence: 0.2 })).toMatchObject({ outcome: "add", queued: false });
     expect(await core("RUNS_ON", "MEM-1", "PR-1")).toMatchObject({ outcome: "refused", finding: { rule: "not-core", severity: "error" } });
-    expect(await core("RUNS_ON", "MEM-1", "PR-1", 0.5)).toMatchObject({ outcome: "refused", finding: { rule: "not-core", severity: "warning" } });
+    // AC-070.12: a catalog finding is an error at any confidence, or with none.
+    expect(await core("RUNS_ON", "MEM-1", "PR-1", 0.5)).toMatchObject({ outcome: "refused", finding: { rule: "not-core", severity: "error" } });
+    expect(await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "MEM-1", to: "PR-1" })).toMatchObject({ outcome: "refused", finding: { severity: "error" } });
   });
 
-  it("AC-010.9: invalid confidence thresholds in workspace.yaml are refused; missing keys take the defaults", () => {
+  it("AC-010.9: invalid score thresholds in workspace.yaml are refused; missing keys take the defaults", () => {
     expect(readGraphSettings({})).toEqual(S);
-    expect(readGraphSettings({ confidence: { floor: 0.3 } }).floor).toBe(0.3);
-    expect(() => readGraphSettings({ confidence: { floor: 2 } })).toThrow(/confidence.floor/);
-    expect(() => readGraphSettings({ confidence: { floor: 0.8, trusted: 0.7 } })).toThrow(/above/);
+    expect(readGraphSettings({ classifier: { min_type_score: 0.3 } }).classifier.minTypeScore).toBe(0.3);
+    expect(() => readGraphSettings({ classifier: { min_type_score: 2 } })).toThrow(/classifier.min_type_score/);
+    expect(() => readGraphSettings({ classifier: { min_type_score: 0.8, sure_score: 0.7 } })).toThrow(/above/);
+    expect(() => readGraphSettings({ minimum_confidence: { impact: -1 } })).toThrow(/minimum_confidence.impact/);
+  });
+
+  it("AC-070.13: a workspace.yaml with the old confidence keys loads, and the settings report names where each moved", () => {
+    const old = { confidence: { floor: 0.3, trusted: 0.6, auto: 0.9 }, promotion: { auto_confidence: 0.8 } };
+    const s = readGraphSettings(old);
+    expect(s.classifier).toMatchObject({ minTypeScore: 0.3, sureScore: 0.6, autoApplyScore: 0.9 });
+    expect(s.minimums).toMatchObject({ impact: 0.6, search_flag: 0.6, explorer: 0.6, health: 0.6, expectations: 0 });
+    // A new key wins over the old one.
+    expect(readGraphSettings({ ...old, minimum_confidence: { impact: 0.2 } }).minimums.impact).toBe(0.2);
+    const report = movedSettings(old);
+    expect(report.map((r) => r.key)).toEqual(["confidence.floor", "confidence.trusted", "confidence.auto", "promotion.auto_confidence"]);
+    expect(report.find((r) => r.key === "confidence.floor")!.moved_to).toEqual(["classifier.min_type_score"]);
+    expect(report.find((r) => r.key === "confidence.trusted")!.message).toMatch(/minimum_confidence.impact/);
+    expect(report.find((r) => r.key === "promotion.auto_confidence")!.message).toMatch(/no longer/);
+    expect(movedSettings({ classifier: { sure_score: 0.7 } })).toEqual([]);
   });
 });
 
@@ -268,7 +294,7 @@ describe("baseline and target state, the relation vocabulary and the impact quer
       await core("MENTIONS", "PR-3", "AP-1");
       return prepareQueries(g.model);
     }
-    const run = (catalog: ReturnType<typeof prepareQueries>, params: Record<string, unknown>) => impact(catalog, g.store.graph, parseImpactRequest(params, S.trusted));
+    const run = (catalog: ReturnType<typeof prepareQueries>, params: Record<string, unknown>) => impact(catalog, g.store.graph, parseImpactRequest(params, S.minimums.impact));
 
     it("AC-011.5: impact follows serving, triggering, access and composition in the direction of 03 · Impact semantics, grouped by term", async () => {
       const catalog = await landscape();
@@ -301,13 +327,17 @@ describe("baseline and target state, the relation vocabulary and the impact quer
       expect(await ids({ min_confidence: 0.4 })).toEqual(["PR-1"]);
     });
 
-    it("AC-011.7: an edge with no confidence fails the minimum and is not followed", async () => {
+    it("AC-011.7, AC-070.14: a minimum above 0 follows only edges rated at or above it; at 0 every edge is followed, unrated too", async () => {
       const catalog = await landscape();
-      await entities(g.store, ["PR-7"]);
-      await g.store.graph.writeEdge({ id: "EDG-null", type: "RUNS_ON", from: "PR-7", to: "AP-1", layer: "core" });
+      await entities(g.store, ["PR-7", "PR-8", "PR-9", "AP-2"]);
+      await g.store.graph.writeEdge({ id: "EDG-low", type: "RUNS_ON", from: "PR-7", to: "AP-2", layer: "core", state: "baseline", confidence: 0.3 });
+      await g.store.graph.writeEdge({ id: "EDG-high", type: "RUNS_ON", from: "PR-8", to: "AP-2", layer: "core", state: "baseline", confidence: 0.8 });
+      await g.store.graph.writeEdge({ id: "EDG-null", type: "RUNS_ON", from: "PR-9", to: "AP-2", layer: "core", state: "baseline" });
       expect((await g.store.graph.getEdge("EDG-null"))!.confidence).toBeNull();
-      const ids = (await run(catalog, { node_id: "AP-1", depth: 1, min_confidence: 0 })).groups.flatMap((x) => x.nodes.map((n) => n.id));
-      expect(ids).toEqual(["PR-1"]);
+      const reached = async (min: number) =>
+        (await run(catalog, { node_id: "AP-2", depth: 1, min_confidence: min })).groups.flatMap((x) => x.nodes.map((n) => n.id)).filter((id) => ["PR-7", "PR-8", "PR-9"].includes(id)).sort();
+      expect(await reached(0.5)).toEqual(["PR-8"]);
+      expect(await reached(0)).toEqual(["PR-7", "PR-8", "PR-9"]);
     });
 
     it("AC-011.8: ownership questions follow assignment when asked for", async () => {
@@ -319,7 +349,7 @@ describe("baseline and target state, the relation vocabulary and the impact quer
     it("AC-011.9: an impact request with a bad parameter or an unknown node is refused", async () => {
       const catalog = await landscape();
       for (const bad of [{}, { node_id: "AP-1", depth: 9 }, { node_id: "AP-1", terms: ["influence"] }, { node_id: "AP-1", direction: "up" }, { node_id: "AP-1", extra: 1 }]) {
-        expect(() => parseImpactRequest(bad, S.trusted)).toThrow(QueryError);
+        expect(() => parseImpactRequest(bad, S.minimums.impact)).toThrow(QueryError);
       }
       await expect(run(catalog, { node_id: "XX-404" })).rejects.toMatchObject({ code: "bad-param" });
     });

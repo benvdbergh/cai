@@ -135,3 +135,5 @@ Default accepted by the product owner, Dec 16, 2026, for each item below that ha
 - **Changed:** `studio/src/views/graph-explorer/panel/` (the explorer's `DetailPanel` becomes a thin host of the shared panel; `entries.ts` stays), `studio/src/views/graph-explorer/View.tsx` (panel slot), `studio/src/views/completeness/View.tsx`, `engine/api/node.ts`, `engine/api/ops/graph.ts` (the `node.get` response schema) and their tests.
 - **Not touched:** `studio/src/views/review/`, `studio/src/views/domains/`, `studio/src/views/viewpoints/`, `studio/src/graph/flow/`.
 - **Added later (FEAT-064):** a state for a proposed node with no ID. It shows the proposed values and no Copy ID, Open note or host action.
+
+> **Changed by FEAT-070 (D60).** Notes and sources show no confidence row; an unrated entity or edge reads "Not rated", and an edge shows `replaces` and `superseded_by` as links.

@@ -56,3 +56,5 @@ Outcome: every engine write of an edge goes through one function. It applies the
 ## Decisions
 
 Decided by the product owner on Nov 22, 2026, after the Phase 1 review (D49): accepting a queued edge raises its confidence to 1, every multi-write graph operation runs in one transaction, a `not-core` finding follows the warning/error rule, and a user's `PUT /nodes/{id}/edges` counts as a person's write.
+
+> **Changed by FEAT-070 (D60).** Confidence can be left out: the edge is unrated. A catalog finding is always an error, a pipeline's edge is always a proposal whatever its score, and a replacing edge names the old edge in `replaces` (D60).

@@ -125,7 +125,7 @@ function noteInput(item: Prepared, now: string): NodeInput {
     title,
     ...(summary ? { summary } : {}),
     status,
-    confidence: 1,
+    // FEAT-070: a note has no confidence.
     evidence: [...new Set([...(previous?.evidence ?? []), item.note.path])],
     created_by: previous?.created_by ?? WRITER,
     created_at: previous?.created_at ?? now,
@@ -162,7 +162,7 @@ async function writeNoteAndEntity(store: Store, item: Prepared, now: string, ent
     state: "baseline",
     title: asString(fm.title) ?? item.note.path,
     ...(asString(fm.summary) ? { summary: asString(fm.summary) } : {}),
-    confidence: item.note.type.confidence,
+    // FEAT-070: a new core node starts unrated. The plan showed the type score; it is not the node's confidence.
     status: "active",
     evidence: [item.note.path],
     created_by: WRITER,
@@ -173,17 +173,22 @@ async function writeNoteAndEntity(store: Store, item: Prepared, now: string, ent
   return true;
 }
 
-async function writeLinks(store: Store, model: ModelLoadResult, item: Prepared, findings: LinkFinding[]): Promise<number> {
+async function writeLinks(store: Store, model: ModelLoadResult, item: Prepared, findings: LinkFinding[], byPerson: boolean): Promise<number> {
   let added = 0;
   for (const link of item.note.links) {
-    const finding = await writeLink(store, model, item, link);
+    const finding = await writeLink(store, model, item, link, byPerson);
     if (finding === "added") added += 1;
     else if (finding) findings.push(finding);
   }
   return added;
 }
 
-async function writeLink(store: Store, model: ModelLoadResult, item: Prepared, link: LinkProposal): Promise<"added" | LinkFinding | undefined> {
+/**
+ * Write one link of an applied note. A person who applies the plan declares it, so it applies at
+ * once, unrated (FEAT-070). An agent's apply is a pipeline, so the link is a proposal (AC-070.11).
+ * The plan's score says only whether the link can be made; it is not the link's confidence.
+ */
+async function writeLink(store: Store, model: ModelLoadResult, item: Prepared, link: LinkProposal, byPerson: boolean): Promise<"added" | LinkFinding | undefined> {
   if (!(link.confidence > 0)) return undefined;
   const target = await store.graph.getNode(link.to);
   if (!target || target.kind !== "entity") return { path: item.note.path, to: link.to, reason: "The entity does not exist." };
@@ -192,11 +197,11 @@ async function writeLink(store: Store, model: ModelLoadResult, item: Prepared, l
     from: item.noteId,
     to: link.to,
     state: target.state === "target" ? "target" : "baseline",
-    confidence: link.confidence,
     evidence: link.evidence.length > 0 ? link.evidence : [item.note.path],
     created_by: WRITER,
     props: { role: link.role },
-    by_person: true,
+    by_person: byPerson,
+    ...(byPerson ? {} : { propose: true }),
   });
   if (target.state === "target" && target.props.realization_rejected !== true && result.outcome !== "refused" && result.outcome !== "dropped") {
     await store.graph.updateNode(target.id, { props: { realization_candidate: { evidence: item.note.path, note: item.noteId } } });
@@ -230,7 +235,7 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
     if (previous?.props.classification_rejected === true) return;
   }
   const props: Record<string, unknown> = queued
-    ? { ingest_proposal: { placement: note.placement.value, type: note.type.value, confidence: note.type.confidence } }
+    ? { ingest_proposal: { placement: note.placement.value, type: note.type.value, score: note.type.confidence } }
     : mark === "ambiguous"
       ? {
           ambiguous_classification: {
@@ -242,10 +247,9 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
           unclassified: null,
         }
       : { unclassified: true, review_reasons: note.review_reasons, ambiguous_classification: null };
-  // A note in the graph keeps its title, columns and props: only the review keys merge in.
-  // A queued proposal does not change what the graph knows, so it keeps the confidence too.
+  // A note in the graph keeps its title, columns and props: only the review keys merge in. A note has no confidence (FEAT-070).
   if (previousId) {
-    await store.graph.updateNode(previousId, { props, ...(queued ? {} : { confidence: note.domain.confidence }) });
+    await store.graph.updateNode(previousId, { props });
     return;
   }
   const id = newNoteId();
@@ -255,7 +259,6 @@ async function storeWaitingNote(store: Store, note: PlanNote, existing: Map<stri
     layer: "core",
     title: note.path,
     status: "active",
-    confidence: note.domain.confidence,
     evidence: [note.path],
     created_by: WRITER,
     created_at: now,
@@ -391,7 +394,7 @@ export async function applyVault(workspaceDir: string, model: ModelLoadResult, s
         if (item.createdNote) notes_created.push(item.noteId);
         if (created && makesEntity(item.note)) entities_created.push(item.note.entity_id);
       }
-      for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings);
+      for (const item of prepared) links_created += await writeLinks(store, model, item, link_findings, options.actor === "user");
     });
 
     batch = commitFiles.length > 0 ? await recordIngestBatch(workspace, { id: mintId("BATCH"), files: commitFiles }, new Date(now)) : null;

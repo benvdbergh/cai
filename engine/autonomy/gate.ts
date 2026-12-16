@@ -3,6 +3,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { ConfigError } from "../errors.ts";
+import { readClassifierSettings } from "../graph/settings.ts";
 
 export const LEVELS = ["auto", "notify", "propose", "blocked"] as const;
 export type Level = (typeof LEVELS)[number];
@@ -45,10 +46,12 @@ export interface Override {
 export interface AutonomySettings {
   levels: Partial<Record<ActionClass, Level>>;
   overrides: Override[];
-  trusted: number;
-  autoConfidence: number;
-  promotionAutoConfidence: number;
-  promotionPerType: Record<string, number>;
+  /**
+   * `classifier.auto_apply_score` (was `confidence.auto`): at `ingest.apply` auto or notify, an item
+   * whose classifier score is below it waits for a person. It applies only placement and classification;
+   * a core edge is always a proposal (FEAT-070). No other class has a confidence condition (D60).
+   */
+  autoApplyScore: number;
   bulkLimit: number;
 }
 
@@ -62,12 +65,6 @@ export class AutonomyConfigError extends ConfigError {
 const isClass = (v: unknown): v is ActionClass => typeof v === "string" && (ACTION_CLASSES as string[]).includes(v);
 const isLevel = (v: unknown): v is Level => typeof v === "string" && (LEVELS as readonly string[]).includes(v);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-
-function threshold(v: unknown, setting: string, fallback: number): number {
-  if (v === undefined) return fallback;
-  if (typeof v !== "number" || !(v >= 0 && v <= 1)) throw new AutonomyConfigError(`workspace.yaml: ${setting} must be a number from 0 to 1, not ${JSON.stringify(v)}.`);
-  return v;
-}
 
 /** Read the autonomy settings from a parsed `workspace.yaml` (FEAT-006 behaviour 2). */
 export function readAutonomySettings(workspace: unknown): AutonomySettings {
@@ -107,23 +104,19 @@ export function readAutonomySettings(workspace: unknown): AutonomySettings {
   const lifted = [levels["external.write"], ...overrides.filter((o) => o.class === "external.write").map((o) => o.level)].find((l) => l !== undefined && l !== "blocked");
   if (lifted) throw new AutonomyConfigError(`workspace.yaml: external.write is blocked in v1 and cannot be set to ${lifted}.`);
 
-  const confidence = obj(cfg.confidence);
-  const promotion = obj(cfg.promotion);
   const ingest = obj(cfg.ingest);
-  const perType: Record<string, number> = {};
-  for (const [type, v] of Object.entries(obj(promotion.per_type))) {
-    const t = obj(v).auto_confidence;
-    if (t !== undefined) perType[type] = threshold(t, `promotion.per_type.${type}.auto_confidence`, 0);
+  let autoApplyScore: number;
+  try {
+    autoApplyScore = readClassifierSettings(cfg).autoApplyScore;
+  } catch (e) {
+    throw new AutonomyConfigError((e as Error).message);
   }
   const bulk = ingest.bulk_limit ?? 25;
   if (typeof bulk !== "number" || !Number.isInteger(bulk) || bulk < 0) throw new AutonomyConfigError(`workspace.yaml: ingest.bulk_limit must be a whole number of files, not ${JSON.stringify(bulk)}.`);
   return {
     levels,
     overrides,
-    trusted: threshold(confidence.trusted, "confidence.trusted", 0.7),
-    autoConfidence: threshold(confidence.auto, "confidence.auto", 0.85),
-    promotionAutoConfidence: threshold(promotion.auto_confidence, "promotion.auto_confidence", 0.85),
-    promotionPerType: perType,
+    autoApplyScore,
     bulkLimit: bulk,
   };
 }
@@ -136,6 +129,7 @@ export interface Action {
   domain?: string;
   input_type?: string;
   target_type?: string;
+  /** The classifier's score, for `ingest.apply` only (FEAT-070). Graph confidence never decides a level. */
   confidence?: number;
   /** Files the action changes, for the bulk limit. */
   files?: number;
@@ -207,14 +201,10 @@ export function decide(settings: AutonomySettings, action: Action): Decision {
     reason += " A merge into the core always waits for a person.";
   }
   if (level === "auto" || level === "notify") {
-    // FEAT-060: a core write's confidence is strength, not certainty, so its level alone decides.
-    const cut =
-      cls === "ingest.apply" ? { t: settings.autoConfidence, name: "confidence.auto" }
-      : cls === "working.promote"
-        ? { t: (action.target_type ? settings.promotionPerType[action.target_type] : undefined) ?? settings.promotionAutoConfidence, name: "promotion.auto_confidence" }
-        : undefined;
-    if (cut && below(cut.t)) {
-      return { class: cls, level, outcome: "queue", notify: false, reason: `${reason} Confidence ${conf ?? "unknown"} is below ${cut.name} (${cut.t}), so it waits in the review queue.` };
+    // FEAT-060, FEAT-070: confidence is strength, not certainty, so the level alone decides (D60).
+    // Only ingest.apply keeps a classifier score threshold, for placement and classification.
+    if (cls === "ingest.apply" && below(settings.autoApplyScore)) {
+      return { class: cls, level, outcome: "queue", notify: false, reason: `${reason} Classifier score ${conf ?? "unknown"} is below classifier.auto_apply_score (${settings.autoApplyScore}), so it waits in the review queue.` };
     }
   }
   const outcome: Outcome = level === "blocked" ? "refuse" : level === "propose" ? "queue" : "execute";

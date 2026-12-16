@@ -172,7 +172,7 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
           from: nodeId,
           to: r.to,
           layer: "working",
-          confidence: r.confidence ?? 1,
+          ...(r.confidence !== undefined ? { confidence: r.confidence } : {}),
           evidence: req.evidence,
           created_by: req.created_by,
         }),
@@ -184,7 +184,7 @@ export async function remember(store: Store, model: ModelLoadResult, settings: G
 
 // --- promotion -----------------------------------------------------------------------------
 
-/** What the classifier says a working item is: the core type it fits, with confidence. */
+/** What the classifier says a working item is: the core type it fits, with its score (certainty, not graph confidence). */
 export type Classify = (node: StoredNode) => Promise<{ type: string; confidence: number } | undefined>;
 
 /**
@@ -208,8 +208,8 @@ const evidenceGate = (n: StoredNode, settings: GraphSettings) => {
 
 /**
  * Working entity nodes that may be promoted (01 · Remember, promotion rules): at least
- * `promotion.min_evidence` distinct evidence references and classifier confidence of at least
- * `promotion.min_confidence`. A rejected candidate returns once its evidence has grown by
+ * `promotion.min_evidence` distinct evidence references and a classifier score of at least
+ * `promotion.min_score`. A rejected candidate returns once its evidence has grown by
  * `min_evidence`. The caller checks the autonomy level (blocked: no candidates).
  */
 export async function promotionCandidates(store: Store, settings: GraphSettings, classify: Classify): Promise<PromotionCandidate[]> {
@@ -217,7 +217,7 @@ export async function promotionCandidates(store: Store, settings: GraphSettings,
   for (const n of await store.graph.findNodes({ layer: "working", kind: "entity", excludeStatus: ["archived"] })) {
     if (!evidenceGate(n, settings)) continue;
     const c = await classify(n);
-    if (!c || c.confidence < settings.minConfidence) continue;
+    if (!c || c.confidence < settings.minScore) continue;
     out.push({ id: n.id, title: n.title, evidence: n.evidence.length, type: c.type, confidence: c.confidence });
   }
   return out;
@@ -241,7 +241,11 @@ export interface PromoteRequest {
   id: string;
   /** The core type the item becomes; fixes its domain. */
   type: string;
-  confidence: number;
+  /**
+   * The new node's relevance, when a person or an agent set one (FEAT-070). Left out: the node is
+   * unrated. A classifier's score is never passed here.
+   */
+  confidence?: number | null;
   /** Typed properties of the new node. */
   props?: Record<string, unknown>;
   created_by?: string;
@@ -283,7 +287,16 @@ async function followEdges(store: Store, model: ModelLoadResult, settings: Graph
     if (target?.layer === "core" && a?.layer === "core" && b?.layer === "core" && a.kind === "entity" && b.kind === "entity" && mapRelation) {
       const mapped = await mapRelation(e.type, a.type, b.type);
       if (mapped) {
-        const core = await proposeEdge(store, model, settings, { type: mapped.relation, from, to, confidence: mapped.confidence, evidence: e.evidence, created_by: e.created_by ?? undefined });
+        // FEAT-070: a mapped core edge is always a proposal; the mapper's estimate is its proposed strength.
+        const core = await proposeEdge(store, model, settings, {
+          type: mapped.relation,
+          from,
+          to,
+          confidence: mapped.confidence,
+          evidence: e.evidence,
+          created_by: e.created_by ?? undefined,
+          propose: true,
+        });
         if (core.outcome !== "refused" && core.outcome !== "dropped") result = core;
       }
     }
@@ -293,7 +306,7 @@ async function followEdges(store: Store, model: ModelLoadResult, settings: Graph
       from,
       to,
       layer: "working",
-      confidence: e.confidence ?? 1,
+      ...(e.confidence !== null ? { confidence: e.confidence } : {}),
       evidence: e.evidence,
       created_by: e.created_by ?? undefined,
       props: { repointed_from: e.id },
@@ -313,9 +326,9 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
   const n = await workingNode(store, request.id);
   const type = model.types.find((t) => t.name === request.type);
   if (!type) throw new WorkingError("unknown-type", `Type "${request.type}" is not declared in the model.`);
-  if (typeof request.confidence !== "number" || !(request.confidence >= 0 && request.confidence <= 1)) throw new WorkingError("bad-request", "promote needs a confidence from 0 to 1.");
-  // 03 · Confidence: below the floor a core item is not created.
-  if (request.confidence < settings.floor) throw new WorkingError("bad-request", `Confidence ${request.confidence} is below confidence.floor (${settings.floor}); no core node is created.`);
+  const confidence = request.confidence ?? null;
+  if (confidence !== null && (typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1))) throw new WorkingError("bad-request", "A promotion's confidence is a number from 0 to 1, or left out.");
+  // FEAT-070 (D60): no confidence floor. A low or missing value does not refuse the promotion.
   if (request.state !== undefined && request.state !== "baseline" && request.state !== "target") throw new WorkingError("bad-request", "state must be baseline or target.");
   const at = new Date().toISOString();
   const id = mintId(type.prefix);
@@ -333,7 +346,7 @@ export async function promote(store: Store, model: ModelLoadResult, settings: Gr
       summary: n.summary ?? undefined,
       aliases: union(n.aliases, [n.id]),
       evidence: n.evidence,
-      confidence: request.confidence,
+      ...(confidence !== null ? { confidence } : {}),
       status: "active",
       created_by: request.created_by,
       created_at: at,

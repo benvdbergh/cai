@@ -206,14 +206,20 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 
-/** A live working node still shows a promotion after rejection only when evidence has grown. */
-function promotionVisible(node: StoredNode, settings: GraphSettings): { type: string; confidence: number; state?: "target" } | undefined {
+/**
+ * A live working node still shows a promotion after rejection only when evidence has grown.
+ * `confidence` is the relevance a person or an agent set, null when nobody did; `score` is the
+ * classifier's certainty, shown with the proposal and never written as the node's confidence (FEAT-070).
+ */
+function promotionVisible(node: StoredNode, settings: GraphSettings): { type: string; confidence: number | null; score: number | null; state?: "target" } | undefined {
   const raw = node.props.promotion_proposal;
-  if (!isObject(raw) || typeof raw.type !== "string" || raw.type === "" || typeof raw.confidence !== "number") return undefined;
+  if (!isObject(raw) || typeof raw.type !== "string" || raw.type === "") return undefined;
   const rejectedAt = node.props.promotion_rejected_evidence;
   if (typeof rejectedAt === "number" && node.evidence.length < rejectedAt + settings.minEvidence) return undefined;
+  const confidence = typeof raw.confidence === "number" ? raw.confidence : null;
+  const score = typeof raw.score === "number" ? raw.score : null;
   // An extracted planned item is proposed as a target element (01 · Where extracted content goes).
-  return { type: raw.type, confidence: raw.confidence, ...(raw.state === "target" ? { state: "target" as const } : {}) };
+  return { type: raw.type, confidence, score, ...(raw.state === "target" ? { state: "target" as const } : {}) };
 }
 
 /** A merge item is the stored proposal object. A null proposal is not an item. */
@@ -323,7 +329,8 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           id: ambiguousId(note.id),
           kind: "ambiguous",
           target_id: note.id,
-          confidence: typeof proposal.confidence === "number" ? proposal.confidence : note.confidence,
+          // The classifier's domain score, shown with the proposal. A note has no confidence of its own (FEAT-070).
+          confidence: typeof proposal.confidence === "number" ? proposal.confidence : null,
           evidence: note.evidence,
           cross_domain: false,
           title: note.title,
@@ -338,7 +345,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           id: unclassifiedId(note.id),
           kind: "unclassified",
           target_id: note.id,
-          confidence: note.confidence,
+          confidence: null,
           evidence: note.evidence,
           cross_domain: false,
           title: note.title,
@@ -353,7 +360,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           id: noteId(note.id),
           kind: "unlinked_note",
           target_id: note.id,
-          confidence: note.confidence,
+          confidence: null,
           evidence: note.evidence,
           cross_domain: false,
           title: note.title,
@@ -410,7 +417,12 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           cross_domain: false,
           title: node.title,
           path: null,
-          proposal: { type: promotion.type, confidence: promotion.confidence, ...(promotion.state ? { state: promotion.state } : {}) },
+          proposal: {
+            type: promotion.type,
+            confidence: promotion.confidence,
+            ...(promotion.score !== null ? { score: promotion.score } : {}),
+            ...(promotion.state ? { state: promotion.state } : {}),
+          },
         });
       }
       if (merge && (want === undefined || want === "merge")) {
@@ -505,10 +517,14 @@ async function confirmItem(
   }
   if (item.kind === "promotion") {
     const proposal = item.proposal;
-    if (!proposal || typeof proposal.type !== "string" || typeof proposal.confidence !== "number") {
-      throw new ReviewError("conflict", `Promotion "${item.id}" has no stored type and confidence.`);
-    }
-    await promote(store, model, settings, { id: item.target_id, type: proposal.type, confidence: proposal.confidence, ...(proposal.state === "target" ? { state: "target" as const } : {}) });
+    if (!proposal || typeof proposal.type !== "string") throw new ReviewError("conflict", `Promotion "${item.id}" has no stored type.`);
+    // FEAT-070: the node takes the relevance a person or an agent set, or is unrated. The classifier score is not used.
+    await promote(store, model, settings, {
+      id: item.target_id,
+      type: proposal.type,
+      ...(typeof proposal.confidence === "number" ? { confidence: proposal.confidence } : {}),
+      ...(proposal.state === "target" ? { state: "target" as const } : {}),
+    });
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
   }
   if (item.kind === "merge") {

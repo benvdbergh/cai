@@ -1198,3 +1198,9 @@ body:has(.review-queue) {
 .rq-bulk-confirm .review-actions {
   margin-top: 10px;
 }
+
+.rq-filter-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

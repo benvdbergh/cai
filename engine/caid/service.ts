@@ -12,7 +12,7 @@ import { backupSettingsFrom, type BackupSettings, CHECK_MS, DAY_MS, migrationBac
 import { readVaultConfig } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
-import { convertLegacyQueue, type GraphSettings, readGraphSettings } from "../graph/index.ts";
+import { type ConfidenceMinimums, convertLegacyQueue, type GraphSettings, migrateConfidence, movedSettings, readGraphSettings } from "../graph/index.ts";
 import { CHECK_IDS, type HealthSettings, readHealthSettings, runHealthChecks } from "../health/index.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { EXPLORER_QUERY, explorerGraph, gap, parseExplorerRequest, parseGapRequest, impact, impactRows, parseImpactRequest, prepareQueries, type QueryCatalog, relationVocabulary } from "../query/index.ts";
@@ -216,7 +216,7 @@ function tokenMatches(header: string | undefined, token: string): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-function workspaceInfo(name: string, dir: string, startedAt: string, model: ModelLoadResult) {
+function workspaceInfo(name: string, dir: string, startedAt: string, model: ModelLoadResult, minimums: ConfidenceMinimums) {
   return {
     name,
     path: dir,
@@ -228,6 +228,8 @@ function workspaceInfo(name: string, dir: string, startedAt: string, model: Mode
       relations: model.relations.length,
       warnings: model.findings.filter((f) => f.severity === "warning").length,
     },
+    // FEAT-070: each view's default minimum confidence, so the Studio can filter and colour by it.
+    minimum_confidence: minimums,
   };
 }
 
@@ -443,7 +445,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   const proposalsMark = join(dir, ".state", "proposals-v1");
   if (!existsSync(proposalsMark)) {
     try {
-      const converted = await convertLegacyQueue(store, config.graph.trusted);
+      const converted = await convertLegacyQueue(store, config.graph.classifier.sureScore);
       mkdirSync(dirname(proposalsMark), { recursive: true });
       writeFileSync(proposalsMark, `${JSON.stringify({ converted_at: new Date().toISOString(), edges: converted.length })}\n`);
     } catch (e) {
@@ -451,6 +453,26 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       throw new CaidStartError("store", (e as Error).message);
     }
   }
+
+  // FEAT-070: confidence is strength or relevance only. Values that only said "it exists" are cleared, once.
+  const confidenceMark = join(dir, ".state", "confidence-v1");
+  if (!existsSync(confidenceMark)) {
+    try {
+      let since: unknown;
+      try {
+        since = (JSON.parse(readFileSync(proposalsMark, "utf8")) as { converted_at?: unknown }).converted_at;
+      } catch {
+        since = undefined;
+      }
+      const migrated = await migrateConfidence(store, typeof since === "string" ? { proposalsSince: since } : {});
+      mkdirSync(dirname(confidenceMark), { recursive: true });
+      writeFileSync(confidenceMark, `${JSON.stringify({ migrated_at: new Date().toISOString(), ...migrated })}\n`);
+    } catch (e) {
+      await store.close();
+      throw new CaidStartError("store", (e as Error).message);
+    }
+  }
+  for (const moved of movedSettings(live.doc)) console.error(`caid: ${moved.message}`);
 
   let catalog: QueryCatalog;
   try {
@@ -558,7 +580,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
         edge: (id) => store.graph.getEdge(id),
       },
     }),
-    "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model),
+    "workspace.get": async () => workspaceInfo(config.name, dir, startedAt, model, config.graph.minimums),
     "model.get": async () => ({
       domains: model.domains,
       types: model.types,
@@ -588,10 +610,10 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
     search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),
     "node.get": async ({ params, query }) =>
-      nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, trusted: config.search.trusted }),
+      nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, flagBelow: config.search.flagBelow }),
     "graph.query": async ({ body }) => {
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
-      if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.trusted))));
+      if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.minimums.impact))));
       // FEAT-011: the baseline-versus-target gap (03 · Baseline and target).
       if (body.name === "gap") return capRows((await gap(store, parseGapRequest((body.params ?? {}) as Record<string, unknown>))) as unknown as Record<string, unknown>[]);
       // FEAT-051: the Graph explorer's read, with its own bound instead of the row cap.

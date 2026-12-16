@@ -52,12 +52,14 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
     }
   });
 
-  it("AC-006.2: ingest.apply at auto applies items at or above confidence.auto and queues the rest", () => {
+  it("AC-006.2: ingest.apply at auto applies items at or above classifier.auto_apply_score and queues the rest", () => {
     const s = readAutonomySettings({ autonomy: { "ingest.apply": "auto" } });
     expect(decide(s, agent({ class: "ingest.apply", confidence: 0.9 })).outcome).toBe("execute");
     expect(decide(s, agent({ class: "ingest.apply", confidence: 0.6 })).outcome).toBe("queue");
     const lower = readAutonomySettings({ autonomy: { "ingest.apply": "auto" }, confidence: { auto: 0.5 } });
     expect(decide(lower, agent({ class: "ingest.apply", confidence: 0.6 })).outcome).toBe("execute");
+    const renamed = readAutonomySettings({ autonomy: { "ingest.apply": "auto" }, classifier: { auto_apply_score: 0.5 } });
+    expect(decide(renamed, agent({ class: "ingest.apply", confidence: 0.6 })).outcome).toBe("execute");
   });
 
   it("AC-006.3: more files than the bulk limit is decided as bulk.change", () => {
@@ -118,10 +120,10 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
     expect(decide(auto, agent({ class: "core.write" })).outcome).toBe("execute");
   });
 
-  it("promotion uses promotion.auto_confidence, with per-type overrides", () => {
-    const s = readAutonomySettings({ autonomy: { "working.promote": "auto" }, promotion: { per_type: { Competitor: { auto_confidence: 0.95 } } } });
-    expect(decide(s, agent({ class: "working.promote", confidence: 0.9 })).outcome).toBe("execute");
-    expect(decide(s, agent({ class: "working.promote", confidence: 0.9, target_type: "Competitor" })).outcome).toBe("queue");
+  it("AC-070.10: at auto, promotion and core writes follow the level alone; old confidence keys no longer gate them", () => {
+    const s = readAutonomySettings({ autonomy: { "working.promote": "auto", "core.write": "auto" }, promotion: { auto_confidence: 0.95, per_type: { Competitor: { auto_confidence: 0.95 } } } });
+    expect(decide(s, agent({ class: "working.promote", confidence: 0.1, target_type: "Competitor" })).outcome).toBe("execute");
+    expect(decide(s, agent({ class: "core.write", confidence: 0.3 }))).toMatchObject({ level: "auto", outcome: "execute" });
   });
 
   it("AC-006.10: every decision is logged; a user action executes with level user", () => {

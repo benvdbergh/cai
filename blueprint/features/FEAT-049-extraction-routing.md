@@ -57,3 +57,5 @@ The user or an agent names one note in the vault. Its items are extracted and ro
 ## Open questions
 
 - Should ingest run extraction by itself on new meeting notes and emails? Today the user or an agent asks for it per note.
+
+> **Changed by FEAT-070 (D60).** Extraction routing always proposes: a pipeline's core write waits in the review queue, the promotion proposal stores the classifier `score`, and the new node is unrated.

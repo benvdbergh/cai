@@ -12,6 +12,7 @@ import { commitGateFindings, readEnforcedFolderSetting } from "../engine/ingest/
 import { type HealthReport, runHealthChecks } from "../engine/health/index.ts";
 import { ingestVault, type IngestReport } from "../engine/ingest/index.ts";
 import { loadModel, type ModelLoadResult } from "../engine/model/load.ts";
+import { movedSettings } from "../engine/graph/index.ts";
 import { openStore, StoreError } from "../engine/store/index.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -124,6 +125,8 @@ async function check(dir: string, shown: string, io: Io): Promise<number> {
   let errors = 0;
   try {
     readWorkspace(dir);
+    // FEAT-070: an old confidence key still loads; the settings report says where it moved.
+    for (const moved of movedSettings(readWorkspaceDoc(dir))) io.out(`warning ${moved.message}`);
   } catch (e) {
     io.err(`error workspace.yaml: ${(e as Error).message}`);
     errors++;

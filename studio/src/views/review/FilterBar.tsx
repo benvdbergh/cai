@@ -34,7 +34,8 @@ export function FilterBar({ items, filter, onChange }: FilterBarProps) {
   };
   const chips: { label: string; remove: () => void }[] = [
     ...filter.kinds.map((v) => ({ label: `Kind: ${KIND_LABELS[v]}`, remove: () => toggle("kinds", v) })),
-    ...(filter.min > 0 || filter.max < 1 ? [{ label: `Confidence ${filter.min.toFixed(2)}–${filter.max.toFixed(2)}`, remove: () => onChange({ ...filter, min: 0, max: 1 }) }] : []),
+    ...(filter.min > 0 || filter.max < 1 ? [{ label: `Confidence ${filter.min.toFixed(2)}–${filter.max.toFixed(2)}`, remove: () => onChange({ ...filter, min: 0, max: 1, unrated: false }) }] : []),
+    ...((filter.min > 0 || filter.max < 1) && filter.unrated ? [{ label: "Unrated", remove: () => onChange({ ...filter, unrated: false }) }] : []),
     ...filter.domains.map((v) => ({ label: `Domain: ${v}`, remove: () => toggle("domains", v) })),
     ...filter.nodes.map((v) => ({ label: `Node: ${nodeTitle.get(v) ?? v}`, remove: () => toggle("nodes", v) })),
     ...filter.by.map((v) => ({ label: `By: ${v}`, remove: () => toggle("by", v) })),
@@ -55,6 +56,7 @@ export function FilterBar({ items, filter, onChange }: FilterBarProps) {
     });
   const bins = histogram(items);
   const top = Math.max(1, ...bins);
+  const unratedCount = items.filter((item) => item.confidence === null).length;
   const setRange = (key: "min" | "max", raw: string) => {
     const v = Math.round(Number(raw)) / 100;
     const next = { ...filter, [key]: v };
@@ -114,6 +116,10 @@ export function FilterBar({ items, filter, onChange }: FilterBarProps) {
                 <label>
                   To
                   <input type="range" min={0} max={100} step={1} value={Math.round(filter.max * 100)} aria-label="Highest confidence" onChange={(e) => setRange("max", e.target.value)} />
+                </label>
+                <label className="rq-filter-check">
+                  <input type="checkbox" checked={filter.unrated} onChange={(e) => onChange({ ...filter, unrated: e.target.checked })} />
+                  Also show unrated changes{unratedCount > 0 ? ` (${unratedCount})` : ""}
                 </label>
               </div>
             ) : facet === "nodes" ? (

@@ -3,7 +3,7 @@
 // overall score with `health.weights`, and cuts the result per domain and per type.
 // It only reads; the one thing it may write is the day's snapshot in `.state/health/`.
 import { BUILTIN_CHECKS } from "../../checks/index.ts";
-import type { GraphSettings } from "../graph/settings.ts";
+import { type GraphSettings, meetsMinimum } from "../graph/settings.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store } from "../store/index.ts";
 import { isLive, loadContext } from "./context.ts";
@@ -140,7 +140,7 @@ export async function runHealthChecks(options: HealthRunOptions): Promise<Health
     band: bandOf(score, settings.thresholds),
     counts: {
       core_nodes: entities.length,
-      confirmed_edges: ctx.catalogEdges.filter((e) => e.confidence !== null && e.confidence >= ctx.graph.trusted && inDomain({ key: e.id, domain: ctx.byId.get(e.from)?.domain ?? null })).length,
+      confirmed_edges: ctx.catalogEdges.filter((e) => meetsMinimum(e.confidence, ctx.graph.minimums.health) && inDomain({ key: e.id, domain: ctx.byId.get(e.from)?.domain ?? null })).length,
       working_items: ctx.working.filter((w) => isLive(w) && inDomain({ key: w.id, domain: w.domain })).length,
     },
     checks,

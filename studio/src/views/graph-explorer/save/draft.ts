@@ -90,7 +90,7 @@ function keptRelations(graph: ExplorerGraph, state: DraftInput["state"], model?:
 function unsavedSettings(graph: ExplorerGraph, state: DraftInput["state"], relations: readonly string[]): string[] {
   const { filters, scope } = state;
   const out: string[] = [];
-  if (filters.minConfidence > 0) out.push(`Minimum confidence ${filters.minConfidence.toFixed(2)}: a viewpoint has no confidence setting.`);
+  if (filters.minConfidence > 0) out.push(`Minimum confidence ${filters.minConfidence.toFixed(2)}: the draft does not save it. Set scope.min_confidence in the viewpoint file.`);
   if (filters.asOf !== null) out.push(`As-of date ${filters.asOf}: a viewpoint shows the current graph.`);
   if (scope.mode === "local" && scope.centerId !== null) {
     const center = graph.nodes.find((node) => node.id === scope.centerId);

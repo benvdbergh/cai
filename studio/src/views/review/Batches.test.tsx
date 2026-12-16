@@ -11,7 +11,7 @@ afterEach(() => {
   resetCaidBridge();
 });
 
-function edge(id: string, title: string, confidence: number, batch: string | null): ReviewItem {
+function edge(id: string, title: string, confidence: number | null, batch: string | null): ReviewItem {
   return {
     id: `edge:${id}`,
     kind: "edge",
@@ -81,6 +81,26 @@ describe("Review batches (FEAT-069)", () => {
     const back = await screen.findByRole("button", { name: /Part of batch: Platform sync/ });
     fireEvent.click(back);
     expect(await screen.findByRole("button", { name: "Accept all 3" })).toBeTruthy();
+  });
+
+  it("AC-070.20 shows the range of rated changes and counts the unrated ones", async () => {
+    // covers: AC-070.20
+    const items = [
+      edge("EDG-11111111-0001", "Billing depends on Ledger", 0.4, BATCH.id),
+      edge("EDG-11111111-0002", "Billing depends on Kafka", 0.8, BATCH.id),
+      edge("EDG-11111111-0003", "Ledger depends on Kafka", null, BATCH.id),
+      edge("EDG-11111111-0005", "Ledger depends on Vault", null, BATCH.id),
+    ];
+    const batch = { ...BATCH, items: items.map((i) => i.id) };
+    const caller: ReviewCaller = {
+      list: async () => items,
+      listQueue: async () => ({ items, batches: [batch] }),
+      decide: vi.fn(async () => ({ applied: true })),
+      domains: async () => ["systems"],
+    };
+    render(<View caller={caller} />);
+    expect(await screen.findByText("0.40–0.80")).toBeTruthy();
+    expect(screen.getByText("4 changes: 4 edges · 2 unrated")).toBeTruthy();
   });
 
   it("accepts every change of the batch, whatever its confidence", async () => {

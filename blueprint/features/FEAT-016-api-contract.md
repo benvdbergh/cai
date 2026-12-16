@@ -46,3 +46,5 @@ Outcome: one operation registry in the engine is the contract. Each entry names 
 - AC-016.5: Given a running caid, when any request is answered, then the answer carries `CAI-API-Version: 1`; when a request sends another version, then it is `400 unsupported-version`.
 - AC-016.6: Given a running caid, when a body or query string fails its schema, then the answer is `400 bad-param` with one `details` entry per issue; a body that is not a JSON object is `400 bad-request`.
 - AC-016.7: Given a node with a describing note, a source and edges in both layers and states, when `GET /node/{id}` is called, then notes, sources and edges are returned, working and target ones only when asked for, a core edge below `confidence.trusted` flagged; an unknown ID is `404 not-found`.
+
+> **Changed by FEAT-070 (D60).** Confidence can be left out or set to null on entities and core edges (AC-016.7). An edge in `get_node` carries `replaces` and `superseded_by`.

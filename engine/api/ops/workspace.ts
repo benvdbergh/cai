@@ -1,6 +1,7 @@
 // Workspace and notification operations: the active workspace (FEAT-005) and the notification list.
 import { bool, int, list, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
+const num: JsonSchema = { type: "number" };
 
 const NOTIFICATION_TARGET: JsonSchema = object(
   {
@@ -36,7 +37,11 @@ export const workspaceOperations: Operation[] = [
       started_at: str,
       api_version: { type: "integer" },
       model: object({ domains: { type: "integer" }, types: { type: "integer" }, relations: { type: "integer" }, warnings: { type: "integer" } }),
-    }),
+      minimum_confidence: {
+        ...object({ impact: num, search_flag: num, explorer: num, health: num, expectations: num }),
+        description: "Each view's default minimum confidence (FEAT-070). Above 0 a view leaves unrated items out.",
+      },
+    }, ["name", "path", "started_at", "api_version", "model"]),
   },
   {
     id: "notifications.list",

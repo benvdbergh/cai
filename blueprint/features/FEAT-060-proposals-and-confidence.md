@@ -80,3 +80,5 @@ Outcome: confidence means strength only. Every suggestion, for a new item or a c
 - **Bulk accept.** It accepts above a chosen confidence today. With confidence as strength, should bulk accept filter by proposer, kind or evidence instead?
 - **As-of reads of a change in place.** The explorer's `as_of` shows an edge changed in place with its current values, since the superseded version is left out. Should `as_of` read superseded versions?
 - **Concurrent proposals.** Two proposals for the same original: accepting one leaves the other proposing values against an original that has changed. Show it as stale, or remove it?
+
+> **Changed by FEAT-070 (D60).** Accepting a proposal applies its confidence, which can be unrated. Pipelines always propose, and an accepted change of relation or end names the old edge in `replaces` (D60).

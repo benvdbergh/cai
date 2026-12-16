@@ -27,10 +27,12 @@ export interface QueueFilter {
   by: string[];
   min: number;
   max: number;
+  /** Also show unrated items when the range is narrowed (FEAT-070). */
+  unrated: boolean;
   text: string;
 }
 
-export const EMPTY_FILTER: QueueFilter = { kinds: [], domains: [], nodes: [], by: [], min: 0, max: 1, text: "" };
+export const EMPTY_FILTER: QueueFilter = { kinds: [], domains: [], nodes: [], by: [], min: 0, max: 1, unrated: false, text: "" };
 
 /** Kinds a bulk accept writes. The others need a decision of their own. */
 export const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
@@ -69,11 +71,11 @@ function domainsOf(item: ReviewItem): string[] {
   return [...new Set((item.nodes ?? []).flatMap((n) => (n.domain ? [n.domain] : [])))];
 }
 
-/** Does the item pass every filter? An item with no confidence passes only an open confidence range. */
+/** Does the item pass every filter? An unrated item passes a narrowed confidence range only when the person also chose "unrated". */
 export function matches(item: ReviewItem, f: QueueFilter): boolean {
   if (f.kinds.length > 0 && !f.kinds.includes(item.kind)) return false;
   if (f.min > 0 || f.max < 1) {
-    if (item.confidence === null || item.confidence < f.min - 1e-9 || item.confidence > f.max + 1e-9) return false;
+    if (item.confidence === null ? !f.unrated : item.confidence < f.min - 1e-9 || item.confidence > f.max + 1e-9) return false;
   }
   if (f.domains.length > 0 && !domainsOf(item).some((d) => f.domains.includes(d))) return false;
   if (f.nodes.length > 0 && !(item.nodes ?? []).some((n) => f.nodes.includes(n.id))) return false;

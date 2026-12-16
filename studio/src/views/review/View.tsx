@@ -59,7 +59,7 @@ import "./review.css";
 
 export type { ReviewItem, ReviewKind } from "./fixture.ts";
 
-/** Default for `confidence.trusted` when the workspace payload omits it (03 · Confidence). */
+/** Default minimum confidence and classifier sure score when the workspace payload omits them (FEAT-070). */
 export const DEFAULT_TRUSTED = 0.7;
 
 export const BULK_WHY = "Bulk accept writes edges, nodes, promotions, merges and realizations, whatever their confidence. Notes and model proposals need a decision of their own.";
@@ -161,7 +161,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function confidenceText(value: number | null): string {
-  return value === null ? "none" : value.toFixed(2);
+  return value === null ? "Not rated" : value.toFixed(2);
 }
 
 function candidatesOf(item: ReviewItem): { domain: string; confidence: number }[] {
@@ -238,9 +238,9 @@ function evidenceParts(line: string): { ref: string; text: string } {
   return { ref: line.slice(0, index), text: line.slice(index + 2) };
 }
 
-function fillClass(confidence: number, trusted: number): string {
+function fillClass(confidence: number, trusted: number, classifier: boolean): string {
   if (confidence >= trusted) return "review-fill-ok";
-  if (confidence < FLOOR) return "review-fill-fail";
+  if (classifier && confidence < FLOOR) return "review-fill-fail";
   return "review-fill-warn";
 }
 
@@ -364,7 +364,7 @@ function ItemRow({ item, on, trusted, onSelect }: { item: ReviewItem; on: boolea
       <span className="review-score">
         <span className="review-conf">{confidenceText(item.confidence)}</span>
         <span className="review-bar" role="meter" aria-valuemin={0} aria-valuemax={1} aria-valuenow={item.confidence ?? 0} aria-label={`Confidence ${confidenceText(item.confidence)}`}>
-          {item.confidence !== null ? <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} /> : null}
+          {item.confidence !== null ? <span className={fillClass(item.confidence, trusted, NOTE_KINDS.has(item.kind))} style={{ width: `${width}%` }} /> : null}
         </span>
       </span>
     </button>
@@ -501,7 +501,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
         setLog,
         node
           ? `The proposal for ${node.title} is saved${node.confidence !== null ? ` at ${node.confidence.toFixed(2)}` : ""}.`
-          : `The proposal now reads ${edge!.from.title} ${edge!.type} ${edge!.to.title} at ${edge!.confidence.toFixed(2)}.`,
+          : `The proposal now reads ${edge!.from.title} ${edge!.type} ${edge!.to.title}${edge!.confidence !== null ? ` at ${edge!.confidence.toFixed(2)}` : ", not rated"}.`,
       );
     } catch (error) {
       const field = node ? "type" : refusalField(error);
@@ -735,6 +735,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                   const confs = row.all.flatMap((item) => (item.confidence === null ? [] : [item.confidence]));
                   const lo = confs.length ? Math.min(...confs) : null;
                   const hi = confs.length ? Math.max(...confs) : null;
+                  const unrated = row.all.length - confs.length;
                   const kids = filterOn ? [...row.hits, ...row.all.filter((item) => !row.hits.includes(item))] : row.all;
                   return (
                     <li key={b.id} className={`rq-batch-row${open ? " is-open" : ""}${activeKey === `batch:${b.id}` ? " is-selected" : ""}`}>
@@ -761,10 +762,11 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                             <span className="review-title">{batchTitle(b)}</span>
                             <span className="review-source">
                               {row.all.length} changes: {countKinds(row.all)}
+                              {unrated > 0 ? ` · ${unrated} unrated` : ""}
                             </span>
                           </span>
                           <span className="review-score">
-                            <span className="review-conf">{lo === null || hi === null ? "none" : lo === hi ? lo.toFixed(2) : `${lo.toFixed(2)}–${hi.toFixed(2)}`}</span>
+                            <span className="review-conf">{lo === null || hi === null ? "Not rated" : lo === hi ? lo.toFixed(2) : `${lo.toFixed(2)}–${hi.toFixed(2)}`}</span>
                           </span>
                         </button>
                       </div>

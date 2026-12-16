@@ -60,7 +60,7 @@ describe("review item detail (FEAT-059)", () => {
     // covers: AC-059.3
     await withGraph(async (g) => {
       await entities(g.store, ["PR-1", "TM-1", "TM-2"]);
-      const old = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.9 });
+      const old = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-1", confidence: 0.9, propose: false });
       const next = await proposeEdge(g.store, g.model, S, { type: "OWNED_BY", from: "PR-1", to: "TM-2", confidence: 0.5 });
       const item = (await listReviewItems(g.store, S)).find((entry) => entry.target_id === next.edge_id);
       expect(item?.replaces).toEqual({ id: old.edge_id, type: "OWNED_BY", from: "PR-1", to: "TM-1" });

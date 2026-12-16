@@ -90,7 +90,18 @@ export const graphOperations: Operation[] = [
         type: { type: "string", description: "Only nodes of this entity type." },
         domain: { type: "string", description: "Only nodes of this domain." },
         folder: { type: "string", description: "Only notes under this vault folder." },
-        min_confidence: { type: "number", minimum: 0, maximum: 1 },
+        min_confidence: {
+          type: "number",
+          minimum: 0,
+          maximum: 1,
+          description: "Only entities at or above this confidence (relevance). Above 0 it leaves unrated entities out. Notes and sources have no confidence and are not filtered.",
+        },
+        flag_below: {
+          type: "number",
+          minimum: 0,
+          maximum: 1,
+          description: "Flag core entities rated below this confidence. Default: the workspace's minimum_confidence.search_flag. Unrated entities are not flagged.",
+        },
         include_working: includeWorking,
         include_target: includeTarget,
         limit: { type: "integer", minimum: 1, maximum: 100, default: 10 },
@@ -128,6 +139,8 @@ export const graphOperations: Operation[] = [
           status: nullableStr,
           evidence: { ...list(str), description: "Vault paths or source locators that support the edge." },
           valid_from: { ...nullableStr, description: "When the edge started to hold, or null when unknown." },
+          replaces: { ...nullableStr, description: "The edge this one replaced, when an accepted change or a cardinality-one successor closed it (FEAT-070)." },
+          superseded_by: { ...nullableStr, description: "The edge that replaced this one, when it was closed by a replacement." },
           node: NODE_REF,
         }),
       ),
@@ -135,7 +148,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "get_node",
       description:
-        "Get one node by ID: its columns (type, domain, layer, state, confidence, priority, properties), the notes that describe it with their vault paths, its source links, and its edges to other nodes with the relation type and direction. Use it to follow a search hit or a cited ID.",
+        "Get one node by ID: its columns (type, domain, layer, state, confidence, priority, properties), the notes that describe it with their vault paths, its source links, and its edges to other nodes with the relation type and direction. An entity's confidence is its relevance to the organization and an edge's is the relation's strength; null means unrated, and notes and sources have none. An edge names the edge it replaced (replaces). Use it to follow a search hit or a cited ID.",
       readOnly: true,
     },
   },
@@ -160,12 +173,12 @@ export const graphOperations: Operation[] = [
           {
             type: { type: "string", minLength: 1, description: "A catalog relation (or DESCRIBES, HAS_SOURCE) for a core edge; a free-text phrase for a working edge." },
             to: nodeId,
-            confidence,
+            confidence: { ...confidence, description: "The relation's strength in the organization. Leave it out when you cannot judge it: the edge is then unrated." },
             state: { type: "string", enum: ["baseline", "target"], description: "Core edges only; default baseline." },
             layer: { ...layer, description: "Default core." },
             evidence,
           },
-          ["type", "to", "confidence"],
+          ["type", "to"],
         ),
       ),
     }),
@@ -173,7 +186,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "set_edges",
       description:
-        "Add typed relations from a node to other nodes. Both ends must be entities: a note links to its entity through front matter, so do not start from a note ID. Use a catalog relation from get_model between types it allows, with evidence. Confidence says how strong and established the relation is in the organization, from about 0.1 (two topics mentioned together in a note) to near 1 (organization-wide practice, modeled to EA conventions); never inflate it. Your autonomy level decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+        "Add typed relations from a node to other nodes. Both ends must be entities: a note links to its entity through front matter, so do not start from a note ID. Use a catalog relation from get_model between types it allows, with evidence. Confidence is the strength of the relation in the organization, set from the evidence: low when two topics are only mentioned together, near 1 for organization-wide practice. Leave it out when you cannot judge it; the edge is then unrated. Your autonomy level, never the confidence, decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
       readOnly: false,
     },
     actionClass: "core.write",
@@ -200,7 +213,7 @@ export const graphOperations: Operation[] = [
         title: { type: "string", minLength: 1 },
         summary: str,
         state: { type: "string", enum: ["baseline", "target"], default: "baseline" },
-        confidence: { type: "number", minimum: 0, maximum: 1, default: 1 },
+        confidence: { type: "number", minimum: 0, maximum: 1, description: "The entity's relevance to the organization. Leave it out when you cannot judge it: the entity is then unrated." },
         evidence: list({ type: "string", minLength: 1 }),
         props: { type: "object", description: "Typed properties of the new node." },
         created_by: str,
@@ -211,7 +224,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "create_node",
       description:
-        "Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence and an honest confidence. Search first so you do not duplicate a node; free-form knowledge belongs in remember. Your autonomy level decides whether the node is created or stored as a proposal that waits in the review queue (proposed: true).",
+        "Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence. Confidence is the entity's relevance to the organization; leave it out when you cannot judge it. Search first so you do not duplicate a node; free-form knowledge belongs in remember. Your autonomy level decides whether the node is created or stored as a proposal that waits in the review queue (proposed: true).",
       readOnly: false,
       destructive: false,
     },
@@ -244,7 +257,12 @@ export const graphOperations: Operation[] = [
         target: { type: "string", minLength: 1, description: "The ID of the current core entity or edge (EDG-…) to change." },
         values: object(
           {
-            confidence: { ...confidence, description: "The new confidence, as an absolute value: how strong and established the item is." },
+            confidence: {
+              type: ["number", "null"],
+              minimum: 0,
+              maximum: 1,
+              description: "The new confidence, as an absolute value: an edge's strength or an entity's relevance. null makes the item unrated.",
+            },
             state: { type: "string", enum: ["baseline", "target"] },
             type: { type: "string", minLength: 1, description: "Edges: another catalog relation." },
             from: { ...nodeId, description: "Edges: another from node." },
@@ -281,7 +299,7 @@ export const graphOperations: Operation[] = [
         from: { ...nodeId, description: "Edges: the from node." },
         to: { ...nodeId, description: "Edges: the to node." },
         state: { type: "string", enum: ["baseline", "target"] },
-        confidence,
+        confidence: { type: ["number", "null"], minimum: 0, maximum: 1, description: "An edge's strength or an entity's relevance. null clears it back to unrated." },
         title: { type: "string", minLength: 1, description: "Nodes." },
         summary: { type: ["string", "null"], description: "Nodes." },
         props: { type: "object", description: "Nodes: typed properties to set." },

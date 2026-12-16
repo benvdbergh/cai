@@ -1,7 +1,7 @@
 ---
 id: FEAT-070
 title: Confidence means strength only; thresholds belong to views
-status: proposed
+status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-16
 docs: [00, 01, 03, 05, 07]

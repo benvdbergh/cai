@@ -286,10 +286,10 @@ describe("Ingest view", () => {
     expect(screen.getByRole("rowheader", { name: /To classify/ })).toBeTruthy();
   });
 
-  it("lists trusted files in the diff and omits a file below 0.70", () => {
+  it("lists sure files in the diff and omits a file below 0.70", () => {
     // covers: AC-035.12
     render(<View connection="offline" />);
-    fireEvent.click(screen.getByRole("button", { name: /Apply all trusted/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Apply all sure/ }));
     const diff = screen.getByRole("region", { name: "Diff" });
     expect(diff.textContent).toContain("payments-sync.md");
     expect(diff.textContent).toContain("acquirer-renewal.md");

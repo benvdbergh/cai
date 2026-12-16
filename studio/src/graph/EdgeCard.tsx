@@ -4,9 +4,12 @@ import type { EdgeView, NodeView } from "./model.ts";
 import { ChangeBadge, type CardSize } from "./NodeCard.tsx";
 import { isDashedEdge, statusMark } from "./rules.ts";
 
+/** A confidence as the Studio shows it: two decimals, or "Not rated" when nobody rated the item (FEAT-070). */
 export function formatConfidence(value: number | null | undefined): string {
-  return typeof value === "number" ? value.toFixed(2) : "unknown";
+  return typeof value === "number" ? value.toFixed(2) : NOT_RATED;
 }
+
+export const NOT_RATED = "Not rated";
 
 export interface EdgeCardProps {
   edge: EdgeView;

@@ -48,3 +48,5 @@ Outcome: the engine has one search function and caid serves it at `POST /search`
 - AC-008.10: Given a request with an unknown parameter, empty text or an out-of-range limit, when it is searched or sent to `POST /search`, then it is refused (`400 bad-param`) before any index is read.
 - AC-008.11: Given `ranking` and `confidence.trusted` in `workspace.yaml`, when caid starts, then search uses them; a value that is not a non-negative number stops start-up at the workspace step.
 - AC-008.12: Given search text holding quotes and Cypher, when it is searched, then it is matched as words and the graph is unchanged.
+
+> **Changed by FEAT-070 (D60).** The search flag marks core entities rated below `minimum_confidence.search_flag` or the request's `flag_below`; unrated entities are not flagged, and `min_confidence` above 0 leaves them out (AC-008.6, AC-008.11).

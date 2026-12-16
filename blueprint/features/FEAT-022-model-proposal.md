@@ -45,3 +45,5 @@ An agent can ask for a proposal. An agent cannot apply a proposal. A remove or a
 - **Review queue.** The proposal file under `.state/model-proposals/` holds the proposal until the review queue exists. This slice does not add a review item.
 - **Cross-domain term.** A relation that the notes only imply uses `association`. A person can name a tighter term in the proposal body.
 - **New type name.** One new prefix in a domain uses the domain id as the type name. Several new prefixes add the ID prefix to that name.
+
+> **Changed by FEAT-070 (D60).** A model proposal can write an expectation's `min_confidence` key next to `min`.

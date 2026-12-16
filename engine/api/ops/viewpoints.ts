@@ -21,6 +21,10 @@ const VIEWPOINT: JsonSchema = {
         state: { type: "string", enum: ["baseline", "target", "both"] },
         layer: { type: "string", enum: ["core", "core+working"] },
         where: { type: "object" },
+        min_confidence: {
+          type: ["number", "object"],
+          description: "The minimum edge strength, from 0 to 1: one number for all relations, or a map of relation to number. Above 0 weak and unrated edges are left out.",
+        },
       },
     },
     layout: { type: "string", enum: ["tree", "list", "graph", "diagram", "matrix", "heatmap"] },
@@ -63,7 +67,7 @@ export const viewpointOperations: Operation[] = [
     tool: {
       name: "save_viewpoint",
       description:
-        "Save a viewpoint that answers a stakeholder question so the next person can reuse it: a title, the question, a scope (domains, types, relations, depth 1-5, state, layer) and a layout (tree, list, graph, diagram, matrix, heatmap). Types and relations must come from get_model. Do not draw: diagram positions are the user's.",
+        "Save a viewpoint that answers a stakeholder question so the next person can reuse it: a title, the question, a scope (domains, types, relations, depth 1-5, state, layer, and an optional min_confidence for all or for each relation) and a layout (tree, list, graph, diagram, matrix, heatmap). Types and relations must come from get_model. Do not draw: diagram positions are the user's.",
       readOnly: false,
       destructive: false,
     },

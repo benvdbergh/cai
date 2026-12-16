@@ -53,7 +53,7 @@ export interface IngestOptions {
   /** Passed to the vault check: `full` re-reads every file, `mode: "hash"` forces the content-hash scan. */
   check?: CheckOptions;
   embed?: Embed;
-  /** `confidence.*` settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
+  /** Graph settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
   graph?: GraphSettings;
   /** `ranking.*` already read from workspace.yaml. Omitted values use 03 · Priority's defaults. */
   ranking?: RankingSettings;
@@ -323,7 +323,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
             state: "baseline",
             title: parsed.title,
             summary: parsed.summary,
-            confidence: 1,
+            // FEAT-070: a new entity starts unrated; nobody judged its relevance yet.
             status: "active",
             evidence: [c.path],
             created_by: WRITER,
@@ -358,7 +358,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         title: parsed.title,
         summary: parsed.summary,
         status,
-        confidence: 1,
+        // FEAT-070: a note has no confidence; its relations carry the meaning.
         evidence: [c.path],
         created_by: WRITER,
         created_at: now(),
@@ -503,7 +503,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
             from: t.id,
             to,
             state: target?.state === "target" ? "target" : "baseline",
-            confidence: 1,
+            // FEAT-070: a front matter link starts unrated.
             evidence: [t.path],
             created_by: WRITER,
             props: { role },

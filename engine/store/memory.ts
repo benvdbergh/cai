@@ -405,7 +405,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     return this.write(() => {
       const rec = this.data.nodes.get(id);
       if (!rec) throw new StoreError("not-found", `Node "${id}" does not exist.`);
-      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
+      if (patch.confidence !== undefined && patch.confidence !== null && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Node "${id}": confidence must be from 0 to 1.`);
       const typedTable = this.typedTable(rec.common.kind, rec.common.layer, rec.common.type);
       if (patch.props && rec.common.kind === "entity" && typedTable) {
         const declared = new Set((this.plan.propertyColumns.get(typedTable) ?? []).map((c) => c.name));
@@ -580,7 +580,7 @@ class MemoryStore implements Store, GraphStore, VectorStore {
     return this.write(() => {
       const rec = this.data.edges.get(id);
       if (!rec) throw new StoreError("not-found", `Edge "${id}" does not exist.`);
-      if (patch.confidence !== undefined && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
+      if (patch.confidence !== undefined && patch.confidence !== null && !(patch.confidence >= 0 && patch.confidence <= 1)) throw new StoreError("bad-input", `Edge "${id}": confidence must be from 0 to 1.`);
       this.transaction(() => {
         const values = patch as Record<string, unknown>;
         const e = rec.edge as unknown as Record<string, unknown>;

@@ -52,7 +52,9 @@ export interface PanelModel {
 }
 
 export interface PanelContext {
+  /** The strength or relevance a reader treats as enough (`minimum_confidence.*`, FEAT-070), and the classifier's `sure_score` for notes. */
   trusted: number;
+  /** The classifier's `min_type_score`: only marks note items, whose number is a classifier score. */
   floor: number;
   /** Type name → domain id, from GET /model. */
   typeDomains: Record<string, string>;
@@ -136,11 +138,16 @@ function metaLine(item: ReviewItem, now?: Date): string | null {
 }
 
 const fix2 = (v: number) => v.toFixed(2);
+const atConf = (v: number | null) => (v === null ? "unrated" : `at confidence ${fix2(v)}`);
+/** Items whose number is a classifier score, not a confidence (FEAT-070). */
+const NOTE_ITEM_KINDS = new Set<string>(["ambiguous", "unclassified", "unlinked_note"]);
 
-function band(value: number, ctx: PanelContext): string {
-  if (value < ctx.floor) return "below floor";
+/** Notes carry a classifier score with two marks; edges and nodes carry a strength or relevance with one minimum (FEAT-070). */
+function band(value: number, ctx: PanelContext, classifier: boolean): string {
+  if (!classifier) return value < ctx.trusted ? "below minimum" : "meets minimum";
+  if (value < ctx.floor) return "below type score";
   if (value < ctx.trusted) return "needs review";
-  return "trusted";
+  return "sure";
 }
 
 export function candidates(item: ReviewItem): { domain: string; confidence: number | null }[] {
@@ -325,7 +332,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     const to = text(p.to);
     const fromRef = nodeOf(item, from);
     const toRef = nodeOf(item, to);
-    const conf = item.confidence !== null ? fix2(item.confidence) : "none";
+    const conf = item.confidence !== null ? fix2(item.confidence) : "not rated";
     // FEAT-060: accept applies the proposal's own confidence.
     after = item.confidence;
     chips = fromRef?.domain && toRef?.domain ? [`${fromRef.domain} → ${toRef.domain}`] : [];
@@ -350,7 +357,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
         ],
       };
       chips.unshift("cardinality one");
-      onAccept = [`The new edge becomes current at confidence ${conf}`, "The old edge closes, the engine stamps valid_to", "Front matter stays unchanged"];
+      onAccept = [`The new edge becomes current ${atConf(item.confidence)}`, "The old edge closes, the engine stamps valid_to", "Front matter stays unchanged"];
       onReject = ["Kept as rejected; it won't be suggested again", "Old edge stays current"];
       acceptHead = "Accept";
     } else if (item.previous_confidence !== null && item.previous_confidence !== undefined) {
@@ -365,14 +372,14 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       kindLabel = "New edge";
       title = from && to ? `Add ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Add ${relation}`);
       change = endsAnd(item, from, to, labels, (a, b) => changeEdge(item.target_id, relation, a, b, "added", labels, { status: "proposed", confidence: item.confidence }));
-      onAccept = [`The write goes to the graph at confidence ${conf}`, "Front matter stays unchanged"];
+      onAccept = [`The write goes to the graph ${atConf(item.confidence)}`, "Front matter stays unchanged"];
       onReject = ["Kept as rejected; it won't be suggested again"];
     }
   } else if (item.kind === "node") {
     const orig = rec(item.original);
     const type = text(p.type) ?? "node";
     const name = text(p.title) ?? item.title ?? item.target_id;
-    const conf = item.confidence !== null ? fix2(item.confidence) : "none";
+    const conf = item.confidence !== null ? fix2(item.confidence) : "not rated";
     after = item.confidence;
     if (orig) {
       kindLabel = "Node change";
@@ -397,7 +404,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
         ...props,
       ]);
       change = { nodes: [changeNode({ ...p, id: `new:${item.target_id}`, title: name, type, status: "proposed" }, labels, "added", { ref: null, proposed })], edges: [] };
-      onAccept = [`The node is written to the graph at confidence ${conf}`];
+      onAccept = [`The node is written to the graph ${atConf(item.confidence)}`];
       onReject = ["Kept as rejected; it won't be suggested again"];
     }
     if (text(p.state) === "target") chips.push("target");
@@ -472,7 +479,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     title = item.kind === "ambiguous" ? `Pick a domain for ${name}` : item.kind === "unclassified" ? `Classify ${name}` : `Link or classify ${name}`;
     const note = changeNode({ id: item.target_id, title: name, kind: "note" }, labels, ctx.chosenDomain !== "" ? "changed" : "unchanged", { ref: item.target_id });
     change = noteChange(item, note, ctx.chosenDomain, labels);
-    chips = [text(p.type) ? `type ${text(p.type)}` : "", item.kind === "unclassified" && item.confidence !== null && item.confidence < ctx.floor ? `below floor ${fix2(ctx.floor)}` : ""].filter(Boolean);
+    chips = [text(p.type) ? `type ${text(p.type)}` : "", item.kind === "unclassified" && item.confidence !== null && item.confidence < ctx.floor ? `below type score ${fix2(ctx.floor)}` : ""].filter(Boolean);
     acceptHead = item.kind === "unclassified" ? "Classify" : item.kind === "ambiguous" ? "Assign" : "Reassign";
     onAccept = [ctx.chosenDomain !== "" ? `Domain ${ctx.chosenDomain} written on the note` : "Domain written on the note", "File unchanged"];
     if (item.kind === "unlinked_note") {
@@ -484,7 +491,13 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
   }
 
   const value = item.confidence;
-  const marks = label === "Similarity" ? [{ at: 0.9, label: "threshold 0.90" }] : [{ at: ctx.floor, label: `floor ${fix2(ctx.floor)}` }, { at: ctx.trusted, label: `trusted ${fix2(ctx.trusted)}` }];
+  const classifier = NOTE_ITEM_KINDS.has(item.kind);
+  const marks =
+    label === "Similarity"
+      ? [{ at: 0.9, label: "threshold 0.90" }]
+      : classifier
+        ? [{ at: ctx.floor, label: `type score ${fix2(ctx.floor)}` }, { at: ctx.trusted, label: `sure ${fix2(ctx.trusted)}` }]
+        : [{ at: ctx.trusted, label: `minimum ${fix2(ctx.trusted)}` }];
   const origConfidence = rec(item.original)?.confidence;
   const previous =
     item.kind === "edge" && typeof item.previous_confidence === "number"
@@ -493,7 +506,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
         ? origConfidence
         : null;
   const confidence: ConfidenceBar | null =
-    value === null ? null : { label, value, previous, after, band: label === "Similarity" ? (value >= 0.9 ? "above threshold" : "below threshold") : band(value, ctx), marks };
+    value === null ? null : { label, value, previous, after, band: label === "Similarity" ? (value >= 0.9 ? "above threshold" : "below threshold") : band(value, ctx, classifier), marks };
   const count = item.evidence.length;
   const needs = item.kind === "promotion" ? PROMOTION_MIN_EVIDENCE : null;
   return {

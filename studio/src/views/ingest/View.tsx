@@ -750,9 +750,9 @@ function InboxPane(props: {
           {`Apply selected (${props.checked.length})`}
         </button>
         <button type="button" className="cai-button-primary" disabled={props.trustedCount === 0} onClick={props.onApplyTrusted}>
-          {`Apply all trusted (${props.trustedCount})`}
+          {`Apply all sure (${props.trustedCount})`}
         </button>
-        <span className="cai-muted">{`Trusted means confidence 0.70 or higher. Apply ingest items: ${APPLY_LEVEL}.`}</span>
+        <span className="cai-muted">{`Sure means a classifier score of 0.70 or higher (classifier.sure_score). Apply ingest items: ${APPLY_LEVEL}.`}</span>
         {props.needsText > 0 ? (
           <span className="cai-muted">{`${props.needsText} files need text and are not classified in v1.`}</span>
         ) : null}

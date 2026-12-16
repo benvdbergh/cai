@@ -33,7 +33,7 @@ async function realizeIn(store: Store, model: ModelLoadResult, id: string, at: s
     if (target) throw new EdgeError("endpoint-is-target", `Edge "${id}" cannot become baseline while ${target.id} is a target node; realize the node first.`);
     const superseded =
       model.relations.find((r) => r.type === edge.type)?.cardinality === "one" ? (await currentRivals(store, { ...edge, state: "baseline" })).map((e) => e.id) : [];
-    await store.graph.updateEdge(id, { state: "baseline", valid_from: at, props: superseded.length > 0 ? { supersedes: superseded[0] } : undefined });
+    await store.graph.updateEdge(id, { state: "baseline", valid_from: at, props: superseded.length > 0 ? { supersedes: superseded[0], replaces: superseded[0] } : undefined });
     for (const old of superseded) await store.graph.updateEdge(old, { valid_to: at, props: { superseded_by: id } });
     return { kind: "edge", id, at, superseded };
   }

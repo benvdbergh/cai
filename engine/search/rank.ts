@@ -1,6 +1,7 @@
 // Ranking for hybrid search (FEAT-008): reciprocal rank fusion (04 · Search and retrieval) and
 // the derived priority (03 · Priority). Pure functions, no database access.
 import type { Layer, StoredNode } from "../store/index.ts";
+import { DEFAULT_MINIMUMS, readMinimums } from "../graph/settings.ts";
 
 export const RRF_K = 60;
 
@@ -20,7 +21,8 @@ export const DEFAULT_RANKING: RankingSettings = {
   working: { layer_weight: 0.6, half_life_days: 30, floor: 0.1, use_bonus: 0.02, max_bonus: 0.2 },
 };
 
-export const DEFAULT_TRUSTED = 0.7;
+/** The default `minimum_confidence.search_flag` (FEAT-070). */
+export const DEFAULT_FLAG_BELOW = DEFAULT_MINIMUMS.search_flag;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -71,10 +73,11 @@ const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v
 
 /**
  * The search settings in a parsed `workspace.yaml`: `ranking.core.*`, `ranking.working.*`
- * (the keys of 03 · Priority's table) and `confidence.trusted`. Missing keys take their default;
+ * (the keys of 03 · Priority's table) and `minimum_confidence.search_flag` (FEAT-070; the old
+ * `confidence.trusted` fills it while it is unset). Missing keys take their default;
  * a value that is not a non-negative number is refused.
  */
-export function searchSettingsFrom(workspace: unknown): { ranking: RankingSettings; trusted: number } {
+export function searchSettingsFrom(workspace: unknown): { ranking: RankingSettings; flagBelow: number } {
   const cfg = obj(workspace);
   const ranking = obj(cfg.ranking);
   const out = {} as RankingSettings;
@@ -89,5 +92,5 @@ export function searchSettingsFrom(workspace: unknown): { ranking: RankingSettin
       max_bonus: num(given.max_bonus, d.max_bonus, `ranking.${layer}.max_bonus`),
     };
   }
-  return { ranking: out, trusted: num(obj(cfg.confidence).trusted, DEFAULT_TRUSTED, "confidence.trusted") };
+  return { ranking: out, flagBelow: readMinimums(cfg).search_flag };
 }

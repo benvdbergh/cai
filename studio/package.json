@@ -176,40 +176,80 @@
         }
       },
       {
-        "title": "CAI: Confidence & Ranking",
+        "title": "CAI: Classifier, Confidence & Ranking",
         "order": 3,
         "properties": {
-          "cai.confidence.trusted": {
-            "type": "number",
-            "default": 0.7,
-            "minimum": 0,
-            "maximum": 1,
-            "scope": "resource",
-            "description": "Trust threshold for apply all trusted."
-          },
-          "cai.confidence.floor": {
+          "cai.classifier.minTypeScore": {
             "type": "number",
             "default": 0.4,
             "minimum": 0,
             "maximum": 1,
             "scope": "resource",
-            "description": "Score below which the engine creates nothing."
+            "description": "Classifier score below which ingest does not set a type. A classifier score, not a confidence."
           },
-          "cai.confidence.ambiguityMargin": {
+          "cai.classifier.sureScore": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Classifier score at or above which a type counts as sure, as in Apply all sure."
+          },
+          "cai.classifier.ambiguityMargin": {
             "type": "number",
             "default": 0.1,
             "minimum": 0,
             "maximum": 1,
             "scope": "resource",
-            "description": "Gap that marks two candidates as ambiguous."
+            "description": "Gap between two classifier scores that marks the candidates as ambiguous."
           },
-          "cai.confidence.auto": {
+          "cai.classifier.autoApplyScore": {
             "type": "number",
             "default": 0.85,
             "minimum": 0,
             "maximum": 1,
             "scope": "resource",
-            "description": "Score that auto ingest applies."
+            "description": "Classifier score at or above which ingest.apply at level auto applies an item."
+          },
+          "cai.minimumConfidence.impact": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Impact follows only edges at or above this strength. 0 follows every edge, unrated too."
+          },
+          "cai.minimumConfidence.searchFlag": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Search flags core entities rated below this relevance. Unrated entities are not flagged."
+          },
+          "cai.minimumConfidence.explorer": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "The graph explorer colours edges below this strength as low confidence."
+          },
+          "cai.minimumConfidence.health": {
+            "type": "number",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "The health check reports core edges below this strength. 0 turns the check off."
+          },
+          "cai.minimumConfidence.expectations": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1,
+            "scope": "resource",
+            "description": "Expectations count only edges at or above this strength. 0 counts every edge, rated or unrated."
           },
           "cai.ranking.core.layerWeight": {
             "type": "number",
@@ -285,7 +325,7 @@
             "enum": ["auto", "notify", "propose", "blocked"],
             "default": "propose",
             "scope": "resource",
-            "description": "Apply ingest items without a person deciding. At level auto, items at or above confidence.auto are applied."
+            "description": "Apply ingest items without a person deciding. At level auto, items at or above classifier.auto_apply_score are applied."
           },
           "cai.autonomy.review.decide": {
             "type": "string",
@@ -299,14 +339,14 @@
             "enum": ["auto", "notify", "propose", "blocked"],
             "default": "notify",
             "scope": "resource",
-            "description": "Supersede a core edge. Notify at confidence 0.7 or above; propose below 0.7."
+            "description": "Supersede a core edge."
           },
           "cai.autonomy.working.promote": {
             "type": "string",
             "enum": ["auto", "notify", "propose", "blocked"],
             "default": "propose",
             "scope": "resource",
-            "description": "Promote a working item to the core. At level auto, promote at or above promotion.auto_confidence."
+            "description": "Promote a working item to the core."
           },
           "cai.autonomy.working.merge": {
             "type": "string",
@@ -399,21 +439,13 @@
             "scope": "resource",
             "description": "Evidence count before creating a promotion candidate."
           },
-          "cai.promotion.minConfidence": {
+          "cai.promotion.minScore": {
             "type": "number",
             "default": 0.4,
             "minimum": 0,
             "maximum": 1,
             "scope": "resource",
-            "description": "Score below which no promotion candidate is made."
-          },
-          "cai.promotion.autoConfidence": {
-            "type": "number",
-            "default": 0.85,
-            "minimum": 0,
-            "maximum": 1,
-            "scope": "resource",
-            "description": "Score that auto promotion uses."
+            "description": "Promotion score below which no promotion candidate is made. A score, not a confidence."
           },
           "cai.resolution.mergeThreshold": {
             "type": "number",

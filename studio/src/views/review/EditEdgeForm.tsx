@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Field } from "../../ui/kit/index.tsx";
 import type { ReviewNodeRef } from "./fixture.ts";
+import { NOT_RATED } from "../../graph/EdgeCard.tsx";
 import { clampConfidence, relationChoice, swapEnds, withEnd, type CatalogRelation, type EdgeDraft } from "./edit.ts";
 
 export type EditField = "type" | "from" | "to";
@@ -171,8 +172,9 @@ export function EditEdgeForm({ draft, relations, onChange, search, refusal }: Ed
             min={0}
             max={1}
             step={0.05}
-            value={draft.confidence}
-            onChange={(e) => onChange({ ...draft, confidence: clampConfidence(Number(e.target.value)) })}
+            placeholder={NOT_RATED}
+            value={draft.confidence ?? ""}
+            onChange={(e) => onChange({ ...draft, confidence: e.target.value === "" ? null : clampConfidence(Number(e.target.value)) })}
           />
         </Field>
       </div>

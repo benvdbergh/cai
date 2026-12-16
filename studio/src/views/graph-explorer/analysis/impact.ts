@@ -105,7 +105,7 @@ export function sampleImpact(graph: ExplorerGraph): ImpactSource {
       const next: string[] = [];
       for (const edge of graph.edges) {
         const travel = edge.term ? SAMPLE_TRAVEL[edge.term] : undefined;
-        if (!travel || edge.layer !== "core" || edge.validTo !== null || edge.confidence < SAMPLE_MIN_CONFIDENCE) continue;
+        if (!travel || edge.layer !== "core" || edge.validTo !== null || edge.confidence === null || edge.confidence < SAMPLE_MIN_CONFIDENCE) continue;
         const [via, id] = travel === "forward" ? [edge.from, edge.to] : [edge.to, edge.from];
         if (!at.has(via) || seen.has(id)) continue;
         seen.add(id);

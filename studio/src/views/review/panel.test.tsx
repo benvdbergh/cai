@@ -35,7 +35,7 @@ describe("review item panel (FEAT-059)", () => {
     });
     expect(panel.change.edges[0]).toMatchObject({ status: "proposed", confidence: 0.58 });
     expect(panel.meta).toBe("Proposed by agent: vault scan · 2 days ago");
-    expect(panel.confidence).toMatchObject({ value: 0.58, after: 0.58, band: "needs review" });
+    expect(panel.confidence).toMatchObject({ value: 0.58, after: 0.58, band: "below minimum" });
     expect(panel.onReject).toEqual(["Kept as rejected; it won't be suggested again"]);
   });
 
