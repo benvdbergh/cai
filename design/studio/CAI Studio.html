@@ -761,60 +761,246 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
           </div>
         </sc-if>
 
-        <!-- REVIEW QUEUE -->
+        <!-- REVIEW QUEUE: ingest batches as stacked rows, filters on any field, bulk accept of what the filters show -->
         <sc-if value="{{ isReview }}" hint-placeholder-val="{{ true }}">
           <div style="display:flex;flex-wrap:wrap;min-height:100%">
-            <div style="flex:1 1 380px;min-width:0;border-right:1px solid #2b2b2b">
+            <div style="flex:1 1 400px;min-width:0;border-right:1px solid #2b2b2b">
               <div style="padding:16px 16px 8px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
                 <h1 style="margin:0;font-size:18px;font-weight:600;color:#ffffff">Review queue</h1>
-                <span style="color:#9d9d9d;font-size:12px">{{ reviewCount }} open  ·  sorted by confidence</span>
+                <span style="color:#9d9d9d;font-size:12px">{{ rvCountText }}</span>
               </div>
-              <div style="display:flex;gap:6px;padding:0 16px 10px;flex-wrap:wrap">
-                <sc-for list="{{ rvKindChips }}" as="k" hint-placeholder-count="8">
-                  <button sc-camel-on-click="{{ k.pick }}" style="{{ k.style }}">{{ k.label }} {{ k.count }}</button>
-                </sc-for>
-              </div>
-              <div style="margin:0 16px 10px;padding:8px 10px;background:#252526;border:1px solid #333;border-radius:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-                <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9d9d9d">Bulk accept</span>
-                <span style="display:flex;gap:2px;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:2px">
-                  <sc-for list="{{ rvThrBtns }}" as="t" hint-placeholder-count="3">
-                    <button sc-camel-on-click="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+              <div style="display:flex;gap:8px;padding:0 16px 8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+                <span role="tablist" aria-label="Show" style="display:flex;gap:2px;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:2px">
+                  <sc-for list="{{ rvViewBtns }}" as="v" hint-placeholder-count="3">
+                    <button role="tab" sc-camel-on-click="{{ v.pick }}" style="{{ v.style }}">{{ v.label }} <span style="opacity:.65">{{ v.count }}</span></button>
                   </sc-for>
                 </span>
-                <button class="btn" sc-camel-on-click="{{ rvBulk }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:6px;padding:5px 12px;font-size:12px">Accept all above confidence {{ rvThrText }} ({{ rvBulkCount }})</button>
+                <button class="btn" sc-camel-on-click="{{ rvSortToggle }}" style="background:transparent;color:#b4b4b4;border:1px solid #3c3c3c;border-radius:6px;padding:3px 10px;font-size:12px">Sort: {{ rvSortText }}</button>
               </div>
-              <sc-if value="{{ rvHasLog }}" hint-placeholder-val="{{ false }}">
-                <div style="margin:0 16px 10px;font-size:12px;color:#9d9d9d">
-                  <sc-for list="{{ rvLogRows }}" as="l" hint-placeholder-count="2">
-                    <div>{{ l.t }}</div>
-                  </sc-for>
+              <div style="margin:0 16px 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:6px;padding:4px 6px">
+                <svg width="13" height="13" sc-camel-view-box="0 0 24 24" fill="none" stroke="#9d9d9d" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-left:2px"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4"></path></svg>
+                <sc-for list="{{ rvChips }}" as="c" hint-placeholder-count="2">
+                  <span style="display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 9px;border-radius:999px;background:#3a2a1c;color:#f0a867;font-size:12px;white-space:nowrap">{{ c.label }}<button sc-camel-on-click="{{ c.remove }}" aria-label="Remove filter" style="border:0;background:transparent;color:#f0a867;padding:0 4px;font-size:13px;line-height:1">×</button></span>
+                </sc-for>
+                <input aria-label="Search the queue" value="{{ rvQ }}" sc-camel-on-input="{{ rvOnQ }}" placeholder="Search titles, nodes and sources" style="flex:1 1 150px;min-width:120px;background:transparent;border:0;color:#d4d4d4;font-size:12px;padding:4px 2px;outline:none">
+                <button class="btn" sc-camel-on-click="{{ rvToggleAdd }}" aria-expanded="{{ rvAddOpen }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:5px;padding:2px 10px;font-size:12px;white-space:nowrap">+ Filter</button>
+              </div>
+              <sc-if value="{{ rvAddOpen }}" hint-placeholder-val="{{ false }}">
+                <div style="margin:0 16px 10px;background:#252526;border:1px solid #454545;border-radius:6px;display:flex;min-height:150px;box-shadow:0 6px 18px rgba(0,0,0,.35)">
+                  <div style="flex:0 0 132px;border-right:1px solid #333;padding:6px 0">
+                    <sc-for list="{{ rvFacetBtns }}" as="f" hint-placeholder-count="5">
+                      <button sc-camel-on-click="{{ f.pick }}" style="{{ f.style }}"><span>{{ f.label }}</span><sc-if value="{{ f.hasN }}" hint-placeholder-val="{{ false }}"><span style="color:#f0a867">{{ f.n }}</span></sc-if></button>
+                    </sc-for>
+                  </div>
+                  <div style="flex:1;min-width:0;padding:8px 10px;display:flex;flex-direction:column;gap:2px">
+                    <sc-if value="{{ rvFacetIsConf }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex;flex-direction:column;gap:8px">
+                        <div style="display:flex;justify-content:space-between;font-size:12px;color:#9d9d9d"><span>Open changes by confidence</span><span style="color:#ffffff;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ rvConfText }}</span></div>
+                        <div style="display:flex;gap:3px;height:56px;align-items:flex-end;border-bottom:1px solid #3c3c3c">
+                          <sc-for list="{{ rvHist }}" as="h" hint-placeholder-count="10"><span title="{{ h.title }}" style="{{ h.style }}"></span></sc-for>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;font-size:10px;color:#6b6b6b;font-family:'IBM Plex Mono',ui-monospace,monospace;margin-top:-4px"><span>0.0</span><span>floor 0.4</span><span>trusted 0.7</span><span>1.0</span></div>
+                        <label style="display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center;font-size:12px;color:#9d9d9d">From<input type="range" min="0" max="100" step="1" value="{{ rvCminV }}" sc-camel-on-input="{{ rvOnCmin }}" aria-label="Lowest confidence" style="accent-color:#e8934a"></label>
+                        <label style="display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center;font-size:12px;color:#9d9d9d">To<input type="range" min="0" max="100" step="1" value="{{ rvCmaxV }}" sc-camel-on-input="{{ rvOnCmax }}" aria-label="Highest confidence" style="accent-color:#e8934a"></label>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ rvFacetIsNode }}" hint-placeholder-val="{{ false }}">
+                      <input aria-label="Find a node" value="{{ rvNodeQ }}" sc-camel-on-input="{{ rvOnNodeQ }}" placeholder="Find a node by name" style="background:#1e1e1e;border:1px solid #3c3c3c;border-radius:4px;color:#d4d4d4;font-size:12px;padding:4px 8px;margin-bottom:4px">
+                    </sc-if>
+                    <sc-for list="{{ rvFacetOpts }}" as="o" hint-placeholder-count="5">
+                      <button sc-camel-on-click="{{ o.pick }}" style="{{ o.style }}"><span style="display:flex;gap:6px;min-width:0"><span style="width:10px;flex:none">{{ o.check }}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ o.label }}</span></span><span style="color:#9d9d9d">{{ o.n }}</span></button>
+                    </sc-for>
+                  </div>
                 </div>
               </sc-if>
-              <sc-for list="{{ reviewItems }}" as="r" hint-placeholder-count="5">
-                <button class="row-hover" sc-camel-on-click="{{ r.select }}" style="{{ r.style }}">
-                  <span style="display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0;flex:1">
-                    <span style="display:flex;gap:8px;align-items:center">
-                      <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ r.kind }}</span>
-                      <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ r.id }}</span>
+              <sc-if value="{{ rvActive }}" hint-placeholder-val="{{ false }}">
+                <div style="margin:0 16px 10px;padding:8px 10px;background:#252526;border:1px solid #333;border-radius:6px;display:flex;flex-direction:column;gap:6px">
+                  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+                    <span style="font-size:12px;color:#d4d4d4">{{ rvMatchText }}</span>
+                    <span style="display:flex;gap:6px">
+                      <button class="btn" sc-camel-on-click="{{ rvClear }}" style="background:transparent;color:#b4b4b4;border:0;padding:4px 6px;font-size:12px">Clear filters</button>
+                      <button class="btn-primary" sc-camel-on-click="{{ rvBulkStart }}" disabled="{{ rvBulkNone }}" style="color:#ffffff;border:0;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:600">Accept {{ rvBulkCount }} shown</button>
                     </span>
-                    <span style="color:#e6e6e6">{{ r.title }}</span>
-                    <span style="font-size:12px;color:#9d9d9d">{{ r.source }}</span>
-                  </span>
-                  <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none">
-                    <span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#e6e6e6">{{ r.confText }}</span>
-                    <span style="width:56px;height:4px;background:#3c3c3c;border-radius:2px;overflow:hidden"><span style="{{ r.barStyle }}"></span></span>
-                  </span>
-                </button>
+                  </div>
+                  <sc-if value="{{ rvHasSkip }}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;color:#9d9d9d">{{ rvSkipText }}</span></sc-if>
+                  <sc-if value="{{ rvBulkAsk }}" hint-placeholder-val="{{ false }}">
+                    <div role="alertdialog" aria-label="Confirm bulk accept" style="border-top:1px solid #3c3c3c;padding-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px">
+                      <span style="color:#ffffff;font-weight:600">Accept {{ rvBulkCount }} changes?</span>
+                      <sc-for list="{{ rvBulkGroups }}" as="g" hint-placeholder-count="2"><span style="padding-left:10px;border-left:2px solid #73c991">{{ g.t }}</span></sc-for>
+                      <span style="color:#9d9d9d">Each change is written as its own accept would. Changes of a batch that the filters hide stay open in that batch.</span>
+                      <span style="display:flex;gap:8px"><button class="btn-primary" sc-camel-on-click="{{ rvBulk }}" style="color:#fff;border:0;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:600">Accept {{ rvBulkCount }}</button><button class="btn" sc-camel-on-click="{{ rvBulkCancel }}" style="background:#2d2d2d;color:#d4d4d4;border:1px solid #4a4a4a;border-radius:6px;padding:5px 12px;font-size:12px">Cancel</button></span>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+              <sc-if value="{{ rvNotActive }}" hint-placeholder-val="{{ true }}">
+                <div style="margin:0 16px 8px;font-size:12px;color:#6b6b6b">Filter the list to accept everything it shows at once.</div>
+              </sc-if>
+              <sc-if value="{{ rvHasLog }}" hint-placeholder-val="{{ false }}">
+                <div role="status" style="margin:0 16px 10px;font-size:12px;color:#a9e3b8">
+                  <sc-for list="{{ rvLogRows }}" as="l" hint-placeholder-count="1"><div>{{ l.t }}</div></sc-for>
+                </div>
+              </sc-if>
+              <sc-for list="{{ rvRows }}" as="r" hint-placeholder-count="5">
+                <div>
+                  <sc-if value="{{ r.isBatch }}" hint-placeholder-val="{{ true }}">
+                    <div style="{{ r.cardStyle }}">
+                      <div style="display:flex;align-items:stretch">
+                        <button class="btn" sc-camel-on-click="{{ r.toggle }}" aria-label="{{ r.toggleLabel }}" aria-expanded="{{ r.expanded }}" style="flex:none;width:30px;border:0;background:transparent;color:#b4b4b4;display:flex;align-items:center;justify-content:center;border-radius:6px 0 0 6px">
+                          <svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ r.chev }}"></path></svg>
+                        </button>
+                        <button sc-camel-on-click="{{ r.select }}" style="{{ r.headStyle }}">
+                          <span style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">
+                            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#c9b8f5">
+                                <svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4"></path></svg>{{ r.srcLabel }}</span>
+                              <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ r.id }}</span>
+                              <sc-if value="{{ r.hasMatch }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;padding:0 7px;border-radius:999px;background:#3a2a1c;color:#f0a867">{{ r.matchText }}</span></sc-if>
+                            </span>
+                            <span style="color:#ffffff;font-weight:600">{{ r.title }}</span>
+                            <span style="font-size:12px;color:#9d9d9d">{{ r.sub }}</span>
+                          </span>
+                          <span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none">
+                            <span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#e6e6e6">{{ r.rangeText }}</span>
+                            <span style="position:relative;width:72px;height:8px;background:#333;border-radius:2px">
+                              <sc-for list="{{ r.ticks }}" as="t" hint-placeholder-count="4"><span style="{{ t.style }}"></span></sc-for>
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                      <sc-if value="{{ r.expanded }}" hint-placeholder-val="{{ true }}">
+                        <div style="margin:0 0 0 30px;border-left:2px solid #3c3c3c">
+                          <sc-for list="{{ r.kids }}" as="k" hint-placeholder-count="3">
+                            <button class="row-hover" sc-camel-on-click="{{ k.select }}" style="{{ k.style }}">
+                              <span style="display:flex;flex-direction:column;gap:2px;text-align:left;min-width:0;flex:1">
+                                <span style="display:flex;gap:8px;align-items:center">
+                                  <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ k.kind }}</span>
+                                  <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ k.id }}</span>
+                                </span>
+                                <span style="color:#e6e6e6">{{ k.title }}</span>
+                                <span style="font-size:12px;color:#9d9d9d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ k.source }}</span>
+                              </span>
+                              <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none">
+                                <span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#e6e6e6">{{ k.confText }}</span>
+                                <span style="width:56px;height:4px;background:#3c3c3c;border-radius:2px;overflow:hidden"><span style="{{ k.barStyle }}"></span></span>
+                              </span>
+                            </button>
+                          </sc-for>
+                          <sc-if value="{{ r.hasHidden }}" hint-placeholder-val="{{ false }}"><div style="padding:6px 14px 8px;font-size:11px;color:#6b6b6b;border-top:1px solid #333">{{ r.hiddenText }}</div></sc-if>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ r.isItem }}" hint-placeholder-val="{{ false }}">
+                    <button class="row-hover" sc-camel-on-click="{{ r.select }}" style="{{ r.style }}">
+                      <span style="display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0;flex:1">
+                        <span style="display:flex;gap:8px;align-items:center">
+                          <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ r.kind }}</span>
+                          <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ r.id }}</span>
+                        </span>
+                        <span style="color:#e6e6e6">{{ r.title }}</span>
+                        <span style="font-size:12px;color:#9d9d9d">{{ r.source }}</span>
+                      </span>
+                      <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none">
+                        <span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#e6e6e6">{{ r.confText }}</span>
+                        <span style="width:56px;height:4px;background:#3c3c3c;border-radius:2px;overflow:hidden"><span style="{{ r.barStyle }}"></span></span>
+                      </span>
+                    </button>
+                  </sc-if>
+                </div>
               </sc-for>
               <sc-if value="{{ reviewEmpty }}" hint-placeholder-val="{{ false }}">
-                <div style="padding:32px 16px;color:#9d9d9d">Queue is clear. New proposals appear here as connectors and sessions add evidence.</div>
+                <div style="padding:32px 16px;color:#9d9d9d">{{ rvEmptyText }}</div>
               </sc-if>
             </div>
 
             <div style="flex:1 1 360px;min-width:0;padding:16px">
+              <sc-if value="{{ rvHasBatch }}" hint-placeholder-val="{{ false }}">
+                <!-- Batch panel: everything one ingest proposes, drawn together, accepted together -->
+                <div style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+                  <div style="display:flex;flex-direction:column;gap:4px">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                      <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#c9b8f5">Batch · {{ rvB.srcKind }}</span>
+                      <span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ rvB.id }}</span>
+                    </div>
+                    <h2 style="margin:0;font-size:17px;line-height:1.3;font-weight:600;color:#ffffff">{{ rvB.title }}</h2>
+                    <div style="font-size:12px;color:#9d9d9d">{{ rvB.meta }}</div>
+                  </div>
+                  <div style="padding:8px 10px;background:#252526;border:1px solid #333;border-radius:6px;display:flex;flex-direction:column;gap:4px">
+                    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#f0a867;overflow-wrap:anywhere">{{ rvB.ref }}</span><button class="btn" style="flex:none;background:transparent;color:#b4b4b4;border:1px solid #4a4a4a;border-radius:5px;padding:2px 8px;font-size:12px">Open the note</button></div>
+                    <div style="font-size:12px;color:#c8c8c8">{{ rvB.gist }}</div>
+                  </div>
+                  <div style="background:#181818;border:1px solid #3c3c3c;border-radius:10px;padding:14px 12px 10px;display:flex;flex-direction:column;gap:12px">
+                    <div style="font-size:12px;color:#9d9d9d">What this batch changes in the graph. Select a node or a relation to review that change on its own.</div>
+                    <sc-if value="{{ rvB.isMap }}" hint-placeholder-val="{{ true }}">
+                      <div style="overflow-x:auto"><div style="{{ rvB.mapStyle }}">
+                        <sc-for list="{{ rvB.mapEdges }}" as="e" hint-placeholder-count="3"><span style="{{ e.lineStyle }}"></span><span style="{{ e.headStyle }}"></span><button class="btn" sc-camel-on-click="{{ e.pick }}" style="{{ e.labelStyle }}">{{ e.label }}</button></sc-for>
+                        <sc-for list="{{ rvB.mapNodes }}" as="n" hint-placeholder-count="5">
+                          <button sc-camel-on-click="{{ n.pick }}" style="{{ n.boxStyle }}"><span style="font-size:11px;color:#9d9d9d">{{ n.meta }}</span><span style="{{ n.titleStyle }}">{{ n.title }}</span><sc-if value="{{ n.badge }}" hint-placeholder-val="{{ false }}"><span style="{{ n.badgeStyle }}">{{ n.badge }}</span></sc-if></button>
+                        </sc-for>
+                      </div></div>
+                    </sc-if>
+                    <sc-if value="{{ rvB.isFan }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);gap:4px;align-items:start">
+                        <div style="{{ rvB.hub.style }};position:sticky;top:0"><span style="font-size:11px;color:#9d9d9d">{{ rvB.hub.meta }}</span><span style="{{ rvB.hub.titleStyle }}">{{ rvB.hub.title }}</span><span style="font-size:11px;color:#9d9d9d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ rvB.hub.id }}</span></div>
+                        <div style="display:flex;flex-direction:column;gap:4px;border-left:2px solid #3c3c3c;padding-left:6px">
+                          <sc-for list="{{ rvB.fanRows }}" as="w" hint-placeholder-count="4">
+                            <div style="{{ w.rowStyle }}">
+                              <div style="display:flex;flex-direction:column;align-items:center;gap:1px"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:10px;font-weight:600;color:#73c991">DESCRIBES</span><div style="display:flex;align-items:center;width:100%"><span style="{{ w.lineStyle }}"></span><span style="{{ w.headStyle }}"></span></div></div>
+                              <button class="btn" sc-camel-on-click="{{ w.pick }}" style="{{ w.boxStyle }}"><span style="font-size:13px;color:#ffffff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ w.name }}</span><sc-if value="{{ w.isNew }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:#73c991;flex:none">+ new node</span></sc-if></button>
+                              <span style="{{ w.confStyle }}">{{ w.confText }}</span>
+                            </div>
+                          </sc-for>
+                        </div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ rvB.hasOther }}" hint-placeholder-val="{{ true }}"><div style="font-size:11px;color:#9d9d9d">The classification in this batch changes a note, not the graph. It is in the list below.</div></sc-if>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#9d9d9d;border-top:1px solid #3c3c3c;padding-top:8px">
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #73c991"></span>added on accept</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #e2c08d"></span>changed</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #6b6b6b"></span>unchanged</span>
+                      <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;border-top:2px solid #6b6b6b;opacity:.3"></span>unchecked, stays open</span>
+                    </div>
+                  </div>
+                  <div style="border:1px solid #333;border-radius:6px;overflow:hidden">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#252526;font-size:12px;color:#9d9d9d"><span>Changes in this batch</span><button class="btn" sc-camel-on-click="{{ rvB.checkAll }}" style="background:transparent;border:0;color:#f0a867;font-size:12px;padding:2px 4px">{{ rvB.checkAllText }}</button></div>
+                    <sc-for list="{{ rvB.rows }}" as="c" hint-placeholder-count="4">
+                      <div style="{{ c.rowStyle }}">
+                        <input type="checkbox" checked="{{ c.checked }}" sc-camel-on-change="{{ c.toggle }}" aria-label="{{ c.label }}" style="width:15px;height:15px;accent-color:#e8934a;margin:0">
+                        <span style="display:flex;flex-direction:column;gap:1px;min-width:0">
+                          <span style="display:flex;gap:8px;align-items:center"><span style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ c.kind }}</span><sc-if value="{{ c.hasNote }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:#e2c08d;font-family:'IBM Plex Mono',ui-monospace,monospace">{{ c.note }}</span></sc-if></span>
+                          <span style="font-size:13px;color:#e6e6e6">{{ c.title }}</span>
+                        </span>
+                        <span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><span style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#e6e6e6">{{ c.confText }}</span><span style="width:48px;height:4px;background:#3c3c3c;border-radius:2px;overflow:hidden"><span style="{{ c.barStyle }}"></span></span></span>
+                        <button class="btn" sc-camel-on-click="{{ c.open }}" style="background:transparent;color:#b4b4b4;border:1px solid #4a4a4a;border-radius:5px;padding:2px 8px;font-size:12px">Review</button>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font-size:12px;font-weight:600;color:#ffffff">Accept</span>
+                      <sc-for list="{{ rvB.onAccept }}" as="x" hint-placeholder-count="2"><span style="font-size:12px;padding-left:10px;border-left:2px solid #73c991">{{ x }}</span></sc-for>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <span style="font-size:12px;font-weight:600;color:#ffffff">Reject batch</span>
+                      <sc-for list="{{ rvB.onReject }}" as="x" hint-placeholder-count="2"><span style="font-size:12px;padding-left:10px;border-left:2px solid #6b6b6b">{{ x }}</span></sc-for>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #3c3c3c">
+                    <button class="btn-primary" sc-camel-on-click="{{ rvB.accept }}" disabled="{{ rvBNoAccept }}" style="color:#ffffff;border:0;border-radius:6px;padding:7px 16px;font-size:13px;font-weight:600">{{ rvB.acceptLabel }}</button>
+                    <button class="btn" sc-camel-on-click="{{ rvB.reject }}" style="background:#2d2d2d;color:#f0a0a0;border:1px solid #4a4a4a;border-radius:6px;padding:7px 16px;font-size:13px">Reject batch</button>
+                  </div>
+                </div>
+              </sc-if>
+              <sc-if value="{{ rvNoSel }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:32px 8px;color:#9d9d9d;font-size:13px">Select a batch to see everything one ingest proposes, or a single change to review it on its own.</div>
+              </sc-if>
               <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ true }}">
                 <!-- Item panel (FEAT-059): the change as a small graph. Green added on accept, red dashed removed or retired, amber changed, grey unchanged. -->
                 <div style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+                  <sc-if value="{{ sel.inBatch }}" hint-placeholder-val="{{ false }}">
+                    <button class="btn" sc-camel-on-click="{{ sel.backToBatch }}" style="align-self:flex-start;display:inline-flex;gap:6px;align-items:center;background:#252526;border:1px solid #3c3c3c;border-radius:999px;color:#c9b8f5;padding:3px 10px 3px 8px;font-size:12px"><svg width="12" height="12" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>{{ sel.batchText }}</button>
+                  </sc-if>
                   <div style="display:flex;flex-direction:column;gap:4px">
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                       <span style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#f0a867">{{ sel.rv.kindLabel }}</span>
@@ -2618,8 +2804,8 @@ class Component extends DCLogic {
       cmQ: 0,
       cmQueued: [],
       cmProposed: false,
-      rvKind: 'All',
-      rvThr: 0.85,
+      rvView: 'all', rvSort: 'new', rvF: { kind: [], dom: [], node: [], by: [], cmin: 0, cmax: 1 }, rvQ: '', rvAddOpen: false, rvFacet: 'kind', rvNodeQ: '', rvBulkAsk: false,
+      rvExp: ['IB-0031'], rvBSel: 'IB-0031', rvOff: {}, rvMaxBatch: 15,
       rvReassign: {},
       rvLog: [],
       ig2Over: {},
@@ -2674,6 +2860,18 @@ class Component extends DCLogic {
     };
 
     const rvDomains = ['strategy', 'markets', 'portfolio', 'processes', 'organisation', 'data', 'systems'];
+    const rvWh = ['Returnable Carrier Management', 'Outbound Order Consolidation', 'Pick Wave Planning', 'Dock Door Scheduling', 'Goods Issue Posting', 'Packing Station Control', 'Carrier Label Printing', 'Proof of Delivery Capture', 'Cross-Docking', 'Yard Management', 'Shipment Tracking', 'Load Building', 'Dangerous Goods Handling', 'Cycle Counting', 'Returns Inspection', 'Seal Verification'];
+    const rvWhNote = 'Goods issue use-case research';
+    const rvWhConf = [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.52, 0.7, 0.7, 0.7, 0.45, 0.42, 0.7, 0.64];
+    const rvWhRef = 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md';
+    const rvMeet = 'vault/processes/meetings/2026-12-15 settlement-ops-sync.md';
+    const rvMore = [
+      { id: 'RV-0325', kind: 'Node', title: 'ProcessStep: FX rate check', source: 'Meeting note: Settlement ops sync', conf: 0.74, ev: 1, layer: 'core', by: 'ingest', dom: 'processes', type: 'ProcessStep', why: 'The meeting agreed a new step before the settlement run.', evidence: [{ ref: rvMeet, text: 'From Monday the settlement run waits until the FX rate check passes.' }] },
+      { id: 'RV-0326', kind: 'Edge', title: 'FX rate check PRECEDES Settlement run', source: 'Meeting note: Settlement ops sync', conf: 0.74, ev: 1, layer: 'core', by: 'ingest', dom: 'processes', pair: 'processes -> processes', type: 'ProcessStep', term: 'triggering', why: 'Orders the new step before the run.', evidence: [{ ref: rvMeet, text: 'From Monday the settlement run waits until the FX rate check passes.' }] },
+      { id: 'RV-0327', kind: 'Edge', title: 'Settlement run DEPENDS_ON FX Rate Feed', source: 'Meeting note: Settlement ops sync', conf: 0.61, ev: 1, layer: 'core', by: 'ingest', dom: 'processes', pair: 'processes -> systems', type: 'Process', term: 'serving', why: 'The run reads rates from the feed.', evidence: [{ ref: rvMeet, text: 'Stale rates from the FX feed broke two runs last week.' }] },
+      { id: 'RV-0328', kind: 'Edge', title: 'Fraud Scoring DEPENDS_ON Payments Gateway', source: 'Jira epic PAY-2210', conf: 0.69, ev: 1, layer: 'core', by: 'connector:jira', dom: 'systems', pair: 'systems -> systems', type: 'Application', term: 'serving', why: 'The epic has Fraud Scoring consume payment events from the gateway.', evidence: [{ ref: 'jira/PAY-2210', text: 'Fraud Scoring consumes payment events published by the gateway.' }] },
+      { id: 'RV-0329', kind: 'Node', title: 'Capability: Goods Issue Operations', source: rvWhRef.replace('vault/', ''), conf: 0.66, ev: 1, layer: 'core', by: 'ingest', dom: 'markets', type: 'Capability', why: 'The note is titled after a capability that has no node.', evidence: [{ ref: rvWhRef, text: 'Goods issue operations: use-case research.' }] }
+    ].concat(rvWh.map((n, i) => ({ id: 'RV-0' + (340 + i), kind: 'Edge', title: rvWhNote + ' DESCRIBES ' + n, source: rvWhRef.replace('vault/', ''), conf: rvWhConf[i], ev: 1, layer: 'core', by: 'ingest', dom: 'markets', pair: 'markets -> markets', type: 'Note', term: 'association', why: 'The folder plan linked the note to ' + n + ' because a heading names it.', evidence: [{ ref: rvWhRef, text: 'Heading: ' + n + '.' }] })));
     const reviewAll = [
       { id: 'RV-0311', kind: 'Edge', title: 'Payments Gateway DEPENDS_ON Ledger Service', source: 'Confluence: Payments architecture v4', conf: 0.82, ev: 3, layer: 'core', by: 'agent: Confluence search', dom: 'systems', pair: 'systems -> systems', type: 'Application', term: 'serving', why: 'Three pages describe a synchronous call from the gateway to the ledger. The edge is not in the graph yet. It stays in this queue at confidence 0.82 until you accept it.', evidence: [{ ref: 'confluence/PAY/architecture-v4', text: 'The gateway reserves funds through the Ledger Service before returning to checkout.' }, { ref: 'vault/systems/payments-gateway.md', text: 'Documents the generated Ledger gRPC client.' }, { ref: 'jira/PAY-2144', text: 'Ledger timeout handling in the gateway.' }] },
       { id: 'RV-0312', kind: 'Node', title: 'Application: Fraud Scoring', source: 'Jira epic PAY-2210', conf: 0.64, ev: 2, layer: 'core', by: 'connector:jira', dom: 'systems', type: 'Application', why: 'Two epics name a Fraud Scoring service that has no node. It appears to be a separate application, not a module of the gateway. A proposed relation, Fraud Scoring OWNED_BY Risk team, comes with it.', evidence: [{ ref: 'jira/PAY-2210', text: 'Introduce Fraud Scoring as an async consumer of payment events.' }, { ref: 'confluence/PAY/risk-overview', text: 'Proposed relation: Fraud Scoring OWNED_BY Risk team (assignment).' }] },
@@ -2689,37 +2887,7 @@ class Component extends DCLogic {
       { id: 'RV-0322', kind: 'Edge', title: 'Fraud screening REALISED_BY Fraud Scoring', source: 'Confluence: Risk overview, Jira PAY-2210', conf: 0.79, ev: 3, layer: 'core', by: 'agent: Confluence search', dom: 'portfolio', pair: 'portfolio -> systems', type: 'Capability', term: 'realisation', why: 'Cross-domain edge: capability CA-0031 Fraud screening is realised by application AP-0044 Fraud Scoring. Both domains are in scope of the capability heatmap viewpoint.', evidence: [{ ref: 'confluence/PAY/risk-overview', text: 'Fraud screening is delivered by the Fraud Scoring service.' }, { ref: 'jira/PAY-2210', text: 'Fraud Scoring consumes payment events for screening.' }] },
       { id: 'RV-0323', kind: 'Unclassified', title: 'q1-roadmap-ideas.md: no domain or type above the floor', source: 'Inbox: TO BE SORTED', conf: 0.35, ev: 1, layer: 'core', by: 'classifier', dom: 'none yet', type: 'none yet', cands: [{ d: 'strategy', c: 0.38 }, { d: 'portfolio', c: 0.35 }, { d: 'systems', c: 0.12 }], why: 'Below the 0.4 floor, so no type was proposed and nothing was written to the file. The note stays in the Inbox, indexed as plain text, and counts as resolved while it waits here. Choose a domain to classify it, or ignore it from the Inbox.', evidence: [{ ref: 'vault/TO BE SORTED/q1-roadmap-ideas.md', text: 'Mixed list of ideas with no named entities.' }] },
       { id: 'RV-0324', kind: 'Model proposal', title: 'New type Partner in Customers and markets', source: '4 notes fit no type in a similar way', conf: 0.72, ev: 4, layer: 'model', by: 'classifier', dom: 'markets', type: 'Partner (new)', why: 'Four notes about acquirers and payment partners fit no declared type in the same way, so ingest queued a model proposal instead of forcing them into Customer. Model changes are propose by default: nothing changes until you apply the diff.', evidence: [{ ref: 'vault/markets/correspondence/RE: Acquirer contract renewal.eml.md', text: 'Second acquirer signs the renewal.' }, { ref: 'vault/TO BE SORTED/acquirer-onboarding.md', text: 'Partner onboarding checklist for acquirers.' }] }
-    ].concat(s.rvExtra || []);
-    const rvKinds = ['All', 'Edge', 'Merge', 'Promotion', 'Realisation', 'Classification', 'Unclassified', 'Model proposal'];
-    const rvOpenAll = reviewAll.filter(r => s.resolved.indexOf(r.id) < 0).sort((x, y) => y.conf - x.conf);
-    const open = rvOpenAll.filter(r => s.rvKind === 'All' || r.kind === s.rvKind);
-    const selected = open.find(r => r.id === s.sel) || open[0] || null;
-    const rvChip = (on) => 'padding:2px 10px;border-radius:999px;border:0;font-size:12px;background:' + (on ? '#3a2a1c' : '#2d2d2d') + ';color:' + (on ? '#f0a867' : '#b4b4b4');
-    const rvKindChips = rvKinds.map(k => ({
-      label: k, count: k === 'All' ? rvOpenAll.length : rvOpenAll.filter(r => r.kind === k).length,
-      style: rvChip(s.rvKind === k), pick: () => this.setState({ rvKind: k })
-    }));
-    const rvThrs = [0.8, 0.85, 0.9];
-    const rvThrBtns = rvThrs.map(v => ({
-      label: v.toFixed(2), pick: () => this.setState({ rvThr: v }),
-      style: 'border:0;border-radius:4px;padding:3px 10px;font-size:12px;background:' + (s.rvThr === v ? '#3c3c3c' : 'transparent') + ';color:' + (s.rvThr === v ? '#ffffff' : '#b4b4b4')
-    }));
-    const rvBulkList = rvOpenAll.filter(r => r.conf >= s.rvThr);
-    const rvChoice = (r) => s.rvReassign[r.id] || (r.cands ? r.cands[0].d : r.dom);
-    const rvLogFor = (r) => r.kind === 'Model proposal' ? (r.id + ' applied: model files written, model version 14 -> 15') : r.kind === 'Edge' ? (r.id + ' written to the graph at confidence ' + r.conf.toFixed(2)) : r.cands ? (r.id + ' reassigned to ' + rvChoice(r)) : (r.state ? (r.id + ' realized: target to baseline, valid_from stamped by the engine') : (r.id + ' accepted'));
-    const rvBulk = () => {
-      if (rvBulkList.length === 0) return;
-      const ids = rvBulkList.map(r => r.id);
-      const left = rvOpenAll.filter(r => ids.indexOf(r.id) < 0);
-      this.setState({ resolved: s.resolved.concat(ids), sel: left[0] ? left[0].id : null, rvLog: ['Accepted ' + ids.length + ' items at confidence ' + s.rvThr.toFixed(2) + ' or above (' + ids.join(', ') + ')'].concat(rvBulkList.filter(r => r.cands).map(rvLogFor)).concat(s.rvLog).slice(0, 4) });
-    };
-    const reviewItems = open.map(r => ({
-      id: r.id, kind: r.kind, title: r.title, source: r.source,
-      confText: r.conf.toFixed(2),
-      barStyle: 'display:block;height:4px;background:' + (r.conf >= 0.7 ? '#7fd18b' : '#e8934a') + ';width:' + Math.round(r.conf * 100) + '%',
-      select: () => this.setState({ sel: r.id }),
-      style: 'display:flex;gap:12px;align-items:center;width:100%;box-sizing:border-box;padding:10px 16px;border:0;border-top:1px solid #2b2b2b;border-left:2px solid ' + (selected && selected.id === r.id ? '#e8934a' : 'transparent') + ';background:' + (selected && selected.id === r.id ? '#2a2d2e' : 'transparent') + ';color:inherit;font-size:13px'
-    }));
+    ].concat(rvMore).concat(s.rvExtra || []);
     const rvDiffs = {
       Merge: ['- AP-0233 Client Portal (merged away)', '+ alias on AP-0017: Client Portal', '~ 4 relations re-pointed to AP-0017'],
       Supersede: ['- Billing Engine HOSTED_ON VM Cluster A (engine sets valid_to)', '+ Billing Engine HOSTED_ON Kubernetes Prod-EU'],
@@ -2805,6 +2973,214 @@ class Component extends DCLogic {
         evText: r.ev + (r.ev === 1 ? ' source' : ' sources') + (r.kind === 'Promotion' ? ' · needs 2' : '')
       };
     };
+    // ---- Batch panel: the whole impact of one ingest as one small graph, then accept what is checked ----
+    Object.assign(rvSpec, {
+      'RV-0325': { label: 'New node', title: 'Create ProcessStep: FX rate check', layout: 'pair', a: rvNode('add', 'ProcessStep · processes', 'FX rate check', 'new ID on accept', '+ core node'), e: rvEdge('add', 'PRECEDES', 'new'), b: rvNode('ctx', 'Process · processes', 'Settlement run', 'PR-0009') },
+      'RV-0326': { label: 'New edge', title: 'Add FX rate check PRECEDES Settlement run', layout: 'pair', a: rvNode('add', 'ProcessStep · processes', 'FX rate check', 'RV-0325', 'new in this batch'), e: rvEdge('add', 'PRECEDES', 'new'), b: rvNode('ctx', 'Process · processes', 'Settlement run', 'PR-0009'), after: true },
+      'RV-0327': { label: 'New edge', title: 'Add Settlement run DEPENDS_ON FX Rate Feed', layout: 'pair', a: rvNode('ctx', 'Process · processes', 'Settlement run', 'PR-0009'), e: rvEdge('add', 'DEPENDS_ON', 'new'), b: rvNode('ctx', 'Application · systems', 'FX Rate Feed', 'AP-0061'), after: true },
+      'RV-0328': { label: 'New edge', title: 'Add Fraud Scoring DEPENDS_ON Payments Gateway', layout: 'pair', a: rvNode('add', 'Application · systems', 'Fraud Scoring', 'RV-0312', 'new in this batch'), e: rvEdge('add', 'DEPENDS_ON', 'new'), b: rvNode('ctx', 'Application · systems', 'Payments Gateway', 'AP-0021'), after: true },
+      'RV-0329': { label: 'New node', title: 'Create Capability: Goods Issue Operations', layout: 'pair', a: rvNode('ctx', 'Note · markets', rvWhNote, '5. goods-issue.md'), e: rvEdge('add', 'DESCRIBES', 'new'), b: rvNode('add', 'Capability · markets', 'Goods Issue Operations', 'new ID on accept', '+ core node') }
+    });
+    rvWh.forEach((n, i) => { rvSpec['RV-0' + (340 + i)] = { label: 'New edge', title: 'Link ' + rvWhNote + ' to ' + n, layout: 'pair', a: rvNode('ctx', 'Note · markets', rvWhNote, '5. goods-issue.md'), e: rvEdge('add', 'DESCRIBES', 'new'), b: rvNode('ctx', 'Capability · markets', n, 'CA-0' + (210 + i)), after: true }; });
+    // ---- Review queue redesign: ingest batches, filters on any field, bulk accept of what the filters show ----
+    const rvSkipKinds = ['Classification', 'Unclassified', 'Model proposal'];
+    const rvBatchDefs = [
+      { id: 'IB-0031', title: 'Settlement ops sync, 15 Dec', src: 'Meeting note', ref: 'vault/processes/meetings/2026-12-15 settlement-ops-sync.md', by: 'Inbox ingest', age: 2, ageText: '2 h ago', gist: 'The team put a new FX rate check in front of the settlement run, confirmed the 02:00 window and named Core Payments as owner of the Ledger Service. One policy note needs a domain.' },
+      { id: 'IB-0030', title: 'Jira epic PAY-2210: Fraud Scoring', src: 'Connector sync', ref: 'jira/PAY-2210', by: 'connector:jira', age: 26, ageText: 'yesterday', gist: 'The epic introduces Fraud Scoring as a service the Risk team owns. It realizes the Fraud screening capability and calls the Payments Gateway.' },
+      { id: 'IB-0032', title: 'Goods issue use-case research (2 of 2)', src: 'Folder plan', ref: 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md', by: 'Bulk ingest', age: 50, ageText: '2 days ago', gist: 'The rest of the same ingest. It proposed 17 changes, more than the batch limit of 15, so it was split in two.' },
+      { id: 'IB-0029', title: 'Goods issue use-case research (1 of 2)', src: 'Folder plan', ref: 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md', by: 'Bulk ingest', age: 50, ageText: '2 days ago', gist: 'Applying the plan for 04-Warehouse-Operations linked this note to the 16 capabilities its headings name and proposed one capability that has no node yet. That is 17 changes, more than the batch limit of 15, so the rest is in part 2.' }
+    ];
+    const rvBatchOf = { 'RV-0315': 'IB-0031', 'RV-0316': 'IB-0031', 'RV-0320': 'IB-0031', 'RV-0325': 'IB-0031', 'RV-0326': 'IB-0031', 'RV-0327': 'IB-0031', 'RV-0312': 'IB-0030', 'RV-0322': 'IB-0030', 'RV-0328': 'IB-0030', 'RV-0329': 'IB-0029' };
+    const rvBatchId = (id) => rvBatchOf[id] || (/^RV-03[45]/.test(id) ? (Number(id.slice(3)) >= 354 ? 'IB-0032' : 'IB-0029') : '');
+    const rvNodesOf = { 'RV-0313': ['Customer Portal', 'Client Portal'], 'RV-0318': ['Fraud Scoring'], 'RV-0319': ['Partial refunds'], 'RV-0320': ['Settlement window policy'], 'RV-0321': ['Chargeback workflow'], 'RV-0323': ['q1-roadmap-ideas.md'], 'RV-0324': ['Customer', 'Partner'], 'RV-0312': ['Fraud Scoring', 'Risk team'], 'RV-0317': ['Dispute Handling', 'Payments Gateway'], 'RV-0329': ['Goods Issue Operations', rvWhNote] };
+    const rvNodesFor = (r) => rvNodesOf[r.id] || ((r.kind === 'Edge' || r.kind === 'Supersede') ? r.title.split(/ [A-Z][A-Z_]+ /).map(x => x.replace(/ replaces .*$/, '')) : [r.title.indexOf(': ') > 0 ? r.title.split(': ').slice(1).join(': ') : r.title]);
+    const rvDomsFor = (r) => (r.pair ? r.pair.split(' -> ') : [r.dom]).filter((d, i, a) => d && d !== 'none yet' && a.indexOf(d) === i);
+    const rvAgeSingle = { 'RV-0311': 5, 'RV-0313': 9, 'RV-0314': 30, 'RV-0317': 75, 'RV-0318': 20, 'RV-0319': 44, 'RV-0321': 80, 'RV-0323': 100, 'RV-0324': 60 };
+    const rvAgeText = (h) => h < 24 ? h + ' h ago' : h < 48 ? 'yesterday' : Math.round(h / 24) + ' days ago';
+    const rvOpen = reviewAll.filter(r => s.resolved.indexOf(r.id) < 0).map(r => {
+      const b = rvBatchId(r.id); const bd = rvBatchDefs.find(x => x.id === b);
+      return Object.assign({}, r, { batch: b, nodes: rvNodesFor(r), doms: rvDomsFor(r), age: bd ? bd.age : (rvAgeSingle[r.id] || 12) });
+    });
+    const rvF = s.rvF;
+    const rvQ = (s.rvQ || '').trim().toLowerCase();
+    const rvMatch = (r) => (rvF.kind.length === 0 || rvF.kind.indexOf(r.kind) >= 0)
+      && r.conf >= rvF.cmin - 1e-9 && r.conf <= rvF.cmax + 1e-9
+      && (rvF.dom.length === 0 || r.doms.some(d => rvF.dom.indexOf(d) >= 0))
+      && (rvF.node.length === 0 || r.nodes.some(n => rvF.node.indexOf(n) >= 0))
+      && (rvF.by.length === 0 || rvF.by.indexOf(r.by) >= 0)
+      && (!rvQ || (r.title + ' ' + r.source + ' ' + r.nodes.join(' ')).toLowerCase().indexOf(rvQ) >= 0);
+    const rvActive = rvF.kind.length + rvF.dom.length + rvF.node.length + rvF.by.length > 0 || rvF.cmin > 0 || rvF.cmax < 1 || !!rvQ;
+    const rvHits = rvOpen.filter(rvMatch);
+    const rvBatchesAll = rvBatchDefs.map(b => {
+      const all = rvOpen.filter(r => r.batch === b.id);
+      const done = reviewAll.filter(r => rvBatchId(r.id) === b.id && s.resolved.indexOf(r.id) >= 0).length;
+      return Object.assign({}, b, { all: all, hit: all.filter(rvMatch), done: done });
+    }).filter(b => b.all.length > 0);
+    const rvView = s.rvView;
+    const rvBatchesShown = rvView === 'singles' ? [] : rvBatchesAll.filter(b => b.hit.length > 0);
+    const rvSinglesShown = rvView === 'batches' ? [] : rvHits.filter(r => !r.batch);
+    const rvByConf = s.rvSort === 'conf';
+    const rvEntries = rvBatchesShown.map(b => ({ b: b, key: rvByConf ? -Math.max.apply(null, b.hit.map(r => r.conf)) : b.age }))
+      .concat(rvSinglesShown.map(r => ({ r: r, key: rvByConf ? -r.conf : r.age })))
+      .sort((x, y) => x.key - y.key);
+    const rvPlainTitle = (r) => (rvSpec[r.id] && rvSpec[r.id].title) || (r.kind === 'Classification' ? 'Pick a domain for ' + r.title.split(':')[0] : r.kind === 'Unclassified' ? 'Classify ' + r.title.split(':')[0] : r.kind === 'Edge' ? 'Add ' + r.title : r.kind === 'Node' ? 'Create ' + r.title : r.title);
+    const rvKindLabel = (r) => (rvSpec[r.id] && rvSpec[r.id].label) || (r.kind === 'Edge' ? 'New edge' : r.kind === 'Node' ? 'New node' : r.kind);
+    const rvCountKinds = (list) => {
+      const names = { Edge: ['edge', 'edges'], Node: ['node', 'nodes'], Promotion: ['promotion', 'promotions'], Merge: ['merge', 'merges'], Supersede: ['supersede', 'supersedes'], Realisation: ['realization', 'realizations'], Classification: ['classification', 'classifications'], Unclassified: ['unclassified note', 'unclassified notes'], 'Model proposal': ['model proposal', 'model proposals'] };
+      const c = {}; list.forEach(r => { c[r.kind] = (c[r.kind] || 0) + 1; });
+      return Object.keys(c).sort((a, b) => c[b] - c[a]).map(k => c[k] + ' ' + (names[k] ? names[k][c[k] === 1 ? 0 : 1] : k)).join(', ');
+    };
+    const rvBar = (c) => 'display:block;height:4px;background:' + (c >= 0.7 ? '#7fd18b' : '#e8934a') + ';width:' + Math.round(c * 100) + '%';
+    const rvBSelId = s.rvBSel || '';
+    const selected = rvBSelId ? null : (rvOpen.find(r => r.id === s.sel) || null);
+    const rvItemRow = (r, child, dim) => ({
+      id: r.id, kind: rvKindLabel(r), title: r.title, source: child ? (r.doms.join(' · ') + '  ·  ' + r.source) : (r.source + '  ·  ' + rvAgeText(r.age)), confText: r.conf.toFixed(2), barStyle: rvBar(r.conf),
+      select: () => this.setState({ sel: r.id, rvBSel: '' }),
+      style: 'display:flex;gap:12px;align-items:center;width:100%;box-sizing:border-box;border:0;color:inherit;font-size:13px;text-align:left;' +
+        (child ? 'padding:8px 12px 8px 14px;border-top:1px solid #333;' : 'padding:10px 16px;border-top:1px solid #2b2b2b;') +
+        'border-left:2px solid ' + (selected && selected.id === r.id ? '#e8934a' : 'transparent') + ';background:' + (selected && selected.id === r.id ? '#2a2d2e' : 'transparent') + (dim ? ';opacity:.45' : '')
+    });
+    const rvRows = rvEntries.map(e => {
+      if (e.r) return Object.assign({ isBatch: false, isItem: true }, rvItemRow(e.r, false, false));
+      const b = e.b; const on = rvBSelId === b.id; const ex = s.rvExp.indexOf(b.id) >= 0;
+      const confs = b.all.map(r => r.conf); const lo = Math.min.apply(null, confs); const hi = Math.max.apply(null, confs);
+      const kids = (rvActive ? b.hit.concat(b.all.filter(r => b.hit.indexOf(r) < 0)) : b.all.slice().sort((x, y) => y.conf - x.conf));
+      return {
+        isBatch: true, isItem: false, id: b.id, title: b.title, srcLabel: 'Batch · ' + b.src,
+        sub: b.all.length + ' changes: ' + rvCountKinds(b.all) + '  ·  ' + b.ageText,
+        rangeText: lo === hi ? lo.toFixed(2) : lo.toFixed(2) + '–' + hi.toFixed(2),
+        ticks: confs.map(c => ({ style: 'position:absolute;top:0;bottom:0;width:2px;border-radius:1px;left:calc(' + Math.round(c * 100) + '% - 1px);background:' + (c >= 0.7 ? '#7fd18b' : '#e8934a') })),
+        hasMatch: rvActive, matchText: b.hit.length + ' of ' + b.all.length + ' match',
+        expanded: ex, chev: ex ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6', toggleLabel: (ex ? 'Collapse ' : 'Expand ') + b.title,
+        toggle: () => this.setState({ rvExp: ex ? s.rvExp.filter(x => x !== b.id) : s.rvExp.concat([b.id]) }),
+        select: () => this.setState({ rvBSel: b.id, rvExp: ex ? s.rvExp : s.rvExp.concat([b.id]) }),
+        kids: kids.map(r => rvItemRow(r, true, rvActive && b.hit.indexOf(r) < 0)),
+        hasHidden: rvActive && b.hit.length < b.all.length, hiddenText: (b.all.length - b.hit.length) + ' dimmed: outside the filters, shown for context',
+        cardStyle: 'margin:10px 12px ' + (ex ? '10px' : '16px') + ';border:1px solid ' + (on ? '#e8934a' : '#3c3c3c') + ';border-radius:6px;background:' + (on ? '#2a2d2e' : '#252526') + ';' +
+          (ex ? '' : 'box-shadow:0 5px 0 -2px #232324,0 5px 0 -1px #3a3a3a,0 10px 0 -4px #212122,0 10px 0 -3px #333333;'),
+        headStyle: 'display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box;padding:10px 12px 10px 4px;border:0;background:transparent;color:inherit;font-size:13px;text-align:left'
+      };
+    });
+    // facets
+    const rvAllKinds = ['Edge', 'Node', 'Merge', 'Supersede', 'Promotion', 'Realisation', 'Classification', 'Unclassified', 'Model proposal'];
+    const rvCount = (pred) => rvOpen.filter(pred).length;
+    const rvToggleIn = (key, v) => () => { const cur = rvF[key]; this.setState({ rvF: Object.assign({}, rvF, { [key]: cur.indexOf(v) >= 0 ? cur.filter(x => x !== v) : cur.concat([v]) }), rvBulkAsk: false }); };
+    const rvOptStyle = (on) => 'display:flex;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;padding:4px 8px;border:0;border-radius:4px;font-size:12px;text-align:left;background:' + (on ? '#3a2a1c' : 'transparent') + ';color:' + (on ? '#f0a867' : '#d4d4d4');
+    const rvNodeNames = []; rvOpen.forEach(r => r.nodes.forEach(n => { if (rvNodeNames.indexOf(n) < 0) rvNodeNames.push(n); }));
+    const rvByNames = []; rvOpen.forEach(r => { if (rvByNames.indexOf(r.by) < 0) rvByNames.push(r.by); });
+    const rvNodeQ = (s.rvNodeQ || '').toLowerCase();
+    const rvFacetDefs = {
+      kind: { label: 'Kind of change', opts: rvAllKinds.filter(k => rvCount(r => r.kind === k) > 0).map(k => ({ v: k, label: k === 'Realisation' ? 'Realization' : k, n: rvCount(r => r.kind === k) })) },
+      conf: { label: 'Confidence', opts: [] },
+      dom: { label: 'Domain', opts: rvDomains.filter(d => rvCount(r => r.doms.indexOf(d) >= 0) > 0).map(d => ({ v: d, label: d, n: rvCount(r => r.doms.indexOf(d) >= 0) })) },
+      node: { label: 'Node', opts: rvNodeNames.map(n => ({ v: n, label: n, n: rvCount(r => r.nodes.indexOf(n) >= 0) })).sort((a, b) => b.n - a.n || (a.label < b.label ? -1 : 1)).filter(o => !rvNodeQ || o.label.toLowerCase().indexOf(rvNodeQ) >= 0).slice(0, 8) },
+      by: { label: 'Proposed by', opts: rvByNames.map(n => ({ v: n, label: n, n: rvCount(r => r.by === n) })).sort((a, b) => b.n - a.n) }
+    };
+    const rvFacet = s.rvFacet || 'kind';
+    const rvFacetBtns = Object.keys(rvFacetDefs).map(k => {
+      const n = k === 'conf' ? (rvF.cmin > 0 || rvF.cmax < 1 ? 1 : 0) : rvF[k].length;
+      return { label: rvFacetDefs[k].label, n: n ? String(n) : '', hasN: n > 0, pick: () => this.setState({ rvFacet: k }),
+        style: 'display:flex;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;padding:6px 10px;border:0;border-left:2px solid ' + (rvFacet === k ? '#e8934a' : 'transparent') + ';font-size:12px;text-align:left;background:' + (rvFacet === k ? '#2a2d2e' : 'transparent') + ';color:' + (rvFacet === k ? '#ffffff' : '#c8c8c8') };
+    });
+    const rvFacetOpts = rvFacet === 'conf' ? [] : rvFacetDefs[rvFacet].opts.map(o => ({ label: o.label, n: o.n, on: rvF[rvFacet].indexOf(o.v) >= 0, check: rvF[rvFacet].indexOf(o.v) >= 0 ? '✓' : '', style: rvOptStyle(rvF[rvFacet].indexOf(o.v) >= 0), pick: rvToggleIn(rvFacet, o.v) }));
+    const rvHist = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => {
+      const lo = i / 10, hi = (i + 1) / 10; const n = rvOpen.filter(r => r.conf >= lo && (i === 9 ? r.conf <= 1 : r.conf < hi)).length;
+      const inR = hi > rvF.cmin + 1e-9 && lo < rvF.cmax - 1e-9;
+      return { n: n, style: 'flex:1;align-self:flex-end;min-height:2px;border-radius:2px 2px 0 0;height:' + Math.max(2, Math.round(n / 16 * 54)) + 'px;background:' + (inR ? '#e8934a' : '#3c3c3c'), title: lo.toFixed(1) + '–' + hi.toFixed(1) + ': ' + n };
+    });
+    const rvSetC = (key) => (e) => { let v = Math.round(Number(e.target.value)) / 100; const o = Object.assign({}, rvF); o[key] = v; if (o.cmin > o.cmax) { if (key === 'cmin') o.cmax = v; else o.cmin = v; } this.setState({ rvF: o, rvBulkAsk: false }); };
+    const rvChips = [];
+    rvF.kind.forEach(v => rvChips.push({ label: 'Kind: ' + (v === 'Realisation' ? 'Realization' : v), remove: rvToggleIn('kind', v) }));
+    if (rvF.cmin > 0 || rvF.cmax < 1) rvChips.push({ label: 'Confidence ' + rvF.cmin.toFixed(2) + '–' + rvF.cmax.toFixed(2), remove: () => this.setState({ rvF: Object.assign({}, rvF, { cmin: 0, cmax: 1 }), rvBulkAsk: false }) });
+    rvF.dom.forEach(v => rvChips.push({ label: 'Domain: ' + v, remove: rvToggleIn('dom', v) }));
+    rvF.node.forEach(v => rvChips.push({ label: 'Node: ' + v, remove: rvToggleIn('node', v) }));
+    rvF.by.forEach(v => rvChips.push({ label: 'By: ' + v, remove: rvToggleIn('by', v) }));
+    // bulk accept of what the filters show
+    const rvShownItems = rvView === 'singles' ? rvSinglesShown : rvView === 'batches' ? [].concat.apply([], rvBatchesShown.map(b => b.hit)) : rvHits;
+    const rvBulkList = rvShownItems.filter(r => rvSkipKinds.indexOf(r.kind) < 0);
+    const rvBulkSkip = rvShownItems.filter(r => rvSkipKinds.indexOf(r.kind) >= 0);
+    const rvBulkGroups = [];
+    rvBatchDefs.forEach(b => { const n = rvBulkList.filter(r => r.batch === b.id).length; if (n) rvBulkGroups.push(n + ' from ' + b.title); });
+    const rvBulkSingles = rvBulkList.filter(r => !r.batch).length;
+    if (rvBulkSingles) rvBulkGroups.push(rvBulkSingles + (rvBulkSingles === 1 ? ' single change' : ' single changes'));
+    const rvBulk = () => {
+      if (rvBulkList.length === 0) return;
+      const ids = rvBulkList.map(r => r.id);
+      this.setState({ resolved: s.resolved.concat(ids), rvBulkAsk: false, rvLog: ['Accepted ' + ids.length + ' filtered changes: ' + rvBulkGroups.join(', ') + '.'].concat(s.rvLog).slice(0, 3) });
+    };
+    const rvChoice = (r) => s.rvReassign[r.id] || (r.cands ? r.cands[0].d : r.dom);
+    const rvLogFor = (r) => r.kind === 'Model proposal' ? (r.id + ' applied: model files written, model version 14 -> 15') : r.kind === 'Edge' ? (r.id + ' written to the graph at confidence ' + r.conf.toFixed(2)) : r.cands ? (r.id + ' reassigned to ' + rvChoice(r)) : (r.state ? (r.id + ' realized: target to baseline, valid_from stamped by the engine') : (r.id + ' accepted'));
+    const rvClear = () => this.setState({ rvF: { kind: [], dom: [], node: [], by: [], cmin: 0, cmax: 1 }, rvQ: '', rvBulkAsk: false });
+    const rvViewDefs = [['all', 'All', rvBatchesAll.filter(b => b.hit.length).length + rvHits.filter(r => !r.batch).length], ['batches', 'Batches', rvBatchesAll.filter(b => b.hit.length).length], ['singles', 'Single changes', rvHits.filter(r => !r.batch).length]];
+    const rvViewBtns = rvViewDefs.map(v => ({ label: v[1], count: v[2], pick: () => this.setState({ rvView: v[0], rvBulkAsk: false }),
+      style: 'border:0;border-radius:4px;padding:3px 10px;font-size:12px;background:' + (rvView === v[0] ? '#3c3c3c' : 'transparent') + ';color:' + (rvView === v[0] ? '#ffffff' : '#b4b4b4') }));
+    const rvBW = 165, rvBH = 56;
+    const rvMaps = {
+      'IB-0031': { h: 296, nodes: { fx: ['FX rate check', 'ProcessStep · processes', 'add', 0, 12, 'RV-0325', '+ new node'], sr: ['Settlement run', 'Process · processes', 'ctx', 335, 12], fr: ['FX Rate Feed', 'Application · systems', 'ctx', 335, 120], sn: ['Settlement runs nightly at 02:00', 'ProcessStep · processes', 'add', 0, 120, 'RV-0315', '+ promoted'], ls: ['Ledger Service', 'Application · systems', 'ctx', 0, 228], cp: ['Core Payments', 'Team · organisation', 'ctx', 335, 228] },
+        edges: [['fx', 'sr', 'PRECEDES', 'add', 'RV-0326'], ['sr', 'fr', 'DEPENDS_ON', 'add', 'RV-0327'], ['ls', 'cp', 'OWNED_BY  0.45 → 0.58', 'chg', 'RV-0316']] },
+      'IB-0030': { h: 296, nodes: { fs: ['Fraud Scoring', 'Application · systems', 'add', 167, 120, 'RV-0312', '+ new node'], rt: ['Risk team', 'Team · organisation', 'ctx', 335, 12], sc: ['Fraud screening', 'Capability · portfolio', 'ctx', 0, 12], pg: ['Payments Gateway', 'Application · systems', 'ctx', 167, 228] },
+        edges: [['fs', 'rt', 'OWNED_BY', 'add', 'RV-0312'], ['sc', 'fs', 'REALISED_BY', 'add', 'RV-0322'], ['fs', 'pg', 'DEPENDS_ON', 'add', 'RV-0328']] }
+    };
+    const rvOpenItem = (id) => () => this.setState({ sel: id, rvBSel: '' });
+    const rvBs = rvBatchesAll.find(b => b.id === rvBSelId) || null;
+    let rvB = {};
+    if (rvBs) {
+      const off = s.rvOff || {};
+      const items = rvBs.all.slice().sort((x, y) => y.conf - x.conf);
+      const isOpenId = (id) => items.some(r => r.id === id);
+      const isOn = (id) => isOpenId(id) && !off[id];
+      const chosen = items.filter(r => isOn(r.id));
+      const mp = rvMaps[rvBs.id];
+      let mapNodes = [], mapEdges = [];
+      if (mp) {
+        mapNodes = Object.keys(mp.nodes).map(k => {
+          const d = mp.nodes[k]; const live = !d[5] || isOpenId(d[5]); const st = d[5] && !live ? 'ctx' : d[2];
+          const n = rvNode(st, d[1], d[0], '', d[5] && live ? d[6] : '');
+          return Object.assign(n, { pick: d[5] && live ? rvOpenItem(d[5]) : () => {}, boxStyle: n.style + ';position:absolute;left:' + d[3] + 'px;top:' + d[4] + 'px;width:' + rvBW + 'px;min-height:' + rvBH + 'px;z-index:2' + (d[5] && live && !isOn(d[5]) ? ';opacity:.35' : ''), titleStyle: 'font-size:13px;font-weight:600;color:#ffffff;line-height:1.25' });
+        });
+        mapEdges = mp.edges.filter(e => isOpenId(e[4])).map(e => {
+          const a = mp.nodes[e[0]], b = mp.nodes[e[1]];
+          const ax = a[3] + rvBW / 2, ay = a[4] + rvBH / 2, bx = b[3] + rvBW / 2, by = b[4] + rvBH / 2;
+          const vx = bx - ax, vy = by - ay;
+          const t = Math.min(vx ? (rvBW / 2 + 3) / Math.abs(vx) : 1e9, vy ? (rvBH / 2 + 3) / Math.abs(vy) : 1e9);
+          const x1 = ax + vx * t, y1 = ay + vy * t, x2 = bx - vx * t, y2 = by - vy * t;
+          const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+          const c = rvCol[e[3]]; const dim = isOn(e[4]) ? '' : ';opacity:.25';
+          return { label: e[2], pick: rvOpenItem(e[4]),
+            lineStyle: 'position:absolute;left:' + x1 + 'px;top:' + (y1 - 1) + 'px;width:' + Math.max(0, len - 7) + 'px;border-top:2px solid ' + c + ';transform-origin:0 1px;transform:rotate(' + ang + 'deg)' + dim,
+            headStyle: 'position:absolute;left:' + (x2 - 8) + 'px;top:' + (y2 - 5) + 'px;width:0;height:0;border-left:8px solid ' + c + ';border-top:5px solid transparent;border-bottom:5px solid transparent;transform-origin:8px 5px;transform:rotate(' + ang + 'deg)' + dim,
+            labelStyle: "position:absolute;z-index:3;left:" + (x1 + x2) / 2 + "px;top:" + (y1 + y2) / 2 + "px;transform:translate(-50%,-50%);background:#181818;border:1px solid #333;border-radius:4px;padding:1px 6px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;font-weight:600;white-space:nowrap;color:" + c + dim };
+        });
+      }
+      const fanRows = mp ? [] : items.map(r => ({
+        name: r.nodes.find(x => x !== rvWhNote) || r.title, meta: 'Capability · markets', confText: r.conf.toFixed(2), isNew: r.kind === 'Node', pick: rvOpenItem(r.id),
+        lineStyle: 'flex:1;border-top:2px solid ' + rvCol.add, headStyle: 'width:0;height:0;border-left:7px solid ' + rvCol.add + ';border-top:4px solid transparent;border-bottom:4px solid transparent',
+        confStyle: "font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:" + (r.conf >= 0.7 ? '#73c991' : '#e2c08d'),
+        rowStyle: 'display:grid;grid-template-columns:84px minmax(0,1fr) 36px;align-items:center;gap:6px' + (isOn(r.id) ? '' : ';opacity:.3'),
+        boxStyle: 'box-sizing:border-box;border-radius:6px;padding:4px 10px;display:flex;gap:8px;align-items:baseline;min-width:0;font:inherit;text-align:left;color:inherit;border:' + (r.kind === 'Node' ? '1.5px solid #73c991;background:' + rvTint.add : '1px solid #3c3c3c;background:#252526')
+      }));
+      rvB = {
+        id: rvBs.id, title: rvBs.title, srcKind: rvBs.src, ref: rvBs.ref, gist: rvBs.gist,
+        meta: rvBs.src + ' · ingested ' + rvBs.ageText + ' by ' + rvBs.by + ' · ' + items.length + ' open' + (rvBs.done ? ', ' + rvBs.done + ' already decided' : '') + ' · limit ' + s.rvMaxBatch + ' per batch',
+        isMap: !!mp, isFan: !mp, mapNodes: mapNodes, mapEdges: mapEdges, mapStyle: 'position:relative;width:500px;max-width:100%;height:' + (mp ? mp.h : 0) + 'px;margin:0 auto',
+        hub: rvNode('ctx', 'Note · markets', rvWhNote, '5. goods-issue.md'), fanRows: fanRows,
+        hasOther: !!mp && items.some(r => !mp.edges.some(e => e[4] === r.id) && !Object.keys(mp.nodes).some(k => mp.nodes[k][5] === r.id)),
+        rows: items.map(r => ({
+          id: r.id, kind: rvKindLabel(r), title: rvPlainTitle(r), confText: r.conf.toFixed(2), barStyle: rvBar(r.conf), checked: isOn(r.id),
+          label: 'Include ' + rvPlainTitle(r), note: r.cands ? 'domain → ' + rvChoice(r) : '', hasNote: !!r.cands,
+          toggle: () => this.setState({ rvOff: Object.assign({}, off, { [r.id]: !off[r.id] }) }), open: rvOpenItem(r.id),
+          rowStyle: 'display:grid;grid-template-columns:18px minmax(0,1fr) 56px 64px;gap:10px;align-items:center;padding:7px 10px;border-top:1px solid #2b2b2b' + (isOn(r.id) ? '' : ';opacity:.5')
+        })),
+        allOn: chosen.length === items.length, checkAll: () => { const o = Object.assign({}, off); const val = chosen.length === items.length; items.forEach(r => { o[r.id] = val; }); this.setState({ rvOff: o }); },
+        checkAllText: chosen.length === items.length ? 'Uncheck all' : 'Check all',
+        acceptLabel: chosen.length === items.length ? 'Accept all ' + items.length : 'Accept ' + chosen.length + ' of ' + items.length, canAccept: chosen.length > 0,
+        onAccept: [chosen.length + ' checked ' + (chosen.length === 1 ? 'change is' : 'changes are') + ' written in one step, each as its own accept would', (items.length - chosen.length) ? (items.length - chosen.length) + ' unchecked stay open in this batch' : 'The batch leaves the queue'],
+        onReject: ['All ' + items.length + ' open changes are marked rejected', 'The note and its ingest commit stay (revert it in Ingest)'],
+        accept: () => { if (!chosen.length) return; const ids = chosen.map(r => r.id); const left = items.length - ids.length; this.setState({ resolved: s.resolved.concat(ids), rvBSel: left ? rvBs.id : '', rvLog: ['Accepted ' + ids.length + ' of ' + items.length + ' changes from ' + rvBs.title + (left ? '; ' + left + ' stay open in the batch' : '') + '.'].concat(s.rvLog).slice(0, 3) }); },
+        reject: () => { const ids = items.map(r => r.id); this.setState({ resolved: s.resolved.concat(ids), rvBSel: '', rvLog: ['Rejected ' + ids.length + ' changes from ' + rvBs.title + '.'].concat(s.rvLog).slice(0, 3) }); }
+      };
+    }
+    const open = rvOpen;
     const sel = selected ? {
       id: selected.id, kind: selected.kind, title: selected.title, confText: selected.conf.toFixed(2),
       band: selected.conf >= 0.7 ? 'Trusted' : (selected.conf >= 0.4 ? 'Needs review' : 'Below floor'),
@@ -2822,16 +3198,19 @@ class Component extends DCLogic {
       doms: rvDomains.map(d => ({ d: d }))
     } : {};
     if (selected) Object.assign(sel, { rv: rvPanel(selected) });
+    if (selected && selected.batch) { const bd = rvBatchesAll.find(b => b.id === selected.batch); if (bd) Object.assign(sel, { inBatch: true, batchText: 'Part of batch: ' + bd.title + ' · ' + bd.all.length + ' open', backToBatch: () => this.setState({ rvBSel: bd.id }) }); }
     const rvSetReassign = (e) => { if (selected) this.setState({ rvReassign: Object.assign({}, s.rvReassign, { [selected.id]: String(e.target.value).replace('organization', 'organisation') }) }); };
     const resolveSel = () => {
       if (!selected) return;
       const rest = open.filter(r => r.id !== selected.id);
-      this.setState({ resolved: s.resolved.concat([selected.id]), sel: rest[0] ? rest[0].id : null });
+      const sib = selected.batch ? rest.find(r => r.batch === selected.batch) : null;
+      this.setState({ resolved: s.resolved.concat([selected.id]), sel: sib ? sib.id : null });
     };
     const acceptSel = () => {
       if (!selected) return;
       const rest = open.filter(r => r.id !== selected.id);
-      this.setState({ resolved: s.resolved.concat([selected.id]), sel: rest[0] ? rest[0].id : null, rvLog: [rvLogFor(selected)].concat(s.rvLog).slice(0, 4) });
+      const sib = selected.batch ? rest.find(r => r.batch === selected.batch) : null;
+      this.setState({ resolved: s.resolved.concat([selected.id]), sel: sib ? sib.id : null, rvBSel: '', rvLog: [rvLogFor(selected)].concat(s.rvLog).slice(0, 3) });
     };
     const rvLogRows = s.rvLog.map(t => ({ t: t }));
 
@@ -4576,7 +4955,17 @@ class Component extends DCLogic {
       isFront: kind === 'front', isGraph: kind === 'graph', isSources: kind === 'sources', isWorkspace: kind === 'workspace',
       isStub: !!activeTab && mainKinds.indexOf(kind) < 0 && ['front', 'graph', 'sources', 'workspace'].indexOf(kind) < 0,
       otherTitle: ov ? ov.title : '', otherDesc: ov ? ov.desc : '',
-      reviewItems, reviewCount: open.length, reviewEmpty: open.length === 0, hasSel: !!selected, sel,
+      reviewCount: open.length, reviewEmpty: rvEntries.length === 0, hasSel: !!selected, sel,
+      rvRows, rvViewBtns, rvChips, rvFacetBtns, rvFacetOpts, rvHist, rvB, rvHasBatch: !!rvBs, rvBNoAccept: !!rvBs && !rvB.canAccept, rvNoSel: !rvBs && !selected,
+      rvCountText: open.length + ' open · ' + rvBatchesAll.length + ' batches · ' + (rvByConf ? 'highest confidence first' : 'newest first'),
+      rvSortText: rvByConf ? 'confidence' : 'newest', rvSortToggle: () => this.setState({ rvSort: rvByConf ? 'new' : 'conf' }),
+      rvQ: s.rvQ || '', rvOnQ: (e) => this.setState({ rvQ: e.target.value, rvBulkAsk: false }), rvAddOpen: !!s.rvAddOpen, rvToggleAdd: () => this.setState({ rvAddOpen: !s.rvAddOpen }),
+      rvFacetIsConf: rvFacet === 'conf', rvFacetIsNode: rvFacet === 'node', rvNodeQ: s.rvNodeQ || '', rvOnNodeQ: (e) => this.setState({ rvNodeQ: e.target.value }),
+      rvConfText: rvF.cmin.toFixed(2) + ' – ' + rvF.cmax.toFixed(2), rvCminV: Math.round(rvF.cmin * 100), rvCmaxV: Math.round(rvF.cmax * 100), rvOnCmin: rvSetC('cmin'), rvOnCmax: rvSetC('cmax'),
+      rvActive, rvNotActive: !rvActive, rvClear, rvMatchText: rvShownItems.length + (rvShownItems.length === 1 ? ' change matches' : ' changes match') + (rvShownItems.some(r => r.batch) ? ', ' + rvShownItems.filter(r => r.batch).length + ' of them in batches' : ''),
+      rvBulkCount: rvBulkList.length, rvBulkNone: rvBulkList.length === 0, rvBulkStart: () => this.setState({ rvBulkAsk: true }), rvBulkAsk: !!s.rvBulkAsk && rvBulkList.length > 0, rvBulkCancel: () => this.setState({ rvBulkAsk: false }), rvBulk,
+      rvBulkGroups: rvBulkGroups.map(t => ({ t: t })), rvHasSkip: rvBulkSkip.length > 0, rvSkipText: 'Skips ' + rvCountKinds(rvBulkSkip) + ': ' + (rvBulkSkip.length === 1 ? 'it needs' : 'they need') + ' a decision each.',
+      rvEmptyText: rvActive ? 'Nothing matches these filters.' : 'Queue is clear. New proposals appear here as connectors and sessions add evidence.',
       acceptSel: acceptSel, rejectSel: resolveSel,
       working, workingCount: workLeft.length, promoMode: s.promoMode,
       checks, modes, modeHint, noteTitle,
@@ -4691,7 +5080,7 @@ class Component extends DCLogic {
       cmBuildCount: '(' + cmBuildList.length + ')', cmRetireCount: '(' + cmRetireList.length + ')',
       cmProposed: s.cmProposed, cmProposeMsg: cmCandN + ' realization candidates marked on this view. The review queue was not changed.',
       cmPropose: () => this.setState({ cmProposed: true }),
-      rvKindChips, rvThrBtns, rvBulk, rvBulkCount: rvBulkList.length, rvThrText: s.rvThr.toFixed(2), rvSetReassign, rvLogRows, rvHasLog: s.rvLog.length > 0,
+      rvSetReassign, rvLogRows, rvHasLog: s.rvLog.length > 0,
       ig2Editing, ig2DomVal: ig2Domain, ig2TypeVal: ig2Type, ig2DomOpts, ig2TypeOpts, ig2DomChange, ig2TypeChange, ig2EditReset,
       ig2FolderVal, ig2LinkVal, ig2LinkOpts, ig2FolderChange, ig2LinkChange,
       ig2PreviewOn: !!s.ig2Preview, ig2PreviewName: s.ig2Preview || '', ig2PreviewLines, hasIg2Msg: !!s.ig2Msg, ig2Msg: s.ig2Msg || '',

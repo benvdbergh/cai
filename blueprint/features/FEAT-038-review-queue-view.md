@@ -38,6 +38,8 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 - AC-038.14: Given an error from caid, when the view opens, then the error state is shown and the fixture list stays hidden.
 - AC-038.15: Given a list that has not returned, when the view opens, then the loading state is shown.
 
+> **Changed by FEAT-069 (D58).** Bulk accept applies to what the filters show, after a confirmation, whatever its confidence. The fixed 0.80, 0.85 and 0.90 choices (AC-038.10) give way to a confidence filter, and the kind chips to filters and ingest batches.
+
 > **Changed by FEAT-064 and FEAT-065.** The item panel draws each change with the shared change graph and can show the current context of its nodes in a neighborhood snippet. The labels, diffs and decisions above do not change.
 
 ## Open questions
