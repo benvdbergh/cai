@@ -760,7 +760,7 @@
                 <div class="grid grid--3">
                     <div class="card">
                         <h3>Batches <span class="status status--today">Works today</span></h3>
-                        <p>The changes from one ingest, such as one meeting note, arrive together as a batch of at most 15 changes (a setting). Open a batch to see all its changes in one drawing and the note they came from, then accept or reject them together.</p>
+                        <p>The changes from one ingest, such as one meeting note, arrive together as a batch of at most 15 changes (a setting). Open a batch to see all its changes in one drawing and the note they came from, then accept or reject them together. Accepting writes the new entities and relations, promotions, merges and realizations; notes that still need placing, classifications and model changes stay open to decide one by one.</p>
                     </div>
                     <div class="card">
                         <h3>Filters <span class="status status--today">Works today</span></h3>
@@ -779,9 +779,9 @@
                         <tbody>
                             <tr><td>Accept a change</td><td>Applies the proposal as it stands, whatever its confidence. A low confidence is kept as a weak link</td><td>The previous version, kept as superseded so it can be restored</td></tr>
                             <tr><td>Reject a change</td><td>Keeps the proposal as rejected. Automation never suggests it again; you can still add it yourself</td><td>The graph as it was</td></tr>
-                            <tr><td>Accept a batch</td><td>All its open changes, or only those your filters show</td><td>Changes outside the filter stay open in the batch</td></tr>
+                            <tr><td>Accept a batch</td><td>Its open entities, relations, promotions, merges and realizations, or only those your filters show</td><td>Changes outside the filter, and note placements, classifications and model changes, stay open in the batch</td></tr>
                             <tr><td>Reject a batch</td><td>Every open change in it, kept as rejected</td><td>The batch's Git commit and its notes</td></tr>
-                            <tr><td>Accept what the filters show</td><td>Every matching change across batches, after you confirm the count</td><td>Everything the filters hide</td></tr>
+                            <tr><td>Accept what the filters show</td><td>Every matching entity, relation, promotion, merge and realization across batches, after you confirm the count</td><td>Everything the filters hide, and matching note placements, classifications and model changes</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -890,7 +890,7 @@
                             <tr><td>Impact ("what does this affect?")</td><td>Follows only relations at or above it</td><td>Followed only when the minimum is 0</td></tr>
                             <tr><td>Graph explorer</td><td>Colors relations below it as low confidence</td><td>Shown as not rated</td></tr>
                             <tr><td>Health check</td><td>Reports relations below it</td><td>Reported as a problem</td></tr>
-                            <tr><td>Expectations and viewpoints</td><td>Count only relations at or above their own minimum, if they set one</td><td>Counted unless a minimum is set</td></tr>
+                            <tr><td>Expectations and viewpoints</td><td>Count only relations at or above their own minimum, if they set one</td><td>Counted unless the minimum is above 0</td></tr>
                             <tr><td>Review queue filter</td><td>Shows changes within the confidence range you pick</td><td>Shown only if you also choose "unrated"</td></tr>
                         </tbody>
                     </table>
