@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaidTimeoutError, CaidUnreachableError, installCaidBridge, resetCaidBridge } from "../../caid/browser.ts";
 import { useFlowGlobals } from "../../graph/change/test-env.ts";
 import { OFFLINE_FIXTURE_LABEL } from "../../ui/kit/index.tsx";
-import { BULK_WHY, CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
+import { BULK_HINT, CaidDown, CaidHttpError, View, type ReviewCaller, type ReviewItem } from "./View.tsx";
 
 useFlowGlobals();
 afterEach(() => {
@@ -49,13 +49,12 @@ describe("Review queue view", () => {
   it("lists every queue kind from fixtures when caid is down", async () => {
     // covers: AC-038.1
     render(<View caller={caller({ list: async () => { throw new CaidDown(); } })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Expand Payments platform sync, 14 Dec" }));
     expect(await screen.findByText(/EDG-a1b2c3d4-e5f6/)).toBeTruthy();
     for (const label of ["New edge", "Edge confidence", "Unlinked note", "Unclassified", "Classification", "New node", "Merge", "Model proposal", "Realization", "Supersede"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
-    expect(screen.getByRole("button", { name: "All 10" }).textContent).toBe("All 10");
-    expect(screen.getByText("10 open · sorted by confidence")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Accept all above confidence 0.85 (2)" })).toBeTruthy();
+    expect(screen.getByText("10 open · 1 batch")).toBeTruthy();
     expect(screen.getAllByText("Cross-domain").length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain(OFFLINE_FIXTURE_LABEL));
   });
@@ -252,14 +251,14 @@ describe("Review queue view", () => {
     expect((button("Reassign") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("leaves out Edit and says why bulk accept is inactive", async () => {
-    // covers: AC-059.14
+  it("leaves out Edit and offers no bulk accept while no filter is on", async () => {
+    // covers: AC-059.14, AC-069.13
     const note = item({ id: "note:NOTE-e5f6a7b8-c9d0", kind: "unlinked_note", confidence: 1, path: "inbox/loose-note.md" });
     render(<View caller={caller({ items: [note] })} />);
     expect(await screen.findByRole("button", { name: "Reassign" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect((button("Accept all above confidence 0.85 (0)") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(BULK_WHY)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Accept \d+ shown$/ })).toBeNull();
+    expect(screen.getByText(BULK_HINT)).toBeTruthy();
   });
 
   it("sends reassign with the chosen domain", async () => {
@@ -297,50 +296,36 @@ describe("Review queue view", () => {
     });
   });
 
-  it("sends bulk confirm at confidence.trusted and keeps the lower item", async () => {
-    // covers: AC-038.10
+  it("bulk accepts the filtered edges whatever their confidence and keeps the rest", async () => {
+    // covers: AC-069.11, AC-069.14, AC-069.15, AC-069.18
     const open = {
       items: [
-        item({ id: "edge:EDG-11111111-2222", kind: "edge", title: "Trusted gateway edge", confidence: 0.8 }),
-        item({ id: "edge:EDG-33333333-4444", kind: "edge", title: "Low gateway edge", confidence: 0.5 }),
-        item({ id: "note:NOTE-55555555-6666", kind: "unlinked_note", title: "High note stays", confidence: 0.99, path: "inbox/high.md" }),
-        item({
-          id: "model:MEM-77777777-8888",
-          kind: "model_proposal",
-          title: "High model stays",
-          confidence: 0.99,
-          proposal: { id: "proposal-high" },
-        }),
+        item({ id: "edge:EDG-11111111-2222", kind: "edge", title: "Strong gateway edge", confidence: 0.9 }),
+        item({ id: "edge:EDG-33333333-4444", kind: "edge", title: "Weak gateway edge", confidence: 0.45 }),
+        item({ id: "note:NOTE-55555555-6666", kind: "unlinked_note", title: "Loose note stays", confidence: 0.99, path: "inbox/high.md" }),
       ] as ReviewItem[],
     };
-    const decide = vi.fn(async (id: string, body: { decision: string; min_confidence?: number }) => {
-      if (id === "bulk") {
-        open.items = open.items.filter(
-          (row) =>
-            !(
-              typeof row.confidence === "number" &&
-              row.confidence >= (body.min_confidence ?? 1) &&
-              (row.kind === "edge" || row.kind === "promotion" || row.kind === "merge" || row.kind === "realization")
-            ),
-        );
-      }
+    const decide = vi.fn(async (id: string, body: { decision: string; ids?: string[] }) => {
+      if (id === "bulk") open.items = open.items.filter((row) => !(body.ids ?? []).includes(row.id));
       return { applied: true };
     });
     render(<View caller={caller({ list: async () => open.items, decide })} />);
-    expect(await screen.findByRole("button", { name: "Accept all above confidence 0.85 (0)" })).toBeTruthy();
-    fireEvent.click(button("0.80"));
-    expect(button("Accept all above confidence 0.80 (1)")).toBeTruthy();
-    fireEvent.click(button("0.90"));
-    expect(button("Accept all above confidence 0.90 (0)")).toBeTruthy();
-    fireEvent.click(button("0.80"));
-    fireEvent.click(button("Accept all above confidence 0.80 (1)"));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Filter" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /^Edge/ }));
+    expect(screen.getByText("2 changes match")).toBeTruthy();
+    expect(screen.queryByText("Loose note stays")).toBeNull();
+    fireEvent.click(button("Accept 2 shown"));
+    expect(screen.getByRole("alertdialog", { name: "Confirm bulk accept" }).textContent).toContain("2 single changes");
+    fireEvent.click(button("Cancel"));
+    expect(decide).not.toHaveBeenCalled();
+    fireEvent.click(button("Accept 2 shown"));
+    fireEvent.click(button("Accept 2"));
     await waitFor(() => {
-      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", min_confidence: 0.8 });
+      expect(decide).toHaveBeenCalledWith("bulk", { decision: "confirm", ids: ["edge:EDG-11111111-2222", "edge:EDG-33333333-4444"] });
     });
-    expect(await screen.findByText("Low gateway edge")).toBeTruthy();
-    expect(screen.getAllByText(/High note stays/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/High model stays/).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Trusted gateway edge")).toBeNull();
+    fireEvent.click(button("Remove filter Kind: Edge"));
+    expect((await screen.findAllByText(/Loose note stays/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Weak gateway edge")).toBeNull();
   });
 
   it("calls model apply and then confirm", async () => {
@@ -500,7 +485,8 @@ describe("Review queue view", () => {
     expect(screen.getAllByText(`Mark ${longTitle} as live`).some((node) => node.className.includes("review-title"))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /Gateway edge/ }));
     expect(button("Accept edge")).toBeTruthy();
-    fireEvent.click(button("Edge 1"));
+    fireEvent.click(button("+ Filter"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /^Edge/ }));
     expect(screen.queryByText(`Mark ${longTitle} as live`)).toBeNull();
     expect(screen.getAllByText("Gateway edge").length).toBeGreaterThan(0);
     expect(document.querySelector(".review-split")).toBeTruthy();

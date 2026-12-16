@@ -1,4 +1,4 @@
-// Review queue view (FEAT-038). The layout follows design/studio/CAI Studio.html.
+// Review queue view (FEAT-038, FEAT-069). The layout follows design/studio/CAI Studio.html.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   browserCall,
@@ -13,7 +13,7 @@ import { Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { SAMPLES } from "../../samples.ts";
-import { FIXTURE_DOMAINS, FIXTURE_ITEMS, FIXTURE_RELATIONS, FIXTURE_TYPE_DOMAINS, type ReviewItem, type ReviewKind, type ReviewNodeRef } from "./fixture.ts";
+import { FIXTURE_BATCHES, FIXTURE_DOMAINS, FIXTURE_ITEMS, FIXTURE_RELATIONS, FIXTURE_TYPE_DOMAINS, type ReviewItem, type ReviewKind, type ReviewNodeRef } from "./fixture.ts";
 import { ChangePanel } from "./ChangePanel.tsx";
 import { EditEdgeForm, type EditField } from "./EditEdgeForm.tsx";
 import { EditNodeForm } from "./EditNodeForm.tsx";
@@ -34,6 +34,27 @@ import {
   type NodeDraft,
 } from "./edit.ts";
 import { modelFileLines, panelFor, type Tone } from "./panel.ts";
+import { BatchPanel } from "./BatchPanel.tsx";
+import { FilterBar } from "./FilterBar.tsx";
+import {
+  batchItems,
+  batchOf,
+  batchTitle,
+  buildRows,
+  bulkGroups,
+  bulkSplit,
+  countKinds,
+  EMPTY_FILTER,
+  isFilterActive,
+  matches,
+  shownItems,
+  SOURCE_LABELS,
+  type QueueFilter,
+  type QueueRow,
+  type QueueSort,
+  type QueueView,
+  type ReviewBatch,
+} from "./queue.ts";
 import "./review.css";
 
 export type { ReviewItem, ReviewKind } from "./fixture.ts";
@@ -41,12 +62,9 @@ export type { ReviewItem, ReviewKind } from "./fixture.ts";
 /** Default for `confidence.trusted` when the workspace payload omits it (03 · Confidence). */
 export const DEFAULT_TRUSTED = 0.7;
 
-/** Chosen bulk thresholds from the Studio design canvas. The screen starts at 0.85. */
-export const BULK_THRESHOLDS = [0.8, 0.85, 0.9] as const;
-export const DEFAULT_BULK_THRESHOLD = 0.85;
-
-const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
-export const BULK_WHY = "Bulk accept counts edges, nodes, promotions, merges, and realizations. It skips notes and model proposals.";
+export const BULK_WHY = "Bulk accept writes edges, nodes, promotions, merges and realizations, whatever their confidence. Notes and model proposals need a decision of their own.";
+/** Shown when no filter is on: bulk accept needs one (AC-069.13). */
+export const BULK_HINT = "Filter the list to accept everything it shows at once.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
 /** Leaves a node opened from the change graph and returns to its review item (AC-064.7). */
@@ -56,6 +74,8 @@ export interface DecideBody {
   decision: "confirm" | "reject" | "merge" | "reassign";
   min_confidence?: number;
   domain?: string;
+  /** With id bulk: the queue ids to confirm or reject, whatever their confidence (FEAT-069). */
+  ids?: string[];
 }
 
 export interface DecideResponse {
@@ -65,6 +85,8 @@ export interface DecideResponse {
 
 export interface ReviewCaller {
   list: () => Promise<ReviewItem[]>;
+  /** The items with their batches (FEAT-069). Without it the queue shows single changes only. */
+  listQueue?: () => Promise<{ items: ReviewItem[]; batches: ReviewBatch[] }>;
   decide: (id: string, body: DecideBody) => Promise<DecideResponse>;
   domains: () => Promise<string[]>;
   /** Type name → domain id. Optional: without it a promotion shows the type alone. */
@@ -105,23 +127,9 @@ export class CaidHttpError extends Error {
 }
 
 
-type KindFilter = "all" | ReviewKind;
-
-const CHIP_ORDER: { id: KindFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "edge", label: "Edge" },
-  { id: "node", label: "Node" },
-  { id: "merge", label: "Merge" },
-  { id: "promotion", label: "Promotion" },
-  { id: "realization", label: "Realization" },
-  { id: "ambiguous", label: "Classification" },
-  { id: "unclassified", label: "Unclassified" },
-  { id: "unlinked_note", label: "Unlinked note" },
-  { id: "model_proposal", label: "Model proposal" },
-];
-
 interface ReviewBundle {
   items: ReviewItem[];
+  batches: ReviewBatch[];
   domains: string[];
   /** Type name → domain id, for a promotion's new node (FEAT-059). */
   typeDomains: Record<string, string>;
@@ -134,6 +142,7 @@ interface ReviewBundle {
 const FIXTURE_BUNDLE: ReviewBundle | undefined = SAMPLES
   ? {
       items: FIXTURE_ITEMS,
+      batches: FIXTURE_BATCHES,
       domains: FIXTURE_DOMAINS,
       typeDomains: FIXTURE_TYPE_DOMAINS,
       relations: FIXTURE_RELATIONS,
@@ -153,18 +162,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function confidenceText(value: number | null): string {
   return value === null ? "none" : value.toFixed(2);
-}
-
-function byConfidence(a: ReviewItem, b: ReviewItem): number {
-  if (a.confidence === null && b.confidence === null) return a.id < b.id ? -1 : 1;
-  if (a.confidence === null) return 1;
-  if (b.confidence === null) return -1;
-  if (a.confidence !== b.confidence) return b.confidence - a.confidence;
-  return a.id < b.id ? -1 : 1;
-}
-
-export function isBulkEligible(item: ReviewItem, trusted: number): boolean {
-  return BULK_KINDS.has(item.kind) && typeof item.confidence === "number" && item.confidence >= trusted;
 }
 
 function candidatesOf(item: ReviewItem): { domain: string; confidence: number }[] {
@@ -271,6 +268,11 @@ function parseItems(body: unknown): ReviewItem[] {
   return items as ReviewItem[];
 }
 
+function parseBatches(body: unknown): ReviewBatch[] {
+  const batches = asRecord(body)?.batches;
+  return Array.isArray(batches) ? (batches as ReviewBatch[]) : [];
+}
+
 function parseDomains(body: unknown): string[] {
   const domains = asRecord(body)?.domains;
   if (!Array.isArray(domains)) throw new CaidError(0, "The model response has no domains array.");
@@ -301,6 +303,10 @@ function makeCaller(run: CaidCall): ReviewCaller {
   return {
     async list() {
       return parseItems(await run("GET", "/review"));
+    },
+    async listQueue() {
+      const body = await run("GET", "/review");
+      return { items: parseItems(body), batches: parseBatches(body) };
     },
     async decide(id, body) {
       return (await run("POST", `/review/${encodeURIComponent(id)}/decide`, body)) as DecideResponse;
@@ -333,6 +339,38 @@ function makeCaller(run: CaidCall): ReviewCaller {
   };
 }
 
+/** One change in the list: its mark, kind, title, source and confidence. */
+function ItemRow({ item, on, trusted, onSelect }: { item: ReviewItem; on: boolean; trusted: number; onSelect: () => void }) {
+  const line = sourceLine(item);
+  const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
+  const row = panelFor(item, { trusted, floor: FLOOR, typeDomains: {}, chosenDomain: "" });
+  const glyph = GLYPH[row.kindLabel] ?? GLYPH["New edge"]!;
+  return (
+    <button type="button" className={on ? "review-row is-selected" : "review-row"} aria-current={on ? "true" : undefined} onClick={onSelect}>
+      <span className="review-glyph" aria-hidden="true">
+        <span className={`g-${glyph[0]}`} />
+        <span className={`review-glyph-bar g-${glyph[1]}`} />
+        <span className={`g-${glyph[2]}`} />
+      </span>
+      <span className="review-row-main">
+        <span className="review-kicker">
+          <span className="review-kind">{row.kindLabel}</span>
+          <span className="review-id">{item.target_id}</span>
+          {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
+        </span>
+        <span className="review-title">{row.title}</span>
+        {line !== "" ? <span className="review-source">{line}</span> : null}
+      </span>
+      <span className="review-score">
+        <span className="review-conf">{confidenceText(item.confidence)}</span>
+        <span className="review-bar" role="meter" aria-valuemin={0} aria-valuemax={1} aria-valuenow={item.confidence ?? 0} aria-label={`Confidence ${confidenceText(item.confidence)}`}>
+          {item.confidence !== null ? <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} /> : null}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function pushLog(setLog: (update: (lines: string[]) => string[]) => void, line: string) {
   setLog((lines) => [line, ...lines].slice(0, 4));
 }
@@ -343,18 +381,18 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
 
   const loadReview = useCallback(async (run: CaidCall): Promise<ReviewBundle> => {
     const active = callerRef.current ?? makeCaller(run);
-    const items = await active.list();
+    const { items, batches } = active.listQueue ? await active.listQueue() : { items: await active.list(), batches: [] };
     if (items.length === 0) {
-      return { items: [], domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: "" };
+      return { items: [], batches: [], domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: "" };
     }
     try {
       const domains = await active.domains();
       const typeDomains = active.typeDomains ? await active.typeDomains().catch(() => ({})) : {};
       const relations = active.relations ? await active.relations().catch(() => []) : [];
       const labels = active.labels ? await active.labels().catch(() => EMPTY_LABELS) : EMPTY_LABELS;
-      return { items, domains, typeDomains, relations, labels, modelError: "" };
+      return { items, batches, domains, typeDomains, relations, labels, modelError: "" };
     } catch (error) {
-      return { items, domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: `Could not load domains: ${caidErrorText(error)}` };
+      return { items, batches, domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: `Could not load domains: ${caidErrorText(error)}` };
     }
   }, []);
 
@@ -366,9 +404,15 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   });
 
   const [itemsOverride, setItemsOverride] = useState<ReviewItem[] | null>(null);
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [threshold, setThreshold] = useState(DEFAULT_BULK_THRESHOLD);
+  const [batchesOverride, setBatchesOverride] = useState<ReviewBatch[] | null>(null);
+  const [filter, setFilter] = useState<QueueFilter>(EMPTY_FILTER);
+  const [queueView, setQueueView] = useState<QueueView>("all");
+  const [sort, setSort] = useState<QueueSort>("newest");
+  /** The selected batch or item: `batch:<id>` or a queue id. Null picks the first row. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A batch opens while it or one of its changes is selected, unless the person toggled it.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [bulkAsk, setBulkAsk] = useState(false);
   const [domainChoice, setDomainChoice] = useState<Record<string, string>>({});
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -380,17 +424,24 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
 
   useEffect(() => {
     setItemsOverride(null);
+    setBatchesOverride(null);
   }, [loaded.data, loaded.source, loaded.status]);
 
   const activeCaller = caller ?? makeCaller(call ?? browserCall);
   const isFixture = loaded.status === "ready" && loaded.source === "fixture";
   const currentItems = loaded.status === "ready" ? (itemsOverride ?? loaded.data.items) : [];
+  const currentBatches = loaded.status === "ready" ? (batchesOverride ?? loaded.data.batches) : [];
   const currentDomains = loaded.status === "ready" ? loaded.data.domains : [];
   const modelError = loaded.status === "ready" ? loaded.data.modelError : "";
 
   async function reloadLive() {
-    const items = await activeCaller.list();
-    setItemsOverride(items);
+    if (activeCaller.listQueue) {
+      const queue = await activeCaller.listQueue();
+      setItemsOverride(queue.items);
+      setBatchesOverride(queue.batches);
+      return;
+    }
+    setItemsOverride(await activeCaller.list());
   }
 
   function applyFixture(next: (items: ReviewItem[]) => ReviewItem[], line: string) {
@@ -401,6 +452,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   async function commit(id: string, body: DecideBody, fixtureNext: (items: ReviewItem[]) => ReviewItem[], done?: string) {
     if (isFixture) {
       applyFixture(fixtureNext, "caid is down. The graph was not written.");
+      if (selected?.batch && id === selected.id) setSelectedId(`batch:${selected.batch}`);
       return;
     }
     setBusy(true);
@@ -411,6 +463,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
         return;
       }
       await reloadLive();
+      if (selected?.batch && id === selected.id) setSelectedId(`batch:${selected.batch}`);
       if (done) pushLog(setLog, done);
     } catch (error) {
       pushLog(setLog, reviewErrorText(error));
@@ -496,10 +549,33 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
 
   const isEmpty = loaded.status === "ready" && currentItems.length === 0;
   const ready = loaded.status === "ready" && currentItems.length > 0;
-  const visible = ready ? currentItems.filter((item) => kind === "all" || item.kind === kind).slice().sort(byConfidence) : [];
-  const selected = visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
-  const bulkCount = ready ? currentItems.filter((item) => isBulkEligible(item, threshold)).length : 0;
-  const bulkLabel = `Accept all above confidence ${threshold.toFixed(2)} (${bulkCount})`;
+  const filterOn = isFilterActive(filter);
+  const rows = ready ? buildRows(currentItems, currentBatches, filter, queueView, sort) : [];
+  const groups = batchItems(currentItems, currentBatches);
+  const rowKey = (row: QueueRow) => (row.kind === "batch" ? `batch:${row.batch.id}` : row.item.id);
+  const exists = (key: string | null): key is string =>
+    key !== null && (key.startsWith("batch:") ? (groups.get(key.slice(6))?.length ?? 0) > 0 : currentItems.some((item) => item.id === key));
+  const activeKey = exists(selectedId) ? selectedId : rows[0] ? rowKey(rows[0]) : null;
+  const selectedBatch = activeKey?.startsWith("batch:") ? currentBatches.find((b) => b.id === activeKey.slice(6)) : undefined;
+  const selected = activeKey && !activeKey.startsWith("batch:") ? (currentItems.find((item) => item.id === activeKey) ?? null) : null;
+  const shown = shownItems(rows);
+  const bulk = bulkSplit(shown);
+  const panelCtx = (item: ReviewItem) => ({
+    trusted,
+    floor: FLOOR,
+    typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {},
+    labels: loaded.status === "ready" ? loaded.data.labels : EMPTY_LABELS,
+    chosenDomain: domainChoice[item.id] ?? defaultDomain(item),
+  });
+  const batchModels = new Map((selectedBatch ? (groups.get(selectedBatch.id) ?? []) : []).map((item) => [item.id, panelFor(item, panelCtx(item))]));
+  const selectedBatchOf = selected ? batchOf(selected, currentBatches) : undefined;
+  const select = (key: string) => {
+    setSelectedId(key);
+    setOpened(null);
+  };
+  const toggleExpanded = (id: string, open: boolean) => setExpanded((map) => ({ ...map, [id]: !open }));
+  const decideMany = (decision: "confirm" | "reject", ids: string[], done: string) =>
+    void commit("bulk", { decision, ids }, (items) => items.filter((row) => !ids.includes(row.id)), done);
   const action = selected ? primaryAction(selected) : null;
   const chosenDomain = selected ? (domainChoice[selected.id] ?? defaultDomain(selected)) : "";
   const relations = loaded.status === "ready" ? loaded.data.relations : [];
@@ -555,53 +631,83 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
           <div className="review-list">
             <header className="review-head">
               <h1>Review queue</h1>
-              <p className="review-count">{currentItems.length} open · sorted by confidence</p>
+              <p className="review-count">
+                {currentItems.length} open · {currentBatches.length} {currentBatches.length === 1 ? "batch" : "batches"}
+              </p>
             </header>
-            <div className="review-chips" role="group" aria-label="Queue kind">
-              {CHIP_ORDER.map((chip) => {
-                const count = chip.id === "all" ? currentItems.length : currentItems.filter((item) => item.kind === chip.id).length;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    className="review-chip"
-                    aria-pressed={kind === chip.id}
-                    onClick={() => setKind(chip.id)}
-                  >
-                    {chip.label} {count}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="review-bulk">
-              <span className="review-bulk-label">Bulk accept</span>
-              <div className="review-thresholds" role="group" aria-label="Confidence threshold">
-                {BULK_THRESHOLDS.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="review-threshold"
-                    aria-pressed={threshold === value}
-                    onClick={() => setThreshold(value)}
-                  >
-                    {value.toFixed(2)}
+            <div className="rq-queue-tools">
+              <div className="review-thresholds" role="group" aria-label="Show">
+                {(
+                  [
+                    ["all", "All"],
+                    ["batches", "Batches"],
+                    ["singles", "Single changes"],
+                  ] as [QueueView, string][]
+                ).map(([id, label]) => (
+                  <button key={id} type="button" className="review-threshold" aria-pressed={queueView === id} onClick={() => setQueueView(id)}>
+                    {label}
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                className="cai-button"
-                disabled={busy || bulkCount === 0}
-                onClick={() =>
-                  void commit("bulk", { decision: "confirm", min_confidence: threshold }, (items) =>
-                    items.filter((item) => !isBulkEligible(item, threshold)),
-                  )
-                }
-              >
-                {bulkLabel}
+              <button type="button" className="cai-button" onClick={() => setSort(sort === "newest" ? "confidence" : "newest")}>
+                Sort: {sort === "newest" ? "newest" : "confidence"}
               </button>
-              <p className="review-bulk-hint">{BULK_WHY}</p>
             </div>
+            <FilterBar
+              items={currentItems}
+              filter={filter}
+              onChange={(next) => {
+                setFilter(next);
+                setBulkAsk(false);
+              }}
+            />
+            {filterOn ? (
+              <div className="review-bulk">
+                <span className="rq-bulk-count">
+                  {shown.length} {shown.length === 1 ? "change matches" : "changes match"}
+                </span>
+                <button type="button" className="cai-button" onClick={() => setFilter(EMPTY_FILTER)}>
+                  Clear filters
+                </button>
+                <button type="button" className="cai-button-primary" disabled={busy || bulk.accept.length === 0} onClick={() => setBulkAsk(true)}>
+                  Accept {bulk.accept.length} shown
+                </button>
+                {bulk.skip.length > 0 ? (
+                  <p className="review-bulk-hint">
+                    Skips {countKinds(bulk.skip)}: {bulk.skip.length === 1 ? "it needs" : "they need"} a decision of its own.
+                  </p>
+                ) : null}
+                {bulkAsk && bulk.accept.length > 0 ? (
+                  <div className="rq-bulk-confirm" role="alertdialog" aria-label="Confirm bulk accept">
+                    <p className="rq-outcome-head">Accept {bulk.accept.length} changes?</p>
+                    <ul className="rq-outcome rq-outcome-accept">
+                      {bulkGroups(bulk.accept, currentBatches).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                    <p className="review-bulk-hint">{BULK_WHY} Changes of a batch that the filters hide stay open in that batch.</p>
+                    <div className="review-actions">
+                      <button
+                        type="button"
+                        className="cai-button-primary"
+                        disabled={busy}
+                        onClick={() => {
+                          setBulkAsk(false);
+                          decideMany("confirm", bulk.accept.map((item) => item.id), `Accepted ${bulk.accept.length} filtered changes.`);
+                        }}
+                      >
+                        Accept {bulk.accept.length}
+                      </button>
+                      <button type="button" className="cai-button" onClick={() => setBulkAsk(false)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="review-bulk-hint rq-bulk-idle">{BULK_HINT}</p>
+            )}
             {isFixture || modelError !== "" || log.length > 0 ? (
               <div className="review-notices">
                 {isFixture ? <OfflineFixtureNotice /> : null}
@@ -613,56 +719,64 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                 ))}
               </div>
             ) : null}
-            {visible.length === 0 ? <p className="review-empty-filter">No items of this kind.</p> : null}
-            {visible.length > 0 ? (
+            {rows.length === 0 ? <p className="review-empty-filter">Nothing matches these filters.</p> : null}
+            {rows.length > 0 ? (
               <ul className="review-items" aria-label="Review items">
-                {visible.map((item) => {
-                  const on = selected?.id === item.id;
-                  const line = sourceLine(item);
-                  const width = item.confidence === null ? 0 : Math.round(Math.min(1, Math.max(0, item.confidence)) * 100);
-                  const row = panelFor(item, { trusted, floor: FLOOR, typeDomains: {}, chosenDomain: "" });
-                  const glyph = GLYPH[row.kindLabel] ?? GLYPH["New edge"]!;
+                {rows.map((row) => {
+                  if (row.kind === "item") {
+                    return (
+                      <li key={row.item.id}>
+                        <ItemRow item={row.item} on={activeKey === row.item.id} trusted={trusted} onSelect={() => select(row.item.id)} />
+                      </li>
+                    );
+                  }
+                  const b = row.batch;
+                  const open = expanded[b.id] ?? (activeKey === `batch:${b.id}` || selected?.batch === b.id);
+                  const confs = row.all.flatMap((item) => (item.confidence === null ? [] : [item.confidence]));
+                  const lo = confs.length ? Math.min(...confs) : null;
+                  const hi = confs.length ? Math.max(...confs) : null;
+                  const kids = filterOn ? [...row.hits, ...row.all.filter((item) => !row.hits.includes(item))] : row.all;
                   return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={on ? "review-row is-selected" : "review-row"}
-                        aria-current={on ? "true" : undefined}
-                        onClick={() => {
-                          setSelectedId(item.id);
-                          setOpened(null);
-                        }}
-                      >
-                        <span className="review-glyph" aria-hidden="true">
-                          <span className={`g-${glyph[0]}`} />
-                          <span className={`review-glyph-bar g-${glyph[1]}`} />
-                          <span className={`g-${glyph[2]}`} />
-                        </span>
-                        <span className="review-row-main">
-                          <span className="review-kicker">
-                            <span className="review-kind">{row.kindLabel}</span>
-                            <span className="review-id">{item.target_id}</span>
-                            {item.cross_domain ? <span className="review-cross">Cross-domain</span> : null}
+                    <li key={b.id} className={`rq-batch-row${open ? " is-open" : ""}${activeKey === `batch:${b.id}` ? " is-selected" : ""}`}>
+                      <div className="rq-batch-line">
+                        <button
+                          type="button"
+                          className="rq-batch-toggle"
+                          aria-expanded={open}
+                          aria-label={`${open ? "Collapse" : "Expand"} ${batchTitle(b)}`}
+                          onClick={() => toggleExpanded(b.id, open)}
+                        >
+                          {open ? "▾" : "▸"}
+                        </button>
+                        <button type="button" className="rq-batch-main" aria-current={activeKey === `batch:${b.id}` ? "true" : undefined} onClick={() => select(`batch:${b.id}`)}>
+                          <span className="review-row-main">
+                            <span className="review-kicker">
+                              <span className="review-kind rq-batch-kind">Batch · {SOURCE_LABELS[b.source_kind]}</span>
+                              {filterOn ? (
+                                <span className="review-cross">
+                                  {row.hits.length} of {row.all.length} match
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="review-title">{batchTitle(b)}</span>
+                            <span className="review-source">
+                              {row.all.length} changes: {countKinds(row.all)}
+                            </span>
                           </span>
-                          <span className="review-title">{row.title}</span>
-                          {line !== "" ? <span className="review-source">{line}</span> : null}
-                        </span>
-                        <span className="review-score">
-                          <span className="review-conf">{confidenceText(item.confidence)}</span>
-                          <span
-                            className="review-bar"
-                            role="meter"
-                            aria-valuemin={0}
-                            aria-valuemax={1}
-                            aria-valuenow={item.confidence ?? 0}
-                            aria-label={`Confidence ${confidenceText(item.confidence)}`}
-                          >
-                            {item.confidence !== null ? (
-                              <span className={fillClass(item.confidence, trusted)} style={{ width: `${width}%` }} />
-                            ) : null}
+                          <span className="review-score">
+                            <span className="review-conf">{lo === null || hi === null ? "none" : lo === hi ? lo.toFixed(2) : `${lo.toFixed(2)}–${hi.toFixed(2)}`}</span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+                      </div>
+                      {open ? (
+                        <ul className="rq-batch-kids" aria-label={`Changes in ${batchTitle(b)}`}>
+                          {kids.map((item) => (
+                            <li key={item.id} className={filterOn && !row.hits.includes(item) ? "is-dim" : undefined}>
+                              <ItemRow item={item} on={activeKey === item.id} trusted={trusted} onSelect={() => select(item.id)} />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -670,7 +784,24 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
             ) : null}
           </div>
           <div className="review-detail" aria-label="Review item">
-            {selected && openNode ? (
+            {selectedBatch ? (
+              <div className="review-detail-body">
+                <BatchPanel
+                  batch={selectedBatch}
+                  items={groups.get(selectedBatch.id) ?? []}
+                  hits={filterOn ? (groups.get(selectedBatch.id) ?? []).filter((item) => matches(item, filter)) : null}
+                  models={batchModels}
+                  busy={busy}
+                  onOpenItem={(id) => select(id)}
+                  onAccept={(ids) => decideMany("confirm", ids, `Accepted ${ids.length} changes from ${batchTitle(selectedBatch)}.`)}
+                  onReject={(ids) => decideMany("reject", ids, `Rejected ${ids.length} changes from ${batchTitle(selectedBatch)}.`)}
+                  onOpenNote={(path) => {
+                    if (onOpenNote) onOpenNote({ id: selectedBatch.id, path });
+                    else if (!openVaultNote(path)) pushLog(setLog, "The note opens only in VS Code.");
+                  }}
+                />
+              </div>
+            ) : selected && openNode ? (
               <div className="review-detail-body rq-opened">
                 <button type="button" className="cai-button rq-back" onClick={backToItem}>
                   {`${BACK_TO_ITEM}: ${panel?.title ?? selected.id}`}
@@ -688,6 +819,11 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
               </div>
             ) : selected && action && panel ? (
               <div className="review-detail-body">
+                {selectedBatchOf ? (
+                  <button type="button" className="cai-button rq-back" onClick={() => select(`batch:${selectedBatchOf.id}`)}>
+                    {`Part of batch: ${batchTitle(selectedBatchOf)} · ${groups.get(selectedBatchOf.id)?.length ?? 0} open`}
+                  </button>
+                ) : null}
                 <ChangePanel
                   model={panel!}
                   queueId={selected.id}
@@ -833,7 +969,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                 />
               </div>
             ) : (
-              <p className="review-empty-filter">No items of this kind.</p>
+              <p className="review-empty-filter">Select a batch to see everything one ingest proposes, or a change to review it on its own.</p>
             )}
           </div>
         </div>

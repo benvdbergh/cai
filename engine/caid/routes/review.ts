@@ -6,7 +6,11 @@ import { decide, type Action, type AutonomyGate, type Decision } from "../../aut
 import type { GraphSettings } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import {
+  bulkDecidable,
   BULK_REVIEW_ID,
+  DEFAULT_MAX_BATCH_SIZE,
+  groupBatches,
+  withoutRun,
   checkReviewDecision,
   decideReviewItem,
   type DecideResult,
@@ -33,6 +37,15 @@ export interface ReviewRouteContext {
   workspaceDir?: string;
   /** Migrates the live database after a confirmed model proposal is written (see ProposalRouteContext). */
   migrate?: () => Promise<MigrationReport | undefined>;
+  /** Live workspace.yaml content. `review.max_batch_size` sets the largest batch (FEAT-069). */
+  workspace?: unknown;
+}
+
+/** `review.max_batch_size` from workspace.yaml, default 15 (FEAT-069). */
+export function readMaxBatchSize(workspace: unknown): number {
+  const review = typeof workspace === "object" && workspace !== null ? (workspace as Record<string, unknown>).review : undefined;
+  const raw = typeof review === "object" && review !== null ? (review as Record<string, unknown>).max_batch_size : undefined;
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : DEFAULT_MAX_BATCH_SIZE;
 }
 
 /** Turn a refusal into its API error (B-8), so the queue answers the same code wherever it is called from. */
@@ -180,8 +193,12 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           }).finally(() => inFlightList.delete(key));
           inFlightList.set(key, pending);
         }
-        const items = await pending;
-        return { items: c.workspaceDir ? items.map((item) => withModelChanges(c.workspaceDir!, item)) : items };
+        const listed = await pending;
+        // Copies, so a shared in-flight list is not changed by grouping.
+        const items = (c.workspaceDir ? listed.map((item) => withModelChanges(c.workspaceDir!, item)) : listed).map((item) => ({ ...item }));
+        const max_batch_size = readMaxBatchSize(c.workspace);
+        const batches = groupBatches(items, max_batch_size);
+        return { items: items.map(withoutRun), batches, max_batch_size };
       } catch (e) {
         asApi(e);
       }
@@ -189,7 +206,7 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
 
     "review.decide": async (ctx) => {
       try {
-        requireFields(ctx.body, new Set(["decision", "min_confidence", "domain"]));
+        requireFields(ctx.body, new Set(["decision", "min_confidence", "domain", "ids"]));
         const decision = REVIEW_DECISIONS.find((item) => item === ctx.body.decision);
         if (decision === undefined) throw new ReviewError("bad-param", `decision must be one of ${REVIEW_DECISIONS.join(", ")}. Ignore is not this endpoint.`);
         const minConfidence = confidenceOf(ctx.body.min_confidence, "min_confidence");
@@ -199,6 +216,20 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
         if (id === "") throw new ReviewError("bad-param", "The review id is required.");
 
         const actor = (action: Omit<Action, "actor" | "profile">): Action => ({ ...action, actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}) });
+        if (id === BULK_REVIEW_ID && ctx.body.ids !== undefined) {
+          const ids = ctx.body.ids;
+          if (!Array.isArray(ids) || ids.length === 0 || !ids.every((x) => typeof x === "string" && x !== "")) throw new ReviewError("bad-param", "ids must be a non-empty list of queue ids.");
+          if (decision !== "confirm" && decision !== "reject") throw new ReviewError("bad-param", "A bulk decision with ids confirms or rejects.");
+          const want = new Set(ids as string[]);
+          const selected = (await listReviewItems(store, settings)).filter((item) => want.has(item.id) && bulkDecidable(item, decision));
+          const actions = (await Promise.all(selected.map(async (item) => actionsFor(item, decision, await domainOf(store, model, item))))).flat();
+          if (actions.length === 0) actions.push({ class: "review.decide", targets: [BULK_REVIEW_ID], summary: `bulk ${decision} of ${ids.length} items` });
+          const refused = actions.find((action) => decide(autonomy.settings, actor(action)).outcome === "refuse");
+          if (refused) gate(autonomy, ctx, refused);
+          const held = firstQueue(autonomy, ctx, actions);
+          if (held) return queued(held);
+          return await withWriteBack(c, (onEdgeAccepted) => decideReviewItem(store, model, settings, { id, decision, ids: ids as string[], onEdgeAccepted }));
+        }
         if (id === BULK_REVIEW_ID) {
           if (decision !== "confirm" || minConfidence === undefined) {
             return await decideReviewItem(store, model, settings, { id, decision, ...(minConfidence !== undefined ? { minConfidence } : {}) });

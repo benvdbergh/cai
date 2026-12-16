@@ -1,6 +1,8 @@
 // The review queue (FEAT-027): a query over the graph, and the decisions written back to it.
 export {
+  BULK_KINDS,
   BULK_REVIEW_ID,
+  bulkDecidable,
   type DecideRequest,
   type DecideResult,
   checkReviewDecision,
@@ -15,3 +17,4 @@ export {
   type ReviewKind,
   type ReviewListOptions,
 } from "./queue.ts";
+export { DEFAULT_MAX_BATCH_SIZE, groupBatches, newReviewRun, RUN, type ReviewBatch, type ReviewRun, stampReviewRun, withoutRun } from "./batch.ts";

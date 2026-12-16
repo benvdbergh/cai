@@ -1,5 +1,6 @@
 // caid handlers for ingest: scan, plan and apply (FEAT-023), ignoring one item (FEAT-021) and
 // folder graduation (FEAT-030). Batches, the inbox and extraction have their own files.
+import { newReviewRun, stampReviewRun } from "../../review/index.ts";
 import { ApiError, toApiError } from "../../api/errors.ts";
 import type { AutonomyGate, Decision } from "../../autonomy/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
@@ -96,7 +97,11 @@ export function ingestPlanHandlers(deps: IngestRouteDeps): Record<string, Handle
               summary: "queue unclassified and ambiguous notes",
             });
         if (review?.outcome === "refuse") throw new ApiError("blocked", review.reason);
-        const result = await applyVault(workspace, model, store, {
+        // One apply is one review batch (FEAT-069), split by review.max_batch_size when it is listed.
+        const scope = readScope(ctx.body);
+        const where = scope.folder ?? (scope.paths && scope.paths.length === 1 ? scope.paths[0]! : scope.paths ? `${scope.paths.length} notes` : "vault");
+        const runStore = dry ? store : stampReviewRun(store, newReviewRun({ title: `Folder plan: ${where}`, source_kind: "folder_plan", source: where, created_by: ctx.actor }));
+        const result = await applyVault(workspace, model, runStore, {
           ...planOptions,
           ...readScope(ctx.body),
           dry_run: dry,

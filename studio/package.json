@@ -385,6 +385,13 @@
             "scope": "resource",
             "description": "File count that needs approval."
           },
+          "cai.review.maxBatchSize": {
+            "type": "integer",
+            "default": 15,
+            "minimum": 1,
+            "scope": "resource",
+            "description": "Most changes in one review batch. A bigger ingest is split into parts."
+          },
           "cai.promotion.minEvidence": {
             "type": "integer",
             "default": 2,

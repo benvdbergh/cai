@@ -6,6 +6,7 @@ import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 import { EngineError } from "../errors.ts";
 import { isIgnoredNote } from "../ingest/parse.ts";
+import { RUN, runOf } from "./batch.ts";
 
 export const REVIEW_KINDS = ["edge", "node", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -49,6 +50,8 @@ export interface ReviewItem {
   replaces: { id: string; type: string; from: string; to: string } | null;
   /** Merge items: the working edges that follow the item to the merge target (FEAT-059). */
   follows: { id: string; relation: string; direction: "out" | "in"; other: string }[];
+  /** The review batch that holds the item: the ingest run that proposed it, split by the batch size. Null when no run proposed it (FEAT-069). */
+  batch: string | null;
 }
 
 /** A node named by a review item, with what the item panel draws (FEAT-059). */
@@ -62,21 +65,21 @@ export interface ReviewNodeRef {
   title: string;
 }
 
-type Detail = Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "original" | "replaces" | "follows">;
+type Detail = { [RUN]?: ReturnType<typeof runOf> } & Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "original" | "replaces" | "follows" | "batch">;
 
 /** Detail read from the stored edge. `nodes`, `original`, `replaces` and `follows` are filled by `addDetail`. */
 function edgeDetail(edge: StoredEdge): Detail {
-  return { proposed_by: edge.created_by, recorded_at: edge.recorded_at ?? edge.valid_from, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [] };
+  return { proposed_by: edge.created_by, recorded_at: edge.recorded_at ?? edge.valid_from, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [], batch: null, [RUN]: runOf(edge.props) };
 }
 
 /** Detail read from the stored node. */
 function nodeDetail(node: StoredNode): Detail {
-  return { proposed_by: node.created_by, recorded_at: node.created_at, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [] };
+  return { proposed_by: node.created_by, recorded_at: node.created_at, nodes: [], previous_confidence: null, original: null, replaces: null, follows: [], batch: null, [RUN]: runOf(node.props) };
 }
 
 /** The values of a node that a node proposal can change (FEAT-060). */
 function nodeValues(n: StoredNode): Record<string, unknown> {
-  const props = Object.fromEntries(Object.entries(n.props).filter(([k]) => !["proposes", "edited_by", "edited_at", "accepted_at", "rationale", "previous_version", "rejected_at", "superseded_by"].includes(k)));
+  const props = Object.fromEntries(Object.entries(n.props).filter(([k]) => !["proposes", "edited_by", "edited_at", "accepted_at", "rationale", "previous_version", "rejected_at", "superseded_by", "review_run"].includes(k)));
   return { type: n.type, title: n.title, summary: n.summary, state: n.state, confidence: n.confidence, props };
 }
 
@@ -146,6 +149,11 @@ export interface DecideRequest {
   decision: ReviewDecision;
   /** Used when `id` is `bulk`. Confirms items at or above this confidence. */
   minConfidence?: number;
+  /**
+   * Used when `id` is `bulk`, instead of `minConfidence`: the queue ids to decide, whatever their confidence (FEAT-069, D58).
+   * Confirm decides the kinds a bulk confirm can write; reject decides every kind that has a reject. Others are skipped.
+   */
+  ids?: string[];
   /** Domain id for a reassign decision (01 · Review queue). */
   domain?: string;
   /** Called with the current edge each confirmed edge item leaves, so the caller can write note links back to the vault. */
@@ -158,6 +166,8 @@ export interface DecideResult {
   /** True when this call wrote the graph. */
   applied: boolean;
   results: { id: string; kind: ReviewKind; outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized" }[];
+  /** Bulk with ids: ids not decided, because they are no longer in the queue or need a decision of their own. */
+  skipped?: string[];
 }
 
 const edgeId = (id: string) => `edge:${id}`;
@@ -189,7 +199,7 @@ export function kindFromReviewId(id: string): ReviewKind | undefined {
 }
 
 /** Kinds a bulk confirm can write. A note has no confidence decision. A model proposal is a file apply. */
-const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
+export const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "realization"]);
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -570,6 +580,38 @@ async function reassignItem(store: Store, model: ModelLoadResult, item: ReviewIt
   return { id: item.id, kind: item.kind, outcome: "reassigned" };
 }
 
+/** Which of `items` a bulk decision with ids decides: confirm the bulk kinds; reject every kind but an unlinked note. */
+export function bulkDecidable(item: ReviewItem, decision: ReviewDecision): boolean {
+  if (decision === "confirm") return BULK_KINDS.has(item.kind);
+  if (decision === "reject") return item.kind !== "unlinked_note";
+  return false;
+}
+
+/** Confirm or reject the listed queue items in one transaction, each as its own decision would (FEAT-069). */
+async function decideMany(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  decision: ReviewDecision,
+  ids: string[],
+  onEdgeAccepted?: (edgeId: string) => void,
+): Promise<DecideResult> {
+  if (decision !== "confirm" && decision !== "reject") throw new ReviewError("bad-param", "A bulk decision with ids confirms or rejects.");
+  if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === "string" && id !== "")) {
+    throw new ReviewError("bad-param", "ids must be a non-empty list of queue ids.");
+  }
+  return store.graph.atomic(async () => {
+    const want = new Set(ids);
+    const open = (await listReviewItems(store, settings)).filter((item) => want.has(item.id));
+    const chosen = open.filter((item) => bulkDecidable(item, decision));
+    const results: DecideResult["results"] = [];
+    for (const item of chosen) results.push(decision === "reject" ? await rejectItem(store, settings, item) : await confirmItem(store, model, settings, item, onEdgeAccepted));
+    const done = new Set(chosen.map((item) => item.id));
+    const skipped = ids.filter((id) => !done.has(id));
+    return { id: BULK_REVIEW_ID, decision, applied: results.length > 0, results, ...(skipped.length > 0 ? { skipped } : {}) };
+  });
+}
+
 /**
  * Write one review decision to the graph, or confirm every item at or above `minConfidence` when `id` is `bulk`.
  * Reassign writes the chosen domain on the note (01 · Review queue). Confirm does not link an unlinked note.
@@ -579,6 +621,7 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
     throw new ReviewError("bad-param", `decision must be one of ${REVIEW_DECISIONS.join(", ")}.`);
   }
   if (request.id === BULK_REVIEW_ID) {
+    if (request.ids !== undefined) return decideMany(store, model, settings, request.decision, request.ids, request.onEdgeAccepted);
     if (request.decision !== "confirm") throw new ReviewError("bad-param", "Bulk-accept only confirms items.");
     if (request.minConfidence === undefined) throw new ReviewError("bad-param", "Bulk-accept needs min_confidence.");
     checkShare(request.minConfidence, "min_confidence");

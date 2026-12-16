@@ -889,3 +889,312 @@ body:has(.review-queue) {
   border-right: 0;
   border-bottom: 0;
 }
+
+/*
+ * FEAT-069: batches, filters and filtered bulk accept.
+ */
+
+.rq-queue-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px 8px;
+}
+
+.rq-filters {
+  position: relative;
+  padding: 0 16px 10px;
+}
+
+.rq-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+}
+
+.rq-filter-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 4px 1px 8px;
+  border-radius: 999px;
+  background: var(--vscode-badge-background, var(--vscode-button-secondaryBackground));
+  color: var(--vscode-badge-foreground, var(--vscode-foreground));
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rq-filter-chip button {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rq-filter-text {
+  flex: 1;
+  min-width: 120px;
+  padding: 3px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  font: inherit;
+  font-size: 12px;
+}
+
+.rq-filter-menu {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 16px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  max-height: 320px;
+  margin-top: -6px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.rq-filter-facets {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-right: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+}
+
+.rq-filter-facet,
+.rq-filter-opt {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rq-filter-facet:hover,
+.rq-filter-opt:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.rq-filter-facet[aria-selected="true"] {
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+
+.rq-filter-n {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 11px;
+}
+
+.rq-filter-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  overflow: auto;
+}
+
+.rq-filter-check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-descriptionForeground));
+  border-radius: 3px;
+  font-size: 10px;
+}
+
+.rq-filter-opt[aria-checked="true"] .rq-filter-check {
+  border-color: var(--cai-highlight, var(--vscode-focusBorder));
+  color: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.rq-filter-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rq-filter-range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px;
+}
+
+.rq-hist {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 40px;
+}
+
+.rq-hist > span {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: var(--vscode-input-background);
+}
+
+.rq-hist > span.is-in {
+  background: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.rq-bulk-count {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rq-bulk-confirm {
+  flex-basis: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 6px;
+  background: var(--vscode-editor-background);
+}
+
+.rq-bulk-idle {
+  padding: 0 16px 10px;
+}
+
+.rq-batch-row {
+  position: relative;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-left: 2px solid var(--vscode-charts-purple, var(--cai-highlight, var(--vscode-focusBorder)));
+}
+
+/* A collapsed batch looks like a small stack of cards. */
+.rq-batch-row:not(.is-open) {
+  margin-bottom: 6px;
+  box-shadow:
+    0 3px 0 -1px var(--vscode-editor-background),
+    0 3px 0 0 var(--vscode-panel-border, var(--vscode-widget-border, transparent)),
+    0 6px 0 -1px var(--vscode-editor-background),
+    0 6px 0 0 var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.rq-batch-row.is-selected > .rq-batch-line {
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+.rq-batch-line {
+  display: flex;
+  align-items: stretch;
+}
+
+.rq-batch-line:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.rq-batch-toggle,
+.rq-batch-main {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rq-batch-toggle {
+  flex: none;
+  width: 28px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.rq-batch-main {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 16px 10px 0;
+  font-size: 13px;
+  text-align: left;
+}
+
+.rq-batch-toggle:focus-visible,
+.rq-batch-main:focus-visible,
+.rq-filter-facet:focus-visible,
+.rq-filter-opt:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: -1px;
+}
+
+.rq-batch-kind {
+  color: var(--vscode-charts-purple, var(--cai-highlight, var(--vscode-focusBorder)));
+}
+
+.rq-batch-kids {
+  margin: 0 0 0 14px;
+  padding: 0;
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  list-style: none;
+}
+
+.is-dim {
+  opacity: 0.5;
+}
+
+.rq-batch-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.rq-batch-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rq-batch-items > li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--rq-line);
+  font-size: 12px;
+}
+
+.rq-batch-item-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rq-bulk-confirm .review-actions {
+  margin-top: 10px;
+}

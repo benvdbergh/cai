@@ -950,15 +950,17 @@ export interface CaidOperations {
       replaced: string | null;
     };
   };
-  /** POST /review/{id}/decide: Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027). */
+  /** POST /review/{id}/decide: Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027), or confirms or rejects the listed ids whatever their confidence (FEAT-069). */
   "review.decide": {
     args: {
       /** A queue id or bulk. */
       id: string;
       /** confirm, reject, merge, or reassign. ignore is not this endpoint. */
       decision: "confirm" | "reject" | "merge" | "reassign";
-      /** Required when id is bulk. Confirms items at or above this confidence. */
+      /** When id is bulk and ids is absent: confirms items at or above this confidence. */
       min_confidence?: number;
+      /** When id is bulk: the queue ids to confirm or reject, whatever their confidence. Kinds that need a decision of their own are skipped (FEAT-069). */
+      ids?: string[];
       /** Domain id. Required when decision is reassign. */
       domain?: string;
     };
@@ -972,6 +974,8 @@ export interface CaidOperations {
         kind: "edge" | "node" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
         outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized";
       }[];
+      /** Bulk with ids: ids that were not decided. */
+      skipped?: string[];
       status?: "queued";
       /** Note links this call made current, and how each was written back to its note's front matter. */
       front_matter?: {
@@ -1037,7 +1041,25 @@ export interface CaidOperations {
           direction: "out" | "in";
           other: string;
         }[];
+        /** The review batch that holds the item: the ingest run that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069). */
+        batch: string | null;
       }[];
+      /** Batches that hold open items, newest first (FEAT-069). */
+      batches?: {
+        id: string;
+        run_id: string;
+        part: number;
+        parts: number;
+        title: string;
+        source_kind: "note" | "folder_plan" | "inbox";
+        source: string;
+        created_by: string | null;
+        created_at: string;
+        /** Queue ids of its open items. */
+        items: string[];
+      }[];
+      /** review.max_batch_size, default 15. */
+      max_batch_size?: number;
     };
   };
   /** POST /search: Hybrid search over nodes and passages, ranked by fused score, layer weight and priority (FEAT-008, FEAT-013). */
