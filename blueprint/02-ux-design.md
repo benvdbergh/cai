@@ -67,7 +67,7 @@ Each domain and each viewpoint opens as its own editor tab. Domain dashboards ar
 - **Relation vocabulary.** Read-only: the catalog by vocabulary term and domain pair, unmapped relations, and an impact query.
 - **Viewpoints.** Create, edit with a live preview, duplicate, delete, open as YAML, hand a question to an agent, run the question-driven pipeline.
 - **Review queue.** Every kind of proposal, each drawn as a small graph of its change (added, removed or retired, changed, unchanged) with what accept and reject do, its confidence and its evidence (FEAT-059); edit a proposed edge's relation, ends, state and confidence, or a proposed node's values, before accepting it (FEAT-061); confirm, reject, merge, reassign, bulk accept above a confidence, open the note. Model proposals also open as a diff of the model files.
-- **Notifications.** What agents and the platform did after a decision, and notify-level actions.
+- **Notifications.** What agents and the platform did after a decision, and notify-level actions, named in the user's terms. Each links to what it touched: nodes and edges in the Graph explorer, notes and files in the editor. The user marks them seen, and the sidebar counts only unseen ones (FEAT-062).
 - **Working memory.** Working items by priority with evidence and use; promote, merge, archive, add.
 - **Health overview.** Score per type and domain, trend, top problems that jump to the offending nodes.
 - **Front matter.** Validity by tier and type, errors with field and rule, quick fixes.

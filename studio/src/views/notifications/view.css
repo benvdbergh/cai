@@ -1,24 +1,202 @@
-.note-row {
-  align-items: flex-start;
-  border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
-}
-
-.note-body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.note-title {
+/* Notifications list (FEAT-039, FEAT-062). Layout follows design/studio: one bordered card, a row per item. */
+.nt-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 
-.note-time {
+.nt-bar-gap {
+  flex: 1 1 auto;
+}
+
+.nt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.nt-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+}
+
+.nt-row:first-child {
+  border-top: none;
+}
+
+.nt-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.nt-ref {
+  display: flex;
   flex: none;
+  gap: 6px;
+  align-items: center;
+  min-width: 84px;
+  color: var(--vscode-charts-orange, var(--vscode-textLink-foreground));
+  line-height: 20px;
+}
+
+.nt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  flex: none;
+}
+
+.nt-row[data-seen="false"] .nt-dot {
+  background: var(--cai-highlight, var(--vscode-focusBorder));
+}
+
+.nt-row[data-seen="true"] .nt-ref,
+.nt-row[data-seen="true"] .nt-title-text {
+  opacity: 0.75;
+}
+
+.nt-row[data-seen="false"] .nt-title-text {
+  font-weight: 600;
+}
+
+.nt-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nt-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  line-height: 20px;
+}
+
+.nt-pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nt-pill-notify {
+  color: var(--vscode-charts-blue, var(--vscode-textLink-foreground));
+  background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 18%, transparent);
+}
+
+.nt-pill-result {
+  color: var(--vscode-charts-green, var(--vscode-testing-iconPassed));
+  background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 18%, transparent);
+}
+
+.nt-detail {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.nt-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 3px;
+}
+
+.nt-target,
+.nt-more {
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nt-target:hover,
+.nt-more:hover {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.nt-target:focus-visible,
+.nt-more:focus-visible,
+.nt-seen:focus-visible {
+  outline: 1px solid var(--cai-highlight, var(--vscode-focusBorder));
+  outline-offset: 1px;
+}
+
+.nt-target-kind {
+  color: var(--vscode-descriptionForeground);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nt-target-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 360px;
+}
+
+.nt-more {
+  color: var(--vscode-descriptionForeground);
+  border-style: dashed;
+}
+
+.nt-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.nt-time {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.nt-seen {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.nt-seen:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.nt-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
 }

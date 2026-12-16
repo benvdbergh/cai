@@ -99,6 +99,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Studio typecheck, tests and build in CI on Windows and Linux
 - [x] Studio build: no engine source rewriting, one React bundle, no sample data in the extension, typed caid client from the registry
 - [x] Notifications list
+  - [x] Design layout, named links to the Graph explorer and the editor, seen state and an unseen badge (FEAT-062, spec proposed)
 - [x] Studio caid lifecycle (FEAT-048)
 - [ ] Ingest view
 - [ ] Domain dashboards and Relation vocabulary (D35)

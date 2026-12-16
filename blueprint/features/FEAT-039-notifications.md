@@ -42,12 +42,12 @@ The Studio shows that report on the Notifications list.
 - AC-039.7: Given no rows, when the list renders, then the empty state is shown.
 - AC-039.8: Given a failed load, when the list renders, then the error state is shown. A retry asks for the list again.
 - AC-039.9: Given a load in progress, when the list renders, then the loading state is shown.
-- AC-039.10: Given no `GET /notifications` operation, when the list opens, then fixture rows are shown. The list does not call caid.
+- AC-039.10: Given no `GET /notifications` operation, when the list opens, then fixture rows are shown. The list does not call caid. (Superseded: caid serves `GET /notifications`; FEAT-062 adds the seen state, links and layout.)
 
 ## Open questions
 
-- **Record id.** 03 names node, note, source, and edge ids. It does not name a notification id. The list shows the prototype form `NT-` plus digits until the owner names one.
-- **Stored rows.** FEAT-006 logs a notify decision. It does not store a notification row. 05 names `GET /notifications`. The operation registry has no such route. The list reads fixture rows.
+- **Record id.** 03 names node, note, source, and edge ids. It does not name a notification id. The list shows `NT-` plus the action-log line, the batch id, or `INGEST` (FEAT-062) until the owner names one.
+- **Stored rows.** FEAT-006 logs a notify decision. caid builds the list from the action log, ingest batches and the last ingest run (`GET /notifications`); FEAT-062 adds the seen state.
 - **Jump host.** Decided Nov 30, 2026. The extension host opens a node, a note, or a file. The real path of the file must be inside the vault root or the `model/` root, and the file must exist. A `model/` file opens read-only when VS Code allows it. Otherwise it opens for editing and the host says so. The host refuses other paths with a warning. `cai-open-view` opens another Studio view and can carry one filter. Proposal for 05 (approved): add this open rule to the Studio host section. Do not change 05 until the owner approves.
 - **Copy.** 02 section 8 does not set empty or error copy for this list. The list uses short American sentences. Gap G4 stays open.
 - **Refresh.** 02 section 8 names events for ingest, health, review, and run status. It does not name a notifications event. The list does not subscribe.

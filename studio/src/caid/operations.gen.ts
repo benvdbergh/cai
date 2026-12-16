@@ -824,22 +824,45 @@ export interface CaidOperations {
       decision?: Record<string, unknown>;
     };
   };
-  /** GET /notifications: List notifications: results of work done after a decision and notify-level actions. */
+  /** GET /notifications: List notifications: results of work done after a decision and notify-level actions, newest first, with the number still unseen. */
   "notifications.list": {
-    args: Record<string, never>;
+    args: {
+      /** The most items to return. Default 100. unseen and total count every item. */
+      limit?: number;
+    };
     response: {
       items: {
         id: string;
+        ref: string;
         title: string;
         detail: string;
         kind: "notify" | "result";
         at: string;
+        seen: boolean;
         targets: {
-          kind: "node" | "note" | "file";
+          kind: "node" | "note" | "edge" | "file";
           id?: string;
           path?: string;
+          /** The name of the node or note, or the edge as from, relation and to (FEAT-062). */
+          label?: string;
+          /** Edges: the node the edge starts at. */
+          from?: string;
         }[];
       }[];
+      unseen: number;
+      total: number;
+    };
+  };
+  /** POST /notifications/seen: Mark notifications seen, by id or all at once, and return the number still unseen (FEAT-062). For the user only. */
+  "notifications.seen": {
+    args: {
+      /** Ids of the items to mark seen. */
+      ids?: string[];
+      /** Mark every item that exists now as seen. */
+      all?: boolean;
+    };
+    response: {
+      unseen: number;
     };
   };
   /** POST /proposals: Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060). */
@@ -1373,7 +1396,8 @@ export const OPERATION_ROUTES: Record<OperationId, OperationRoute> = {
   "node.get": {"method":"GET","path":"/node/{id}","query":["include_working","include_target"],"body":false},
   "nodes.create": {"method":"POST","path":"/nodes","query":[],"body":true},
   "nodes.retire": {"method":"POST","path":"/nodes/{id}/retire","query":[],"body":true},
-  "notifications.list": {"method":"GET","path":"/notifications","query":[],"body":false},
+  "notifications.list": {"method":"GET","path":"/notifications","query":["limit"],"body":false},
+  "notifications.seen": {"method":"POST","path":"/notifications/seen","query":[],"body":true},
   "proposals.change": {"method":"POST","path":"/proposals","query":[],"body":true},
   "proposals.edit": {"method":"PATCH","path":"/proposals/{id}","query":[],"body":true},
   "review.decide": {"method":"POST","path":"/review/{id}/decide","query":[],"body":true},
