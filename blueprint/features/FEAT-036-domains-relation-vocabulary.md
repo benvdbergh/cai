@@ -85,13 +85,15 @@ Organization uses the org chart. Strategy uses the wiki. Every other domain uses
 - AC-036.31: Given direction `dependencies`, when the user runs impact, then the call sends that direction.
 - AC-036.32: Given Relation vocabulary, when it renders, then the view has no write control.
 
+> **Changed by FEAT-066 (D56).** The model chooses a domain dashboard's view kind, not the domain ID. A domain whose hierarchy relation has the term composition or aggregation gets the hierarchy view on the shared 2D canvas. Every other domain gets the generic dashboard. The wiki-style browser becomes a Pages tab on every domain. This replaces the scope lines "Organization uses the org-chart kind" and "Strategy uses the wiki kind". AC-036.1 and AC-036.2 hold through the fixture model, not through the IDs. Assigned items in AC-036.6 come from relations with the term assignment, not from the relation name `OWNED_BY`. The shared detail panel (FEAT-063) replaces the unit panel. `domain-tree` gains the state that the target outline needs.
+
 ## Open questions
 
 Q13 stays open. This spec does not decide which other domains get a specific dashboard.
 
 Add, move and retire call caid. Hard delete and moving a note's folder have no route yet (07 · G5); on live data the view says so and calls nothing.
 
-`domain-tree` does not return `state` or the folder path. A live target outline waits for `GET /node`. Drift in the fixture is stored on the entity.
+`domain-tree` does not return the folder path. It returns the state since FEAT-066. Drift in the fixture is stored on the entity.
 
 `GET /node` does not return the note body. Wiki page text in this view is fixture text.
 

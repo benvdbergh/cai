@@ -93,7 +93,7 @@ describe("domains live session", () => {
       },
     });
     render(<View />);
-    expect(await screen.findByRole("button", { name: /Treasury/ })).toBeTruthy();
+    expect((await screen.findAllByRole("button", { name: /Treasury/ })).length).toBeGreaterThan(0);
     expect(screen.queryByText(FIXTURE_BANNER)).toBeNull();
     expect(screen.queryByText("Order to cash")).toBeNull();
     expect(urls).toContain("http://127.0.0.1:7422/model");
