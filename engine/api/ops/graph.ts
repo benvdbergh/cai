@@ -2,7 +2,7 @@
 // backups (FEAT-004, FEAT-008 to FEAT-010, FEAT-013, FEAT-035; 05 · HTTP API and MCP tools).
 import { anyObject, bool, list, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence, EDGE_RESULT, evidence, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId } from "./common.ts";
+import { confidence, EDGE_RESULT, evidence, FRONT_MATTER_WRITES, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId } from "./common.ts";
 
 /** The generic projection of a node (03 · Columns), as every endpoint returns it. */
 export const NODE: JsonSchema = object(
@@ -31,8 +31,8 @@ export const NODE: JsonSchema = object(
   undefined,
 );
 
-/** The other end of an edge, as get_node lists it. */
-const NODE_REF: JsonSchema = object({ id: str, kind, layer, type: str, title: str, domain: nullableStr });
+/** The other end of an edge, as get_node lists it, with its type label and state (FEAT-063). */
+const NODE_REF: JsonSchema = object({ id: str, kind, layer, type: str, type_label: nullableStr, title: str, domain: nullableStr, state });
 
 const SEARCH_HIT: JsonSchema = object(
   {
@@ -126,6 +126,8 @@ export const graphOperations: Operation[] = [
           confidence: nullableNum,
           flagged: bool,
           status: nullableStr,
+          evidence: { ...list(str), description: "Vault paths or source locators that support the edge." },
+          valid_from: { ...nullableStr, description: "When the edge started to hold, or null when unknown." },
           node: NODE_REF,
         }),
       ),
@@ -167,7 +169,7 @@ export const graphOperations: Operation[] = [
         ),
       ),
     }),
-    response: object({ results: list(EDGE_RESULT) }),
+    response: object({ results: list(EDGE_RESULT), front_matter: FRONT_MATTER_WRITES }, ["results"]),
     tool: {
       name: "set_edges",
       description:

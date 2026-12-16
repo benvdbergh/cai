@@ -1,7 +1,7 @@
 // Review queue operations (FEAT-027): `GET /review` and `POST /review/{id}/decide`.
 import { bool, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence } from "./common.ts";
+import { confidence, FRONT_MATTER_WRITES } from "./common.ts";
 
 const kind: JsonSchema = {
   type: "string",
@@ -88,6 +88,7 @@ export const reviewOperations: Operation[] = [
           items: object({ id: str, kind, outcome: { type: "string", enum: ["confirmed", "rejected", "merged", "reassigned", "realized"] } }),
         },
         status: { type: "string", enum: ["queued"] },
+        front_matter: FRONT_MATTER_WRITES,
       },
     },
     tool: {

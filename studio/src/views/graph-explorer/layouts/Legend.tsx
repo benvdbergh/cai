@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from "react";
+import { Legend as ShapeLegend } from "../../../graph/index.ts";
 import { ChoiceChips } from "../../../ui/kit/index.tsx";
-import { SHAPE_LEGEND } from "../canvas/appearance.ts";
 import type { ExplorerSlotProps } from "../slots.ts";
 import { COLOR_OPTIONS, coloring, LABEL_OPTIONS, tokenCss } from "./display.ts";
 import { SPREAD_MAX, SPREAD_MIN, SPREAD_STEP, type ColorBy, type LabelMode } from "./state.ts";
@@ -12,8 +12,9 @@ export const SPREAD_LABEL = "Spread";
 export const DISPLAY_LABEL = "Display";
 
 /**
- * Legend and display slot (FEAT-054): the color key for the current color choice, the shape key,
- * and the display settings. The key comes from the same `coloring` the canvas draws with (AC-054.5).
+ * Legend and display slot (FEAT-054): the color key for the current color choice, the shared shape
+ * key for what the graph shows (FEAT-062, AC-062.20), and the display settings. The color key comes
+ * from the same `coloring` the canvas draws with (AC-054.5).
  */
 export function Legend(props: ExplorerSlotProps): ReactElement {
   const { graph, visible, state, dispatch } = props;
@@ -31,7 +32,7 @@ export function Legend(props: ExplorerSlotProps): ReactElement {
           </li>
         ))}
       </ul>
-      <p className="cai-muted">{SHAPE_LEGEND}</p>
+      <ShapeLegend nodes={visible.nodes} edges={visible.edges} />
       <details className="graph-display">
         <summary>{DISPLAY_LABEL}</summary>
         <div className="graph-display-body">

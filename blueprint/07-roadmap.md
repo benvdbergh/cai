@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-16
 ---
 
 # 07 — Roadmap & Delivery
@@ -34,8 +34,6 @@ Each default applies until the product owner decides.
 | Q12 | Should a diagram viewpoint export as an image? | Not in v1 | After v1 |
 | Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
-| Q15 | Which library draws the Graph explorer in 3D? | `3d-force-graph`, bundled in the extension (FEAT-045) | Phase 3 |
-
 ## Open gaps
 
 | # | Gap | Needed by |
@@ -88,6 +86,11 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
+- [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
+- [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
+- [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
+- [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
+- [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -104,6 +107,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Ingest view
 - [ ] Domain dashboards and Relation vocabulary (D35)
 - [ ] Viewpoints with the diagram editor
+- [ ] Element group as a filter in the Graph explorer and as a viewpoint grouping (D54)
 - [ ] Review queue view (live)
   - [x] Edit a proposal before accepting it (FEAT-061)
   - [x] Item panel draws each change as a small graph (FEAT-059)
@@ -119,6 +123,18 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
   - [x] Path and impact (FEAT-056, spec proposed): path in the Studio over the filtered graph; impact from caid, or by the same rules on sample data
   - [x] Save filters as a viewpoint (FEAT-057, spec proposed): writes through caid's viewpoint route after the diff; the sample graph shows the diff only
   - [x] Live graph read in caid (FEAT-051, G5)
+- [ ] Graph drawing (D55, D56): FEAT-062 first, then FEAT-063, then FEAT-064 to FEAT-067 in parallel
+  - [x] Shared graph vocabulary, cards, 2D canvas and layout service; the 3D explorer adopts the rules (FEAT-062, implemented)
+  - [x] Shared detail panel for nodes and edges, in the explorer and Completeness (FEAT-063, implemented); `GET /node/{id}` edges carry evidence, valid-from and the other end's type label and state
+  - [ ] Change graph: Review queue first, then Ingest plan, Notifications, model proposals and batch revert (FEAT-064, in progress)
+    - [x] Phase 1: the Review item panel draws every queue kind with the shared change graph (`studio/src/graph/change/`), and a node opens the shared detail panel; edge notes show on the line, the picked domain shows "chosen", and a proposed node with no ID opens in the shared detail panel
+    - [ ] Phase 2: Ingest plan
+    - [ ] Phase 3: Notifications
+    - [ ] Phase 4: model proposals outside the Review queue
+    - [ ] Phase 5: batch revert
+  - [x] Neighborhood snippet in detail panels and the Review item panel (FEAT-065, implemented)
+    - [x] Snippet in the shared detail panel of every host view except the Graph explorer, with groups above five neighbors per relation and a fixed layout without ELK.js
+    - [x] Snippet under the change graph in the Review item panel (AC-065.8), folded until opened, after FEAT-064 phase 1
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
@@ -175,6 +191,10 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 16, 2026.** D57 decided: the vsix bundles elkjs while CAI is for personal local use, and ELK.js runs only in the inline worker; Q17 closed.
+- **Dec 15, 2026.** FEAT-062 and FEAT-063 built: the shared graph module (`studio/src/graph/`) with cards, legend, 2D canvas, ELK.js layout in an inline web worker and the shared detail panel; the Graph explorer and Completeness adopt it, and the explorer no longer draws weak current edges as proposed (D53).
+- **Dec 15, 2026.** D55 and D56 decided: three graph libraries with separate roles and one visual vocabulary, and the model chooses a domain dashboard's view kind; FEAT-062 to FEAT-068 proposed, Q15 closed, Q17 opened.
+- **Dec 15, 2026.** D54 decided: each type may declare a neutral element kind; 00, 01, 03 and 04 updated, and Q16 closed.
 - **Dec 15, 2026.** FEAT-061 built: the Review queue edits a proposed edge (relation, ends, direction, state, confidence) or node before accepting it.
 - **Dec 15, 2026.** FEAT-060 built: suggestions are proposed copies in the graph, accept applies their values and keeps the replaced version as superseded, reject keeps the proposal as rejected, and confidence means strength (D53).
 - **Dec 15, 2026.** FEAT-060 spec proposed: confidence means strength and accepting applies the proposed values (D53).
@@ -254,3 +274,6 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D51 | The gap query matches target to baseline through target-state edges: a baseline node a target edge touches is carried forward |
 | D52 | CAI installs as one npm package (`cai` and `cai-mcp`, bundled, LadybugDB external) plus a small vsix that uses the `cai` on PATH |
 | D53 | Confidence is how strong and established an item is; accepting a proposal applies its proposed values, which can lower confidence; weak items are kept and filtered, not refused; a rejected proposal is kept as rejected and the version an accepted change replaces as superseded (product owner, PR 93 review). In effect since FEAT-060 was approved on Dec 15, 2026 |
+| D54 | Each entity type may declare one element kind from a neutral, engine-owned vocabulary that follows ArchiMate practice but never names ArchiMate, like the relation vocabulary under D27, which stays unchanged. Type names stay in the company's words, domains stay business areas, and the element group derived from the element kind is only a filter and a grouping. A relation whose term the element kinds of its ends do not allow is a warning (product owner, Dec 15, 2026; input `architecture/analysis/archimate-vs-business-types.md`; resolves Q16) |
+| D55 | The Studio draws the graph with three libraries with separate roles. 3d-force-graph stays the Graph explorer, for looking around the whole graph (3D, domain layers, its own 2D mode, local view, path and impact). React Flow (`@xyflow/react`, MIT) draws every other graph: snippets, change graphs, the hierarchy chart, viewpoint layouts and the diagram editor. ELK.js (`elkjs`, EPL-2.0) is only the layout engine behind React Flow, loaded on demand in a web worker; small fixed shapes may use a fixed layout. The worker is bundled inline as a blob, and the webview policy adds only `worker-src blob:` (product owner, Dec 15, 2026). Both renderers share one visual vocabulary, a node card, an edge card, one detail panel and the same hover and selection rules. The elkjs license waits for legal confirmation (Q17, closed by D57) (product owner, Dec 15, 2026; input `architecture/analysis/configurable-views-and-dashboards.md`; resolves Q15; specs FEAT-062 to FEAT-067) |
+| D57 | The vsix bundles elkjs (EPL-2.0) unchanged, as its own module. CAI is for the product owner's personal local use only. Before a vsix is published, the product owner examines the elkjs license again. ELK.js runs only in the inline web worker, and the build has no main-thread ELK.js. When the worker cannot start, the view shows the nodes in a grid with a message (product owner, Dec 16, 2026; resolves Q17; FEAT-062) |

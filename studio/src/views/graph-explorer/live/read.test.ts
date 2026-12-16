@@ -95,11 +95,20 @@ describe("live graph read (FEAT-051)", () => {
       validFrom: "2026-03-01",
       validTo: null,
     });
-    expect(edges.get("E-2")).toMatchObject({ state: "target", status: "proposed" });
-    expect(edges.get("E-3")).toMatchObject({ layer: "working", term: null, status: "proposed" });
+    expect(edges.get("E-2")).toMatchObject({ state: "target", status: "confirmed" });
+    expect(edges.get("E-3")).toMatchObject({ layer: "working", term: null, status: "confirmed" });
     expect(edges.get("E-4")).toMatchObject({ term: "engine", confidence: 1, status: "confirmed" });
     expect(edges.get("E-5")).toMatchObject({ term: null, validTo: "2026-04-02" });
     expect(graph.truncated).toBe(false);
+  });
+
+  // covers: AC-062.11
+  it("AC-062.11 takes an edge's proposed status from its status column, not from a low confidence", () => {
+    const graph = toExplorerGraph(readModel(MODEL), {
+      rows: [node("APP-1"), node("APP-2"), edge("WEAK", "APP-1", "APP-2", { confidence: 0.1, status: "active" }), edge("PROP", "APP-2", "APP-1", { confidence: 0.95, status: "proposed" })],
+    });
+    const status = Object.fromEntries(graph.edges.map((e) => [e.id, e.status]));
+    expect(status).toEqual({ WEAK: "confirmed", PROP: "proposed" });
   });
 
   it("AC-051.5: says when caid cut the result", () => {

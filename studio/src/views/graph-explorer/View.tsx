@@ -5,6 +5,7 @@ import { AnalysisBanner } from "./analysis/Banner.tsx";
 import { sampleImpact, type ImpactSource } from "./analysis/impact.ts";
 import { requestPath } from "./analysis/path.ts";
 import { browserCall, type CaidCall } from "../../caid/browser.ts";
+import { hoverText } from "../../graph/index.ts";
 import { caidUnreachableContent, EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
 import { GraphCanvas, type CanvasHandle } from "./canvas/GraphCanvas.tsx";
@@ -301,10 +302,7 @@ function Explorer(props: {
               style={pointer ? { left: pointer.x + 14, top: pointer.y + 14 } : undefined}
             >
               <Id>{hovered.id}</Id>
-              <strong>{hovered.title}</strong>
-              <span className="cai-muted">
-                {hovered.type} · {domainLabel(hovered.domain)}
-              </span>
+              <span>{hoverText({ title: hovered.title, typeLabel: hovered.type, domainTitle: domainLabel(hovered.domain) })}{hovered.state === "target" ? " · target" : ""}</span>
             </div>
           ) : null}
 
@@ -338,7 +336,7 @@ function Explorer(props: {
             <Legend {...slot} />
           </div>
         </div>
-        <DetailPanel {...slot} />
+        <DetailPanel {...slot} read={props.sample ? undefined : props.call} />
       </div>
     </section>
   );

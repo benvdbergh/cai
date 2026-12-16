@@ -3,7 +3,7 @@ id: "01"
 title: Product
 status: approved
 owner: Product management
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-15
 ---
 
 # 01 — Product
@@ -99,7 +99,7 @@ The built-in checks cover:
 
 - **Coverage and placement:** notes linked to an entity, notes under the right domain root, folders that drift from the domain hierarchy, inbox age.
 - **Validity:** front matter, dangling references, cardinality conflicts, viewpoints that name things that no longer exist, generic projections out of step with the typed tables.
-- **Model quality:** expectations met, question readiness per viewpoint, orphan nodes, edges without evidence, relations without a vocabulary term, low-confidence edges.
+- **Model quality:** expectations met, question readiness per viewpoint, orphan nodes, edges without evidence, relations without a vocabulary term, types without an element kind, relations whose vocabulary term the element kinds of their end types do not allow, low-confidence edges.
 - **Freshness and duplicates:** stale notes, connector sync age, broken source links, duplicate entities, working items that duplicate core, promotion backlog.
 
 The overall score is a weighted mean of the checks.

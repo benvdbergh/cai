@@ -15,6 +15,9 @@ import { startFakeRuntime } from "../embed/fake-runtime.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { recomputePriorities, search } from "../search/index.ts";
 import { openStore, type Store } from "../store/index.ts";
+import { DEFAULT_GRAPH_SETTINGS } from "../graph/settings.ts";
+import { listReviewItems } from "../review/index.ts";
+import { folderCoverage } from "./folders/enforce.ts";
 import { EMBED_BATCH, ingestVault, parseNote, termsOf } from "./index.ts";
 
 const DIM = 4;
@@ -350,6 +353,26 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(marks).toEqual({ ignored: true });
     expect(Object.keys(after!.props).filter((k) => k === "ignored")).toEqual(["ignored"]);
     expect(report.unlinked).not.toContain("org/loose.md");
+  });
+
+  it("AC-021.4: a note tagged cai/vault-only counts as ignored in the unlinked list, the review queue and coverage", async () => {
+    // covers: AC-021.4
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/private-log.md", note({ title: "Private log", note_kind: "note", status: "active", summary: "Kept in the vault", tags: ["log", "cai/vault-only"] }, "# Log\n\nPersonal lines."));
+    put(v, "org/loose.md", note({ title: "Loose", note_kind: "note", status: "active", summary: "Unlinked note" }, "# Loose\n\nNo entity."));
+    const { store, model } = await open(ws);
+    const report = await ingestVault(store, model, ws);
+    expect(report.unlinked).toEqual(["org/loose.md"]);
+    const tagged = await noteByPath(store, "org/private-log.md");
+    expect(tagged).toBeDefined();
+    expect((await search(store, { text: "personal lines" })).chunks.map((c) => c.path)).toContain("org/private-log.md");
+    const queue = await listReviewItems(store, DEFAULT_GRAPH_SETTINGS);
+    expect(queue.filter((i) => i.kind === "unlinked_note").map((i) => i.target_id)).toEqual([(await noteByPath(store, "org/loose.md"))!.id]);
+    expect(await folderCoverage(store, ws, "org")).toMatchObject({ in_scope: 2, ignored: 1, unresolved: 1 });
+
+    put(v, "org/private-log.md", note({ title: "Private log", note_kind: "note", status: "active", summary: "Kept in the vault", tags: ["log"] }, "# Log\n\nPersonal lines."));
+    expect((await ingestVault(store, model, ws)).unlinked).toEqual(["org/private-log.md"]);
   });
 
   it("AC-013.6: non-text files are listed as needs text; excluded folders are skipped", async () => {

@@ -84,13 +84,16 @@ export default defineConfig(({ mode }) => {
     return {
       plugins: [react(), noSamples()],
       define: NO_SAMPLES,
+      // The ELK.js layout worker is inlined as a blob (`?worker&inline`, D55); the policy allows only `worker-src blob:`.
+      worker: { format: "iife", rolldownOptions: { output: { name: "caiLayoutWorker" } } },
       build: {
         outDir: "out/webview",
         emptyOutDir: true,
         sourcemap: false,
         cssCodeSplit: false,
         modulePreload: false,
-        // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only.
+        // The 3d-force-graph chunk (about 1.3 MB) loads lazily in the Graph explorer only, and the
+        // ELK.js chunk with the inline worker (about 1.5 MB) only when a view first needs an ELK.js layout.
         chunkSizeWarningLimit: 1500,
         rolldownOptions: {
           // Fixture modules only build sample data, so an unused one is dropped whole (src/samples.ts).

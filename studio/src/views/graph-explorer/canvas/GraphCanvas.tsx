@@ -5,6 +5,7 @@
 import type { ForceGraph3DInstance } from "3d-force-graph";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactElement } from "react";
 import * as THREE from "three";
+import { readGraphTokens, useThemeVersion } from "../../../graph/index.ts";
 import { degrees, type ExplorerEdge, type ExplorerGraph, type ExplorerNode } from "../graph.ts";
 import type { Emphasis } from "../highlight/emphasis.ts";
 import { tokenColor, type ColorToken, type Display } from "../layouts/display.ts";
@@ -60,15 +61,16 @@ const TRANSITION_MS = 350;
 const LINK_DISTANCE = 30;
 const CHARGE = -30;
 
+/** The shared graph tokens (FEAT-062) plus the explorer's own domain palette (FEAT-054). */
 function readTheme(element: HTMLElement): Theme {
   const style = getComputedStyle(element);
-  const read = (name: string, fallback: string) => cssColor(style.getPropertyValue(name)) ?? fallback;
+  const tokens = readGraphTokens(element);
   return {
-    palette: CHART_COLOR_VARS.map(([name, fallback]) => read(name, fallback)),
-    highlight: read("--cai-highlight", read("--vscode-focusBorder", "#0078d4")),
-    edge: read("--vscode-descriptionForeground", "#9d9d9d"),
-    background: read("--vscode-editor-background", "#1e1e1e"),
-    foreground: read("--vscode-foreground", "#cccccc"),
+    palette: CHART_COLOR_VARS.map(([name, fallback]) => cssColor(style.getPropertyValue(name)) ?? fallback),
+    highlight: tokens.selection,
+    edge: tokens.edge,
+    background: tokens.background,
+    foreground: tokens.text,
     font: style.getPropertyValue("--vscode-font-family").trim() || "sans-serif",
   };
 }
@@ -336,6 +338,35 @@ export const GraphCanvas = forwardRef<CanvasHandle, GraphCanvasProps>(function G
       if (group) showLabel(group, parts, node, display.labels.has(node.id));
     }
   }, [props.display.colors, props.display.labels, ready]);
+
+  // A theme change recolors the scene in place (AC-062.9). Labels are drawn into textures, so they are drawn again.
+  const themeVersion = useThemeVersion();
+  useEffect(() => {
+    const element = host.current;
+    const graph = graphRef.current;
+    if (!element || !graph || !themeRef.current) return;
+    const theme = readTheme(element);
+    themeRef.current = theme;
+    graph.backgroundColor(theme.background);
+    const { display, graph: visible } = latest.current;
+    for (const node of visible.nodes) {
+      const parts = nodeParts.current.get(node.id);
+      if (!parts) continue;
+      const color = colorOf(theme, display.colors.get(node.id));
+      parts.mesh.material.color.set(color);
+      if (parts.outline) (parts.outline.material as THREE.LineBasicMaterial).color.set(color);
+      (parts.selected.material as THREE.LineBasicMaterial).color.set(theme.highlight);
+      if (parts.label) {
+        parts.label.removeFromParent();
+        parts.label.material.map?.dispose();
+        parts.label.material.dispose();
+        parts.label = null;
+      }
+      const group = parts.mesh.parent;
+      if (group) showLabel(group, parts, node, display.labels.has(node.id));
+    }
+    applyEmphasis();
+  }, [themeVersion]);
 
   // Layout: dimensions and drag (AC-054.3), domain planes (AC-054.1, AC-054.2) and spread.
   const pinKey = props.display.planes.map((plane) => `${plane.domain}:${plane.y}`).join("|");

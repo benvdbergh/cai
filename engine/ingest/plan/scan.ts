@@ -11,6 +11,8 @@ import { posixRelative, trimFolder } from "../../paths.ts";
 export interface ScanOptions {
   /** Vault folder. The folder includes its subfolders. Omit it for the whole vault. */
   folder?: string;
+  /** Vault paths of single notes. When given, only these notes are scanned. */
+  paths?: string[];
 }
 
 function folderOf(path: string): string {
@@ -120,6 +122,8 @@ async function readNote(vault: VaultConfig, path: string): Promise<ScanNote> {
 export async function scanVault(workspaceDir: string, options: ScanOptions = {}): Promise<ScanReport> {
   const folder = options.folder === undefined ? undefined : trimFolder(options.folder);
   if (folder?.split("/").includes("..")) throw new Error("folder must stay inside the vault.");
+  const only = options.paths === undefined ? undefined : new Set(options.paths.map((p) => trimFolder(p)));
+  if (only && [...only].some((p) => p.split("/").includes(".."))) throw new Error("paths must stay inside the vault.");
   const vault = readVaultConfig(resolve(workspaceDir));
   const paths: string[] = [];
   await walk(vault.root, vault.root, vault.excluded, paths);
@@ -127,7 +131,7 @@ export async function scanVault(workspaceDir: string, options: ScanOptions = {})
   const notes: ScanNote[] = [];
   const needs_text: string[] = [];
   for (const path of paths) {
-    if (!selected(path, folder)) continue;
+    if (!selected(path, folder) || (only && !only.has(path))) continue;
     if (!isTextFile(path)) {
       needs_text.push(path);
       continue;

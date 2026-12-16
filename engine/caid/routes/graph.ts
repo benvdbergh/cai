@@ -25,6 +25,7 @@ import {
 } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
+import { vaultRoot, writeBackNoteLinks } from "../../ingest/writeback.ts";
 import { gate, type Route } from "../dispatch.ts";
 
 export interface GraphRouteContext {
@@ -32,6 +33,8 @@ export interface GraphRouteContext {
   model: ModelLoadResult;
   settings: GraphSettings;
   autonomy: AutonomyGate;
+  /** Workspace folder. A note link set here is written back to the note in its vault. */
+  workspaceDir?: string;
 }
 
 export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
@@ -107,7 +110,10 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         for (const step of steps) out.push(await proposeEdge(store, model, settings, step.proposal));
         return out;
       });
-      return { results };
+      const current = results.filter((r) => !r.queued && r.edge_id && (r.outcome === "add" || r.outcome === "update" || r.outcome === "supersede")).map((r) => r.edge_id!);
+      const root = c.workspaceDir && current.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
+      const front_matter = root ? await writeBackNoteLinks(store, root, current) : [];
+      return front_matter.length > 0 ? { results, front_matter } : { results };
     },
 
     "nodes.create": async (ctx) => {

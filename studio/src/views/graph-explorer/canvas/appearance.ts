@@ -2,11 +2,12 @@
  * How nodes and edges look, as plain data. The canvas turns these into Three.js objects;
  * tests read them directly because jsdom has no WebGL.
  */
+import { isDashedEdge, isTarget, KIND_RULES, opaqueColor, type Shape3d } from "../../../graph/index.ts";
 import type { ExplorerEdge, ExplorerNode, NodeKind } from "../graph.ts";
 import type { Emphasis } from "../highlight/emphasis.ts";
 
-/** Circle: entity. Square: note or working item. Diamond: source (FEAT-045, design legend). */
-export type NodeShape = "sphere" | "box" | "octahedron";
+/** The shared shape per kind (FEAT-062): round entity, square note or working item, diamond source. */
+export type NodeShape = Shape3d;
 /** Dashed ring: target element. */
 export type NodeOutline = "none" | "dashed";
 
@@ -19,7 +20,7 @@ export interface NodeAppearance {
 }
 
 export interface EdgeAppearance {
-  /** Dashed: proposed, target or working edge. */
+  /** Dashed: proposed or target edge (AC-062.11). */
   dashed: boolean;
   highlighted: boolean;
   opacity: number;
@@ -30,12 +31,8 @@ export const DIMMED_EDGE_OPACITY = 0.06;
 export const NODE_OPACITY = 0.95;
 export const EDGE_OPACITY = 0.45;
 
-export const SHAPE_LEGEND = "Circle: entity · square: note or working item · diamond: source. Dashed ring: target. Dashed line: proposed, target or working edge.";
-
 export function nodeShape(kind: NodeKind): NodeShape {
-  if (kind === "source") return "octahedron";
-  if (kind === "note" || kind === "working") return "box";
-  return "sphere";
+  return KIND_RULES[kind].shape3d;
 }
 
 /** Size grows with the number of edges, so well-connected nodes read as larger (FEAT-045 · Scope). */
@@ -50,7 +47,7 @@ export function nodeAppearance(
   const dimmed = input.emphasis !== null && !input.emphasis.nodes.has(node.id);
   return {
     shape: nodeShape(node.kind),
-    outline: node.state === "target" ? "dashed" : "none",
+    outline: isTarget(node) ? "dashed" : "none",
     size: nodeSize(input.degree),
     color: input.color,
     opacity: dimmed ? DIMMED_NODE_OPACITY : NODE_OPACITY,
@@ -61,7 +58,7 @@ export function edgeAppearance(edge: ExplorerEdge, emphasis: Emphasis | null): E
   const highlighted = emphasis !== null && emphasis.edges.has(edge.id);
   const dimmed = emphasis !== null && !highlighted;
   return {
-    dashed: edge.state === "target" || edge.status === "proposed" || edge.layer === "working",
+    dashed: isDashedEdge(edge),
     highlighted,
     opacity: highlighted ? 0.95 : dimmed ? DIMMED_EDGE_OPACITY : EDGE_OPACITY,
   };
@@ -85,10 +82,4 @@ export function domainColor(index: number, palette: readonly string[]): string {
 }
 
 /** Normalize a CSS color for Three.js: drop the alpha of #rrggbbaa / #rgba; null when empty. */
-export function cssColor(value: string | null | undefined): string | null {
-  const text = (value ?? "").trim();
-  if (text === "") return null;
-  if (/^#[0-9a-fA-F]{8}$/.test(text)) return text.slice(0, 7);
-  if (/^#[0-9a-fA-F]{4}$/.test(text)) return text.slice(0, 4);
-  return text;
-}
+export const cssColor = opaqueColor;

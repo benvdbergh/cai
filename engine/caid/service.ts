@@ -524,7 +524,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   // One handler per operation in the registry (engine/api/operations.ts), keyed by its id (FEAT-016).
   // Each component's handlers are in engine/caid/routes/; the rest are below.
   const makeHandlers = (): Record<string, Route> => ({
-    ...graphHandlers({ store, model, settings: config.graph, autonomy }),
+    ...graphHandlers({ store, model, settings: config.graph, autonomy, workspaceDir: dir }),
     ...workingHandlers({ store, model, settings: config.graph, autonomy, ...(embedText ? { embedText } : {}) }),
     ...ingestItemHandlers({ store }),
     ...folderHandlers({ store, workspaceDir: dir, settingsWritten: () => live.reload() }),

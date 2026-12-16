@@ -1,5 +1,6 @@
 // GET /node/{id} and get_node (FEAT-016; 05 · Tool notes): a node with the notes that describe
 // it, its sources and its other edges, under the same visibility rules as search (01 · Understand).
+// Each edge carries its evidence and valid-from, and the type label and state of its other end (FEAT-063).
 import type { Store, StoredNode } from "../store/index.ts";
 import { ApiError } from "./errors.ts";
 
@@ -23,7 +24,19 @@ export interface NodeView {
     confidence: number | null;
     flagged: boolean;
     status: string | null;
-    node: { id: string; kind: StoredNode["kind"]; layer: StoredNode["layer"]; type: string; title: string; domain: string | null };
+    /** Vault paths or source locators that support the edge (FEAT-063). */
+    evidence: string[];
+    valid_from: string | null;
+    node: {
+      id: string;
+      kind: StoredNode["kind"];
+      layer: StoredNode["layer"];
+      type: string;
+      type_label: string | null;
+      title: string;
+      domain: string | null;
+      state: StoredNode["state"];
+    };
   }[];
 }
 
@@ -61,7 +74,18 @@ export async function nodeView(store: Store, id: string, options: NodeViewOption
         confidence,
         flagged: r.layer === "core" && confidence !== null && confidence < options.trusted,
         status: str(r.status),
-        node: { id: other.id, kind: other.kind, layer: other.layer, type: other.type, title: other.title, domain: other.domain },
+        evidence: r.evidence,
+        valid_from: r.valid_from,
+        node: {
+          id: other.id,
+          kind: other.kind,
+          layer: other.layer,
+          type: other.type,
+          type_label: other.type_label,
+          title: other.title,
+          domain: other.domain,
+          state: other.state,
+        },
       });
     }
   }

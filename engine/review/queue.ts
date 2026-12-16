@@ -5,6 +5,7 @@ import { acceptEdge, acceptNode, type GraphSettings, realize, rejectEdge, reject
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 import { EngineError } from "../errors.ts";
+import { isIgnoredNote } from "../ingest/parse.ts";
 
 export const REVIEW_KINDS = ["edge", "node", "unlinked_note", "unclassified", "ambiguous", "promotion", "merge", "model_proposal", "realization"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -147,6 +148,8 @@ export interface DecideRequest {
   minConfidence?: number;
   /** Domain id for a reassign decision (01 · Review queue). */
   domain?: string;
+  /** Called with the current edge each confirmed edge item leaves, so the caller can write note links back to the vault. */
+  onEdgeAccepted?: (edgeId: string) => void;
 }
 
 export interface DecideResult {
@@ -299,7 +302,7 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
     for (const note of notes) {
       // Same rule as the ingest report: no entity link, not a hub, not ignored.
       // A rejected classification clears both marks, so the note stays as an unlinked note (FEAT-027 behaviour 22).
-      if (note.props.note_kind === "hub" || note.props.ignored === true) continue;
+      if (note.props.note_kind === "hub" || isIgnoredNote(note.props)) continue;
       const path = typeof note.props.path === "string" ? note.props.path : null;
       const ambiguous = isObject(note.props.ambiguous_classification);
       const unclassified = note.props.unclassified === true;
@@ -474,9 +477,16 @@ export function checkReviewDecision(item: ReviewItem, decision: ReviewDecision):
   }
 }
 
-async function confirmItem(store: Store, model: ModelLoadResult, settings: GraphSettings, item: ReviewItem): Promise<DecideResult["results"][number]> {
+async function confirmItem(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  item: ReviewItem,
+  onEdgeAccepted?: (edgeId: string) => void,
+): Promise<DecideResult["results"][number]> {
   if (item.kind === "edge") {
-    await acceptEdge(store, item.target_id);
+    const accepted = await acceptEdge(store, item.target_id);
+    onEdgeAccepted?.(accepted.edge_id);
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
   }
   if (item.kind === "node") {
@@ -576,7 +586,7 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
     return store.graph.atomic(async () => {
       const chosen = (await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= min && BULK_KINDS.has(item.kind));
       const results: DecideResult["results"] = [];
-      for (const item of chosen) results.push(await confirmItem(store, model, settings, item));
+      for (const item of chosen) results.push(await confirmItem(store, model, settings, item, request.onEdgeAccepted));
       return { id: BULK_REVIEW_ID, decision: "confirm" as const, applied: results.length > 0, results };
     });
   }
@@ -587,7 +597,7 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
     const outcome = await reassignItem(store, model, item, request.domain);
     return { id: item.id, decision: request.decision, applied: true, results: [outcome] };
   }
-  const outcome = await (request.decision === "reject" ? rejectItem(store, settings, item) : confirmItem(store, model, settings, item));
+  const outcome = await (request.decision === "reject" ? rejectItem(store, settings, item) : confirmItem(store, model, settings, item, request.onEdgeAccepted));
   // Confirm of a merge proposal is the same write as merge. Both call mergeWorking.
   if (request.decision === "confirm" && item.kind === "merge") outcome.outcome = "merged";
   return { id: item.id, decision: request.decision, applied: true, results: [outcome] };

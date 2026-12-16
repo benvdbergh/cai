@@ -26,6 +26,21 @@ function readFolder(body: Record<string, unknown>): string | undefined {
   return folder === "" ? undefined : folder;
 }
 
+function readPaths(body: Record<string, unknown>): string[] | undefined {
+  if (body.paths === undefined) return undefined;
+  if (!Array.isArray(body.paths) || body.paths.some((p) => typeof p !== "string")) throw new ApiError("bad-param", "paths must be a list of vault paths.");
+  const paths = (body.paths as string[]).map((p) => trimFolder(p));
+  if (paths.some((p) => p === "" || p.split("/").includes(".."))) throw new ApiError("bad-param", "paths must stay inside the vault.");
+  return paths;
+}
+
+/** The folder and the single notes a call selects. */
+function readScope(body: Record<string, unknown>): { folder?: string; paths?: string[] } {
+  const folder = readFolder(body);
+  const paths = readPaths(body);
+  return { ...(folder !== undefined ? { folder } : {}), ...(paths !== undefined ? { paths } : {}) };
+}
+
 function readDryRun(body: Record<string, unknown>): boolean {
   if (body.dry_run === undefined) return true;
   if (typeof body.dry_run !== "boolean") throw new ApiError("bad-param", "dry_run must be true or false.");
@@ -52,8 +67,8 @@ export function ingestPlanHandlers(deps: IngestRouteDeps): Record<string, Handle
   // Production default is the domain-first classifier. Pass classify to keep the folder fallback.
   const planOptions = { classify: deps.classify ?? classifyNoteForPlan, store };
   return {
-    "ingest.scan": (ctx) => run(async () => ({ scan: await scanVault(workspace, { folder: readFolder(ctx.body) }) })),
-    "ingest.plan": (ctx) => run(async () => ({ plan: await planVault(workspace, model, { ...planOptions, folder: readFolder(ctx.body) }) })),
+    "ingest.scan": (ctx) => run(async () => ({ scan: await scanVault(workspace, readScope(ctx.body)) })),
+    "ingest.plan": (ctx) => run(async () => ({ plan: await planVault(workspace, model, { ...planOptions, ...readScope(ctx.body) }) })),
     "ingest.apply": (ctx) =>
       run(async () => {
         const dry = readDryRun(ctx.body);
@@ -83,7 +98,7 @@ export function ingestPlanHandlers(deps: IngestRouteDeps): Record<string, Handle
         if (review?.outcome === "refuse") throw new ApiError("blocked", review.reason);
         const result = await applyVault(workspace, model, store, {
           ...planOptions,
-          folder: readFolder(ctx.body),
+          ...readScope(ctx.body),
           dry_run: dry,
           actor: ctx.actor,
           ...(dry ? {} : { admit }),

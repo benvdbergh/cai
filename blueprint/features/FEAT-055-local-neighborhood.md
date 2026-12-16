@@ -35,6 +35,8 @@ Builds on FEAT-045.
 - AC-055.4: Given another view that opens a node in the explorer, when the explorer opens, then it shows that node's local view with the node selected.
 - AC-055.5: Given the local view, when the user returns to the whole graph, then the selection stays.
 
+> **Changed by FEAT-063 and FEAT-065.** Completeness offers Open in Graph explorer through the shared detail panel. The neighborhood snippet offers it in the Review item panel and in the shared detail panel outside the explorer. Each one opens the explorer's local view (AC-055.4). The explorer keeps Local view. Other views adopt the panel in their own specs.
+
 ## Open questions
 
 - **Depth range and default.** Default: 1 to 4, starting at 2.

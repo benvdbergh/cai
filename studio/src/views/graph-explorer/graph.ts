@@ -4,6 +4,7 @@
  * The sample fixture and the live read from caid (FEAT-051) both produce an `ExplorerGraph`.
  * Every later explorer feature reads this shape and nothing else.
  */
+import { neighborhood } from "../../graph/index.ts";
 
 /** Entity: a typed core element. Working: a MEM- item. Note and source: the vault's NOTE- and SRC- nodes. */
 export type NodeKind = "entity" | "working" | "note" | "source";
@@ -84,18 +85,5 @@ export function degrees(edges: readonly ExplorerEdge[]): Map<string, number> {
   return out;
 }
 
-/** The node and every node one edge away, with the edges between them. */
-export function directNeighbors(
-  edges: readonly ExplorerEdge[],
-  id: string,
-): { nodes: Set<string>; edges: Set<string> } {
-  const nodes = new Set([id]);
-  const touching = new Set<string>();
-  for (const edge of edges) {
-    if (edge.from !== id && edge.to !== id) continue;
-    nodes.add(edge.from);
-    nodes.add(edge.to);
-    touching.add(edge.id);
-  }
-  return { nodes, edges: touching };
-}
+/** The node and every node one edge away, with the edges between them (the shared rule, FEAT-062). */
+export const directNeighbors = neighborhood;

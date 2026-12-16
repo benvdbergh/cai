@@ -137,3 +137,26 @@ export function stringList(v: unknown): string[] {
   if (Array.isArray(v)) return v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim());
   return [];
 }
+
+/** The front matter tag that marks a note as ignored by the note itself (03 · Front matter). */
+export const VAULT_ONLY_TAG = "cai/vault-only";
+
+/** True when the front matter `tags` hold `cai/vault-only`, with or without a leading `#`. */
+export function isVaultOnly(frontMatter: unknown): boolean {
+  const fm = typeof frontMatter === "string" ? safeParse(frontMatter) : frontMatter;
+  if (typeof fm !== "object" || fm === null || Array.isArray(fm)) return false;
+  return stringList((fm as Record<string, unknown>).tags).some((tag) => tag.replace(/^#/, "") === VAULT_ONLY_TAG);
+}
+
+/** A note is ignored when a person ignored it (`props.ignored`) or its front matter has the vault-only tag. */
+export function isIgnoredNote(props: Record<string, unknown> | undefined): boolean {
+  return props?.ignored === true || isVaultOnly(props?.front_matter);
+}
+
+function safeParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

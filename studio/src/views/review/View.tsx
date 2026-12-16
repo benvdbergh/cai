@@ -8,6 +8,7 @@ import {
   openVaultNote,
   type CaidCall,
 } from "../../caid/browser.ts";
+import { DetailPanel, EMPTY_LABELS, NodeDetailPanel, readModelLabels, type ChangeNode, type ModelLabels } from "../../graph/index.ts";
 import { Field, Notice, OfflineFixtureNotice } from "../../ui/kit/index.tsx";
 import { EmptyState, ErrorState, LoadingState } from "../../ui/states.tsx";
 import { useCaidLoad, type ConnectionMode } from "../../ui/useCaidLoad.ts";
@@ -48,6 +49,8 @@ const BULK_KINDS = new Set<ReviewKind>(["edge", "node", "promotion", "merge", "r
 export const BULK_WHY = "Bulk accept counts edges, nodes, promotions, merges, and realizations. It skips notes and model proposals.";
 const NOTE_KINDS = new Set<ReviewKind>(["unlinked_note", "unclassified", "ambiguous"]);
 const FLOOR = 0.4;
+/** Leaves a node opened from the change graph and returns to its review item (AC-064.7). */
+export const BACK_TO_ITEM = "Back to the item";
 
 export interface DecideBody {
   decision: "confirm" | "reject" | "merge" | "reassign";
@@ -66,6 +69,8 @@ export interface ReviewCaller {
   domains: () => Promise<string[]>;
   /** Type name → domain id. Optional: without it a promotion shows the type alone. */
   typeDomains?: () => Promise<Record<string, string>>;
+  /** Type labels and domain titles from GET /model, for the change graph (FEAT-064). */
+  labels?: () => Promise<ModelLabels>;
   applyModel?: (id: string) => Promise<{ status: string; version?: number }>;
   /** Catalog relations from GET /model, for the Edit form (FEAT-061). */
   relations?: () => Promise<CatalogRelation[]>;
@@ -122,6 +127,7 @@ interface ReviewBundle {
   typeDomains: Record<string, string>;
   /** Catalog relations for the Edit form (FEAT-061). */
   relations: CatalogRelation[];
+  labels: ModelLabels;
   modelError: string;
 }
 
@@ -131,6 +137,7 @@ const FIXTURE_BUNDLE: ReviewBundle | undefined = SAMPLES
       domains: FIXTURE_DOMAINS,
       typeDomains: FIXTURE_TYPE_DOMAINS,
       relations: FIXTURE_RELATIONS,
+      labels: EMPTY_LABELS,
       modelError: "",
     }
   : undefined;
@@ -307,6 +314,9 @@ function makeCaller(run: CaidCall): ReviewCaller {
     async relations() {
       return parseRelations(await readModel());
     },
+    async labels() {
+      return readModelLabels(await readModel());
+    },
     async searchNodes(text) {
       const body = asRecord(await run("POST", "/search", { text, include_target: true, limit: 10 }));
       const nodes = Array.isArray(body?.nodes) ? body.nodes : [];
@@ -335,15 +345,16 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
     const active = callerRef.current ?? makeCaller(run);
     const items = await active.list();
     if (items.length === 0) {
-      return { items: [], domains: [], typeDomains: {}, relations: [], modelError: "" };
+      return { items: [], domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: "" };
     }
     try {
       const domains = await active.domains();
       const typeDomains = active.typeDomains ? await active.typeDomains().catch(() => ({})) : {};
       const relations = active.relations ? await active.relations().catch(() => []) : [];
-      return { items, domains, typeDomains, relations, modelError: "" };
+      const labels = active.labels ? await active.labels().catch(() => EMPTY_LABELS) : EMPTY_LABELS;
+      return { items, domains, typeDomains, relations, labels, modelError: "" };
     } catch (error) {
-      return { items, domains: [], typeDomains: {}, relations: [], modelError: `Could not load domains: ${caidErrorText(error)}` };
+      return { items, domains: [], typeDomains: {}, relations: [], labels: EMPTY_LABELS, modelError: `Could not load domains: ${caidErrorText(error)}` };
     }
   }, []);
 
@@ -364,6 +375,8 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   /** The Edit form's draft and the item it belongs to (FEAT-061). Nothing is stored until save. */
   const [editing, setEditing] = useState<{ itemId: string; draft: EdgeDraft } | { itemId: string; node: NodeDraft } | null>(null);
   const [refusal, setRefusal] = useState<{ field: EditField; message: string } | null>(null);
+  /** A node opened from the change graph; its panel replaces the item panel until Back (FEAT-064). */
+  const [opened, setOpened] = useState<{ itemId: string; node: ChangeNode } | null>(null);
 
   useEffect(() => {
     setItemsOverride(null);
@@ -497,8 +510,16 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
   const startNode = selected ? nodeDraftOf(selected) : undefined;
   const shownItem = selected && draft ? previewItem(selected, draft) : selected && nodeDraft ? previewNodeItem(selected, nodeDraft) : selected;
   const panel = shownItem
-    ? panelFor(shownItem, { trusted, floor: FLOOR, typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {}, chosenDomain })
+    ? panelFor(shownItem, {
+        trusted,
+        floor: FLOOR,
+        typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {},
+        labels: loaded.status === "ready" ? loaded.data.labels : EMPTY_LABELS,
+        chosenDomain,
+      })
     : null;
+  const openNode = selected && opened?.itemId === selected.id ? opened.node : null;
+  const backToItem = () => setOpened(null);
 
   return (
     <section className="review-queue" aria-label="Review queue">
@@ -607,7 +628,10 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                         type="button"
                         className={on ? "review-row is-selected" : "review-row"}
                         aria-current={on ? "true" : undefined}
-                        onClick={() => setSelectedId(item.id)}
+                        onClick={() => {
+                          setSelectedId(item.id);
+                          setOpened(null);
+                        }}
                       >
                         <span className="review-glyph" aria-hidden="true">
                           <span className={`g-${glyph[0]}`} />
@@ -646,15 +670,32 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
             ) : null}
           </div>
           <div className="review-detail" aria-label="Review item">
-            {selected && action && panel ? (
+            {selected && openNode ? (
+              <div className="review-detail-body rq-opened">
+                <button type="button" className="cai-button rq-back" onClick={backToItem}>
+                  {`${BACK_TO_ITEM}: ${panel?.title ?? selected.id}`}
+                </button>
+                {openNode.ref !== null ? (
+                  <NodeDetailPanel
+                    nodeId={openNode.ref}
+                    call={call ?? browserCall}
+                    include={{ include_working: true, include_target: true }}
+                    onClose={backToItem}
+                  />
+                ) : (
+                  <DetailPanel state={{ status: "proposed", node: openNode, values: openNode.proposed ?? [] }} onClose={backToItem} />
+                )}
+              </div>
+            ) : selected && action && panel ? (
               <div className="review-detail-body">
                 <ChangePanel
                   model={panel!}
                   queueId={selected.id}
                   evidence={selected.evidence.map(evidenceParts)}
                   files={selected.kind === "model_proposal" ? modelFileLines(selected) : undefined}
-                  chosenDomain={chosenDomain}
                   onPickDomain={NOTE_KINDS.has(selected.kind) ? (domain) => setDomainChoice((current) => ({ ...current, [selected.id]: domain })) : undefined}
+                  onOpenNode={(node) => setOpened({ itemId: selected.id, node })}
+                  call={isFixture ? undefined : (call ?? browserCall)}
                   domainField={
                     NOTE_KINDS.has(selected.kind) ? (
                       <div className="rq-domain">

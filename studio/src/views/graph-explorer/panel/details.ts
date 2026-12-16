@@ -1,52 +1,16 @@
 /**
- * What the node detail panel shows (FEAT-053), as a pure function of the graph.
+ * The explorer's data source for the shared detail panel (FEAT-053, FEAT-063), as a pure function
+ * of the graph.
  *
  * Edges follow the filters (spec default): they come from the visible graph. Notes and sources come
  * from the whole graph, because the filters hide notes and sources on first load and the panel still
  * names them (AC-053.1, AC-053.7).
  */
+import type { DetailEdge, DetailNote, DetailSource, NodeDetail, NodeView } from "../../../graph/index.ts";
 import { nodeIndex, type ExplorerEdge, type ExplorerGraph, type ExplorerNode } from "../graph.ts";
 
 export const DESCRIBES = "DESCRIBES";
 export const HAS_SOURCE = "HAS_SOURCE";
-
-export type Direction = "out" | "in";
-
-export interface EdgeRow {
-  edge: ExplorerEdge;
-  /** The node at the other end. */
-  other: ExplorerNode;
-}
-
-export interface EdgeGroup {
-  direction: Direction;
-  relation: string;
-  rows: EdgeRow[];
-}
-
-export interface NodeProperty {
-  label: string;
-  value: string;
-}
-
-export interface NodeDetails {
-  node: ExplorerNode;
-  properties: NodeProperty[];
-  groups: EdgeGroup[];
-  edgeCount: number;
-  /** Notes that describe the node; a selected note lists itself. */
-  notes: ExplorerNode[];
-  /** Sources the node cites; a selected source lists itself. */
-  sources: ExplorerNode[];
-}
-
-export function directionLabel(direction: Direction): string {
-  return direction === "out" ? "Outgoing" : "Incoming";
-}
-
-export function formatConfidence(value: number | null | undefined): string {
-  return typeof value === "number" ? value.toFixed(2) : "unknown";
-}
 
 function byTitle(a: ExplorerNode, b: ExplorerNode): number {
   return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
@@ -61,33 +25,56 @@ function listsAsEdge(edge: ExplorerEdge, node: ExplorerNode): boolean {
   return node.kind === "note" || node.kind === "source";
 }
 
-export function nodeDetails(graph: ExplorerGraph, visible: ExplorerGraph, id: string): NodeDetails | null {
+/** One explorer node in the shared vocabulary. */
+export function toNodeView(node: ExplorerNode, graph: Pick<ExplorerGraph, "domains">): NodeView {
+  return {
+    id: node.id,
+    title: node.title,
+    named: node.title !== "" && node.title !== node.id,
+    typeLabel: node.type,
+    domain: node.domain,
+    domainTitle: graph.domains.find((domain) => domain.id === node.domain)?.label ?? node.domain,
+    kind: node.kind,
+    layer: node.layer,
+    state: node.state,
+    status: node.status ?? null,
+    confidence: node.confidence ?? null,
+  };
+}
+
+/** The panel's view of the selected node. `readings` comes from the model when the host has it. */
+export function nodeDetails(
+  graph: ExplorerGraph,
+  visible: ExplorerGraph,
+  id: string,
+  readings: ReadonlyMap<string, string> = new Map(),
+): NodeDetail | null {
   const all = nodeIndex(graph);
   const node = all.get(id);
   if (!node) return null;
 
-  const groups = new Map<string, EdgeGroup>();
-  let edgeCount = 0;
+  const edges: DetailEdge[] = [];
   for (const edge of visible.edges) {
     if (edge.from !== id && edge.to !== id) continue;
     if (!listsAsEdge(edge, node)) continue;
-    const direction: Direction = edge.from === id ? "out" : "in";
+    const direction = edge.from === id ? "out" : "in";
     const other = all.get(direction === "out" ? edge.to : edge.from);
     if (!other) continue;
-    const key = `${direction} ${edge.relation}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = { direction, relation: edge.relation, rows: [] };
-      groups.set(key, group);
-    }
-    group.rows.push({ edge, other });
-    edgeCount += 1;
-  }
-  const sorted = [...groups.values()].sort(
-    (a, b) => (a.direction === b.direction ? 0 : a.direction === "out" ? -1 : 1) || a.relation.localeCompare(b.relation),
-  );
-  for (const group of sorted) {
-    group.rows.sort((a, b) => b.edge.confidence - a.edge.confidence || byTitle(a.other, b.other));
+    edges.push({
+      id: edge.id,
+      relation: edge.relation,
+      term: edge.term === "engine" ? null : edge.term,
+      from: edge.from,
+      to: edge.to,
+      layer: edge.layer,
+      state: edge.state,
+      status: edge.status === "proposed" ? "proposed" : null,
+      confidence: edge.confidence,
+      direction,
+      other: toNodeView(other, graph),
+      evidence: null,
+      validFrom: edge.validFrom,
+    });
   }
 
   const notes: ExplorerNode[] = [];
@@ -103,26 +90,35 @@ export function nodeDetails(graph: ExplorerGraph, visible: ExplorerGraph, id: st
       if (source) sources.push(source);
     }
   }
-  notes.sort(byTitle);
-  sources.sort(byTitle);
 
-  const domain = graph.domains.find((entry) => entry.id === node.domain)?.label ?? node.domain;
-  const evidence = notes.length + sources.length;
-  const properties: NodeProperty[] = [
-    { label: "Type", value: node.type },
-    { label: "Domain", value: domain },
-    { label: "Layer", value: node.layer },
-    { label: "State", value: node.state },
-    { label: "Status", value: node.status ?? "not recorded" },
-    { label: "Confidence", value: formatConfidence(node.confidence) },
-    {
-      label: "Evidence",
-      value:
-        evidence === 0
-          ? "none linked"
-          : `${notes.length} ${notes.length === 1 ? "note" : "notes"}, ${sources.length} ${sources.length === 1 ? "source" : "sources"}`,
-    },
-  ];
+  return {
+    node: toNodeView(node, graph),
+    summary: null,
+    evidenceCount: null,
+    edges,
+    notes: notes.sort(byTitle).map((note): DetailNote => ({ id: note.id, title: note.title, path: note.path ?? null, primary: false })),
+    sources: sources.sort(byTitle).map((source): DetailSource => ({ id: source.id, title: source.title, locator: source.path ?? null })),
+    readings,
+  };
+}
 
-  return { node, properties, groups: sorted, edgeCount, notes, sources };
+/**
+ * Add what only caid's node read has (FEAT-063): the summary, the evidence count, each edge's
+ * evidence and valid-from, and which note is primary. The edges stay the ones the filters show.
+ */
+export function withNodeRead(detail: NodeDetail, read: NodeDetail | null): NodeDetail {
+  if (!read || read.node.id !== detail.node.id) return detail;
+  const fromRead = new Map(read.edges.map((edge) => [edge.id, edge]));
+  const primary = new Set(read.notes.filter((note) => note.primary).map((note) => note.id));
+  return {
+    ...detail,
+    summary: read.summary,
+    evidenceCount: read.evidenceCount,
+    edges: detail.edges.map((edge) => {
+      const live = fromRead.get(edge.id);
+      return live ? { ...edge, evidence: live.evidence, validFrom: live.validFrom ?? edge.validFrom } : edge;
+    }),
+    notes: detail.notes.map((note) => (primary.has(note.id) ? { ...note, primary: true } : note)),
+    readings: read.readings,
+  };
 }

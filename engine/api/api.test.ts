@@ -100,7 +100,17 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Ticketing portal", note: { path: "vault/systems/ticketing.md" } });
   await g.writeNode({ id: "SRC-1", kind: "source", layer: "core", title: "Wiki page", source: { source_kind: "confluence_page", locator: "https://wiki.example/p/1" } });
   // Accepted, so the start-up conversion of the old review queue (FEAT-060) leaves it current.
-  await g.writeEdge({ id: "EDG-1", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", confidence: 0.5, props: { accepted_at: "2026-12-01T00:00:00.000Z" } });
+  await g.writeEdge({
+    id: "EDG-1",
+    type: "OWNED_BY",
+    from: "AP-1",
+    to: "TM-1",
+    layer: "core",
+    confidence: 0.5,
+    valid_from: "2026-11-01T00:00:00.000Z",
+    evidence: ["vault/systems/ticketing.md"],
+    props: { accepted_at: "2026-12-01T00:00:00.000Z" },
+  });
   await g.writeEdge({ id: "EDG-2", type: "DESCRIBES", from: "NOTE-1", to: "AP-1", layer: "core", props: { role: "primary" } });
   await g.writeEdge({ id: "EDG-3", type: "HAS_SOURCE", from: "AP-1", to: "SRC-1", layer: "core", props: { direction: "linked" } });
   await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
@@ -238,5 +248,20 @@ describe("FEAT-016 on caid", () => {
     expect(working.edges.map((e: any) => e.id)).toEqual(["EDG-4", "EDG-1"]); // by relation type: MENTIONS, then OWNED_BY
     const missing = await client.call(node, { id: "AP-404" });
     expect([missing.status, (missing.body as any).error.code]).toEqual([404, "not-found"]);
+  });
+
+  // covers: AC-063.15
+  it("AC-063.15: each edge of GET /node/{id} carries its evidence, valid_from, and the other end's type label and state", async () => {
+    const { dir } = await seeded();
+    const client = new CaidClient({ workspace: dir });
+    const body = (await client.call(operation("node.get"), { id: "TM-1", include_target: true })).body as any;
+    const [owned, planned] = body.edges;
+    expect(owned).toMatchObject({ id: "EDG-1", evidence: ["vault/systems/ticketing.md"], valid_from: "2026-11-01T00:00:00.000Z" });
+    expect(owned.node).toMatchObject({ id: "AP-1", type: "App", state: null }); // seeded without a state
+    expect(owned.node).toHaveProperty("type_label");
+    expect(planned).toMatchObject({ id: "EDG-5", evidence: [] });
+    expect(typeof planned.valid_from).toBe("string"); // the store stamps the write time when none is given
+    expect(planned.node).toMatchObject({ id: "AP-9", state: "target" });
+    expect(validate(operation("node.get").response, body)).toEqual([]);
   });
 });

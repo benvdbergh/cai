@@ -41,6 +41,8 @@ Builds on FEAT-045.
 - AC-053.7: Given a node with no note or no source, when the panel shows, then it says so.
 - AC-053.8: Given an open panel, when the user closes it, then nothing is selected and the graph takes the space.
 
+> **Changed by FEAT-063.** A shared detail panel replaces this explorer-only panel. FEAT-063 hosts it in the Graph explorer and in Completeness. The node ID is no longer a shown field: Copy ID reports it, and the panel shows it only when the node has no title or caid does not find it. All criteria above still hold in the explorer. AC-053.3 and AC-053.8 stay with the explorer. FEAT-063 lists where each criterion now lives.
+
 ## Open questions
 
 - **Filtered edges.** Does the panel list edges the filters hide? Default: no, it follows the filters.

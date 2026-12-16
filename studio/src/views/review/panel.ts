@@ -1,40 +1,21 @@
-// Review item panel model (FEAT-059). Turns one queue item into the small change graph, the accept and
-// reject outcomes and the confidence bar that the panel draws. Pure: no React, no caid calls.
+// Review item panel model (FEAT-059, FEAT-064). Turns one queue item into its change set, the accept
+// and reject outcomes and the confidence bar that the panel draws. Pure: no React, no caid calls.
+import {
+  domainTitle,
+  EMPTY_LABELS,
+  toEdgeView,
+  toNodeView,
+  type ChangeEdge,
+  type ChangeNode,
+  type ChangeSet,
+  type ChangeTone,
+  type ModelLabels,
+  type ProposedValue,
+} from "../../graph/index.ts";
 import type { ReviewItem, ReviewNodeRef } from "./fixture.ts";
 
-/** add: written on accept. del: removed or retired. chg: changed. ctx: unchanged. work: working item. target: planned. pick: a choice. */
-export type Tone = "add" | "del" | "chg" | "ctx" | "work" | "target" | "pick";
-
-export interface GraphNode {
-  key: string;
-  title: string;
-  /** Type and domain, or what the node is. */
-  meta: string;
-  /** The node ID, or a short note in its place. */
-  id: string;
-  tone: Tone;
-  badge?: string;
-}
-
-export interface GraphEdge {
-  label: string;
-  tone: Tone;
-  /** A pill under the edge, such as `new` or `0.45 → 0.58`. */
-  note?: string;
-  noteTone?: Tone;
-}
-
-export interface FanRow {
-  edge: GraphEdge;
-  node: GraphNode;
-  /** Set on a domain row the user can pick. */
-  domain?: string;
-}
-
-export type ChangeGraph =
-  | { layout: "pair"; a: GraphNode; edge: GraphEdge; b: GraphNode }
-  | { layout: "fan"; a: GraphNode; rows: FanRow[] }
-  | { layout: "nodes"; nodes: GraphNode[] };
+/** The list row glyph's colors. add: written on accept. del: removed or retired. chg: changed. ctx: unchanged. pick: a choice. */
+export type Tone = "add" | "del" | "chg" | "ctx" | "pick";
 
 export interface Follow {
   from: string;
@@ -57,7 +38,7 @@ export interface PanelModel {
   kindLabel: string;
   title: string;
   meta: string | null;
-  graph: ChangeGraph;
+  change: ChangeSet;
   follows: Follow[];
   chips: string[];
   acceptHead: string;
@@ -77,6 +58,8 @@ export interface PanelContext {
   typeDomains: Record<string, string>;
   /** The domain the user picked for a note, or "" when none. */
   chosenDomain: string;
+  /** Type labels and domain titles from GET /model (AC-064.9). */
+  labels?: ModelLabels;
   /** Now, for "2 days ago". */
   now?: Date;
 }
@@ -96,15 +79,36 @@ function nodeOf(item: ReviewItem, id: string | undefined): ReviewNodeRef | undef
   return id ? (item.nodes ?? []).find((n) => n.id === id) : undefined;
 }
 
-function metaOf(ref: ReviewNodeRef | undefined, fallback = ""): string {
-  if (!ref) return fallback;
-  return [ref.type, ref.domain].filter((v) => typeof v === "string" && v !== "").join(" · ");
+/** A node of the change: `row` is a node row as caid names it, `key` its place in the drawing. */
+function changeNode(row: Record<string, unknown>, labels: ModelLabels, change: ChangeTone, extra: Partial<ChangeNode> & { ref: string | null }): ChangeNode {
+  return { ...toNodeView(row, labels, change), ...extra };
 }
 
-/** A graph node for `id`. Falls back to the bare ID when the item does not name the node. */
-function graphNode(item: ReviewItem, id: string | undefined, tone: Tone, extra: Partial<GraphNode> = {}): GraphNode {
+/** The node `id` names, by the item's node reference. Falls back to the bare ID (AC-059.16). */
+function refNode(item: ReviewItem, id: string | undefined, key: string, change: ChangeTone, labels: ModelLabels): ChangeNode {
+  if (!id) return changeNode({ id: key, title: "Unknown node" }, labels, change, { ref: null });
   const ref = nodeOf(item, id);
-  return { key: id ?? "none", title: ref?.title ?? id ?? "Unknown node", meta: metaOf(ref), id: ref ? (id ?? "") : "", tone, ...extra };
+  return changeNode({ ...(ref ?? {}), id }, labels, change, { ref: id });
+}
+
+/** The same graph node can stand twice in one drawing, such as both ends of a self edge: each needs its own key. */
+function apart(node: ChangeNode, taken: readonly ChangeNode[]): ChangeNode {
+  return taken.some((other) => other.id === node.id) ? { ...node, id: `${node.id}#${taken.length}` } : node;
+}
+
+/** The two ends of an edge proposal and the edge between them. */
+function endsAnd(item: ReviewItem, from: string | undefined, to: string | undefined, labels: ModelLabels, edge: (a: string, b: string) => ChangeEdge): ChangeSet {
+  const a = refNode(item, from, "from", "unchanged", labels);
+  const b = apart(refNode(item, to, "to", "unchanged", labels), [a]);
+  return { nodes: [a, b], edges: [edge(a.id, b.id)] };
+}
+
+function changeEdge(id: string, relation: string, from: string, to: string, change: ChangeTone, labels: ModelLabels, extra: Partial<ChangeEdge> = {}): ChangeEdge {
+  return { ...toEdgeView({ id, type: relation, from, to }, labels, change), ...extra };
+}
+
+function values(rows: [string, string | undefined][]): ProposedValue[] {
+  return rows.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }
 
 function titleOf(item: ReviewItem, id: string | undefined): string {
@@ -154,17 +158,26 @@ export function candidates(item: ReviewItem): { domain: string; confidence: numb
   return rows;
 }
 
-function domainRows(item: ReviewItem, chosen: string): FanRow[] {
+/** The note and each candidate domain as a choice; the chosen domain's link is added on accept (AC-059.12). */
+function noteChange(item: ReviewItem, note: ChangeNode, chosen: string, labels: ModelLabels): ChangeSet {
   const rows = candidates(item);
   if (chosen !== "" && !rows.some((row) => row.domain === chosen)) rows.push({ domain: chosen, confidence: null });
-  return rows.map((row) => {
+  const nodes: ChangeNode[] = [note];
+  const edges: ChangeEdge[] = [];
+  for (const row of rows) {
     const on = row.domain === chosen;
-    return {
-      domain: row.domain,
-      edge: { label: on ? "assign" : "", tone: on ? "add" : "pick", ...(row.confidence !== null ? { note: fix2(row.confidence), noteTone: on ? "add" : "ctx" } : {}) },
-      node: { key: row.domain, title: row.domain, meta: "Domain", id: "", tone: on ? "add" : "pick", ...(on ? { badge: "chosen" } : {}) },
-    };
-  });
+    const key = `domain:${row.domain}`;
+    const title = domainTitle(row.domain, labels);
+    nodes.push({ ...changeNode({ id: key, title, type_label: "Domain", domain: row.domain }, labels, "unchanged", { ref: null }), pick: row.domain, chosen: on });
+    edges.push(
+      changeEdge(`${note.id}->${key}`, on ? "assign" : "candidate", note.id, key, on ? "added" : "unchanged", labels, {
+        ...(on ? {} : { status: "proposed" }),
+        confidence: row.confidence,
+        ...(row.confidence !== null ? { note: fix2(row.confidence) } : {}),
+      }),
+    );
+  }
+  return { nodes, edges };
 }
 
 /** The `+ file: name` lines of a model proposal, then the version line (AC-038.2). */
@@ -198,26 +211,58 @@ function added(item: ReviewItem, key: string): Record<string, unknown>[] {
   return Array.isArray(raw) ? raw.map(rec).filter((row): row is Record<string, unknown> => row !== null && row.action === "add") : [];
 }
 
-function modelGraph(item: ReviewItem): { graph: ChangeGraph; title: string } {
+function names(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [value]).map(text).filter((v): v is string => v !== undefined);
+}
+
+/** Every new domain, type and relation of a model proposal, with the existing types they join (AC-064.4). */
+function modelChange(item: ReviewItem, ctx: PanelContext, labels: ModelLabels): { change: ChangeSet; title: string } {
   const types = added(item, "types");
   const relations = added(item, "relations");
   const domains = added(item, "domains");
-  const newTypes = new Set(types.map((t) => text(t.name)).filter((v): v is string => !!v));
-  const typeNode = (name: string): GraphNode => {
-    const row = types.find((t) => t.name === name);
-    const fresh = newTypes.has(name);
-    return {
-      key: name,
-      title: name,
-      meta: ["Type", text(row?.domain)].filter(Boolean).join(" · "),
-      id: text(row?.prefix) ? `prefix ${text(row?.prefix)}` : "",
-      tone: fresh ? "add" : "ctx",
-      ...(fresh ? { badge: "+ new type" } : {}),
-    };
+  const nodes = new Map<string, ChangeNode>();
+  for (const d of domains) {
+    const id = text(d.id);
+    if (!id) continue;
+    const key = `domain:${id}`;
+    const title = text(d.title) ?? id;
+    nodes.set(key, changeNode({ id: key, title, type_label: "Domain", domain: id }, labels, "added", { ref: null, proposed: values([["Domain", id], ["Title", text(d.title)], ["Root", text(d.root)]]) }));
+  }
+  for (const t of types) {
+    const name = text(t.name);
+    if (!name) continue;
+    const domain = text(t.domain) ?? null;
+    nodes.set(
+      `type:${name}`,
+      changeNode({ id: `type:${name}`, title: text(t.label) ?? name, type_label: "Type", domain }, labels, "added", {
+        ref: null,
+        proposed: values([["Type", name], ["Label", text(t.label)], ["Prefix", text(t.prefix)], ["Domain", domain ? domainTitle(domain, labels) : undefined]]),
+      }),
+    );
+  }
+  const typeKey = (name: string): string => {
+    const key = `type:${name}`;
+    if (!nodes.has(key)) {
+      const domain = ctx.typeDomains[name] ?? null;
+      nodes.set(key, changeNode({ id: key, title: labels.typeLabels.get(name) ?? name, type_label: "Type", domain }, labels, "unchanged", { ref: null }));
+    }
+    return key;
   };
+  const edges: ChangeEdge[] = [];
+  for (const relation of relations) {
+    const type = text(relation.type) ?? "relation";
+    for (const from of names(relation.from)) {
+      for (const to of names(relation.to)) {
+        const a = typeKey(from);
+        const b = typeKey(to);
+        edges.push(changeEdge(`${type}:${from}->${to}`, type, a, b, "added", labels, text(relation.vocabulary) ? { term: text(relation.vocabulary)!, note: text(relation.vocabulary) } : {}));
+      }
+    }
+  }
+  // Each relation's start type first, so that one relation draws as a pair and several from one type as a fan.
+  const starts = new Set(edges.map((edge) => edge.from));
+  const ordered = [...nodes.values()].sort((a, b) => Number(starts.has(b.id)) - Number(starts.has(a.id)));
   const relation = relations[0];
-  const from = Array.isArray(relation?.from) ? text(relation.from[0]) : text(relation?.from);
-  const to = Array.isArray(relation?.to) ? text(relation.to[0]) : text(relation?.to);
   const firstType = types[0] ? text(types[0].name) : undefined;
   const title = firstType
     ? `Add type ${firstType}${text(types[0]?.domain) ? ` to ${text(types[0]?.domain)}` : ""}`
@@ -226,17 +271,11 @@ function modelGraph(item: ReviewItem): { graph: ChangeGraph; title: string } {
       : domains[0] && text(domains[0].id)
         ? `Add domain ${text(domains[0].id)}`
         : (item.title ?? "Change the model");
-  if (relation && from && to) {
-    return {
-      title,
-      graph: { layout: "pair", a: typeNode(from), edge: { label: text(relation.type) ?? "relation", tone: "add", ...(text(relation.vocabulary) ? { note: text(relation.vocabulary), noteTone: "ctx" as Tone } : {}) }, b: typeNode(to) },
-    };
+  if (ordered.length === 0) {
+    const id = text(item.proposal?.id);
+    ordered.push(changeNode({ id: "model", title: item.title ?? "Model proposal", type_label: "Model" }, labels, "changed", { ref: null, proposed: values([["Proposal", id]]) }));
   }
-  const nodes: GraphNode[] = [
-    ...domains.map((d) => ({ key: `d-${text(d.id)}`, title: text(d.id) ?? "domain", meta: "Domain", id: text(d.root) ?? "", tone: "add" as Tone, badge: "+ new domain" })),
-    ...[...newTypes].map(typeNode),
-  ];
-  return { title, graph: { layout: "nodes", nodes: nodes.length > 0 ? nodes : [{ key: "model", title: item.title ?? "Model proposal", meta: "Model", id: text(item.proposal?.id) ?? "", tone: "chg" }] } };
+  return { title, change: { nodes: ordered, edges } };
 }
 
 /** Build the panel for one queue item. */
@@ -263,10 +302,14 @@ export function nodeChanges(orig: Record<string, unknown>, proposed: Record<stri
 export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
   const p = item.proposal ?? {};
   const meta = metaLine(item, ctx.now);
-  const own = (tone: Tone, extra: Partial<GraphNode> = {}) => graphNode(item, item.target_id, tone, { title: item.title ?? titleOf(item, item.target_id), ...extra });
+  const labels = ctx.labels ?? EMPTY_LABELS;
+  const ownTitle = item.title ?? titleOf(item, item.target_id);
+  /** The working item a promotion or a merge archives. */
+  const working = () =>
+    changeNode({ ...(nodeOf(item, item.target_id) ?? {}), id: item.target_id, title: ownTitle, layer: "working", status: "archived" }, labels, "removed", { ref: item.target_id });
   let kindLabel = "";
   let title = "";
-  let graph: ChangeGraph;
+  let change: ChangeSet;
   let follows: Follow[] = [];
   let chips: string[] = [];
   let acceptHead = "Accept";
@@ -293,12 +336,17 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       kindLabel = "Supersede";
       const oldTo = old ? titleOf(item, old.to) : (text(p.supersedes) ?? "");
       title = old && old.from === from ? `Move ${titleOf(item, from)} from ${oldTo} to ${titleOf(item, to)}` : `Replace ${relation} with ${titleOf(item, from)} ${relation} ${titleOf(item, to)}`;
-      graph = {
-        layout: "fan",
-        a: graphNode(item, from, "ctx"),
-        rows: [
-          { edge: { label: old?.type ?? relation, tone: "del", note: "retires", noteTone: "del" }, node: old ? graphNode(item, old.to, "ctx") : { key: "old", title: text(p.supersedes) ?? "old edge", meta: "Current edge", id: "", tone: "del" } },
-          { edge: { label: relation, tone: "add", note: "new", noteTone: "add" }, node: graphNode(item, to, "ctx") },
+      const a = refNode(item, from, "from", "unchanged", labels);
+      const oldFrom = old && old.from !== from ? apart(refNode(item, old.from, "old-from", "unchanged", labels), [a]) : a;
+      const oldEnd = old
+        ? apart(refNode(item, old.to, "old-to", "unchanged", labels), [a, oldFrom])
+        : changeNode({ id: "retired", title: text(p.supersedes) ?? "old edge", type_label: "Current edge" }, labels, "removed", { ref: null });
+      const newEnd = apart(refNode(item, to, "to", "unchanged", labels), [a, oldFrom, oldEnd]);
+      change = {
+        nodes: [a, ...(oldFrom === a ? [] : [oldFrom]), oldEnd, newEnd],
+        edges: [
+          changeEdge(old?.id ?? text(p.supersedes) ?? "retired-edge", old?.type ?? relation, oldFrom.id, oldEnd.id, "removed", labels, { note: "retires" }),
+          changeEdge(item.target_id, relation, a.id, newEnd.id, "added", labels, { status: "proposed", confidence: item.confidence }),
         ],
       };
       chips.unshift("cardinality one");
@@ -308,13 +356,15 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     } else if (item.previous_confidence !== null && item.previous_confidence !== undefined) {
       kindLabel = "Edge confidence";
       title = from && to ? `Confirm ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Confirm ${relation}`);
-      graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "ctx", note: `${fix2(item.previous_confidence)} → ${conf}`, noteTone: "chg" }, b: graphNode(item, to, "ctx") };
+      change = endsAnd(item, from, to, labels, (a, b) =>
+        changeEdge(item.target_id, relation, a, b, "changed", labels, { confidence: item.confidence, note: `${fix2(item.previous_confidence!)} → ${conf}` }),
+      );
       onAccept = [`The edge's confidence becomes ${conf}`, "The old values are kept as a previous version", "Front matter stays unchanged"];
       onReject = ["Kept as rejected; it won't be suggested again", "The edge stays as it is"];
     } else {
       kindLabel = "New edge";
       title = from && to ? `Add ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : (item.title ?? `Add ${relation}`);
-      graph = { layout: "pair", a: graphNode(item, from, "ctx"), edge: { label: relation, tone: "add", note: "new", noteTone: "add" }, b: graphNode(item, to, "ctx") };
+      change = endsAnd(item, from, to, labels, (a, b) => changeEdge(item.target_id, relation, a, b, "added", labels, { status: "proposed", confidence: item.confidence }));
       onAccept = [`The write goes to the graph at confidence ${conf}`, "Front matter stays unchanged"];
       onReject = ["Kept as rejected; it won't be suggested again"];
     }
@@ -328,14 +378,25 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       kindLabel = "Node change";
       const was = text(orig.title) ?? name;
       title = was === name ? `Change ${name}` : `Rename ${was} to ${name}`;
-      graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: text(orig.id) ?? "", tone: "chg", badge: "changed" }] };
+      const id = text(orig.id) ?? item.target_id;
+      change = { nodes: [changeNode({ ...orig, ...p, id, title: name, type }, labels, "changed", { ref: id })], edges: [] };
       const changes = nodeChanges(orig, p);
       onAccept = [...(changes.length > 0 ? changes : ["No values change"]), "The node keeps its ID", "The old values are kept as a previous version"];
       onReject = ["Kept as rejected; it won't be suggested again", "The node stays as it is"];
     } else {
       kindLabel = "New node";
       title = `Add ${type} ${name}`;
-      graph = { layout: "nodes", nodes: [{ key: item.target_id, title: name, meta: type, id: item.target_id, tone: "add", badge: "new" }] };
+      const domain = text(p.domain);
+      const props = Object.entries(rec(p.props) ?? {}).map(([key, value]): [string, string] => [key, shown(value)]);
+      const proposed = values([
+        ["Type", labels.typeLabels.get(type) ?? type],
+        ["Domain", domain ? domainTitle(domain, labels) : undefined],
+        ["State", text(p.state)],
+        ["Confidence", conf],
+        ["Summary", text(p.summary)],
+        ...props,
+      ]);
+      change = { nodes: [changeNode({ ...p, id: `new:${item.target_id}`, title: name, type, status: "proposed" }, labels, "added", { ref: null, proposed })], edges: [] };
       onAccept = [`The node is written to the graph at confidence ${conf}`];
       onReject = ["Kept as rejected; it won't be suggested again"];
     }
@@ -346,12 +407,17 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     const target = p.state === "target";
     kindLabel = "New node";
     title = `Create ${type}: ${item.title ?? item.target_id}`;
-    graph = {
-      layout: "pair",
-      a: own("work", { meta: "Working item", badge: "archived" }),
-      edge: { label: "promote", tone: "add" },
-      b: { key: "new", title: item.title ?? item.target_id, meta: [type, domain].filter(Boolean).join(" · "), id: "new ID on accept", tone: "add", badge: target ? "+ core node · target" : "+ core node" },
-    };
+    const a = working();
+    const b = changeNode({ id: "new", title: ownTitle, type, domain: domain ?? null, state: target ? "target" : "baseline" }, labels, "added", {
+      ref: null,
+      proposed: values([
+        ["Type", labels.typeLabels.get(type) ?? type],
+        ["Domain", domain ? domainTitle(domain, labels) : undefined],
+        ["State", target ? "target" : "baseline"],
+        ["ID", "assigned on accept"],
+      ]),
+    });
+    change = { nodes: [a, b], edges: [changeEdge("promote", "promote", a.id, b.id, "added", labels)] };
     chips = [domain ? `domain ${domain}` : "", target ? "target" : "baseline"].filter(Boolean);
     acceptHead = "Promote";
     onAccept = [`Core ${type} created`, "Working item archived"];
@@ -361,12 +427,17 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     kindLabel = "Merge";
     title = `Merge ${item.title ?? item.target_id} into ${titleOf(item, into)}`;
     const moving = item.follows ?? [];
-    graph = {
-      layout: "pair",
-      a: own("del", { meta: "Working item", badge: "archived" }),
-      edge: { label: "merge into", tone: "chg" },
-      b: graphNode(item, into, "chg", { badge: "+ alias" }),
-    };
+    const a = working();
+    const b = apart(refNode(item, into, "into", "changed", labels), [a]);
+    const others = new Map<string, ChangeNode>();
+    const edges = [changeEdge("merge", "merge into", a.id, b.id, "changed", labels)];
+    moving.forEach((f, index) => {
+      const other = others.get(f.other) ?? apart(refNode(item, f.other, `other-${index}`, "unchanged", labels), [a, b]);
+      others.set(f.other, other);
+      const [start, end] = f.direction === "in" ? [other.id, b.id] : [b.id, other.id];
+      edges.push(changeEdge(f.id || `follow-${index}`, f.relation, start, end, "added", labels, { note: `moves from ${ownTitle}` }));
+    });
+    change = { nodes: [a, b, ...others.values()], edges };
     follows = moving.map((f) => ({ from: item.title ?? item.target_id, to: titleOf(item, into), relation: f.relation, other: titleOf(item, f.other) }));
     const domain = nodeOf(item, into)?.domain;
     chips = domain ? [`domain ${domain}`] : [];
@@ -378,36 +449,29 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     const ref = nodeOf(item, item.target_id);
     kindLabel = "Realization";
     title = `Mark ${ref?.title ?? item.title ?? item.target_id} as live`;
-    graph = {
-      layout: "pair",
-      a: own("target", { meta: [ref?.type, "target"].filter(Boolean).join(" · "), badge: "target", title: ref?.title ?? item.title ?? item.target_id }),
-      edge: { label: "realize", tone: "chg" },
-      b: own("chg", { meta: [ref?.type, "baseline"].filter(Boolean).join(" · "), badge: "baseline", title: ref?.title ?? item.title ?? item.target_id }),
-    };
+    const row = { ...(ref ?? {}), title: ref?.title ?? ownTitle };
+    const before = changeNode({ ...row, id: `${item.target_id}#target`, state: "target" }, labels, "changed", { ref: item.target_id });
+    const now = changeNode({ ...row, id: item.target_id, state: "baseline" }, labels, "changed", { ref: item.target_id });
+    change = { nodes: [before, now], edges: [changeEdge("realize", "realize", before.id, now.id, "changed", labels)] };
     chips = [ref?.domain ? `domain ${ref.domain}` : "", "target → baseline"].filter(Boolean);
     acceptHead = "Confirm";
     onAccept = ["State target → baseline", "The engine stamps valid_from"];
     onReject = ["Stays target", "Candidate cleared"];
   } else if (item.kind === "model_proposal") {
-    const built = modelGraph(item);
+    const built = modelChange(item, ctx, labels);
     kindLabel = "Model proposal";
     title = built.title;
-    graph = built.graph;
+    change = built.change;
     chips = typeof p.version === "number" ? [`model version ${p.version - 1} → ${p.version}`] : [];
     acceptHead = "Apply";
     onAccept = ["Model files written", "Model version goes up by one"];
     onReject = ["Model unchanged", "Proposal kept as rejected"];
   } else {
     const name = item.title ?? item.path ?? item.target_id;
-    const noteMeta = ["Note", item.path].filter(Boolean).join(" · ");
     kindLabel = item.kind === "ambiguous" ? "Classification" : item.kind === "unclassified" ? "Unclassified" : "Unlinked note";
     title = item.kind === "ambiguous" ? `Pick a domain for ${name}` : item.kind === "unclassified" ? `Classify ${name}` : `Link or classify ${name}`;
-    const badge = item.kind === "unlinked_note" ? "no links" : item.kind === "unclassified" ? "no domain" : undefined;
-    graph = {
-      layout: "fan",
-      a: own(item.kind === "ambiguous" ? "ctx" : "pick", { meta: noteMeta, ...(badge ? { badge } : {}) }),
-      rows: domainRows(item, ctx.chosenDomain),
-    };
+    const note = changeNode({ id: item.target_id, title: name, kind: "note" }, labels, ctx.chosenDomain !== "" ? "changed" : "unchanged", { ref: item.target_id });
+    change = noteChange(item, note, ctx.chosenDomain, labels);
     chips = [text(p.type) ? `type ${text(p.type)}` : "", item.kind === "unclassified" && item.confidence !== null && item.confidence < ctx.floor ? `below floor ${fix2(ctx.floor)}` : ""].filter(Boolean);
     acceptHead = item.kind === "unclassified" ? "Classify" : item.kind === "ambiguous" ? "Assign" : "Reassign";
     onAccept = [ctx.chosenDomain !== "" ? `Domain ${ctx.chosenDomain} written on the note` : "Domain written on the note", "File unchanged"];
@@ -436,7 +500,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     kindLabel,
     title,
     meta,
-    graph,
+    change,
     follows,
     chips,
     acceptHead,

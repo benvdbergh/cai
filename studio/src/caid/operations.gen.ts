@@ -43,6 +43,17 @@ export interface CaidOperations {
           reason: string;
         };
       }[];
+      /** Note links this call made current, and how each was written back to its note's front matter. */
+      front_matter?: {
+        edge_id: string;
+        /** The note's vault path. */
+        path: string;
+        to: string;
+        /** primary writes entity_id; supporting adds to related_entity_ids. */
+        role: "primary" | "supporting";
+        outcome: "written" | "unchanged" | "skipped";
+        reason?: string;
+      }[];
     };
   };
   /** POST /graph/backup: Take a manual graph backup (FEAT-009). */
@@ -135,6 +146,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
       /** When true, or when omitted, write nothing. False runs the ingest.apply gate. */
       dry_run?: boolean;
     };
@@ -373,6 +386,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
     };
     response: {
       plan: {
@@ -500,6 +515,8 @@ export interface CaidOperations {
     args: {
       /** A vault folder. The folder includes its subfolders. Omit it for the whole vault. */
       folder?: string;
+      /** Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too. */
+      paths?: string[];
     };
     response: {
       scan: {
@@ -778,13 +795,19 @@ export interface CaidOperations {
         confidence: number | null;
         flagged: boolean;
         status: string | null;
+        /** Vault paths or source locators that support the edge. */
+        evidence: string[];
+        /** When the edge started to hold, or null when unknown. */
+        valid_from: string | null;
         node: {
           id: string;
           kind: "entity" | "note" | "source";
           layer: "core" | "working";
           type: string;
+          type_label: string | null;
           title: string;
           domain: string | null;
+          state: "baseline" | "target" | null;
         };
       }[];
     };
@@ -950,6 +973,17 @@ export interface CaidOperations {
         outcome: "confirmed" | "rejected" | "merged" | "reassigned" | "realized";
       }[];
       status?: "queued";
+      /** Note links this call made current, and how each was written back to its note's front matter. */
+      front_matter?: {
+        edge_id: string;
+        /** The note's vault path. */
+        path: string;
+        to: string;
+        /** primary writes entity_id; supporting adds to related_entity_ids. */
+        role: "primary" | "supporting";
+        outcome: "written" | "unchanged" | "skipped";
+        reason?: string;
+      }[];
     };
   };
   /** GET /review: List the review queue. The list is a query over the graph (FEAT-027). */

@@ -97,11 +97,18 @@ const folder: JsonSchema = {
   description: "A vault folder. The folder includes its subfolders. Omit it for the whole vault.",
 };
 
-const scanBody = object({ folder }, []);
-const planBody = object({ folder }, []);
+const paths: JsonSchema = {
+  type: "array",
+  items: { type: "string" },
+  description: "Vault paths of single notes. When given, only these notes are selected, inside the folder if one is given too.",
+};
+
+const scanBody = object({ folder, paths }, []);
+const planBody = object({ folder, paths }, []);
 const applyBody = object(
   {
     folder,
+    paths,
     dry_run: {
       type: "boolean",
       default: true,

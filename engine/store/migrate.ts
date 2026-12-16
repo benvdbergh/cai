@@ -181,13 +181,14 @@ export async function copyIntoSchema(
       if (name === "Edge") report.edges += rows;
     }
   }
-  await to(`MERGE (s:CaiSchema {key: 'fingerprint'}) SET s.value = ${quote(fingerprint)}`);
-  await to(`MERGE (s:CaiSchema {key: '${JSON_KEY}'}) SET s.value = ${quote(JSON.stringify([...jsonAfter].sort()))}`);
-  for (const s of statements.filter(isIndex)) await to(s);
+  // Count before the schema-info writes: a database older than JSON_KEY gains that row here.
   for (const [where, m, rows] of checks) {
     const n = await count(to, m);
     if (n !== rows) throw new StoreError("migration-refused", `The database was not migrated: copying ${where} gave ${n} rows; the database holds ${rows}.`);
   }
+  await to(`MERGE (s:CaiSchema {key: 'fingerprint'}) SET s.value = ${quote(fingerprint)}`);
+  await to(`MERGE (s:CaiSchema {key: '${JSON_KEY}'}) SET s.value = ${quote(JSON.stringify([...jsonAfter].sort()))}`);
+  for (const s of statements.filter(isIndex)) await to(s);
   report.added_tables.sort();
   return report;
 }

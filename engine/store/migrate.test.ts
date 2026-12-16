@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import lbug from "@ladybugdb/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadModel } from "../model/load.ts";
 import { type MigrationReport, openStore, type OpenOptions, type Store } from "./index.ts";
+import { closeAll, loadExtensions, runRaw } from "./ladybug.ts";
+import { JSON_KEY } from "./migrate.ts";
 
 const DIM = 4;
 const OPTS: OpenOptions = { dimensions: DIM, bufferPoolBytes: 64 * 1024 * 1024 };
@@ -204,6 +207,30 @@ describe("schema migration of the live database (FEAT-022)", () => {
     await store.close();
     // A changed embedding size is still refused.
     await expect(openStore(dir, loadModel(dir), { ...OPTS, dimensions: DIM + 1, migrate: {} })).rejects.toMatchObject({ code: "model-changed" });
+  });
+
+  it("AC-022.13: an old database without the json_columns schema row migrates and keeps every row", async () => {
+    // covers: AC-022.13
+    const dir = workspace();
+    const first = await seeded(dir);
+    const before = await snapshot(first);
+    await first.close();
+    // Databases built before JSON_KEY existed hold no json_columns row in CaiSchema.
+    const db = new lbug.Database(join(dir, ".state", "db"), OPTS.bufferPoolBytes);
+    const conn = new lbug.Connection(db);
+    await loadExtensions(conn, OPTS);
+    await runRaw(conn, "MATCH (s:CaiSchema {key: $k}) DELETE s", { k: JSON_KEY });
+    await closeAll(conn, db);
+
+    writeModel(dir, { types: `${TYPES}${SERVER}` });
+    const reports: MigrationReport[] = [];
+    const store = await openTracked(dir, { ...OPTS, migrate: { onMigrated: (r) => reports.push(r) } });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ added_tables: expect.arrayContaining(["Server"]), nodes: 4, edges: 2 });
+    expect(await snapshot(store)).toEqual(before);
+    await store.close();
+    const reopened = await openTracked(dir);
+    expect((await reopened.graph.getNode("AP-1"))?.title).toBe("Sales app");
   });
 
   it("AC-022.14: calls made while the store migrates wait and then see the new schema", async () => {

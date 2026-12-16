@@ -408,4 +408,82 @@ describe("FEAT-023 scan, plan and apply", () => {
     expect(batches[0]?.files).toEqual(expect.arrayContaining(["vault/systems/booking.md", "vault/systems/apps/booking.md"]));
     expect(batches[0]?.commit).toMatch(/^[0-9a-f]{40}$/);
   });
+
+  it("AC-023.13: a linked note outside its domain root, of a type with no placement hint, is filed at that root", async () => {
+    // covers: AC-023.13
+    const root = tempDir();
+    writeVault(root);
+    writeFileSync(join(root, "model", "types.yaml"), `${MODEL["types.yaml"]}\n- name: Desk\n  prefix: DK\n  domain: systems\n  label: Desk\n`);
+    const desk = (id: string) => `---\ntitle: Desk\nnote_kind: note\nstatus: active\nsummary: A desk\nentity_id: ${id}\n---\n\nBody.\n`;
+    put(root, "vault/org/desk.md", desk("DK-11111111-2222"));
+    put(root, "vault/systems/old/kept.md", desk("DK-33333333-4444"));
+    const { store, model } = await open(root);
+    const plan = await planVault(root, model, { store });
+    expect(plan.notes.find((n) => n.path === "org/desk.md")).toMatchObject({ status: "linked", placement: { value: "systems/desk.md", method: "domain-root" } });
+    expect(plan.notes.find((n) => n.path === "systems/old/kept.md")?.placement).toMatchObject({ value: "systems/old/kept.md", method: "path" });
+    // A note that already sits under a domain root of a hinted type still follows its hint.
+    expect(plan.notes.find((n) => n.path === "org/teams/bridge.md")?.placement.value).toBe("org/teams/bridge.md");
+  });
+
+  it("AC-023.15: a note already in its type's placement folder or a subfolder keeps its path; a note outside it is filed into it", async () => {
+    // covers: AC-023.15
+    const root = tempDir();
+    writeVault(root);
+    const team = (id: string) => `---\ntitle: Watch\nnote_kind: note\nstatus: active\nsummary: A watch\nentity_id: ${id}\n---\n\nBody.\n`;
+    put(root, "vault/org/teams/north/harbor.md", team("TM-33333333-4444"));
+    put(root, "vault/org/stray.md", team("TM-55555555-6666"));
+    put(root, "vault/systems/apps/legacy/gate.md", "---\ntitle: Gate\n---\n\nThe gate app.\n");
+    const plan = await planVault(root, loadModel(root));
+    const placement = (path: string) => plan.notes.find((n) => n.path === path)?.placement;
+    expect(placement("org/teams/north/harbor.md")).toMatchObject({ value: "org/teams/north/harbor.md", method: "path" });
+    expect(placement("org/teams/bridge.md")).toMatchObject({ value: "org/teams/bridge.md", method: "path" });
+    expect(placement("systems/apps/legacy/gate.md")).toMatchObject({ value: "systems/apps/legacy/gate.md", method: "path" });
+    expect(placement("org/stray.md")).toMatchObject({ value: "org/teams/stray.md", method: "placement" });
+    expect(placement("systems/booking.md")).toMatchObject({ value: "systems/apps/booking.md", method: "placement" });
+  });
+
+  it("AC-021.4: a note tagged cai/vault-only is ignored by the plan, not classified, and left unchanged by apply", async () => {
+    // covers: AC-021.4
+    const root = tempDir();
+    writeVault(root);
+    const text = "---\ntitle: Crew roster\ntags:\n  - roster\n  - cai/vault-only\n---\n\nNames.\n";
+    put(root, "vault/org/teams/roster.md", text);
+    gitRepo(root);
+    const seen: string[] = [];
+    const classify: ClassifyFn = async (note, model) => {
+      seen.push(note.path);
+      return defaultClassify(note, model);
+    };
+    const { store, model } = await open(root);
+    const plan = await planVault(root, model, { store, classify });
+    expect(plan.notes.find((n) => n.path === "org/teams/roster.md")).toMatchObject({ status: "ignored", entity_id: null, diff: [], links: [] });
+    expect(seen).not.toContain("org/teams/roster.md");
+    expect(plan.review).not.toContain("org/teams/roster.md");
+    await applyVault(root, model, store, { actor: "user", dry_run: false, classify });
+    expect(readVaultFile(root, "org/teams/roster.md")).toBe(text);
+  });
+
+  it("AC-023.14: plan and apply with paths select only those notes", async () => {
+    // covers: AC-023.14
+    const root = tempDir();
+    writeVault(root);
+    writeFileSync(join(root, "model", "types.yaml"), `${MODEL["types.yaml"]}\n- name: Desk\n  prefix: DK\n  domain: systems\n  label: Desk\n`);
+    put(root, "vault/org/desk.md", "---\ntitle: Desk\nnote_kind: note\nstatus: active\nsummary: A desk\nentity_id: DK-11111111-2222\n---\n\nBody.\n");
+    gitRepo(root);
+    const before = { hub: readVaultFile(root, "org/_org.md"), relief: readVaultFile(root, "org/teams/relief.md"), booking: readVaultFile(root, "systems/booking.md") };
+    const { store, model } = await open(root);
+    const plan = await planVault(root, model, { store, paths: ["org/desk.md"] });
+    expect(plan.notes.map((n) => n.path)).toEqual(["org/desk.md"]);
+    const applied = await applyVault(root, model, store, { actor: "user", dry_run: false, paths: ["org/desk.md"] });
+    expect(applied.written).toEqual(["systems/desk.md"]);
+    expect(readVaultFile(root, "systems/desk.md")).toContain("entity_id: DK-11111111-2222");
+    expect(existsSync(join(root, "vault", "org", "desk.md"))).toBe(false);
+    expect(readVaultFile(root, "org/_org.md")).toBe(before.hub);
+    expect(readVaultFile(root, "org/teams/relief.md")).toBe(before.relief);
+    expect(readVaultFile(root, "systems/booking.md")).toBe(before.booking);
+    expect((await store.graph.listNotes()).map((n) => n.path).sort()).toEqual(["systems/desk.md"]);
+    const batches = JSON.parse(readFileSync(join(root, ".state", "ingest-batches.json"), "utf8")) as { files: string[] }[];
+    expect(batches[0]?.files.sort()).toEqual(["vault/org/desk.md", "vault/systems/desk.md"]);
+    await expect(planVault(root, model, { paths: ["../x.md"] })).rejects.toThrow("paths must stay inside the vault.");
+  });
 });

@@ -10,7 +10,7 @@ import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../grap
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { recomputePriorities, type RankingSettings } from "../search/index.ts";
 import type { NodeInput, Store, StoredNode } from "../store/index.ts";
-import { isTextFile, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
+import { isTextFile, isVaultOnly, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 import { domainRootOnDisk, relativeInside } from "../paths.ts";
 
 /** Embeds texts, one vector per text, in order (05 · Providers). */
@@ -517,7 +517,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         const linkedNodes = linked.length > 0 ? await store.graph.getNodes(linked) : [];
         const generic = await store.graph.getNode(t.id);
         // An ignored note is resolved. The unlinked list is the check that would surface it again.
-        if (linked.length === 0 && fm?.note_kind !== "hub" && generic?.props.ignored !== true) report.unlinked.push(t.path);
+        if (linked.length === 0 && fm?.note_kind !== "hub" && generic?.props.ignored !== true && !isVaultOnly(fm)) report.unlinked.push(t.path);
 
         await store.graph.deleteChunks(t.id);
         const sections = t.parsed.sections;

@@ -3,7 +3,7 @@ id: FEAT-023
 title: Scan, plan and apply
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-15
 docs: [01, 04, 05]
 source: Phase 2 task "Scan, plan and apply" (07)
 ---
@@ -23,7 +23,8 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 - A scan of every text note. The scan reports parseable front matter, missing keys, legacy aliases, `entity_id`, folder and template tags. Excluded folders are skipped.
 - A plan for each note. The plan proposes a domain, minimal front matter, a type from that domain, a placement and links. Each proposal has a confidence and evidence. The plan is a dry-run diff.
 - Apply by folder follows the `ingest.apply` gate.
-- Apply moves the note into the domain tree.
+- Apply moves the note into the domain tree. A linked note outside its type's domain root, of a type with no placement hint, goes to that root (01 · Where extracted content goes). A note already in its type's placement folder, or in a subfolder of it, keeps its path.
+- Scan, plan and apply can select single notes by vault path, so a fix can move only the notes it names.
 - Apply writes `entity_id` and the missing front matter.
 - Apply creates the note node, the entity node and the links.
 - Apply records one Git commit. The trailer is `CAI-Batch: <id>`.
@@ -55,6 +56,9 @@ Outcome: caid inventories every in-scope note. caid proposes a domain, a type, a
 - AC-023.10: Given a classify function that assigns a domain, when the plan uses it, then that domain is proposed; when no function is given, the folder default is used.
 - AC-023.11: Given the operation list, when it is read, then it contains `POST /ingest/scan`, `POST /ingest/plan` and `POST /ingest/apply`, apply defaults `dry_run` to true, and the MCP tools are `ingest_plan` and `ingest_apply`.
 - AC-023.12: Given a hub note and an ignored note, when a user applies, then the hub gains no `entity_id` and no entity node, and the ignored note is not changed.
+- AC-023.13: Given a linked note outside the domain root of its `entity_id` type, and the type has no placement hint, when a plan is built, then the placement is the file name at that domain root with method `domain-root`; a linked note already under that root keeps its path.
+- AC-023.14: Given `paths`, when a plan is built or a user applies, then only the notes at those vault paths are planned, written and recorded in the batch; other notes, hubs included, and their graph nodes stay unchanged; a path that leaves the vault is refused.
+- AC-023.15: Given a note of a type with a placement hint, when a plan is built, then a note already in the placement folder or in a subfolder of it keeps its path with method `path`; a note outside that folder gets the file name in the placement folder with method `placement`.
 
 ## Open questions
 

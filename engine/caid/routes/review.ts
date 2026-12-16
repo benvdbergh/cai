@@ -9,6 +9,7 @@ import {
   BULK_REVIEW_ID,
   checkReviewDecision,
   decideReviewItem,
+  type DecideResult,
   kindFromReviewId,
   listReviewItems,
   REVIEW_DECISIONS,
@@ -18,6 +19,7 @@ import {
   ReviewError,
 } from "../../review/index.ts";
 import type { MigrationReport, Store } from "../../store/index.ts";
+import { vaultRoot, writeBackNoteLinks, type WriteBackFinding } from "../../ingest/writeback.ts";
 import { ProposalError } from "../../model/propose/index.ts";
 import { gate, type Handler, queued, type RequestContext } from "../dispatch.ts";
 import { applyStoredProposal, loadStoredProposal } from "./model.ts";
@@ -137,6 +139,16 @@ function withModelChanges(workspaceDir: string, item: ReviewItem): ReviewItem {
   };
 }
 
+/** Decide, then write each note link the confirm made current back to its note (03 · Front matter, D18). */
+async function withWriteBack(c: ReviewRouteContext, run: (onEdgeAccepted: (edgeId: string) => void) => Promise<DecideResult>): Promise<DecideResult & { front_matter?: WriteBackFinding[] }> {
+  const accepted: string[] = [];
+  const result = await run((edgeId) => accepted.push(edgeId));
+  const root = c.workspaceDir && accepted.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
+  if (!root) return result;
+  const front_matter = await writeBackNoteLinks(c.store, root, accepted);
+  return front_matter.length > 0 ? { ...result, front_matter } : result;
+}
+
 /** Run each class in order. The first queued class stops the write. A refusal throws. */
 function firstQueue(autonomy: AutonomyGate, ctx: RequestContext, actions: Omit<Action, "actor" | "profile">[]): Decision | undefined {
   for (const action of actions) {
@@ -200,7 +212,7 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
           if (refused) gate(autonomy, ctx, refused);
           const held = firstQueue(autonomy, ctx, actions);
           if (held) return queued(held);
-          return await decideReviewItem(store, model, settings, { id, decision, minConfidence });
+          return await withWriteBack(c, (onEdgeAccepted) => decideReviewItem(store, model, settings, { id, decision, minConfidence, onEdgeAccepted }));
         }
 
         const itemKind = kindFromReviewId(id);
@@ -230,12 +242,15 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
             });
           }
         }
-        return await decideReviewItem(store, model, settings, {
-          id,
-          decision,
-          ...(minConfidence !== undefined ? { minConfidence } : {}),
-          ...(domainName !== undefined ? { domain: domainName } : {}),
-        });
+        return await withWriteBack(c, (onEdgeAccepted) =>
+          decideReviewItem(store, model, settings, {
+            id,
+            decision,
+            ...(minConfidence !== undefined ? { minConfidence } : {}),
+            ...(domainName !== undefined ? { domain: domainName } : {}),
+            onEdgeAccepted,
+          }),
+        );
       } catch (e) {
         asApi(e);
       }

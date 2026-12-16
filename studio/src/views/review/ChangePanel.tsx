@@ -1,91 +1,11 @@
-// Review item panel (FEAT-059): the change as a small graph, what accept and reject do, the confidence
-// bar and the evidence. The decision buttons and the domain field come from the view.
-import type { ReactNode } from "react";
+// Review item panel (FEAT-059, FEAT-064, FEAT-065): the change graph, the current context of its
+// nodes, what accept and reject do, the confidence bar and the evidence. The decision buttons and
+// the domain field come from the view.
+import { useMemo, useState, type ReactNode } from "react";
+import { openStudioView, type CaidCall } from "../../caid/browser.ts";
+import { ChangeGraph, ChangeSnippet, EXPLORER_ONLY_IN_VS_CODE, type ChangeNode, type ChangeSet, type LayoutService } from "../../graph/index.ts";
 import { DiffBlock } from "../../ui/kit/index.tsx";
-import type { ChangeGraph, ConfidenceBar, GraphEdge, GraphNode, PanelModel, Tone } from "./panel.ts";
-
-function Node({ node, onPick, pressed }: { node: GraphNode; onPick?: () => void; pressed?: boolean }) {
-  const body = (
-    <>
-      <span className="rq-node-meta">{node.meta}</span>
-      <span className="rq-node-title">{node.title}</span>
-      {node.id !== "" ? <span className="rq-node-id">{node.id}</span> : null}
-      {node.badge ? <span className="rq-badge">{node.badge}</span> : null}
-    </>
-  );
-  if (onPick) {
-    return (
-      <button type="button" className={`rq-node rq-${node.tone}`} aria-pressed={pressed ?? false} onClick={onPick}>
-        {body}
-      </button>
-    );
-  }
-  return <div className={`rq-node rq-${node.tone}`}>{body}</div>;
-}
-
-function Edge({ edge }: { edge: GraphEdge }) {
-  return (
-    <div className={`rq-edge rq-${edge.tone}`}>
-      <span className="rq-edge-label">{edge.label}</span>
-      <span className="rq-edge-line" aria-hidden="true">
-        <span className="rq-edge-stroke" />
-        <span className="rq-edge-head" />
-      </span>
-      {edge.note ? <span className={`rq-pill rq-${edge.noteTone ?? edge.tone}`}>{edge.note}</span> : null}
-    </div>
-  );
-}
-
-function describe(graph: ChangeGraph): string {
-  if (graph.layout === "pair") return `${graph.a.title} ${graph.edge.label} ${graph.b.title}`;
-  if (graph.layout === "fan") return `${graph.a.title}: ${graph.rows.map((row) => `${row.edge.label || "option"} ${row.node.title}`).join(", ")}`;
-  return graph.nodes.map((n) => n.title).join(", ");
-}
-
-function Graph({ graph, chosen, onPick }: { graph: ChangeGraph; chosen: string; onPick?: (domain: string) => void }) {
-  return (
-    <figure className="rq-graph" aria-label={`Change: ${describe(graph)}`}>
-      {graph.layout === "pair" ? (
-        <div className="rq-pair">
-          <Node node={graph.a} />
-          <Edge edge={graph.edge} />
-          <Node node={graph.b} />
-        </div>
-      ) : null}
-      {graph.layout === "fan" ? (
-        <div className="rq-fan">
-          <Node node={graph.a} />
-          <div className="rq-fan-rows">
-            {graph.rows.map((row) => (
-              <div key={row.node.key} className="rq-fan-row">
-                <Edge edge={row.edge} />
-                {row.domain && onPick ? (
-                  <Node node={row.node} pressed={row.domain === chosen} onPick={() => onPick(row.domain!)} />
-                ) : (
-                  <Node node={row.node} />
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {graph.layout === "nodes" ? (
-        <div className="rq-nodes">
-          {graph.nodes.map((n) => (
-            <Node key={n.key} node={n} />
-          ))}
-        </div>
-      ) : null}
-    </figure>
-  );
-}
-
-const LEGEND: [Tone, string][] = [
-  ["add", "added on accept"],
-  ["del", "removed or retired"],
-  ["chg", "changed"],
-  ["ctx", "unchanged"],
-];
+import type { ConfidenceBar, PanelModel } from "./panel.ts";
 
 function Confidence({ bar }: { bar: ConfidenceBar }) {
   const pct = (v: number) => `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
@@ -116,14 +36,56 @@ function Confidence({ bar }: { bar: ConfidenceBar }) {
   );
 }
 
+export const SHOW_CONTEXT = "Show current context";
+export const HIDE_CONTEXT = "Hide current context";
+
+/** The Review queue shows target and working items, so the context does too. */
+const CONTEXT_INCLUDE = { include_working: true, include_target: true };
+
+/** The current direct edges of the nodes the change names, folded until the person opens it (FEAT-065). */
+function CurrentContext({ change, call }: { change: ChangeSet; call: CaidCall }) {
+  const [open, setOpen] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
+  const signature = JSON.stringify(change);
+  // The panel model is rebuilt on every render; keep the drawing still while the change is the same.
+  const stable = useMemo(() => change, [signature]);
+  const refs = useMemo(() => [...new Set(stable.nodes.flatMap((node) => (node.ref !== null ? [node.ref] : [])))], [stable]);
+  if (refs.length === 0) return null;
+  return (
+    <div className="rq-context">
+      <button type="button" className="cai-button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {open ? HIDE_CONTEXT : SHOW_CONTEXT}
+      </button>
+      {open ? (
+        <ChangeSnippet
+          nodeIds={refs}
+          change={stable}
+          call={call}
+          include={CONTEXT_INCLUDE}
+          onOpenInExplorer={(id) => setReport(openStudioView("graph-explorer", id) ? null : EXPLORER_ONLY_IN_VS_CODE)}
+        />
+      ) : null}
+      {report ? (
+        <p className="rq-muted rq-small" role="status">
+          {report}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export interface ChangePanelProps {
   model: PanelModel;
   queueId: string;
   evidence: { ref: string; text: string }[];
   /** Model-file diff lines for a model proposal. */
   files?: string[];
-  chosenDomain: string;
   onPickDomain?: (domain: string) => void;
+  /** A node in the change graph was opened (FEAT-064). */
+  onOpenNode?: (node: ChangeNode) => void;
+  layoutService?: LayoutService;
+  /** How the current context reads caid; without it, the panel offers no current context (sample data). */
+  call?: CaidCall;
   /** The domain field for a note. */
   domainField?: ReactNode;
   /** The Edit form, while the person edits a proposal (FEAT-061). */
@@ -131,7 +93,7 @@ export interface ChangePanelProps {
   actions: ReactNode;
 }
 
-export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onPickDomain, domainField, editor, actions }: ChangePanelProps) {
+export function ChangePanel({ model, queueId, evidence, files, onPickDomain, onOpenNode, layoutService, call, domainField, editor, actions }: ChangePanelProps) {
   return (
     <div className="rq-panel">
       <header className="rq-head">
@@ -144,7 +106,7 @@ export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onP
       </header>
 
       <div className="rq-well">
-        <Graph graph={model.graph} chosen={chosenDomain} onPick={onPickDomain} />
+        <ChangeGraph change={model.change} onPick={onPickDomain} onOpen={onOpenNode} layoutService={layoutService} />
         {model.follows.length > 0 ? (
           <div className="rq-follows">
             <p className="rq-muted rq-small">Its edges follow to {model.follows[0]!.to}</p>
@@ -157,15 +119,9 @@ export function ChangePanel({ model, queueId, evidence, files, chosenDomain, onP
             </ul>
           </div>
         ) : null}
-        <ul className="rq-legend" aria-label="Legend">
-          {LEGEND.map(([tone, label]) => (
-            <li key={tone}>
-              <span className={`rq-swatch rq-${tone}`} aria-hidden="true" />
-              {label}
-            </li>
-          ))}
-        </ul>
       </div>
+
+      {call ? <CurrentContext key={queueId} change={model.change} call={call} /> : null}
 
       {editor}
 

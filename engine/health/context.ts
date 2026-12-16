@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import { isSkipped, readVaultConfig } from "../../connectors/vault/index.ts";
 import type { GraphSettings } from "../graph/settings.ts";
+import { isIgnoredNote } from "../ingest/parse.ts";
 import type { ModelLoadResult } from "../model/load.ts";
 import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
 import type { HealthSettings } from "./settings.ts";
@@ -126,7 +127,7 @@ export async function loadContext(input: ContextInput): Promise<CheckContext> {
       folder: parentFolder(path),
       noteKind: typeof n.props.note_kind === "string" ? n.props.note_kind : null,
       frontMatter: obj(n.props.front_matter),
-      ignored: n.props.ignored === true,
+      ignored: isIgnoredNote(n.props),
       archived: n.status === "archived",
       excluded: isSkipped(path, excluded),
       ...(primary ? { primary } : {}),

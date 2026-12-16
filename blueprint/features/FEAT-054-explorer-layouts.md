@@ -38,6 +38,8 @@ Builds on FEAT-045.
 - AC-054.5: Given a color choice, when it changes, then the legend matches the colors shown.
 - AC-054.6: Given automatic labels, when nothing is selected, then only the most connected nodes are labeled.
 
+> **Changed by FEAT-062 (D55).** The layouts and color choices stay, and the 2D layout stays on 3d-force-graph. Colors, shapes and the legend wording come from the shared graph vocabulary.
+
 ## Open questions
 
 - **Colors** (D34). The Studio follows the VS Code theme, which has few chart colors for an open number of domains. Default: use the theme's chart colors, repeat them when domains outnumber them, and rely on labels and layers to tell domains apart. The prototype's colors are stand-ins.
