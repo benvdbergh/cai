@@ -12,7 +12,7 @@ How CAI is installed, run, configured, backed up and kept safe on one workstatio
 
 ## Environment
 
-- One workstation, one platform checkout, any number of workspaces; caid serves one active workspace at a time.
+- One workstation, one installed engine (the npm package), any number of workspaces; caid serves one active workspace at a time. A platform checkout is for development.
 - Windows first (Credential Manager, Task Scheduler, a login item); macOS and Linux later (D41).
 - Runtime dependencies: Node.js, VS Code, Git, the OS keychain and scheduler, and a local Ollama-compatible embedding runtime unless a hosted provider is chosen.
 - The database's vector and full-text extensions download from the vendor on first open; `CAI_LBUG_EXTENSION_DIR` points to local builds for a workstation that blocks the download.
