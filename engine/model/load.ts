@@ -166,6 +166,9 @@ function checkUnknownKeys(file: keyof typeof KEYS, item: string, entry: Entry, o
 
 export { normalizeRoot } from "../paths.ts";
 
+/** Engine node kinds a catalog relation may name as an end beside entity types (FEAT-071). */
+export const NOTE_SOURCE_ENDS: ReadonlySet<string> = new Set(["Note", "Source"]);
+
 function loadDomains(read: ReadFile, out: Collector): Domain[] {
   const domains: Domain[] = [];
   const seen = new Set<string>();
@@ -303,7 +306,7 @@ function loadRelations(read: ReadFile, typeNames: Set<string>, typesOk: boolean,
       ends[end] = list;
       if (!typesOk) continue;
       for (const t of list) {
-        if (!typeNames.has(t)) {
+        if (!typeNames.has(t) && !NOTE_SOURCE_ENDS.has(t)) {
           out.error("relations.yaml", type, "relation.type-unknown", `Relation "${type}" names type "${t}" in "${end}", which types.yaml does not list.`, entry.line);
         }
       }

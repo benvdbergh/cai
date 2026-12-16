@@ -2,7 +2,7 @@
 // Extracted items from one note go to the core, the working layer or the review queue.
 // The note file is not changed. Nothing is moved.
 import type { Decision } from "../../autonomy/index.ts";
-import type { GraphSettings } from "../../graph/index.ts";
+import { type GraphSettings, proposeEdge } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
 import { remember } from "../../working/index.ts";
@@ -109,7 +109,8 @@ export async function routeExtraction(store: Store, model: ModelLoadResult, sett
     const core = (await store.graph.findNodes({ layer: "core", kind: "entity", name: item.text, ...LIVE }))[0];
     if (core) {
       if (!dryRun) await remember(store, model, settings, { title: item.text, evidence, created_by: ROUTE_WRITER }, rememberOptions);
-      out.push({ ...base(item), route: "linked", node_id: core.id, type: core.type, state: core.state, reason: `Matches core entity ${core.id}.` });
+      const related = !dryRun && options.noteId ? await proposeNoteRelation(store, model, settings, options.noteId, core.id, core.type, path) : null;
+      out.push({ ...base(item), route: "linked", node_id: core.id, type: core.type, state: core.state, reason: `Matches core entity ${core.id}.${related ? ` ${related}` : ""}` });
       continue;
     }
 
@@ -176,4 +177,18 @@ export async function routeExtraction(store: Store, model: ModelLoadResult, sett
   }
 
   return { path, excluded: extraction.excluded, source: extraction.source, dry_run: dryRun, items: out };
+}
+
+/**
+ * When exactly one catalog relation runs from `Note` to the entity's type, propose that typed relation
+ * from the note to the entity (FEAT-071, AC-071.13). A pipeline always proposes (FEAT-070), unrated.
+ * With no fitting relation, or more than one, nothing is proposed: a person or an agent picks.
+ */
+async function proposeNoteRelation(store: Store, model: ModelLoadResult, settings: GraphSettings, noteId: string, entityId: string, entityType: string, path: string): Promise<string | null> {
+  const fits = model.relations.filter((r) => r.from.includes("Note") && r.to.includes(entityType));
+  if (fits.length !== 1) return null;
+  const relation = fits[0]!.type;
+  const r = await proposeEdge(store, model, settings, { type: relation, from: noteId, to: entityId, evidence: [path], created_by: ROUTE_WRITER, propose: true });
+  if (r.outcome === "refused" || r.outcome === "ignore") return null;
+  return `Proposed ${noteId} ${relation} ${entityId}.`;
 }

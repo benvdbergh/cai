@@ -63,6 +63,8 @@ export interface ReviewNodeRef {
   domain: string | null;
   state: string | null;
   title: string;
+  /** A source's kind, such as dashboard (FEAT-071): its card shows this instead of a type and a domain. */
+  source_kind?: string;
 }
 
 type Detail = { [RUN]?: ReturnType<typeof runOf> } & Pick<ReviewItem, "proposed_by" | "recorded_at" | "nodes" | "previous_confidence" | "original" | "replaces" | "follows" | "batch">;
@@ -84,7 +86,8 @@ function nodeValues(n: StoredNode): Record<string, unknown> {
 }
 
 function nodeRef(n: StoredNode): ReviewNodeRef {
-  return { id: n.id, kind: n.kind, layer: n.layer, type: n.type, domain: n.domain, state: n.state, title: n.title };
+  const sourceKind = n.kind === "source" && typeof n.props.source_kind === "string" && n.props.source_kind !== "" ? { source_kind: n.props.source_kind } : {};
+  return { id: n.id, kind: n.kind, layer: n.layer, type: n.type, domain: n.domain, state: n.state, title: n.title, ...sourceKind };
 }
 
 /**

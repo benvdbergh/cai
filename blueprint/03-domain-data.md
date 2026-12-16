@@ -18,7 +18,7 @@ The engine knows only these kinds and relations. Everything else is workspace da
 | --- | --- | --- |
 | Entity node | A typed enterprise entity (core) or a free-form item (working) | core or working |
 | Note node | A vault file classified as a note | core |
-| Source node | An external location, such as a Confluence page | core |
+| Source node | An external location, such as a web page, a dashboard or a Confluence page. A person or an agent can add one for a URL (FEAT-071) | core |
 
 | Engine relation | Meaning |
 | --- | --- |
@@ -38,7 +38,7 @@ A domain is a named part of the company's model with its own natural shape: the 
 1. Every entity type declares exactly one domain. Model load refuses a type without one.
 2. Every domain owns exactly one folder root inside the vault. Roots never nest or overlap. A folder outside every root (inbox, journal, reviews) belongs to no domain.
 3. A domain has at most one hierarchy relation (child to parent), declared only in `domains.yaml` (D11). Its endpoint types all lie in that domain. Hierarchies need not be clean trees. A domain without one is flat.
-4. A node's domain is derived, never stored by hand: an entity takes its type's domain; a note takes the domain of its primary entity, or else of the root its file sits under, or else none. Working nodes have no domain until promoted.
+4. A node's domain is derived, never stored by hand: an entity takes its type's domain; a note takes the domain of its primary entity, or else of the root its file sits under, or else none. A source has no domain, and cross-domain derivation ignores a source end. Working nodes have no domain until promoted.
 5. Adding, renaming or removing a domain is a model change that shows the affected nodes first.
 
 **Reference domains** (guidance, not a model). The modeling method suggests seven starting domains, from why the company exists down to what it runs on: Strategy and governance, Customers and markets, Portfolio (what the company sells), Processes (how work happens), Organization (units, teams, roles; people link to roles), Data and information, and Systems and applications (D30). A workspace adopts, renames, merges, splits or drops them. Decisions, meetings and similar files are notes, not entities.
@@ -65,7 +65,7 @@ The engine holds the full list of element kinds and the vocabulary terms that ea
 
 ## Relations and the relation vocabulary
 
-Every relation in `relations.yaml` names its allowed from and to types and a cardinality (`one` or `many`, counted within one state). Core edges that break the catalog are errors, whatever their confidence (FEAT-070).
+Every relation in `relations.yaml` names its allowed from and to types and a cardinality (`one` or `many`, counted within one state). Core edges that break the catalog are errors, whatever their confidence (FEAT-070). An end can also be `Note` or `Source`, the engine's note and source nodes (FEAT-071); both ends of such an edge are core, and the element-kind check skips those ends.
 
 Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may declare a term from a small, framework-neutral **vocabulary** (D27). Agents pick the term first and the company name second, so catalogs stay small and consistent. A relation without a term is allowed but reported as unmapped. `inverse: true` marks a relation whose stored direction runs against the term's reading. When the element kinds of the end types do not allow the vocabulary term of a relation, the engine reports a warning, not an error.
 
@@ -81,7 +81,7 @@ Relation names belong to the company (OWNED_BY, RUNS_ON), but each relation may 
 | specialization | is a kind of |
 | association | is related (use sparingly) |
 
-**Impact.** The `impact` query answers "what is affected if this node changes or is retired" by following the dependency-bearing terms: serving, realization, flow and triggering from source to target; access from the data object to what uses it; composition from whole to parts (D21). Ownership questions follow assignment.
+**Impact.** The `impact` query answers "what is affected if this node changes or is retired" by following the dependency-bearing terms: serving, realization, flow and triggering from source to target; access from the data object to what uses it; composition from whole to parts (D21). Ownership questions follow assignment. Impact does not pass through a note or a source.
 
 ## Cross-domain references
 
@@ -139,7 +139,7 @@ The engine contains no company type: every typed table is generated from `model/
 Every node shares the common columns (identity, kind, layer, type and label, derived domain, state, title, summary, aliases, confidence, status, evidence, writer, timestamps and ranking values); every edge shares its own (endpoints, type, layer, state, confidence, validity, evidence, writer). The exact lists are in `engine/store/`. The meaning that matters:
 
 - `status` is draft, active, deprecated or archived; `proposed` for a proposal, `rejected` for a rejected one, and `superseded` for the version an accepted change replaced (D53).
-- `evidence` names vault file paths, source locators or session IDs, never Git (D32).
+- `evidence` names vault file paths, source locators, NOTE- and SRC- node IDs or session IDs, never Git (D32).
 - `last_modified` changes with content and drives staleness (D10); `last_seen` and `use_count` change with use; `priority` is derived.
 - An edge is current while `valid_to` is empty. `valid_from`/`valid_to` say when a fact held in the world; `recorded_at` says when the graph learned it. Both are engine-managed.
 - An edge's status is `proposed` while it waits for a person, `rejected` once a person rejects it, `superseded` for the version an accepted change replaced, otherwise empty. Default reads leave out proposed, rejected and superseded nodes and edges. Confidence says how strong and established the relation is, not whether a person has seen it. An edge with no confidence is unrated. When an accepted change or a successor closes an edge, the new edge stores `replaces` with the old edge's ID and the old edge keeps `superseded_by` with the new edge's ID.
@@ -151,13 +151,13 @@ Core IDs carry the type's prefix, such as `XYZ-a1b2c3d4-e5f6` (D42). Working IDs
 
 ## Links and ownership
 
-A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations.
+A note links to the entity it describes (DESCRIBES); an entity links to its sources (HAS_SOURCE) and to connector items through the relation named in the connector mapping; children link to parents through the domain's hierarchy relation; domains connect only through catalog relations. A note or a source can also have typed catalog relations, each with its own confidence and evidence, where the catalog lists `Note` or `Source` (FEAT-071).
 
 Nodes have no owner, steward or reviewer field. Ownership is a relation to an organization node, so "who owns this" is a graph query that follows the org model.
 
 ## Front matter
 
-Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph. The tag `cai/vault-only` in `tags` marks a note as ignored by decision: it is indexed for search but never planned, classified or listed as unlinked.
+Front matter describes the note and declares its links. It is an input to the graph, not a copy. Required: `title`, `note_kind` (`hub` is reserved for folder hubs), `status`, `summary`. A primary note adds `entity_id`; optional links are `related_entity_ids` and source references (`source_refs`, `jira_key`, `confluence`). There is no `domain` field and no typed edges in front matter (D3); those live in the graph. A note's typed catalog relations live only in the graph and are not written back. The tag `cai/vault-only` in `tags` marks a note as ignored by decision: it is indexed for search but never planned, classified or listed as unlinked.
 
 **Rules between front matter and graph** (D18)
 
@@ -239,6 +239,8 @@ The vault can also be opened as an Obsidian vault.
 - **Strength:** the confidence of a core edge.
 - **Relevance:** the confidence of an entity.
 - **Unrated:** an entity or core edge with no confidence yet.
+- **Source kind:** what an external location is, such as web, dashboard or confluence.
+- **Locator:** where a source is, such as a URL; two sources with the same locator after trimming are the same source.
 - **Hub note:** a folder's `_{folder-name}.md` note; needs no entity link.
 - **Type label:** the human-readable name of a node's type, for people only.
 - **Element kind:** a neutral term that tells what sort of element a type is, such as actor, process or work package.

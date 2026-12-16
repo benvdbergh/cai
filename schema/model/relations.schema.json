@@ -9,8 +9,8 @@
     "required": ["type", "from", "to", "cardinality"],
     "properties": {
       "type": { "type": "string", "minLength": 1, "description": "Relation name, owned by the workspace" },
-      "from": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-      "to": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+      "from": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Entity types, or Note or Source (FEAT-071)" },
+      "to": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Entity types, or Note or Source (FEAT-071)" },
       "cardinality": { "enum": ["one", "many"] },
       "vocabulary": {
         "enum": ["composition", "aggregation", "assignment", "realization", "serving", "access", "flow", "triggering", "influence", "specialization", "association"],

@@ -72,6 +72,21 @@ describe("relation choice (FEAT-061)", () => {
     expect(choice.hint).toContain("Nuvia is a note");
   });
 
+  it("FEAT-071: offers a catalog relation that lists Note or Source as an end", () => {
+    const withNotes = parseRelations({
+      relations: [
+        { type: "MENTIONED_IN", from: ["Note"], to: ["Product"], cardinality: "many" },
+        { type: "MEASURES", from: ["Source"], to: ["Product"], cardinality: "many" },
+      ],
+    });
+    const fromNote = relationChoice(withNotes, note, product);
+    expect(fromNote.allowed).toEqual(["MENTIONED_IN", "DESCRIBES"]);
+    expect(fromNote.hint).toBeNull();
+    const source = node("SRC-1", "Source", { kind: "source", title: "Ops dashboard" });
+    expect(relationChoice(withNotes, source, product).allowed).toEqual(["MEASURES"]);
+    expect(relationChoice(withNotes, source, customer).hint).toBe("Ops dashboard is a source. Only relations the catalog lists for Source can use it.");
+  });
+
   it("names relations that fit only the other way round", () => {
     const choice = relationChoice(relations, product, customer);
     expect(choice.allowed).toEqual([]);

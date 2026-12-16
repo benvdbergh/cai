@@ -55,7 +55,7 @@ Every entity can link to where its detail lives. v1 connectors only read.
 
 **Methods shipped with the engine** (`methods/`, agent-neutral, no company facts): modeling enterprise entities, from input to model, one generic method per reference domain plus a template, and the cross-reference procedure.
 
-**Notes are nodes too.** Hub notes, meetings, decks and documents are note nodes linked by DESCRIBES to the entity they describe, not entities themselves.
+**Notes are nodes too.** Hub notes, meetings, decks and documents are note nodes linked by DESCRIBES to the entity they describe, not entities themselves. A note, and a source such as a dashboard or a web page, can also have typed catalog relations to entities where the catalog lists `Note` or `Source` (FEAT-071); these live only in the graph.
 
 ## Ingest: cold start and everyday sorting
 
@@ -142,7 +142,7 @@ Each domain has one top-down skill, assembled by `cai sync-agents` from three pa
 
 ### Cross-reference procedure
 
-When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by entity ID (a note links to its entity through front matter); set confidence to how strong and established the relation is from the evidence, from a passing mention in a note to an organization-wide practice, or leave it out; the autonomy level decides between applied and proposed; to change an existing item, propose the full new values with evidence; store one edge per fact in the catalog's direction. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
+When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by node ID: an entity, or a note or a source where the catalog lists `Note` or `Source` (a note's DESCRIBES link still comes from front matter); set confidence to how strong and established the relation is from the evidence, from a passing mention in a note to an organization-wide practice, or leave it out; the autonomy level decides between applied and proposed; to change an existing item, propose the full new values with evidence; store one edge per fact in the catalog's direction. Add a source for a URL first; an existing source with the same locator is reused. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
 
 ### Autonomy levels
 

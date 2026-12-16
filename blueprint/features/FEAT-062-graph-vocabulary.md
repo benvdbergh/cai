@@ -144,3 +144,5 @@ Files that this feature adds or changes. Parallel work on FEAT-063 to FEAT-067 s
 - **Added later, backward-compatible:** an edge note on the line, and a host's text badge on the node card, such as "chosen" (FEAT-064). A card that is a choice says if it is pressed. On the 2D canvas, an edge with a change tone also has the tone as text on its line (AC-062.8).
 
 > **Changed by FEAT-070 (D60).** The explorer does not treat a missing confidence as 1; an unrated edge is drawn as unrated, and the low-confidence colour uses `minimum_confidence.explorer` (AC-062.11).
+
+> **Changed by FEAT-071.** A source card, its hover text and its accessible name show its source kind (`Source · dashboard`) instead of a type and a domain. Other nodes with no domain still show "No domain".

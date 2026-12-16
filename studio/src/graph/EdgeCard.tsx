@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactElement } from "react";
 import "./graph.css";
-import type { EdgeView, NodeView } from "./model.ts";
+import { nodeSubtitle, type EdgeView, type NodeView } from "./model.ts";
 import { ChangeBadge, type CardSize } from "./NodeCard.tsx";
 import { isDashedEdge, statusMark } from "./rules.ts";
 
@@ -32,7 +32,7 @@ export function edgeAccessibleName(props: Pick<EdgeCardProps, "edge" | "other" |
   const { edge, other, direction } = props;
   const toward = direction === "in" ? "from" : "to";
   const parts = [other ? `${edge.relation} ${toward} ${other.title}` : edge.relation];
-  if (other) parts.push(other.typeLabel, other.domainTitle);
+  if (other) parts.push(...(other.kind === "source" ? [nodeSubtitle(other)] : [other.typeLabel, other.domainTitle]));
   if (edge.state === "target") parts.push("target");
   const mark = statusMark(edge.status);
   if (mark) parts.push(mark);
@@ -62,7 +62,7 @@ export function EdgeCard(props: EdgeCardProps): ReactElement {
           <>
             <span className="cai-edge-card-other">{other.title}</span>
             <span className="cai-edge-card-meta">
-              {other.typeLabel} · {other.domainTitle}
+              {nodeSubtitle(other)}
             </span>
           </>
         ) : null}

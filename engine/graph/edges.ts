@@ -112,7 +112,8 @@ export function checkCoreEdge(model: ModelLoadResult, p: { type: string; state: 
     if (!rel) return { severity, rule: "unknown-relation", message: `Relation "${p.type}" is not in the catalog; a missing relation is a model change.` };
     const ft = tableOf(from);
     const tt = tableOf(to);
-    if (from.kind !== "entity" || to.kind !== "entity" || !rel.from.includes(ft!) || !rel.to.includes(tt!)) {
+    // A catalog relation may name Note or Source as an end (FEAT-071); tableOf gives those kinds their table name.
+    if (ft === undefined || tt === undefined || !rel.from.includes(ft) || !rel.to.includes(tt)) {
       return { severity, rule: "endpoint-not-allowed", message: `${p.type} allows ${rel.from.join(", ")} to ${rel.to.join(", ")}, not ${ft} to ${tt}.` };
     }
   }

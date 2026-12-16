@@ -18,6 +18,6 @@ export {
   readMinimums,
 } from "./settings.ts";
 export { realize, type RealizeResult } from "./state.ts";
-export { createEntity, type CreateEntityRequest, retireNode, type RetireResult, type RetireStatus } from "./lifecycle.ts";
+export { createEntity, type CreateEntityRequest, createSource, type CreateSourceRequest, type CreateSourceResult, findSourceByLocator, retireNode, type RetireResult, type RetireStatus } from "./lifecycle.ts";
 export { acceptNode, editNodeProposal, type NodeProposalValues, proposeNodeChange, rejectNode } from "./proposals.ts";
 export { type ConfidenceMigrationOptions, type ConfidenceMigrationReport, migrateConfidence } from "./migrate-confidence.ts";

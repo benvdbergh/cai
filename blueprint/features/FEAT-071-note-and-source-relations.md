@@ -1,7 +1,7 @@
 ---
 id: FEAT-071
 title: Typed relations for notes and sources
-status: proposed
+status: implemented
 owner: Ben (product owner)
 last_reviewed: 2026-12-16
 docs: [01, 03, 05, 07]

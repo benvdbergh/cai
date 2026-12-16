@@ -224,6 +224,20 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect((await call(caid, "GET", `/node/${unrated.body.node_id}`)).body.node.confidence).toBeNull();
   });
 
+  it("AC-071.7, AC-071.8: POST /sources creates a source once per URL; an agent at core.write propose gets a proposal", async () => {
+    const dir = await workspaceWith([], "name: graph-test\nautonomy:\n  core.write: propose\n");
+    const caid = await start(dir);
+    const body = { title: "Ops dashboard", source_kind: "dashboard", locator: "https://bi.example/ops" };
+    const mine = await call(caid, "POST", "/sources", body, "user");
+    expect(mine.status).toBe(200);
+    expect(mine.body.node_id).toMatch(/^SRC-/);
+    expect((await call(caid, "GET", `/node/${mine.body.node_id}`)).body.node).toMatchObject({ kind: "source", status: "active", domain: null });
+    expect((await call(caid, "POST", "/sources", body, "user")).body).toMatchObject({ node_id: mine.body.node_id, existing: true });
+    const agent = await call(caid, "POST", "/sources", { ...body, locator: "https://wiki.example/p" });
+    expect(agent.body).toMatchObject({ proposed: true });
+    expect((await call(caid, "POST", "/sources", { ...body, locator: "https://wiki.example/p" })).body).toMatchObject({ node_id: agent.body.node_id, existing: true, proposed: true });
+  });
+
   it("AC-021.1: a typed-node read reports ignored after a user ignore", async () => {
     const dir = await workspaceWith([]);
     const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);

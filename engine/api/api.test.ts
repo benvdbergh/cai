@@ -171,6 +171,7 @@ describe("FEAT-016 on caid", () => {
       ["proposals.edit", () => ({ id: proposed, confidence: 0.45 })],
       ["working.remember", { title: "Ticketing portal", relations: [{ relation: "is slow for", to: "TM-1" }] }],
       ["working.remember", { title: "New idea", evidence: ["session:1"] }],
+      ["sources.create", { title: "Ops dashboard", source_kind: "dashboard", locator: "https://bi.example/ops" }],
       ["working.promote", { id: "MEM-1", type: "App", confidence: 0.9 }],
       ["ingest.decide", { id: "NOTE-1", decision: "ignore" }],
       ["ingest.scan", {}],

@@ -81,3 +81,5 @@ Default accepted by the product owner, Dec 16, 2026, for each item below that ha
 - **Changed:** `studio/src/graph/detail/` (one slot that shows the snippet unless the host view turns it off; the Graph explorer's panel fills no snippet).
 - **Changed after FEAT-064 phase 1 merges:** `studio/src/views/review/` (`ChangePanel.tsx` shows the snippet under the change graph, `View.tsx` passes the caid call, AC-065.8). Do this part in its own pull request, so it does not collide with FEAT-064.
 - **Not touched:** `studio/src/views/graph-explorer/`, `studio/src/views/domains/`, `studio/src/views/viewpoints/`.
+
+> **Changed by FEAT-071.** A source shows its source kind instead of a type and a domain (line 29).
