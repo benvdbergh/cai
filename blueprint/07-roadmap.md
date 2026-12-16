@@ -136,6 +136,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
     - [x] Snippet under the change graph in the Review item panel (AC-065.8), folded until opened, after FEAT-064 phase 1
   - [x] Hierarchy view on the 2D canvas; the model chooses the dashboard view kind (FEAT-066, implemented); Pages is a tab on every domain, and `domain-tree` rows carry state and status
   - [x] Viewpoint layouts and diagram editor on the 2D canvas (FEAT-067, implemented); the 2D canvas gains host positions, one column per partition, connect handles and arrow-key moves
+  - [ ] Later, after the workspace model changes and element kinds: dashboards and view kinds (FEAT-068, spec proposed, not for implementation now)
 - [x] Store read path for the hot Phase 3 reads: filters in the store, read connections beside the writer, health graph read reused per graph version (codebase optimization review, P4 and P8)
 - [x] Module structure by component: registry entries in `engine/api/ops/`, caid handlers in `engine/caid/routes/`, no feature numbers in file names, unused MCP tool files removed (codebase optimization review, P10)
 - [x] Rest of the module cleanup before Phase 4: one engine error base, one workspace config loader that caid reloads when the file changes (settings apply without a restart, except port, embedding and backups), shared path helpers (codebase optimization review, B-8, B-9, C-10)
