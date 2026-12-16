@@ -111,6 +111,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Review queue view (live)
   - [x] Edit a proposal before accepting it (FEAT-061)
   - [x] Item panel draws each change as a small graph (FEAT-059)
+  - [ ] Ingest batches with a size limit, filters and filtered bulk accept (FEAT-066, spec proposed; design approved)
 - [x] Engine health checks behind `GET /health`, `get_health` and `cai health` (FEAT-050, spec proposed)
 - [ ] Working memory, Health overview, Front matter, Completeness views
 - [x] Native settings and workspace switching (FEAT-041, D50)
@@ -185,7 +186,7 @@ A2, A3, A4 and A6 (storage behavior, cost of the generic tables, configurable po
 
 ## Design status
 
-The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). On Dec 16, 2026 the canvas got a proposed redraw of the Review queue list for review by the product owner: ingest batches as stacked rows with a batch panel, filters on kind, confidence range, domain, node and proposer, and bulk accept of what the filters show. It replaces the fixed bulk thresholds of FEAT-038 in the canvas only; 02 and FEAT-038 stay as they are until a spec is agreed. The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
+The Studio design canvas (`design/studio/`), deployment diagram and functional map (`architecture/`) match the blueprint as of Nov 25, 2026; the Graph explorer screen in the canvas was redrawn on Dec 11, 2026 (FEAT-045, FEAT-051 to FEAT-057), and the Review queue item panel on Dec 14, 2026 (FEAT-059). On Dec 16, 2026 the canvas got a redraw of the Review queue list, which the product owner approved as a design (FEAT-066, spec proposed): ingest batches as stacked rows with a batch panel, filters on kind, confidence range, domain, node and proposer, bulk accept of what the filters show, and a batch size limit. It replaces the fixed bulk thresholds of FEAT-038 in the canvas only; 02 and FEAT-038 stay as they are until FEAT-066 is approved. The Studio uses native VS Code settings and a workspace QuickPick instead of the designed Settings and Workspace views (D50). Short IDs in the prototype are illustrative (D42).
 
 ## Change log
 

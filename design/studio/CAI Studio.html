@@ -2805,7 +2805,7 @@ class Component extends DCLogic {
       cmQueued: [],
       cmProposed: false,
       rvView: 'all', rvSort: 'new', rvF: { kind: [], dom: [], node: [], by: [], cmin: 0, cmax: 1 }, rvQ: '', rvAddOpen: false, rvFacet: 'kind', rvNodeQ: '', rvBulkAsk: false,
-      rvExp: ['IB-0031'], rvBSel: 'IB-0031', rvOff: {},
+      rvExp: ['IB-0031'], rvBSel: 'IB-0031', rvOff: {}, rvMaxBatch: 15,
       rvReassign: {},
       rvLog: [],
       ig2Over: {},
@@ -2860,9 +2860,9 @@ class Component extends DCLogic {
     };
 
     const rvDomains = ['strategy', 'markets', 'portfolio', 'processes', 'organisation', 'data', 'systems'];
-    const rvWh = ['Returnable Carrier Management', 'Outbound Order Consolidation', 'Pick Wave Planning', 'Dock Door Scheduling', 'Goods Issue Posting', 'Packing Station Control', 'Carrier Label Printing', 'Proof of Delivery Capture', 'Cross-Docking', 'Yard Management', 'Shipment Tracking', 'Load Building', 'Dangerous Goods Handling', 'Cycle Counting'];
+    const rvWh = ['Returnable Carrier Management', 'Outbound Order Consolidation', 'Pick Wave Planning', 'Dock Door Scheduling', 'Goods Issue Posting', 'Packing Station Control', 'Carrier Label Printing', 'Proof of Delivery Capture', 'Cross-Docking', 'Yard Management', 'Shipment Tracking', 'Load Building', 'Dangerous Goods Handling', 'Cycle Counting', 'Returns Inspection', 'Seal Verification'];
     const rvWhNote = 'Goods issue use-case research';
-    const rvWhConf = [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.52, 0.7, 0.7, 0.7, 0.45, 0.42];
+    const rvWhConf = [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.52, 0.7, 0.7, 0.7, 0.45, 0.42, 0.7, 0.64];
     const rvWhRef = 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md';
     const rvMeet = 'vault/processes/meetings/2026-12-15 settlement-ops-sync.md';
     const rvMore = [
@@ -2987,10 +2987,11 @@ class Component extends DCLogic {
     const rvBatchDefs = [
       { id: 'IB-0031', title: 'Settlement ops sync, 15 Dec', src: 'Meeting note', ref: 'vault/processes/meetings/2026-12-15 settlement-ops-sync.md', by: 'Inbox ingest', age: 2, ageText: '2 h ago', gist: 'The team put a new FX rate check in front of the settlement run, confirmed the 02:00 window and named Core Payments as owner of the Ledger Service. One policy note needs a domain.' },
       { id: 'IB-0030', title: 'Jira epic PAY-2210: Fraud Scoring', src: 'Connector sync', ref: 'jira/PAY-2210', by: 'connector:jira', age: 26, ageText: 'yesterday', gist: 'The epic introduces Fraud Scoring as a service the Risk team owns. It realizes the Fraud screening capability and calls the Payments Gateway.' },
-      { id: 'IB-0029', title: 'Goods issue use-case research', src: 'Folder plan', ref: 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md', by: 'Bulk ingest', age: 50, ageText: '2 days ago', gist: 'Applying the plan for 04-Warehouse-Operations linked this note to the 14 capabilities its headings name, and proposed one capability that has no node yet.' }
+      { id: 'IB-0032', title: 'Goods issue use-case research (2 of 2)', src: 'Folder plan', ref: 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md', by: 'Bulk ingest', age: 50, ageText: '2 days ago', gist: 'The rest of the same ingest. It proposed 17 changes, more than the batch limit of 15, so it was split in two.' },
+      { id: 'IB-0029', title: 'Goods issue use-case research (1 of 2)', src: 'Folder plan', ref: 'vault/markets/04-Warehouse-Operations/Operational Areas/5. goods-issue.md', by: 'Bulk ingest', age: 50, ageText: '2 days ago', gist: 'Applying the plan for 04-Warehouse-Operations linked this note to the 16 capabilities its headings name and proposed one capability that has no node yet. That is 17 changes, more than the batch limit of 15, so the rest is in part 2.' }
     ];
     const rvBatchOf = { 'RV-0315': 'IB-0031', 'RV-0316': 'IB-0031', 'RV-0320': 'IB-0031', 'RV-0325': 'IB-0031', 'RV-0326': 'IB-0031', 'RV-0327': 'IB-0031', 'RV-0312': 'IB-0030', 'RV-0322': 'IB-0030', 'RV-0328': 'IB-0030', 'RV-0329': 'IB-0029' };
-    const rvBatchId = (id) => rvBatchOf[id] || (/^RV-03[45]/.test(id) ? 'IB-0029' : '');
+    const rvBatchId = (id) => rvBatchOf[id] || (/^RV-03[45]/.test(id) ? (Number(id.slice(3)) >= 354 ? 'IB-0032' : 'IB-0029') : '');
     const rvNodesOf = { 'RV-0313': ['Customer Portal', 'Client Portal'], 'RV-0318': ['Fraud Scoring'], 'RV-0319': ['Partial refunds'], 'RV-0320': ['Settlement window policy'], 'RV-0321': ['Chargeback workflow'], 'RV-0323': ['q1-roadmap-ideas.md'], 'RV-0324': ['Customer', 'Partner'], 'RV-0312': ['Fraud Scoring', 'Risk team'], 'RV-0317': ['Dispute Handling', 'Payments Gateway'], 'RV-0329': ['Goods Issue Operations', rvWhNote] };
     const rvNodesFor = (r) => rvNodesOf[r.id] || ((r.kind === 'Edge' || r.kind === 'Supersede') ? r.title.split(/ [A-Z][A-Z_]+ /).map(x => x.replace(/ replaces .*$/, '')) : [r.title.indexOf(': ') > 0 ? r.title.split(': ').slice(1).join(': ') : r.title]);
     const rvDomsFor = (r) => (r.pair ? r.pair.split(' -> ') : [r.dom]).filter((d, i, a) => d && d !== 'none yet' && a.indexOf(d) === i);
@@ -3151,7 +3152,7 @@ class Component extends DCLogic {
             labelStyle: "position:absolute;z-index:3;left:" + (x1 + x2) / 2 + "px;top:" + (y1 + y2) / 2 + "px;transform:translate(-50%,-50%);background:#181818;border:1px solid #333;border-radius:4px;padding:1px 6px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;font-weight:600;white-space:nowrap;color:" + c + dim };
         });
       }
-      const fanRows = mp ? [] : items.filter(r => r.batch === 'IB-0029').map(r => ({
+      const fanRows = mp ? [] : items.map(r => ({
         name: r.nodes.find(x => x !== rvWhNote) || r.title, meta: 'Capability · markets', confText: r.conf.toFixed(2), isNew: r.kind === 'Node', pick: rvOpenItem(r.id),
         lineStyle: 'flex:1;border-top:2px solid ' + rvCol.add, headStyle: 'width:0;height:0;border-left:7px solid ' + rvCol.add + ';border-top:4px solid transparent;border-bottom:4px solid transparent',
         confStyle: "font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:" + (r.conf >= 0.7 ? '#73c991' : '#e2c08d'),
@@ -3160,7 +3161,7 @@ class Component extends DCLogic {
       }));
       rvB = {
         id: rvBs.id, title: rvBs.title, srcKind: rvBs.src, ref: rvBs.ref, gist: rvBs.gist,
-        meta: rvBs.src + ' · ingested ' + rvBs.ageText + ' by ' + rvBs.by + ' · ' + items.length + ' open' + (rvBs.done ? ', ' + rvBs.done + ' already decided' : ''),
+        meta: rvBs.src + ' · ingested ' + rvBs.ageText + ' by ' + rvBs.by + ' · ' + items.length + ' open' + (rvBs.done ? ', ' + rvBs.done + ' already decided' : '') + ' · limit ' + s.rvMaxBatch + ' per batch',
         isMap: !!mp, isFan: !mp, mapNodes: mapNodes, mapEdges: mapEdges, mapStyle: 'position:relative;width:500px;max-width:100%;height:' + (mp ? mp.h : 0) + 'px;margin:0 auto',
         hub: rvNode('ctx', 'Note · markets', rvWhNote, '5. goods-issue.md'), fanRows: fanRows,
         hasOther: !!mp && items.some(r => !mp.edges.some(e => e[4] === r.id) && !Object.keys(mp.nodes).some(k => mp.nodes[k][5] === r.id)),
