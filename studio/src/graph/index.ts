@@ -84,6 +84,32 @@ export {
   type DetailState,
 } from "./detail/DetailPanel.tsx";
 export { EXPLORER_ONLY_IN_VS_CODE, NodeDetailPanel, type NodeDetailPanelProps } from "./detail/NodeDetailPanel.tsx";
+export {
+  ChangeSnippet,
+  NeighborhoodSnippet,
+  NodeSnippet,
+  OPEN_SNIPPET_IN_EXPLORER,
+  SNIPPET_HEADING,
+  SNIPPET_LOAD_FAILED,
+  SNIPPET_LOADING,
+  SNIPPET_NO_EDGES,
+  SNIPPET_NOT_IN_GRAPH,
+  type ChangeSnippetProps,
+  type NeighborhoodSnippetProps,
+  type NodeSnippetProps,
+} from "./snippet/NeighborhoodSnippet.tsx";
+export {
+  buildNeighborhood,
+  buildSnippet,
+  GROUP_SIZE,
+  snippetLayout,
+  snippetSummary,
+  withChange,
+  type Neighborhood,
+  type Snippet,
+  type SnippetGroup,
+  type SnippetOptions,
+} from "./snippet/data.ts";
 export type { FlatEdge, FlatNode, PlacedNode } from "./layout/elk-layout.ts";
 export { fixedLayout, type FixedLayoutKind } from "./layout/fixed.ts";
 export {

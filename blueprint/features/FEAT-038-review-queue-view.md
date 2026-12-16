@@ -38,7 +38,7 @@ The Studio needs a screen for the review queue. The queue is a query over the gr
 - AC-038.14: Given an error from caid, when the view opens, then the error state is shown and the fixture list stays hidden.
 - AC-038.15: Given a list that has not returned, when the view opens, then the loading state is shown.
 
-> **Changed by FEAT-064.** The item panel draws each change with the shared change graph. The labels, diffs and decisions above do not change.
+> **Changed by FEAT-064 and FEAT-065.** The item panel draws each change with the shared change graph and can show the current context of its nodes in a neighborhood snippet. The labels, diffs and decisions above do not change.
 
 ## Open questions
 

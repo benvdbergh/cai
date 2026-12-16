@@ -1,11 +1,12 @@
 /**
  * The shared detail panel for every host view outside the Graph explorer (FEAT-063): it reads
- * `GET /node/{id}` and `GET /model`, keeps the Back history and offers Open in Graph explorer.
+ * `GET /node/{id}` and `GET /model`, keeps the Back history, draws the neighborhood snippet (FEAT-065) and offers Open in Graph explorer.
  */
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { openStudioView, type CaidCall } from "../../caid/browser.ts";
 import { useCaidLoad } from "../../ui/useCaidLoad.ts";
 import type { NodeView } from "../model.ts";
+import { NeighborhoodSnippet } from "../snippet/NeighborhoodSnippet.tsx";
 import { loadNodeDetail, type DetailEdge } from "./data.ts";
 import { DetailPanel, OPEN_IN_EXPLORER_LABEL, type DetailAction, type DetailState } from "./DetailPanel.tsx";
 
@@ -25,6 +26,8 @@ export interface NodeDetailPanelProps {
   onEdgeHover?: (edge: DetailEdge | null) => void;
   /** More host actions after Open in Graph explorer. */
   actions?: (node: NodeView) => DetailAction[];
+  /** Default true: the neighborhood snippet of the shown node (FEAT-065). The Graph explorer does not use this panel, so it never shows one. */
+  snippet?: boolean;
 }
 
 export function NodeDetailPanel(props: NodeDetailPanelProps): ReactElement {
@@ -77,6 +80,11 @@ export function NodeDetailPanel(props: NodeDetailPanelProps): ReactElement {
       report={report}
       onReport={setReport}
       onEdgeHover={props.onEdgeHover}
+      snippet={
+        state.status === "ready" && props.snippet !== false ? (
+          <NeighborhoodSnippet key={state.detail.node.id} start={state.detail.node} edges={state.detail.edges} include={props.include} onOpenInExplorer={openInExplorer} />
+        ) : undefined
+      }
     />
   );
 }

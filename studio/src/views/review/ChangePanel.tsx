@@ -1,7 +1,9 @@
-// Review item panel (FEAT-059, FEAT-064): the change graph, what accept and reject do, the
-// confidence bar and the evidence. The decision buttons and the domain field come from the view.
-import type { ReactNode } from "react";
-import { ChangeGraph, type ChangeNode, type LayoutService } from "../../graph/index.ts";
+// Review item panel (FEAT-059, FEAT-064, FEAT-065): the change graph, the current context of its
+// nodes, what accept and reject do, the confidence bar and the evidence. The decision buttons and
+// the domain field come from the view.
+import { useMemo, useState, type ReactNode } from "react";
+import { openStudioView, type CaidCall } from "../../caid/browser.ts";
+import { ChangeGraph, ChangeSnippet, EXPLORER_ONLY_IN_VS_CODE, type ChangeNode, type ChangeSet, type LayoutService } from "../../graph/index.ts";
 import { DiffBlock } from "../../ui/kit/index.tsx";
 import type { ConfidenceBar, PanelModel } from "./panel.ts";
 
@@ -34,6 +36,44 @@ function Confidence({ bar }: { bar: ConfidenceBar }) {
   );
 }
 
+export const SHOW_CONTEXT = "Show current context";
+export const HIDE_CONTEXT = "Hide current context";
+
+/** The Review queue shows target and working items, so the context does too. */
+const CONTEXT_INCLUDE = { include_working: true, include_target: true };
+
+/** The current direct edges of the nodes the change names, folded until the person opens it (FEAT-065). */
+function CurrentContext({ change, call }: { change: ChangeSet; call: CaidCall }) {
+  const [open, setOpen] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
+  const signature = JSON.stringify(change);
+  // The panel model is rebuilt on every render; keep the drawing still while the change is the same.
+  const stable = useMemo(() => change, [signature]);
+  const refs = useMemo(() => [...new Set(stable.nodes.flatMap((node) => (node.ref !== null ? [node.ref] : [])))], [stable]);
+  if (refs.length === 0) return null;
+  return (
+    <div className="rq-context">
+      <button type="button" className="cai-button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {open ? HIDE_CONTEXT : SHOW_CONTEXT}
+      </button>
+      {open ? (
+        <ChangeSnippet
+          nodeIds={refs}
+          change={stable}
+          call={call}
+          include={CONTEXT_INCLUDE}
+          onOpenInExplorer={(id) => setReport(openStudioView("graph-explorer", id) ? null : EXPLORER_ONLY_IN_VS_CODE)}
+        />
+      ) : null}
+      {report ? (
+        <p className="rq-muted rq-small" role="status">
+          {report}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export interface ChangePanelProps {
   model: PanelModel;
   queueId: string;
@@ -44,6 +84,8 @@ export interface ChangePanelProps {
   /** A node in the change graph was opened (FEAT-064). */
   onOpenNode?: (node: ChangeNode) => void;
   layoutService?: LayoutService;
+  /** How the current context reads caid; without it, the panel offers no current context (sample data). */
+  call?: CaidCall;
   /** The domain field for a note. */
   domainField?: ReactNode;
   /** The Edit form, while the person edits a proposal (FEAT-061). */
@@ -51,7 +93,7 @@ export interface ChangePanelProps {
   actions: ReactNode;
 }
 
-export function ChangePanel({ model, queueId, evidence, files, onPickDomain, onOpenNode, layoutService, domainField, editor, actions }: ChangePanelProps) {
+export function ChangePanel({ model, queueId, evidence, files, onPickDomain, onOpenNode, layoutService, call, domainField, editor, actions }: ChangePanelProps) {
   return (
     <div className="rq-panel">
       <header className="rq-head">
@@ -78,6 +120,8 @@ export function ChangePanel({ model, queueId, evidence, files, onPickDomain, onO
           </div>
         ) : null}
       </div>
+
+      {call ? <CurrentContext key={queueId} change={model.change} call={call} /> : null}
 
       {editor}
 
