@@ -1,6 +1,7 @@
 /**
  * The shared detail panel (FEAT-063): what a node is, what it connects to, where its detail lives
- * and where to look next, and the same for one edge. Every host view feeds it the same data shape
+ * and where to look next, and the same for one edge. For a proposed node with no ID yet, it shows
+ * the proposed values and no action that needs an ID. Every host view feeds it the same data shape
  * and keeps its own selection; the panel is also the keyboard and screen reader path through the
  * graph, since every edge row, linked node and action is a named button (AC-063.16).
  */
@@ -10,13 +11,15 @@ import { Id } from "../../ui/kit/index.tsx";
 import { ErrorState, LoadingState } from "../../ui/states.tsx";
 import { EdgeCard, formatConfidence } from "../EdgeCard.tsx";
 import { ENGINE_RELATIONS, type NodeView } from "../model.ts";
-import { NodeCard } from "../NodeCard.tsx";
+import { ChangeBadge, NodeCard } from "../NodeCard.tsx";
 import { isTarget, statusMark } from "../rules.ts";
 import { directionLabel, groupEdges, noteToOpen, type DetailEdge, type DetailNote, type NodeDetail } from "./data.ts";
 import "./detail.css";
 
 export const PANEL_LABEL = "Node details";
 export const EDGE_PANEL_LABEL = "Edge details";
+export const PROPOSED_PANEL_LABEL = "Proposed node";
+export const NO_ID_YET = "Proposed: no ID until accept.";
 export const CLOSE_LABEL = "Close details";
 export const BACK_LABEL = "Back";
 export const OPEN_NOTE_LABEL = "Open note";
@@ -57,7 +60,9 @@ export type DetailState =
   | { status: "loading" }
   | { status: "error"; detail: string; onRetry: () => void }
   | { status: "missing"; id: string }
-  | { status: "ready"; detail: NodeDetail };
+  | { status: "ready"; detail: NodeDetail }
+  /** A node that a proposal adds and that has no ID yet: its proposed values, and no action that needs an ID (AC-064.8). */
+  | { status: "proposed"; node: NodeView; values: readonly { label: string; value: string }[] };
 
 export interface DetailPanelProps {
   state: DetailState;
@@ -109,7 +114,47 @@ export function DetailPanel(props: DetailPanelProps): ReactElement {
       </aside>
     );
   }
+  if (state.status === "proposed") return <ProposedPanel node={state.node} values={state.values} onClose={props.onClose} />;
   return <ReadyPanel {...props} detail={state.detail} />;
+}
+
+function ProposedPanel(props: { node: NodeView; values: readonly { label: string; value: string }[]; onClose: () => void }): ReactElement {
+  const { node } = props;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), [node.id]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>): void {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    props.onClose();
+  }
+
+  return (
+    <aside className="cai-detail" aria-label={PROPOSED_PANEL_LABEL} onKeyDown={onKeyDown}>
+      <PanelHead onClose={props.onClose}>
+        <span className="cai-detail-meta">{NO_ID_YET}</span>
+        <h2 ref={heading} tabIndex={-1}>
+          {node.title}
+        </h2>
+        <span className="cai-detail-meta">
+          {node.typeLabel} · {node.domainTitle}
+        </span>
+        {node.change ? (
+          <span className="cai-graph-marks">
+            <ChangeBadge tone={node.change} />
+          </span>
+        ) : null}
+      </PanelHead>
+      <dl className="cai-detail-props">
+        {props.values.map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
+  );
 }
 
 function PanelHead(props: { onClose: () => void; onBack?: () => void; children?: ReactNode }): ReactElement {

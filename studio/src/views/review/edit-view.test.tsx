@@ -2,9 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaidError, resetCaidBridge } from "../../caid/browser.ts";
+import { useFlowGlobals } from "../../graph/change/test-env.ts";
 import type { ReviewItem, ReviewNodeRef } from "./fixture.ts";
 import { View, type ReviewCaller } from "./View.tsx";
 
+useFlowGlobals();
 afterEach(() => {
   cleanup();
   resetCaidBridge();
@@ -73,6 +75,19 @@ describe("Edit a proposal before accepting it (FEAT-061)", () => {
     const select = screen.getByLabelText("Relation") as HTMLSelectElement;
     expect(select.value).toBe("USES");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Add Nuvia USES stackfleet");
+  });
+
+  it("AC-064.2 draws the edited relation and ends, and the confidence bar shows the edited confidence, before save", async () => {
+    // covers: AC-064.2, AC-061.5
+    await openEdit(caller());
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText("Confidence"), { target: { value: "0.55" } });
+    const figure = screen.getByRole("figure");
+    expect(figure.getAttribute("aria-label")).toBe("Change: Nuvia USES stackfleet (added).");
+    const titles = [...figure.querySelectorAll(".react-flow__node")].map((el) => el.getAttribute("aria-label"));
+    expect(titles).toEqual(["Nuvia, Customer, portfolio, unchanged", "stackfleet, Product, portfolio, unchanged"]);
+    expect(screen.getByRole("group", { name: /^USES to stackfleet/ })).toBeTruthy();
+    expect(screen.getByRole("meter", { name: /Confidence 0.55/ })).toBeTruthy();
   });
 
   it("stores the edit and shows the saved proposal", async () => {

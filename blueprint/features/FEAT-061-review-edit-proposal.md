@@ -50,6 +50,8 @@ Outcome: in the item panel the person edits a proposal, then accepts it. They ca
 - AC-061.9: Given a proposed node, when the person edits its title or a typed property and saves, then the queue item shows the new values.
 - AC-061.10: Given Edit with unsaved changes, when the person cancels, then the panel shows the proposal as stored.
 
+> **Changed by FEAT-064.** The shared change graph draws the edited relation and ends, and the confidence bar shows the edited confidence (AC-061.5). The Edit form does not change.
+
 ## Open questions
 
 - **One step or two.** Should "Accept with changes" save the edit and accept in one press, or does the person save first and accept second?
