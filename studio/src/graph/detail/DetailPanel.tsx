@@ -513,6 +513,12 @@ function EdgeDetail(props: {
           <dt>Valid from</dt>
           <dd>{edge.validFrom ? edge.validFrom.slice(0, 10) : "not recorded"}</dd>
         </div>
+        {edge.validTo ? (
+          <div>
+            <dt>Valid to</dt>
+            <dd>{edge.validTo.slice(0, 10)}</dd>
+          </div>
+        ) : null}
         {edge.replaces ? (
           <div>
             <dt>Replaces</dt>
