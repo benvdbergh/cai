@@ -345,6 +345,59 @@ describe("node read adapter", () => {
   });
 });
 
+describe("current links (FEAT-074)", () => {
+  const moved = (validTo: string | null) => ({
+    node: { id: "AP-5", kind: "entity", layer: "core", type: "App", type_label: "Application", domain: "systems", state: "baseline", title: "Booking app", summary: null, confidence: null, status: "active", evidence: [] },
+    notes: [],
+    sources: [],
+    edges: [
+      {
+        id: "E-new",
+        type: "RUNS_ON",
+        direction: "out",
+        layer: "core",
+        state: "baseline",
+        confidence: 0.7,
+        flagged: false,
+        status: null,
+        role: null,
+        evidence: [],
+        valid_from: "2026-11-01T00:00:00.000Z",
+        valid_to: validTo,
+        replaces: "E-old",
+        superseded_by: null,
+        node: ref("PL-1", "Cloud", "Platform", "systems"),
+      },
+    ],
+    totals: { notes: 0, sources: 0, edges: 1 },
+  });
+
+  // covers: AC-074.7
+  it("AC-074.7 asks caid for current links, lists only those, and shows the replaced edge's ID without a link", async () => {
+    const call = caid({ "AP-5": moved(null) });
+    await open("AP-5", { call });
+    const reads = call.mock.calls.map((args: unknown[]) => String(args[1])).filter((path: string) => path.startsWith("/node/AP-5"));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const path of reads) expect(path).not.toContain("include_history");
+    expect(within(panel()).getByRole("heading", { level: 3, name: "Edges and linked nodes · 1" })).toBeTruthy();
+
+    fireEvent.click(within(panel()).getByRole("button", { name: "Details of RUNS_ON to Cloud" }));
+    const edge = screen.getByRole("complementary", { name: "Edge details" });
+    const replaced = within(edge).getByText("Replaces").nextElementSibling as HTMLElement;
+    expect(replaced.textContent).toBe("E-old");
+    expect(within(replaced).queryByRole("button")).toBeNull();
+    expect(within(edge).queryByText("Valid to")).toBeNull();
+  });
+
+  it("maps valid_to, and an edge's details say when a closed edge stopped holding", () => {
+    const detail = fromNodeRead(moved("2026-12-01T00:00:00.000Z"), readModelLabels(MODEL))!;
+    expect(detail.edges[0]).toMatchObject({ id: "E-new", validTo: "2026-12-01T00:00:00.000Z" });
+    render(<DetailPanel state={{ status: "ready", detail }} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of RUNS_ON to Cloud" }));
+    expect(within(screen.getByRole("complementary", { name: "Edge details" })).getByText("Valid to").nextElementSibling?.textContent).toBe("2026-12-01");
+  });
+});
+
 describe("unrated confidence (FEAT-070)", () => {
   it("AC-070.22 shows an unrated core edge or entity as Not rated", () => {
     // covers: AC-070.22
