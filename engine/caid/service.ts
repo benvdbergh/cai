@@ -609,8 +609,17 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
     search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),
+    // FEAT-074: current links unless include_history; a relation filter and paging per list.
     "node.get": async ({ params, query }) =>
-      nodeView(store, params.id!, { include_working: query.include_working === true, include_target: query.include_target === true, flagBelow: config.search.flagBelow }),
+      nodeView(store, params.id!, {
+        include_working: query.include_working === true,
+        include_target: query.include_target === true,
+        include_history: query.include_history === true,
+        ...(typeof query.relation === "string" ? { relation: query.relation } : {}),
+        ...(typeof query.limit === "number" ? { limit: query.limit } : {}),
+        ...(typeof query.offset === "number" ? { offset: query.offset } : {}),
+        flagBelow: config.search.flagBelow,
+      }),
     "graph.query": async ({ body }) => {
       // FEAT-011: impact walks the catalog's hop templates; one row per reached node, with its term.
       if (body.name === "impact") return capRows(impactRows(await impact(catalog, store.graph, parseImpactRequest(body.params ?? {}, config.graph.minimums.impact))));
