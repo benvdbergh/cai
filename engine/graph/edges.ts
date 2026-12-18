@@ -195,7 +195,8 @@ async function reconcile(store: Store, model: ModelLoadResult, p: EdgeProposal):
     const evidence = union(same.evidence, p.evidence);
     if (isRejected(same)) {
       if (!p.by_person) return { ...none, outcome: "ignore", edge_id: same.id, reason: "A person rejected this edge; automated writes do not revive it." };
-      await store.graph.updateEdge(same.id, { status: null, confidence, evidence });
+      // The revived edge takes the person's props, such as a note link's role.
+      await store.graph.updateEdge(same.id, { status: null, confidence, evidence, ...(p.props ? { props: p.props } : {}) });
       return { ...none, outcome: "update", edge_id: same.id, reason: "A person wrote the rejected edge again, so it is current again." };
     }
     const current = same.confidence;
@@ -238,20 +239,34 @@ async function reconcile(store: Store, model: ModelLoadResult, p: EdgeProposal):
     return { ...none, outcome: "update", edge_id: id, queued: true, proposes: same.id, reason: `A change to ${same.id} (confidence ${shown(current)} to ${shown(confidence)}) waits in the review queue.` };
   }
 
-  if (propose) {
-    // The same new edge proposed again updates its open proposal instead of adding a second one.
-    const open = (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true, proposals: "only" })).find(
-      (e) => typeof e.props.proposes !== "string",
-    );
-    if (open) {
-      const evidence = union(open.evidence, p.evidence);
-      const next = confidence ?? open.confidence;
-      if (open.confidence === next && evidence.length === open.evidence.length) {
-        return { ...none, outcome: "ignore", edge_id: open.id, queued: true, reason: "The same proposal already waits in the review queue." };
-      }
-      await store.graph.updateEdge(open.id, { confidence: next, evidence });
-      return { ...none, outcome: "update", edge_id: open.id, queued: true, reason: "The open proposal for this edge was updated; it waits in the review queue." };
+  // The same new edge written again uses its open proposal instead of adding a second edge.
+  const open =
+    layer === "core"
+      ? (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true, proposals: "only" })).find((e) => typeof e.props.proposes !== "string")
+      : undefined;
+  if (open && propose) {
+    const evidence = union(open.evidence, p.evidence);
+    const next = confidence ?? open.confidence;
+    if (open.confidence === next && evidence.length === open.evidence.length) {
+      return { ...none, outcome: "ignore", edge_id: open.id, queued: true, reason: "The same proposal already waits in the review queue." };
     }
+    await store.graph.updateEdge(open.id, { confidence: next, evidence });
+    return { ...none, outcome: "update", edge_id: open.id, queued: true, reason: "The open proposal for this edge was updated; it waits in the review queue." };
+  }
+  if (open) {
+    // A write that applies, such as a note's front matter declaring the link, accepts the waiting proposal.
+    // On a cardinality-one relation it supersedes the current edge, as a new edge would.
+    const rivals = relationOf(model, p.type)?.cardinality === "one" ? await currentRivals(store, { id: open.id, type: p.type, from: p.from, state: state! }) : [];
+    const props = { ...p.props, ...(rivals[0] ? { supersedes: rivals[0].id } : {}) };
+    await store.graph.updateEdge(open.id, { confidence: confidence ?? open.confidence, evidence: union(open.evidence, p.evidence), props });
+    const accepted = await acceptEdge(store, open.id);
+    return {
+      ...none,
+      outcome: accepted.superseded.length > 0 ? "supersede" : "update",
+      edge_id: accepted.edge_id,
+      superseded: accepted.superseded,
+      reason: "The edge waited in the review queue as a proposal; this write applied it.",
+    };
   }
 
   const id = mintId("EDG");

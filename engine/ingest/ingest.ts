@@ -9,7 +9,7 @@ import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from
 import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
 import { recomputePriorities, type RankingSettings } from "../search/index.ts";
-import type { NodeInput, Store, StoredNode } from "../store/index.ts";
+import { NOT_IN_EFFECT, type NodeInput, type Store, type StoredNode } from "../store/index.ts";
 import { isTextFile, isVaultOnly, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 import { domainRootOnDisk, relativeInside } from "../paths.ts";
 
@@ -24,6 +24,8 @@ export const EMBED_BATCH = 16;
  */
 export const EMBED_WINDOW = 64;
 export const WRITER = "ingest";
+/** A DESCRIBES edge `e` in effect: not a proposal, a rejected edge or a superseded version (FEAT-060). */
+const IN_EFFECT = `(e.status IS NULL OR NOT e.status IN [${NOT_IN_EFFECT.map((s) => `'${s}'`).join(", ")}])`;
 /** Required front matter keys (03 · Front matter). */
 export const REQUIRED_KEYS = ["title", "note_kind", "status", "summary"] as const;
 const STATUSES = new Set(["draft", "active", "deprecated", "archived"]);
@@ -180,11 +182,14 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const rows = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status")) as unknown as NoteRow[];
   const byPath = new Map(rows.map((r) => [r.path, r]));
 
-  const openDescribes = async (noteId: string) =>
+  // The note's links in effect. A proposal or a rejected edge is not a declared link, so reconciliation
+  // leaves it open (03 · Front matter). Archiving a deleted note closes every open link, proposals too.
+  const openDescribes = async (noteId: string, withProposals = false) =>
     hasTypes
-      ? ((await store.graph.readQuery("MATCH (a:Note {id: $id})-[e:DESCRIBES]->(b) WHERE e.valid_to IS NULL RETURN e.id AS id, b.id AS to, e.role AS role", {
-          id: noteId,
-        })) as { id: string; to: string; role: string | null }[])
+      ? ((await store.graph.readQuery(
+          `MATCH (a:Note {id: $id})-[e:DESCRIBES]->(b) WHERE e.valid_to IS NULL${withProposals ? "" : ` AND ${IN_EFFECT}`} RETURN e.id AS id, b.id AS to, e.role AS role`,
+          { id: noteId },
+        )) as { id: string; to: string; role: string | null }[])
       : [];
   // A deleted note is archived, its links closed and its chunks removed. A full check lists only
   // the files still in the vault, so note nodes whose path is not in that list take the same path
@@ -194,7 +199,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const archiveNote = async (path: string) => {
     const row = byPath.get(path);
     if (!row) return;
-    const open = await openDescribes(row.id);
+    const open = await openDescribes(row.id, true);
     await store.graph.atomic(async () => {
       const node = await store.graph.getTypedNode(row.id);
       if (node && node.status !== "archived") {
@@ -292,7 +297,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         find(c.path, "error", "entity-id.duplicate", `entity_id ${entityId} is already defined by ${claimed.get(entityId)}.`);
       } else {
         const holders = (await store.graph.readQuery(
-          "MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE b.id = $id AND e.valid_to IS NULL AND e.role = 'primary' AND a.id <> $note RETURN a.path AS path, a.status AS status",
+          `MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE b.id = $id AND e.valid_to IS NULL AND ${IN_EFFECT} AND e.role = 'primary' AND a.id <> $note RETURN a.path AS path, a.status AS status`,
           { id: entityId, note: id },
         )) as { path: string; status: string | null }[];
         // A holder that this run rewrites without the ID has given it up.
@@ -488,14 +493,16 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       const summary = lateSummaries.get(t.id);
 
       await store.graph.atomic(async () => {
-        // Front matter is authoritative for the links it declares (03 · Front matter, D18).
+        // Front matter is authoritative for the links it declares (03 · Front matter, D18). A link with
+        // no role is supporting, as write-back declares it.
+        const roleOf = (e: (typeof current)[number]) => e.role ?? "supporting";
         for (const e of current) {
-          if (wanted.get(e.to) === e.role) continue;
+          if (wanted.get(e.to) === roleOf(e)) continue;
           await store.graph.updateEdge(e.id, { valid_to: now() });
           report.edges_closed++;
         }
         for (const [to, role] of wanted) {
-          if (current.some((e) => e.to === to && e.role === role)) continue;
+          if (current.some((e) => e.to === to && roleOf(e) === role)) continue;
           // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
           const target = await store.graph.getNode(to);
           const result = await proposeEdge(store, model, graphSettings, {

@@ -5,6 +5,7 @@ export {
   bulkDecidable,
   type DecideRequest,
   type DecideResult,
+  type EdgeAccepted,
   checkReviewDecision,
   decideReviewItem,
   kindFromReviewId,

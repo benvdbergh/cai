@@ -15,6 +15,7 @@ import { startFakeRuntime } from "../embed/fake-runtime.ts";
 import { loadModel, type ModelLoadResult } from "../model/load.ts";
 import { recomputePriorities, search } from "../search/index.ts";
 import { openStore, type Store } from "../store/index.ts";
+import { proposeEdge, proposeEdgeChange, rejectEdge } from "../graph/index.ts";
 import { DEFAULT_GRAPH_SETTINGS } from "../graph/settings.ts";
 import { listReviewItems } from "../review/index.ts";
 import { folderCoverage } from "./folders/enforce.ts";
@@ -305,6 +306,88 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect(chunk.entity_ids).toEqual(expect.arrayContaining(["TM-00000001-0001", "AP-00000001-0001"]));
     // A third run changes nothing for it.
     expect((await ingestVault(store, model, ws)).relinked).toEqual([]);
+  });
+
+  const team = (n: 1 | 2) => note({ title: `Team ${n}`, note_kind: "entity", status: "active", summary: "Runs things", entity_id: `TM-00000001-000${n}` }, `# Team ${n}`);
+  const portal = (related: string[], body: string) =>
+    note({ title: "Portal", note_kind: "entity", status: "active", summary: "Sells", entity_id: "AP-00000001-0001", ...(related.length > 0 ? { related_entity_ids: related } : {}) }, body);
+
+  it("AC-013.15: an open proposal on a note link stays open when the note is ingested again", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/one.md", team(1));
+    put(v, "org/two.md", team(2));
+    put(v, "systems/portal.md", portal(["TM-00000001-0001"], "# Portal\n\nOld."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "systems/portal.md"))!;
+    const link = (await describesOf(store, n.id)).find((e) => e.to === "TM-00000001-0001")!;
+    const change = await proposeEdgeChange(store, model, DEFAULT_GRAPH_SETTINGS, { id: link.id, values: { to: "TM-00000001-0002" }, created_by: "agent" });
+    expect(change).toMatchObject({ queued: true, proposes: link.id });
+
+    put(v, "systems/portal.md", portal(["TM-00000001-0001"], "# Portal\n\nNew."));
+    expect(await ingestVault(store, model, ws)).toMatchObject({ updated: ["systems/portal.md"], edges_added: 0, edges_closed: 0 });
+    expect(await store.graph.getEdge(change.edge_id!)).toMatchObject({ status: "proposed", valid_to: null });
+    expect(await store.graph.getEdge(link.id)).toMatchObject({ status: null, valid_to: null });
+    expect((await listReviewItems(store, DEFAULT_GRAPH_SETTINGS, { kind: "edge" })).map((i) => i.id)).toContain(`edge:${change.edge_id}`);
+  });
+
+  it("AC-013.16: a current link with no role stays current while the note lists its entity as related", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/one.md", team(1));
+    put(v, "systems/portal.md", portal([], "# Portal"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "systems/portal.md"))!;
+    // A link made in the graph with no role; then the note lists the entity.
+    const made = await proposeEdge(store, model, DEFAULT_GRAPH_SETTINGS, { type: "DESCRIBES", from: n.id, to: "TM-00000001-0001", by_person: true });
+    expect(made).toMatchObject({ outcome: "add", queued: false });
+    for (const body of ["# Portal\n\nOnce.", "# Portal\n\nTwice."]) {
+      put(v, "systems/portal.md", portal(["TM-00000001-0001"], body));
+      expect(await ingestVault(store, model, ws)).toMatchObject({ updated: ["systems/portal.md"], edges_added: 0, edges_closed: 0 });
+    }
+    expect((await describesOf(store, n.id)).filter((e) => e.to === "TM-00000001-0001")).toEqual([expect.objectContaining({ id: made.edge_id, valid_to: null })]);
+  });
+
+  it("AC-060.15, AC-013.15: a rejected note link stays rejected until a person lists it, which revives it with the front matter's role", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/one.md", team(1));
+    put(v, "systems/portal.md", portal([], "# Portal"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "systems/portal.md"))!;
+    const proposed = await proposeEdge(store, model, DEFAULT_GRAPH_SETTINGS, { type: "DESCRIBES", from: n.id, to: "TM-00000001-0001", created_by: "agent", propose: true });
+    await rejectEdge(store, proposed.edge_id!);
+
+    // Ingest leaves the rejected link alone while the note does not declare it (D53).
+    put(v, "systems/portal.md", portal([], "# Portal\n\nEdited."));
+    expect(await ingestVault(store, model, ws)).toMatchObject({ edges_added: 0, edges_closed: 0 });
+    expect(await store.graph.getEdge(proposed.edge_id!)).toMatchObject({ status: "rejected", valid_to: null });
+
+    // A person lists the entity: the rejected link is current again, under its own ID.
+    put(v, "systems/portal.md", portal(["TM-00000001-0001"], "# Portal\n\nEdited."));
+    expect(await ingestVault(store, model, ws)).toMatchObject({ edges_added: 0, edges_closed: 0 });
+    expect((await describesOf(store, n.id)).filter((e) => e.to === "TM-00000001-0001")).toEqual([{ id: proposed.edge_id, to: "TM-00000001-0001", role: "supporting", valid_to: null }]);
+    expect(await store.graph.getEdge(proposed.edge_id!)).toMatchObject({ status: null });
+  });
+
+  it("AC-013.4: a link that waits as a new-link proposal becomes the current link when the note declares it, with no second edge", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/one.md", team(1));
+    put(v, "systems/portal.md", portal([], "# Portal"));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "systems/portal.md"))!;
+    const proposed = await proposeEdge(store, model, DEFAULT_GRAPH_SETTINGS, { type: "DESCRIBES", from: n.id, to: "TM-00000001-0001", created_by: "agent", propose: true });
+
+    put(v, "systems/portal.md", portal(["TM-00000001-0001"], "# Portal\n\nLinked."));
+    expect(await ingestVault(store, model, ws)).toMatchObject({ edges_added: 0, edges_closed: 0 });
+    expect((await describesOf(store, n.id)).filter((e) => e.to === "TM-00000001-0001")).toEqual([{ id: proposed.edge_id, to: "TM-00000001-0001", role: "supporting", valid_to: null }]);
+    expect(await store.graph.getEdge(proposed.edge_id!)).toMatchObject({ status: null });
+    expect((await listReviewItems(store, DEFAULT_GRAPH_SETTINGS, { kind: "edge" })).map((i) => i.id)).not.toContain(`edge:${proposed.edge_id}`);
   });
 
   it("AC-013.5: a rename keeps the note's ID; a deletion archives it and removes it from search", async () => {

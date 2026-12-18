@@ -200,6 +200,19 @@ export function describeStoreContract(name: string, open: OpenContractStore): vo
       expect(await store.graph.getNode("NOTE-1")).toMatchObject({ type: "Note", type_label: "Note", domain: "org" });
     });
 
+    it("AC-003.5: a role written by an update reaches both rows", async () => {
+      const store = await openWith();
+      await store.graph.writeNode({ id: "TM-1", kind: "entity", layer: "core", type: "Team", title: "Sales team" });
+      await store.graph.writeNode({ id: "NOTE-1", kind: "note", layer: "core", title: "Sales team", domain: "org", note: { path: "org/sales.md", note_kind: "note" } });
+      await store.graph.writeEdge({ id: "EDG-3", type: "DESCRIBES", from: "NOTE-1", to: "TM-1", layer: "core" });
+      expect((await store.graph.getTypedEdge("EDG-3"))?.props).toEqual({});
+      await store.graph.updateEdge("EDG-3", { props: { role: "primary" } });
+      expect((await store.graph.getEdge("EDG-3"))?.props).toEqual({ role: "primary" });
+      expect((await store.graph.getTypedEdge("EDG-3"))?.props).toEqual({ role: "primary" });
+      await store.graph.updateEdge("EDG-3", { props: { role: "supporting", accepted_at: "2026-12-17T00:00:00.000Z" } });
+      expect((await store.graph.getTypedEdge("EDG-3"))?.props).toEqual({ role: "supporting" });
+    });
+
     describe("AC-003.6: writes the model does not allow are refused", () => {
       it("refuses a node of an undeclared type", async () => {
         const store = await openWith();
