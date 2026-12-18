@@ -1,0 +1,12 @@
+{
+  "name": "benvdbergh-cai",
+  "description": "The CAI plugin for Claude Code.",
+  "owner": { "name": "benvdbergh" },
+  "plugins": [
+    {
+      "name": "cai",
+      "source": "./plugin",
+      "description": "CAI knowledge graph: the agent skill and the cai-mcp server."
+    }
+  ]
+}

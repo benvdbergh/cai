@@ -45,6 +45,7 @@
     "test:watch": "vitest",
     "lint:deps": "depcruise engine cli mcp connectors checks tools studio/src --config .dependency-cruiser.cjs",
     "gen:studio-client": "node tools/studio-client/generate.ts",
+    "gen:plugin": "node tools/plugin/generate.ts",
     "benchmark:keyword": "node tools/benchmark/cli.ts",
     "benchmark:caid": "node tools/benchmark/caid-cli.ts",
     "benchmark:email-replay": "node tools/benchmark/email-replay.ts",
