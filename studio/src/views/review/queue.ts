@@ -9,10 +9,12 @@ export interface ReviewBatch {
   part: number;
   parts: number;
   title: string;
-  source_kind: "note" | "folder_plan" | "inbox" | "agent_ingest";
+  source_kind: "note" | "folder_plan" | "inbox" | "agent" | "agent_ingest";
   source: string;
   created_by: string | null;
   created_at: string;
+  /** An agent change set's rationale (FEAT-073). */
+  rationale?: string;
   items: string[];
 }
 
@@ -61,7 +63,13 @@ const PLURAL: Record<ReviewKind, [string, string]> = {
   model_proposal: ["model proposal", "model proposals"],
 };
 
-export const SOURCE_LABELS: Record<ReviewBatch["source_kind"], string> = { note: "Note", folder_plan: "Folder plan", inbox: "Inbox", agent_ingest: "Agent ingest run" };
+export const SOURCE_LABELS: Record<ReviewBatch["source_kind"], string> = {
+  note: "Note",
+  folder_plan: "Folder plan",
+  inbox: "Inbox",
+  agent: "Agent change set",
+  agent_ingest: "Agent ingest run",
+};
 
 export function isFilterActive(f: QueueFilter): boolean {
   return f.kinds.length + f.domains.length + f.nodes.length + f.by.length > 0 || f.min > 0 || f.max < 1 || f.text.trim() !== "";
@@ -198,6 +206,20 @@ export function histogram(items: ReviewItem[]): number[] {
   const bins = Array.from({ length: 10 }, () => 0);
   for (const item of items) if (item.confidence !== null) bins[Math.min(9, Math.max(0, Math.floor(item.confidence * 10)))]!++;
   return bins;
+}
+
+/** The run of a batch part: `RUN-x.2` is part 2 of `RUN-x`. */
+export function runOf(batch: string): string {
+  return batch.replace(/\.\d+$/, "");
+}
+
+/** The open edge proposals that rejecting a node proposal also rejects: those of its run, in any part, that name it (AC-073.16). */
+export function rejectCascade(node: ReviewItem, items: ReviewItem[]): ReviewItem[] {
+  if (node.kind !== "node" || !node.batch) return [];
+  const run = runOf(node.batch);
+  return items.filter(
+    (item) => item.kind === "edge" && !!item.batch && runOf(item.batch) === run && (item.proposal?.from === node.target_id || item.proposal?.to === node.target_id),
+  );
 }
 
 /** The batch of an item, when the list names one. */

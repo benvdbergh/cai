@@ -1,7 +1,7 @@
 // Working-layer operations: remember, promote, list and archive (FEAT-012, FEAT-040).
 import { anyObject, list, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence, EDGE_RESULT, evidence, nodeId, QUEUED_FIELDS, studioNodeId } from "./common.ts";
+import { confidence, EDGE_RESULT, evidence, nodeId, QUEUED_FIELDS, studioNodeId, USER_ASKS } from "./common.ts";
 
 /** A node in the generic projection (NODE in ./graph.ts), described loosely. */
 const node: JsonSchema = { type: "object", description: "A node, as get_node returns it." };
@@ -74,7 +74,7 @@ export const workingOperations: Operation[] = [
     tool: {
       name: "promote",
       description:
-        "Propose that a working item is a real entity: give its type, and its relevance as confidence when you can judge it, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued.",
+        `Propose that a working item is a real entity: give its type, and its relevance as confidence when you can judge it, or merge_into an existing core node it duplicates. By default this waits for the user's review and answers queued; at a higher working.promote or working.merge level it writes the core directly. ${USER_ASKS}`,
       readOnly: false,
     },
     actionClass: "working.promote",

@@ -12,6 +12,16 @@ export const includeTarget: JsonSchema = { type: "boolean", default: false, desc
 export const confidence: JsonSchema = { type: "number", minimum: 0, maximum: 1 };
 export const evidence: JsonSchema = { ...list({ type: "string", minLength: 1 }), description: "References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs." };
 
+/**
+ * Agents propose by default (D64, FEAT-073). Tools that can write the core directly end their description with one
+ * of these sentences, so an agent calls them only when the user asks. The autonomy level still decides.
+ */
+export const USER_ASKS = "Agents: call this only when the user asks for a direct write; otherwise file the change as a proposal with propose_change_set or propose_change.";
+/** The D64 sentence for a tool that decides review items: an agent does not decide its own proposals. */
+export const USER_ASKS_DECIDE = "Agents: call this only when the user asks you to decide, and never decide your own proposals unless the user asks; file changes with propose_change_set or propose_change.";
+/** The D64 sentence for retire_node, which has no proposal form. */
+export const USER_ASKS_RETIRE = "Agents: call this only when the user asks you to retire the entity; otherwise tell the user, because propose_change_set and propose_change cannot retire an entity.";
+
 /** An autonomy decision that held a write back (FEAT-006): the write waits for a person. */
 export const QUEUED_FIELDS: Record<string, JsonSchema> = {
   status: { type: "string", enum: ["queued"] },

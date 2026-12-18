@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewItem } from "./fixture.ts";
-import { batchTitle, buildRows, bulkGroups, bulkSplit, countKinds, EMPTY_FILTER, isFilterActive, matches, shownItems, type ReviewBatch } from "./queue.ts";
+import { panelFor } from "./panel.ts";
+import { batchTitle, buildRows, bulkGroups, bulkSplit, countKinds, EMPTY_FILTER, isFilterActive, matches, rejectCascade, shownItems, type ReviewBatch } from "./queue.ts";
 
 function item(id: string, kind: ReviewItem["kind"], extra: Partial<ReviewItem> = {}): ReviewItem {
   return { id, kind, target_id: id, confidence: 0.5, evidence: [], cross_domain: false, title: id, path: null, proposal: null, batch: null, ...extra };
@@ -79,5 +80,21 @@ describe("review queue rows (FEAT-069)", () => {
     // covers: AC-069.17
     const rest = items.filter((i) => i.batch !== "B2");
     expect(buildRows(rest, batches, EMPTY_FILTER, "all", "newest").some((r) => r.kind === "batch" && r.batch.id === "B2")).toBe(false);
+  });
+
+  it("AC-073.16: a node reject names the open edge proposals of its run, in every part, that it also rejects", () => {
+    // covers: AC-073.16
+    const node = item("node:TM-new", "node", { target_id: "TM-new", batch: "RUN-1.1", proposal: { type: "Team", title: "Harbor ops" } });
+    const queue = [
+      node,
+      item("edge:E1", "edge", { batch: "RUN-1.1", proposal: { from: "AP-1", type: "OWNED_BY", to: "TM-new" } }),
+      item("edge:E2", "edge", { batch: "RUN-1.2", proposal: { from: "TM-new", type: "REPORTS_INTO", to: "TM-1" } }),
+      item("edge:E3", "edge", { batch: "RUN-1.2", proposal: { from: "AP-2", type: "USES", to: "AP-3" } }),
+      item("edge:E4", "edge", { batch: "RUN-2", proposal: { from: "AP-4", type: "OWNED_BY", to: "TM-new" } }),
+    ];
+    expect(rejectCascade(node, queue).map((i) => i.id)).toEqual(["edge:E1", "edge:E2"]);
+    expect(rejectCascade(queue[1]!, queue)).toEqual([]);
+    const panel = panelFor(node, { trusted: 0.6, floor: 0.4, typeDomains: {}, chosenDomain: "", cascade: 2 });
+    expect(panel.onReject).toContain("2 open edge proposals of its batch that name it are rejected too");
   });
 });

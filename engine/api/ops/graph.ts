@@ -2,7 +2,7 @@
 // backups (FEAT-004, FEAT-008 to FEAT-010, FEAT-013, FEAT-035; 05 · HTTP API and MCP tools).
 import { anyObject, bool, list, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence, EDGE_RESULT, evidence, FRONT_MATTER_WRITES, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId } from "./common.ts";
+import { confidence, EDGE_RESULT, evidence, FRONT_MATTER_WRITES, includeTarget, includeWorking, kind, layer, nodeId, state, studioNodeId, USER_ASKS, USER_ASKS_RETIRE } from "./common.ts";
 
 /** The generic projection of a node (03 · Columns), as every endpoint returns it. */
 export const NODE: JsonSchema = object(
@@ -74,6 +74,49 @@ const CHUNK_HIT: JsonSchema = object(
     rank: { type: "number" },
   },
   ["id", "node_id", "title", "heading_path", "text_ref", "entity_ids", "matched_by", "fused_score", "priority", "rank"],
+);
+
+/** The new values of `propose_change` and of a change in `propose_change_set` (FEAT-060, FEAT-072, FEAT-073). */
+const CHANGE_VALUES: JsonSchema = object(
+  {
+    confidence: {
+      type: ["number", "null"],
+      minimum: 0,
+      maximum: 1,
+      description: "The new confidence, as an absolute value: an edge's strength or an entity's relevance. null makes the item unrated.",
+    },
+    state: { type: "string", enum: ["baseline", "target"] },
+    type: { type: "string", minLength: 1, description: "Edges: another catalog relation." },
+    from: { ...nodeId, description: "Edges: another from node." },
+    to: { ...nodeId, description: "Edges: another to node." },
+    role: { type: "string", enum: ["primary", "supporting"], description: "Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids)." },
+    retire: { type: "boolean", enum: [true], description: "Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it." },
+    title: { type: "string", minLength: 1, description: "Nodes: a new title." },
+    summary: { type: ["string", "null"], description: "Nodes: a new summary." },
+    props: { type: "object", description: "Nodes: typed properties to set." },
+  },
+  [],
+);
+
+/** The most items (new nodes, changes and new edges together) one change set holds (FEAT-073 AC-073.11). */
+export const MAX_CHANGE_SET_ITEMS = 100;
+
+/** `ref:<ref>` names a new node of the same change set; any other value is a node ID. */
+const changeSetEnd: JsonSchema = { type: "string", minLength: 1, description: "A node ID, or ref:<ref> for a new node of this change set." };
+
+const CHANGE_SET_ITEM: JsonSchema = object(
+  {
+    list: { type: "string", enum: ["nodes", "changes", "edges"] },
+    index: { type: "integer", minimum: 0, description: "The item's position in its list, from 0." },
+    outcome: { type: "string", enum: ["proposed", "unchanged", "refused"], description: "proposed: the item waits in the review queue; unchanged: its values equal the item as it is, so nothing was filed; refused: see reason." },
+    id: { ...str, description: "The proposal's node or edge ID." },
+    ref: str,
+    proposes: { ...str, description: "The current node or edge a change names." },
+    replaced: { ...list(str), description: "Your earlier open proposals for the same edge, which this one replaced." },
+    rule: { ...str, description: "Refused: the rule, for example endpoint-not-allowed or unknown-ref." },
+    reason: str,
+  },
+  ["list", "index", "outcome", "reason"],
 );
 
 export const graphOperations: Operation[] = [
@@ -220,7 +263,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "set_edges",
       description:
-        "Add typed relations from a node to other nodes. Use a catalog relation from get_model between the types it allows, with evidence. An end can be a note or a source only when the relation lists Note or Source (add a source for a URL with create_source). Propose a note's DESCRIBES link to an entity here, with its role (primary or supporting); caid writes the note's front matter when the link applies, so do not edit entity_id or related_entity_ids in the file. Confidence is the strength of the relation in the organization, set from the evidence: low when two topics are only mentioned together, near 1 for organization-wide practice. Leave it out when you cannot judge it; the edge is then unrated. Your autonomy level, never the confidence, decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+        `Add typed relations from a node to other nodes. Use a catalog relation from get_model between the types it allows, with evidence. An end can be a note or a source only when the relation lists Note or Source (add a source for a URL with create_source). Propose a note's DESCRIBES link to an entity here, with its role (primary or supporting); caid writes the note's front matter when the link applies, so do not edit entity_id or related_entity_ids in the file. Confidence is the strength of the relation in the organization, set from the evidence: low when two topics are only mentioned together, near 1 for organization-wide practice. Leave it out when you cannot judge it; the edge is then unrated. Your autonomy level, never the confidence, decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here. ${USER_ASKS}`,
       readOnly: false,
     },
     actionClass: "core.write",
@@ -258,7 +301,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "create_node",
       description:
-        "Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence. Confidence is the entity's relevance to the organization; leave it out when you cannot judge it. Search first so you do not duplicate a node; free-form knowledge belongs in remember. Your autonomy level decides whether the node is created or stored as a proposal that waits in the review queue (proposed: true).",
+        `Create a typed core entity with a title, for example a stub an expectation needs. Use a type from get_model and give evidence. Confidence is the entity's relevance to the organization; leave it out when you cannot judge it. Search first so you do not duplicate a node; free-form knowledge belongs in remember. Your autonomy level decides whether the node is created or stored as a proposal that waits in the review queue (proposed: true). A change set (propose_change_set) adds a new node with its links in one batch. ${USER_ASKS}`,
       readOnly: false,
       destructive: false,
     },
@@ -284,7 +327,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "create_source",
       description:
-        "Add a source for an external location (a URL), such as a web page, a Power BI dashboard or a Confluence page, so you can relate it to entities with set_edges through catalog relations that list Source. A source has no domain and no confidence. When a source with the same locator already exists, current or proposed, it is returned (existing: true) and nothing new is created. Your autonomy level decides whether the source is created or stored as a proposal (proposed: true).",
+        `Add a source for an external location (a URL), such as a web page, a Power BI dashboard or a Confluence page, so you can relate it to entities with set_edges through catalog relations that list Source. A source has no domain and no confidence. When a source with the same locator already exists, current or proposed, it is returned (existing: true) and nothing new is created. Your autonomy level decides whether the source is created or stored as a proposal (proposed: true). ${USER_ASKS}`,
       readOnly: false,
       destructive: false,
     },
@@ -302,7 +345,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "retire_node",
       description:
-        "Retire a core entity that no longer exists or applies: its status becomes deprecated (default) or archived and its current edges are closed. Nothing is deleted. Run impact first to see what depends on it.",
+        `Retire a core entity that no longer exists or applies: its status becomes deprecated (default) or archived and its current edges are closed. Nothing is deleted. Run impact first to see what depends on it. ${USER_ASKS_RETIRE}`,
       readOnly: false,
     },
     actionClass: "node.retire",
@@ -315,26 +358,7 @@ export const graphOperations: Operation[] = [
     body: object(
       {
         target: { type: "string", minLength: 1, description: "The ID of the current core entity or edge (EDG-…) to change." },
-        values: object(
-          {
-            confidence: {
-              type: ["number", "null"],
-              minimum: 0,
-              maximum: 1,
-              description: "The new confidence, as an absolute value: an edge's strength or an entity's relevance. null makes the item unrated.",
-            },
-            state: { type: "string", enum: ["baseline", "target"] },
-            type: { type: "string", minLength: 1, description: "Edges: another catalog relation." },
-            from: { ...nodeId, description: "Edges: another from node." },
-            to: { ...nodeId, description: "Edges: another to node." },
-            role: { type: "string", enum: ["primary", "supporting"], description: "Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids)." },
-            retire: { type: "boolean", enum: [true], description: "Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it." },
-            title: { type: "string", minLength: 1, description: "Nodes: a new title." },
-            summary: { type: ["string", "null"], description: "Nodes: a new summary." },
-            props: { type: "object", description: "Nodes: typed properties to set." },
-          },
-          [],
-        ),
+        values: CHANGE_VALUES,
         evidence,
         rationale: { type: "string", description: "Why: what the evidence says. Stored with the proposal." },
       },
@@ -355,7 +379,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "propose_change",
       description:
-        "Propose a change to an existing core entity or edge, for example a lower or higher confidence because new evidence came to light, another relation, or a new title. Give the full new value (not a difference), evidence and a short rationale. For an edge that no longer holds, send retire: true alone; accepting closes it with no successor (retire_node retires an entity). For a note link (DESCRIBES), role changes it between primary and supporting; caid writes the note's front matter when the change applies. The change waits in the review queue; accepting it applies the values. Search or get_node first to find the item's ID.",
+        "Propose a change to an existing core entity or edge, for example a lower or higher confidence because new evidence came to light, another relation, or a new title. Give the full new value (not a difference), evidence and a short rationale. For an edge that no longer holds, send retire: true alone; accepting closes it with no successor (retire_node retires an entity). For a note link (DESCRIBES), role changes it between primary and supporting; caid writes the note's front matter when the change applies. The change waits in the review queue; accepting it applies the values. Search or get_node first to find the item's ID. One change per call: for related changes, or new nodes with their links, use propose_change_set. A second proposal from you for the same edge replaces your first (replaced).",
       readOnly: false,
     },
     actionClass: "proposals.queue",
@@ -388,5 +412,87 @@ export const graphOperations: Operation[] = [
       readOnly: false,
     },
     actionClass: "review.decide",
+  },
+  {
+    id: "proposals.set",
+    method: "POST",
+    path: "/proposals/set",
+    summary: "File an agent change set: new nodes, changes and new edges as proposals in one review batch, all or nothing (FEAT-073).",
+    body: object(
+      {
+        title: { type: "string", minLength: 1, description: "A short title for the batch, as the reviewer sees it." },
+        rationale: { type: "string", minLength: 1, description: "Why: what the evidence says and how the changes belong together. Shown with the batch." },
+        evidence: { ...evidence, description: "Evidence every item shares: vault file paths, source locators, NOTE- and SRC- node IDs. Each item can add its own." },
+        nodes: {
+          ...list(
+            object(
+              {
+                ref: { type: "string", minLength: 1, description: "A name for the new node, unique in this set. Edges and changes name it as ref:<ref>." },
+                type: { type: "string", minLength: 1, description: "An entity type from get_model." },
+                title: { type: "string", minLength: 1 },
+                summary: str,
+                state: { type: "string", enum: ["baseline", "target"], default: "baseline" },
+                confidence: { ...confidence, description: "The entity's relevance to the organization. Leave it out when you cannot judge it." },
+                props: { type: "object", description: "Typed properties of the new node." },
+                evidence,
+              },
+              ["ref", "type", "title"],
+            ),
+          ),
+          maxItems: MAX_CHANGE_SET_ITEMS,
+          description: "New core entities. Each is a node proposal.",
+        },
+        changes: {
+          ...list(
+            object(
+              {
+                target: { type: "string", minLength: 1, description: "The ID of the current core entity or edge (EDG-…) to change." },
+                values: { ...CHANGE_VALUES, description: "As in propose_change: new values, a note link's role, or retire: true alone. from and to can be ref:<ref>." },
+                evidence,
+                rationale: { type: "string", description: "Why this item, when it differs from the set's rationale." },
+              },
+              ["target", "values"],
+            ),
+          ),
+          maxItems: MAX_CHANGE_SET_ITEMS,
+          description: "Changes to current core entities and edges.",
+        },
+        edges: {
+          ...list(
+            object(
+              {
+                from: changeSetEnd,
+                type: { type: "string", minLength: 1, description: "A catalog relation, or DESCRIBES for a note link." },
+                to: changeSetEnd,
+                confidence: { ...confidence, description: "The relation's strength in the organization. Leave it out when you cannot judge it." },
+                state: { type: "string", enum: ["baseline", "target"], description: "Default baseline." },
+                role: { type: "string", enum: ["primary", "supporting"], description: "DESCRIBES from a note only: primary (entity_id) or supporting (related_entity_ids). Default supporting." },
+                evidence,
+              },
+              ["from", "type", "to"],
+            ),
+          ),
+          maxItems: MAX_CHANGE_SET_ITEMS,
+          description: "New core edges.",
+        },
+        dry_run: { type: "boolean", default: false, description: "Check every item and report its outcome; write nothing." },
+      },
+      ["title", "rationale"],
+    ),
+    response: object(
+      {
+        dry_run: bool,
+        run_id: { ...nullableStr, description: "The review run: list_review_items with batch set to it lists the batch. Null for a dry run or when nothing was filed." },
+        refs: { type: "object", description: "Each new node's ref and the ID of its node proposal." },
+        items: list(CHANGE_SET_ITEM),
+      },
+      ["dry_run", "run_id", "refs", "items"],
+    ),
+    tool: {
+      name: "propose_change_set",
+      description: `The default way for an agent to change the core: file related changes as one change set that a person reviews as one batch. Every item becomes a proposal, whatever your core.write level. A set holds new nodes (each with a ref, a type from get_model and a title), changes to current entities and edges (as in propose_change: new values, a note link's role, or retire: true alone) and new edges with evidence. An edge or a change names a new node of the set as ref:<ref>. Give a title and a rationale for the batch; put the reasoning in rationale, and note paths or node IDs in evidence. All or nothing: when any item is refused, nothing is written and each refused item is named by its list and position. Send dry_run: true first to check the items. An item equal to the graph is reported unchanged. At most ${MAX_CHANGE_SET_ITEMS} items. The answer maps each ref to its node ID and gives the run_id of the batch.`,
+      readOnly: false,
+    },
+    actionClass: "proposals.queue",
   },
 ];

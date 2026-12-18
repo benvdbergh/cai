@@ -170,6 +170,15 @@ describe("FEAT-016 on caid", () => {
       ["edges.set", { id: "AP-1", edges: [{ type: "OWNED_BY", to: "TM-1", confidence: 0.9 }, { type: "OWNED_BY", to: "AP-1", confidence: 0.9 }] }],
       ["proposals.change", { target: "EDG-1", values: { confidence: 0.4 }, evidence: ["vault/systems/ticketing.md"], rationale: "Ownership is shared" }],
       ["proposals.edit", () => ({ id: proposed, confidence: 0.45 })],
+      [
+        "proposals.set",
+        {
+          title: "Ticketing ownership",
+          rationale: "The sync note names a new team",
+          nodes: [{ ref: "ops", type: "Team", title: "Ticketing ops" }],
+          edges: [{ from: "AP-1", type: "OWNED_BY", to: "ref:ops", confidence: 0.7 }],
+        },
+      ],
       ["working.remember", { title: "Ticketing portal", relations: [{ relation: "is slow for", to: "TM-1" }] }],
       ["working.remember", { title: "New idea", evidence: ["session:1"] }],
       ["sources.create", { title: "Ops dashboard", source_kind: "dashboard", locator: "https://bi.example/ops" }],

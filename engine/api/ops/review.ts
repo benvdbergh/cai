@@ -1,7 +1,7 @@
 // Review queue operations (FEAT-027): `GET /review` and `POST /review/{id}/decide`.
 import { bool, nullableNum, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { confidence, FRONT_MATTER_WRITES } from "./common.ts";
+import { confidence, FRONT_MATTER_WRITES, USER_ASKS_DECIDE } from "./common.ts";
 
 const kind: JsonSchema = {
   type: "string",
@@ -34,7 +34,7 @@ const REVIEW_ITEM: JsonSchema = object({
     description: "Merge items: the working edges that move to the merge target.",
     items: object({ id: str, relation: str, direction: { type: "string", enum: ["out", "in"] }, other: str }),
   },
-  batch: { ...nullableStr, description: "The review batch that holds the item: the ingest run that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069)." },
+  batch: { ...nullableStr, description: "The review batch that holds the item: the ingest run or agent change set that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069, FEAT-073)." },
 });
 
 const REVIEW_BATCH: JsonSchema = object({
@@ -43,32 +43,36 @@ const REVIEW_BATCH: JsonSchema = object({
   part: { type: "integer", minimum: 1 },
   parts: { type: "integer", minimum: 1 },
   title: str,
-  source_kind: { type: "string", enum: ["note", "folder_plan", "inbox", "agent_ingest"] },
+  source_kind: { type: "string", enum: ["note", "folder_plan", "inbox", "agent", "agent_ingest"], description: "What made the batch: a note, a folder plan, the inbox, an agent change set (FEAT-073), or an agent's ingest run (FEAT-075)." },
   source: str,
   created_by: nullableStr,
   created_at: str,
+  rationale: { ...str, description: "An agent change set's rationale." },
   items: { type: "array", items: str, description: "Queue ids of its open items." },
-});
+}, ["id", "run_id", "part", "parts", "title", "source_kind", "source", "created_by", "created_at", "items"]);
 
 export const reviewOperations: Operation[] = [
   {
     id: "review.list",
     method: "GET",
     path: "/review",
-    summary: "List the review queue. The list is a query over the graph (FEAT-027).",
+    summary: "List the review queue. The list is a query over the graph (FEAT-027); filter by node, proposer and batch (FEAT-073).",
     query: {
       kind: { ...kind, description: "Return only this kind of item." },
       min_confidence: { ...confidence, description: "Return items whose confidence is a number at or above this value." },
+      node: { type: "string", minLength: 1, description: "Return only items that name this node: as the item's target, an edge end or the node a proposal changes." },
+      proposer: { type: "string", minLength: 1, description: "Return only items that this proposer stored (proposed_by), for example agent." },
+      batch: { type: "string", minLength: 1, description: "Return only the items of this batch. A run id returns every part of the run." },
     },
     response: object({
       items: { type: "array", items: REVIEW_ITEM },
-      batches: { type: "array", items: REVIEW_BATCH, description: "Batches that hold open items, newest first (FEAT-069)." },
+      batches: { type: "array", items: REVIEW_BATCH, description: "Batches that hold open items, newest first (FEAT-069). With a filter, only the batches that hold a matching item; each still lists all its items." },
       max_batch_size: { type: "integer", minimum: 1, description: "review.max_batch_size, default 15." },
     }, ["items"]),
     tool: {
       name: "list_review_items",
       description:
-        "List items that wait for a person. The list is a query over the graph. It includes proposed edges and nodes (new ones, and changes to current ones with the original beside them), unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored.",
+        "List items that wait for a person. The list is a query over the graph. It includes proposed edges and nodes (new ones, and changes to current ones with the original beside them), unlinked notes, unclassified notes, ambiguous classifications, promotions, merges, model proposals, and realization candidates that are stored. Items that one ingest run or one agent change set made come in batches: each item names its batch, and batches lists each batch with its title, source kind, rationale and item ids. Filter by node (items that name a node), proposer (for example your own proposals) or batch.",
       readOnly: true,
     },
   },
@@ -114,7 +118,7 @@ export const reviewOperations: Operation[] = [
     tool: {
       name: "resolve_review_item",
       description:
-        "Decide one review item. confirm of an edge or node proposal applies its proposed values, confidence included. reject of a proposal keeps it as rejected, out of the queue and default reads. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool.",
+        `Decide one review item, or many in one transaction. confirm of an edge or node proposal applies its proposed values, confidence included. reject of a proposal keeps it as rejected, out of the queue and default reads; rejecting a new node also rejects the open edges of its batch that name it. confirm of a promotion checks working.promote and then promotes. confirm or merge of a merge proposal checks working.merge and then merges. reassign writes the domain on a note. ignore is not this tool. To decide a batch or a filtered set, send id bulk with decision confirm or reject and ids: the queue ids from list_review_items (a batch's items). New nodes are accepted before the edges that name them. The call follows your review.decide level: at propose it answers queued. ${USER_ASKS_DECIDE}`,
       readOnly: false,
     },
     actionClass: "review.decide",

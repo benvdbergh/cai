@@ -1022,6 +1022,107 @@ export interface CaidOperations {
       replaced: string | null;
     };
   };
+  /** POST /proposals/set: File an agent change set: new nodes, changes and new edges as proposals in one review batch, all or nothing (FEAT-073). */
+  "proposals.set": {
+    args: {
+      /** A short title for the batch, as the reviewer sees it. */
+      title: string;
+      /** Why: what the evidence says and how the changes belong together. Shown with the batch. */
+      rationale: string;
+      /** Evidence every item shares: vault file paths, source locators, NOTE- and SRC- node IDs. Each item can add its own. */
+      evidence?: string[];
+      /** New core entities. Each is a node proposal. */
+      nodes?: {
+        /** A name for the new node, unique in this set. Edges and changes name it as ref:<ref>. */
+        ref: string;
+        /** An entity type from get_model. */
+        type: string;
+        title: string;
+        summary?: string;
+        state?: "baseline" | "target";
+        /** The entity's relevance to the organization. Leave it out when you cannot judge it. */
+        confidence?: number;
+        /** Typed properties of the new node. */
+        props?: Record<string, unknown>;
+        /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
+        evidence?: string[];
+      }[];
+      /** Changes to current core entities and edges. */
+      changes?: {
+        /** The ID of the current core entity or edge (EDG-…) to change. */
+        target: string;
+        /** As in propose_change: new values, a note link's role, or retire: true alone. from and to can be ref:<ref>. */
+        values: {
+          /** The new confidence, as an absolute value: an edge's strength or an entity's relevance. null makes the item unrated. */
+          confidence?: number | null;
+          state?: "baseline" | "target";
+          /** Edges: another catalog relation. */
+          type?: string;
+          /** Edges: another from node. */
+          from?: string;
+          /** Edges: another to node. */
+          to?: string;
+          /** Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids). */
+          role?: "primary" | "supporting";
+          /** Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it. */
+          retire?: true;
+          /** Nodes: a new title. */
+          title?: string;
+          /** Nodes: a new summary. */
+          summary?: string | null;
+          /** Nodes: typed properties to set. */
+          props?: Record<string, unknown>;
+        };
+        /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
+        evidence?: string[];
+        /** Why this item, when it differs from the set's rationale. */
+        rationale?: string;
+      }[];
+      /** New core edges. */
+      edges?: {
+        /** A node ID, or ref:<ref> for a new node of this change set. */
+        from: string;
+        /** A catalog relation, or DESCRIBES for a note link. */
+        type: string;
+        /** A node ID, or ref:<ref> for a new node of this change set. */
+        to: string;
+        /** The relation's strength in the organization. Leave it out when you cannot judge it. */
+        confidence?: number;
+        /** Default baseline. */
+        state?: "baseline" | "target";
+        /** DESCRIBES from a note only: primary (entity_id) or supporting (related_entity_ids). Default supporting. */
+        role?: "primary" | "supporting";
+        /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
+        evidence?: string[];
+      }[];
+      /** Check every item and report its outcome; write nothing. */
+      dry_run?: boolean;
+    };
+    response: {
+      dry_run: boolean;
+      /** The review run: list_review_items with batch set to it lists the batch. Null for a dry run or when nothing was filed. */
+      run_id: string | null;
+      /** Each new node's ref and the ID of its node proposal. */
+      refs: Record<string, unknown>;
+      items: {
+        list: "nodes" | "changes" | "edges";
+        /** The item's position in its list, from 0. */
+        index: number;
+        /** proposed: the item waits in the review queue; unchanged: its values equal the item as it is, so nothing was filed; refused: see reason. */
+        outcome: "proposed" | "unchanged" | "refused";
+        /** The proposal's node or edge ID. */
+        id?: string;
+        ref?: string;
+        /** The current node or edge a change names. */
+        proposes?: string;
+        /** Your earlier open proposals for the same edge, which this one replaced. */
+        replaced?: string[];
+        /** Refused: the rule, for example endpoint-not-allowed or unknown-ref. */
+        rule?: string;
+        reason: string;
+      }[];
+    };
+  };
   /** POST /review/{id}/decide: Confirm, reject, or merge one review item. Id bulk confirms every item at or above min_confidence (FEAT-027), or confirms or rejects the listed ids whatever their confidence (FEAT-069). */
   "review.decide": {
     args: {
@@ -1064,13 +1165,19 @@ export interface CaidOperations {
       }[];
     };
   };
-  /** GET /review: List the review queue. The list is a query over the graph (FEAT-027). */
+  /** GET /review: List the review queue. The list is a query over the graph (FEAT-027); filter by node, proposer and batch (FEAT-073). */
   "review.list": {
     args: {
       /** Return only this kind of item. */
       kind?: "edge" | "node" | "unlinked_note" | "unclassified" | "ambiguous" | "promotion" | "merge" | "model_proposal" | "realization";
       /** Return items whose confidence is a number at or above this value. */
       min_confidence?: number;
+      /** Return only items that name this node: as the item's target, an edge end or the node a proposal changes. */
+      node?: string;
+      /** Return only items that this proposer stored (proposed_by), for example agent. */
+      proposer?: string;
+      /** Return only the items of this batch. A run id returns every part of the run. */
+      batch?: string;
     };
     response: {
       items: {
@@ -1117,20 +1224,23 @@ export interface CaidOperations {
           direction: "out" | "in";
           other: string;
         }[];
-        /** The review batch that holds the item: the ingest run that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069). */
+        /** The review batch that holds the item: the ingest run or agent change set that proposed it, split by review.max_batch_size. Null when no run proposed it (FEAT-069, FEAT-073). */
         batch: string | null;
       }[];
-      /** Batches that hold open items, newest first (FEAT-069). */
+      /** Batches that hold open items, newest first (FEAT-069). With a filter, only the batches that hold a matching item; each still lists all its items. */
       batches?: {
         id: string;
         run_id: string;
         part: number;
         parts: number;
         title: string;
-        source_kind: "note" | "folder_plan" | "inbox" | "agent_ingest";
+        /** What made the batch: a note, a folder plan, the inbox, an agent change set (FEAT-073), or an agent's ingest run (FEAT-075). */
+        source_kind: "note" | "folder_plan" | "inbox" | "agent" | "agent_ingest";
         source: string;
         created_by: string | null;
         created_at: string;
+        /** An agent change set's rationale. */
+        rationale?: string;
         /** Queue ids of its open items. */
         items: string[];
       }[];
@@ -1571,8 +1681,9 @@ export const OPERATION_ROUTES: Record<OperationId, OperationRoute> = {
   "notifications.seen": {"method":"POST","path":"/notifications/seen","query":[],"body":true},
   "proposals.change": {"method":"POST","path":"/proposals","query":[],"body":true},
   "proposals.edit": {"method":"PATCH","path":"/proposals/{id}","query":[],"body":true},
+  "proposals.set": {"method":"POST","path":"/proposals/set","query":[],"body":true},
   "review.decide": {"method":"POST","path":"/review/{id}/decide","query":[],"body":true},
-  "review.list": {"method":"GET","path":"/review","query":["kind","min_confidence"],"body":false},
+  "review.list": {"method":"GET","path":"/review","query":["kind","min_confidence","node","proposer","batch"],"body":false},
   "search": {"method":"POST","path":"/search","query":[],"body":true},
   "sources.create": {"method":"POST","path":"/sources","query":[],"body":true},
   "viewpoints.delete": {"method":"DELETE","path":"/viewpoints/{id}","query":[],"body":false},

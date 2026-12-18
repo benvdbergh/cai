@@ -2,7 +2,7 @@
 // (FEAT-023) and folder graduation (FEAT-030). Batches, the inbox and extraction have their own files.
 import { bool, int, list, nullableStr, object, str, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
-import { nodeId, QUEUED_FIELDS } from "./common.ts";
+import { nodeId, QUEUED_FIELDS, USER_ASKS, USER_ASKS_DECIDE } from "./common.ts";
 
 /** The report of one ingestion run (FEAT-013). */
 const INGEST_REPORT: JsonSchema = {
@@ -217,7 +217,7 @@ export const ingestOperations: Operation[] = [
     tool: {
       name: "decide_ingest_item",
       description:
-        "Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet.",
+        `Ignore one note. A user call sets props.ignored to true on the generic note. An agent call is queued and leaves that mark unchanged. Confirm, reject, merge and reassign are not accepted yet. ${USER_ASKS_DECIDE}`,
       readOnly: false,
     },
     actionClass: "review.decide",
@@ -254,7 +254,7 @@ export const ingestOperations: Operation[] = [
     response: applyResponse,
     tool: {
       name: "ingest_apply",
-      description: "Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items whose classifier score is at or above classifier.auto_apply_score are filed and the rest are queued. A core edge is always a proposal.",
+      description: `Apply a folder plan. The default is a dry run. A write follows the ingest.apply gate. At auto, items whose classifier score is at or above classifier.auto_apply_score are filed and the rest are queued. A core edge is always a proposal. ${USER_ASKS}`,
       readOnly: false,
     },
     actionClass: "ingest.apply",

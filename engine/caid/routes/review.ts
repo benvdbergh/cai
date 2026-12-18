@@ -60,6 +60,27 @@ function requireFields(body: Record<string, unknown>, allowed: Set<string>): voi
   }
 }
 
+/**
+ * The agent filters of `GET /review` (FEAT-073): `node` matches the item's target or any node it names,
+ * `proposer` its `proposed_by`, and `batch` a batch id or the run id of all its parts. Undefined without filters.
+ */
+function listFilter(query: Record<string, unknown>): ((item: ReviewItem) => boolean) | undefined {
+  const text = (name: string): string | undefined => {
+    const v = query[name];
+    if (v === undefined) return undefined;
+    if (typeof v !== "string" || v === "") throw new ReviewError("bad-param", `${name} must be a non-empty string.`);
+    return v;
+  };
+  const node = text("node");
+  const proposer = text("proposer");
+  const batch = text("batch");
+  if (node === undefined && proposer === undefined && batch === undefined) return undefined;
+  return (item) =>
+    (node === undefined || item.target_id === node || item.nodes.some((n) => n.id === node)) &&
+    (proposer === undefined || item.proposed_by === proposer) &&
+    (batch === undefined || item.batch === batch || (item.batch?.startsWith(`${batch}.`) ?? false));
+}
+
 function confidenceOf(value: unknown, name: string): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new ReviewError("bad-param", `${name} must be a number from 0 to 1.`);
@@ -183,7 +204,8 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
   return {
     "review.list": async (ctx) => {
       try {
-        requireFields(ctx.query, new Set(["kind", "min_confidence"]));
+        requireFields(ctx.query, new Set(["kind", "min_confidence", "node", "proposer", "batch"]));
+        const filter = listFilter(ctx.query);
         const kind = ctx.query.kind;
         if (kind !== undefined && (typeof kind !== "string" || !(REVIEW_KINDS as readonly string[]).includes(kind))) {
           throw new ReviewError("bad-param", `kind must be one of ${REVIEW_KINDS.join(", ")}.`);
@@ -202,8 +224,12 @@ export function reviewHandlers(c: ReviewRouteContext): Record<string, Handler> {
         // Copies, so a shared in-flight list is not changed by grouping.
         const items = (c.workspaceDir ? listed.map((item) => withModelChanges(c.workspaceDir!, item)) : listed).map((item) => ({ ...item }));
         const max_batch_size = readMaxBatchSize(c.workspace);
+        // Batches are cut from the whole queue first, so a filter does not change a batch's parts.
         const batches = groupBatches(items, max_batch_size);
-        return { items: items.map(withoutRun), batches, max_batch_size };
+        if (!filter) return { items: items.map(withoutRun), batches, max_batch_size };
+        const hits = items.filter(filter);
+        const held = new Set(hits.map((item) => item.batch));
+        return { items: hits.map(withoutRun), batches: batches.filter((b) => held.has(b.id)), max_batch_size };
       } catch (e) {
         asApi(e);
       }

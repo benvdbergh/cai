@@ -64,6 +64,8 @@ export interface PanelContext {
   labels?: ModelLabels;
   /** Now, for "2 days ago". */
   now?: Date;
+  /** The open edge proposals that rejecting this node proposal also rejects (AC-073.16). */
+  cascade?: number;
 }
 
 /** Default `promotion.min_evidence` (03 · Working layer). GET /workspace does not return it. */
@@ -436,6 +438,7 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
       onAccept = [`The node is written to the graph ${atConf(item.confidence)}`];
       onReject = ["Kept as rejected; it won't be suggested again"];
     }
+    if (ctx.cascade) onReject.push(`${ctx.cascade} open ${ctx.cascade === 1 ? "edge proposal" : "edge proposals"} of its batch that name it ${ctx.cascade === 1 ? "is" : "are"} rejected too`);
     if (text(p.state) === "target") chips.push("target");
   } else if (item.kind === "promotion") {
     const type = text(p.type) ?? "entity";

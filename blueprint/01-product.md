@@ -91,7 +91,7 @@ One workflow serves two situations: fitting a large existing pile into a new wor
 
 The review queue is a query over the graph, not a separate store. It holds proposed nodes and edges (D53): a suggested new item, or a proposed copy of a current item with the full new set of values. A person can edit a proposal before accepting it. Accepting applies its values, whatever its confidence. A change to a node, or to an edge whose relation and ends stay the same, is written onto the original, which keeps its ID; a new relation or end closes the original edge. The version it replaced is kept as superseded. A proposal can also retire an edge: accepting it closes the edge with no successor. A note link's role changes by proposal too (FEAT-072). Rejecting keeps the proposal as rejected, and automation does not propose it again. Default reads leave out rejected and superseded items. The queue also holds unlinked and unclassified notes, ambiguous classifications, promotion and merge proposals, model proposals and realization candidates (evidence that a target element now exists). Decisions are confirm, reject, merge or reassign, written to the graph. Bulk accept applies to a set the person filtered or a batch they reviewed, whatever its confidence, after a confirmation (D58, FEAT-069). A rejected classification, promotion or merge is never revived by automated classification.
 
-The changes from one ingest run arrive as a batch, capped at a workspace setting (default 15 changes), that a person reviews and accepts together (FEAT-069). The list filters on kind, confidence, domain, node and proposer, and a person can accept everything the filters show at once, whatever its confidence (D58).
+The changes from one ingest run, or from one agent change set (FEAT-073), arrive as a batch, capped at a workspace setting (default 15 changes), that a person reviews and accepts together (FEAT-069). The list filters on kind, confidence, domain, node and proposer, and a person can accept everything the filters show at once, whatever its confidence (D58). Agents list the queue by node, proposer and batch, and decide a batch or a list of items under `review.decide` (D63).
 
 ## Keep quality visible: health checks
 
@@ -132,6 +132,7 @@ Agents use one contract, `cai-mcp`, so the same skills work in any agent that sp
 - **Read** through search and traversal tools instead of grepping the vault.
 - **Answer** a stakeholder question from a viewpoint; if none fits, create one so the next person reuses it.
 - **Write notes** as plain files, except the link keys `entity_id` and `related_entity_ids`. **Write structure** (nodes, edges, note links, model changes) only through MCP tools.
+- **Propose by default.** File changes to the core as proposals, and related changes as one change set. Use a tool that writes directly only when the user asks (D64).
 - **Validate** notes after editing. A pre-commit hook that blocks schema errors in enforced folders comes later.
 - **Cite** node IDs, marked core or working.
 - Work without a running caid: the MCP server starts it on demand.
@@ -142,7 +143,7 @@ Each domain has one top-down skill, assembled by `cai sync-agents` from three pa
 
 ### Cross-reference procedure
 
-When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by node ID: an entity, or a note or a source where the catalog lists `Note` or `Source` (a note's DESCRIBES link too, with its role; caid writes the note's front matter when it applies); set confidence to how strong and established the relation is from the evidence, from a passing mention in a note to an organization-wide practice, or leave it out; the autonomy level decides between applied and proposed; to change an existing item, propose the full new values with evidence; to end a link that no longer holds, propose to retire it; store one edge per fact in the catalog's direction. Add a source for a URL first; an existing source with the same locator is reused. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
+When linking across domains: confirm the link is real and has evidence; use a catalog relation between the two types; reference both ends by node ID: an entity, or a note or a source where the catalog lists `Note` or `Source` (a note's DESCRIBES link too, with its role; caid writes the note's front matter when it applies); set confidence to how strong and established the relation is from the evidence, from a passing mention in a note to an organization-wide practice, or leave it out; file the link as a proposal, in one change set with related links (D64); to change an existing item, propose the full new values with evidence; to end a link that no longer holds, propose to retire it; store one edge per fact in the catalog's direction. Add a source for a URL first; an existing source with the same locator is reused. If no relation fits, propose a model change or `remember` a working edge. Never invent a core edge type, copy content into another domain's folders or nest folders across domains.
 
 ### Autonomy levels
 
@@ -168,7 +169,7 @@ This table is the single authority on what happens automatically (D4). Every act
 | Merge a working node into a core node | propose, never auto |
 | External writes of any kind | blocked in v1 |
 
-No level depends on confidence (D60). At `auto` or `notify`, an agent's own core write applies at any confidence. Applying ingest items at `auto` applies only placement and classification at or above `classifier.auto_apply_score`; a core edge it writes is still a proposal. An agent changes a note link through the graph, never in the file: the change follows the levels above, and caid writes the front matter when it applies (D62).
+No level depends on confidence (D60). At `auto` or `notify`, an agent's own core write applies at any confidence. Applying ingest items at `auto` applies only placement and classification at or above `classifier.auto_apply_score`; a core edge it writes is still a proposal. An agent changes a note link through the graph, never in the file: the change follows the levels above, and caid writes the front matter when it applies (D62). Agents propose by default. They call a tool that writes directly only when the user asks. Only the user raises a level, in the settings or for a profile (D64).
 
 ## Workspace lifecycle
 

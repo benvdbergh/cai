@@ -1,6 +1,7 @@
 // Ingest batch operations: list applied batches and revert one (FEAT-026; 01 · Items, batches and undo).
 import { list, object, type JsonSchema } from "../schema.ts";
 import type { Operation } from "../types.ts";
+import { USER_ASKS } from "./common.ts";
 
 const nonEmpty: JsonSchema = { type: "string", minLength: 1 };
 
@@ -48,7 +49,7 @@ export const ingestBatchOperations: Operation[] = [
     tool: {
       name: "revert_ingest_batch",
       description:
-        "Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged. A batch with more files than ingest.bulk_limit waits for a person.",
+        `Revert one applied ingest batch. The call reverts that commit when no later batch lists the same files. A conflict leaves the vault unchanged. A batch with more files than ingest.bulk_limit waits for a person. ${USER_ASKS}`,
       readOnly: false,
     },
     actionClass: "nodes.organize",
