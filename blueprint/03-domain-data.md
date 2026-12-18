@@ -3,7 +3,7 @@ id: "03"
 title: Domain & Data Model
 status: approved
 owner: Architecture
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 ---
 
 # 03 — Domain & Data Model
@@ -162,8 +162,9 @@ Front matter describes the note and declares its links. It is an input to the gr
 **Rules between front matter and graph** (D18)
 
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
+- Front matter governs the links in effect. A proposal on a note link is not a declared link, and ingest leaves it open. When the front matter declares a link that waits as a proposal, ingest applies that proposal.
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
-- Links made in the graph are written back to the note: `entity_id` for a primary link, a `related_entity_ids` entry for any other.
+- Links made, moved or closed in the graph are written back to the note: `entity_id` for a primary link, a `related_entity_ids` entry for any other. A closed link's entity ID is removed unless another current link to that entity remains.
 - A rejected proposal stays rejected (D53), like an edge rejected before proposals existed: automation never proposes it again, but a person re-adding the link revives it.
 - Legacy keys are read once on first ingest and then removed.
 

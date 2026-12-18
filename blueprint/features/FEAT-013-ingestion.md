@@ -3,7 +3,7 @@ id: FEAT-013
 title: Ingestion of vault changes, with chunking
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 docs: [01, 03, 04, 05, 06]
 source: Phase 1 task "Ingestion" (07); chunk text search deferred to it by FEAT-003, FEAT-004 and FEAT-008
 ---
@@ -27,7 +27,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 - Step 7, embed: notes, entities and chunks, through an `embed` function when one is given.
 - Chunking: one chunk per heading section (03), the Chunk full-text index, and passages in search (search in 04).
 - `POST /ingest/run` and `GET /ingest/run` in caid, and a catch-up run when caid starts (04).
-- Write-back of a note link made in the graph (03, D18): a note link that a review confirm or `set_edges` makes current is declared in the note's front matter, so the next ingest keeps it.
+- Write-back of a note link made in the graph (03, D18): a note link that a review confirm or `set_edges` makes current is declared in the note's front matter, and one that they close is removed, so the next ingest keeps the graph's links.
 
 **Out:**
 
@@ -37,6 +37,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 - The embedding provider itself (05): its own task. caid passes no `embed` function, so embeddings stay empty for now.
 - Writing back legacy keys, hub member lists, the hooks and the Studio poll that trigger a check (the CLI and the Studio tasks).
 - Retiring an entity whose primary note is deleted: retiring is a person's decision (03).
+- Retiring an entity does not remove it from the front matter of the notes that declare it (07 tracks this as a gap).
 
 ## Acceptance criteria
 
@@ -52,3 +53,7 @@ Outcome: caid ingests what the vault check reports, on start and on request. Eve
 - AC-013.10: Given a running caid, when `POST /ingest/run` is sent, then the vault is ingested and the report returned; a body with an unknown key is refused with `400 bad-param`; a caid started on a workspace with vault changes catches up without a request, and `GET /ingest/run` shows that run.
 - AC-013.11: Given a vault outside the workspace folder, referenced by an absolute `connectors.vault.root`, in its own Git repository or in no repository, when it is ingested twice with a change in between, then both runs index it and the second ingests only the change (07 · A6).
 - AC-013.12: Given a note link that a review confirm or `set_edges` makes current, when the write ends, then the note's front matter declares it: `entity_id` for a primary link, a `related_entity_ids` entry for any other (a link with no role is supporting). Only that key's line changes; the other front matter lines and the body stay byte for byte. A note without front matter gains a block that holds only that key. An `entity_id` that names another entity is left as it is, and the response reports the link as skipped.
+- AC-013.13: Given a note link that a review confirm or `set_edges` closes, because the accepted change gives it a new end or relation, when the write ends, then the note's front matter no longer declares the old entity and declares the new one. The old ID stays when another current link from that note to that entity remains. Only the changed key lines change, and the response reports each removal. *(Added Dec 17, 2026.)*
+- AC-013.14: Given a current note link whose entity ID the front matter declares under the other key, when the link is written back, then the ID moves to the key of the link's role, and the front matter declares it once. *(Added Dec 17, 2026.)*
+- AC-013.15: Given an open proposal on a note link (for example a new end), when the note is ingested again, then ingest does not close the proposal, and it stays in the review queue. *(Added Dec 17, 2026.)*
+- AC-013.16: Given a current note link with no role, and front matter that declares its entity in `related_entity_ids`, when the note is ingested again, then the link stays current: ingest does not close it and add a copy. *(Added Dec 17, 2026.)*
