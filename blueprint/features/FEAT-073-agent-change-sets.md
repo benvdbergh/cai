@@ -76,5 +76,5 @@ An agent that files many related changes sends one call for each change. A perso
 - **Decided: refs in changes.** A change cannot target a new node of the set, because a node proposal has no current state to change. Its `from` or `to` can name a new node by `ref`.
 - **Decided: bulk accept and pending ends.** A bulk accept that holds an edge whose end is still a node proposal, outside the same decision, skips that edge and reports it as skipped.
 - **Decided: filters and batch lists.** The filters choose which batches are shown. A shown batch keeps its full list of items, so that a batch decision covers the whole part.
-- **Decided: the reject cascade.** The edge proposals that a node rejection also rejects are returned in the results of the decision.
+- **Decided: the reject cascade.** A node rejection also rejects the open edge proposals of the same run that name the node, in every part of a split set. An edge with a rejected end can never apply, so it does not stay open. The cascaded items are returned in the results of the decision. Before the person rejects, the Studio says how many edge proposals go too: the item panel counts them, and the batch panel counts those in other parts.
 - **Decided: a change proposal's batch.** A proposal to change an edge belongs to the run that files it. It does not take the batch of the edge that it changes.

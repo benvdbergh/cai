@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ChangeGraph, type ChangeEdge, type ChangeNode, type ChangeSet } from "../../graph/index.ts";
 import type { ReviewItem } from "./fixture.ts";
 import type { PanelModel } from "./panel.ts";
-import { batchTitle, bulkSplit, countKinds, KIND_LABELS, SOURCE_LABELS, type ReviewBatch } from "./queue.ts";
+import { batchTitle, bulkSplit, countKinds, KIND_LABELS, rejectCascade, SOURCE_LABELS, type ReviewBatch } from "./queue.ts";
 
 const RANK: Record<string, number> = { added: 4, removed: 3, changed: 2, unchanged: 1 };
 
@@ -37,6 +37,8 @@ export interface BatchPanelProps {
   batch: ReviewBatch;
   /** Its open items. */
   items: ReviewItem[];
+  /** Every open item in the queue, for the edges in other parts that a node reject also rejects. */
+  queue?: ReviewItem[];
   /** The items the filters show, when a filter is on. */
   hits: ReviewItem[] | null;
   models: Map<string, PanelModel>;
@@ -47,7 +49,7 @@ export interface BatchPanelProps {
   onOpenNote?: (path: string) => void;
 }
 
-export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAccept, onReject, onOpenNote }: BatchPanelProps) {
+export function BatchPanel({ batch, items, queue = [], hits, models, busy, onOpenItem, onAccept, onReject, onOpenNote }: BatchPanelProps) {
   const filtered = hits !== null && hits.length < items.length;
   const target = filtered ? hits : items;
   const { accept, skip } = bulkSplit(target);
@@ -56,6 +58,7 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
     [items, models],
   );
   const left = items.length - accept.length;
+  const elsewhere = new Set(items.flatMap((item) => rejectCascade(item, queue)).filter((edge) => !items.includes(edge))).size;
   const acceptLabel = filtered ? `Accept ${accept.length} matching` : accept.length === items.length ? `Accept all ${accept.length}` : `Accept ${accept.length} of ${items.length}`;
   const openFirstNaming = (node: ChangeNode) => {
     const hit = items.find((item) => (item.nodes ?? []).some((n) => n.id === node.ref) || item.target_id === node.ref);
@@ -124,6 +127,11 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
           <p className="rq-outcome-head">Reject batch</p>
           <ul className="rq-outcome">
             <li>All {items.length} open changes are kept as rejected</li>
+            {elsewhere > 0 ? (
+              <li>
+                {elsewhere} open {elsewhere === 1 ? "edge proposal" : "edge proposals"} in other parts that name a node proposal of this part {elsewhere === 1 ? "is" : "are"} rejected too
+              </li>
+            ) : null}
             <li>{batch.source_kind === "agent" ? "The current graph stays as it is" : "The source and its ingest commit stay"}</li>
           </ul>
         </div>

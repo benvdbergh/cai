@@ -160,6 +160,29 @@ describe("Review batches (FEAT-069)", () => {
     expect(within(panel).queryByRole("button", { name: "Open the note" })).toBeNull();
   });
 
+  it("AC-073.16: rejecting a part says which edge proposals in other parts go with its node proposals", async () => {
+    // covers: AC-073.16
+    const run = { ...BATCH, run_id: "RUN-55555555-6666", title: "Harbor ops", source_kind: "agent" as const, source: "", created_by: "agent", rationale: "A new team runs the harbor apps" };
+    const part1: ReviewBatch = { ...run, id: "RUN-55555555-6666.1", part: 1, parts: 2, items: [] };
+    const part2: ReviewBatch = { ...run, id: "RUN-55555555-6666.2", part: 2, parts: 2, items: [] };
+    const node: ReviewItem = { ...edge("TM-55555555", "Add Team Harbor ops", null, part1.id), id: "node:TM-55555555", kind: "node", proposal: { type: "Team", title: "Harbor ops" } };
+    const near = { ...edge("EDG-55555555-0001", "Dock app owned by Harbor ops", 0.8, part1.id), proposal: { from: "AP-1", type: "OWNED_BY", to: "TM-55555555" } };
+    const far = { ...edge("EDG-55555555-0002", "Harbor ops reports into Platform", 0.7, part2.id), proposal: { from: "TM-55555555", type: "REPORTS_INTO", to: "TM-1" } };
+    part1.items = [node.id, near.id];
+    part2.items = [far.id];
+    const items = [node, near, far];
+    const caller: ReviewCaller = {
+      list: async () => items,
+      listQueue: async () => ({ items, batches: [part1, part2] }),
+      decide: vi.fn(async () => ({ applied: true })),
+      domains: async () => ["systems"],
+    };
+    render(<View caller={caller} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Agent change set.*Harbor ops \(1 of 2\)/ }));
+    const panel = await screen.findByLabelText("Batch");
+    expect(within(panel).getByText("1 open edge proposal in other parts that name a node proposal of this part is rejected too")).toBeTruthy();
+  });
+
   it("draws the batch's changes together as one change graph", async () => {
     // covers: AC-069.7
     setup();

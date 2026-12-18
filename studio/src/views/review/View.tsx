@@ -47,6 +47,7 @@ import {
   EMPTY_FILTER,
   isFilterActive,
   matches,
+  rejectCascade,
   shownItems,
   SOURCE_LABELS,
   type QueueFilter,
@@ -595,6 +596,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
         typeDomains: loaded.status === "ready" ? loaded.data.typeDomains : {},
         labels: loaded.status === "ready" ? loaded.data.labels : EMPTY_LABELS,
         chosenDomain,
+        cascade: rejectCascade(shownItem, currentItems).length,
       })
     : null;
   const openNode = selected && opened?.itemId === selected.id ? opened.node : null;
@@ -794,6 +796,7 @@ export function View({ caller, call, connection = "probe", trusted = DEFAULT_TRU
                 <BatchPanel
                   batch={selectedBatch}
                   items={groups.get(selectedBatch.id) ?? []}
+                  queue={currentItems}
                   hits={filterOn ? (groups.get(selectedBatch.id) ?? []).filter((item) => matches(item, filter)) : null}
                   models={batchModels}
                   busy={busy}

@@ -202,6 +202,20 @@ export function histogram(items: ReviewItem[]): number[] {
   return bins;
 }
 
+/** The run of a batch part: `RUN-x.2` is part 2 of `RUN-x`. */
+export function runOf(batch: string): string {
+  return batch.replace(/\.\d+$/, "");
+}
+
+/** The open edge proposals that rejecting a node proposal also rejects: those of its run, in any part, that name it (AC-073.16). */
+export function rejectCascade(node: ReviewItem, items: ReviewItem[]): ReviewItem[] {
+  if (node.kind !== "node" || !node.batch) return [];
+  const run = runOf(node.batch);
+  return items.filter(
+    (item) => item.kind === "edge" && !!item.batch && runOf(item.batch) === run && (item.proposal?.from === node.target_id || item.proposal?.to === node.target_id),
+  );
+}
+
 /** The batch of an item, when the list names one. */
 export function batchOf(item: ReviewItem, batches: ReviewBatch[]): ReviewBatch | undefined {
   return item.batch ? batches.find((b) => b.id === item.batch) : undefined;
