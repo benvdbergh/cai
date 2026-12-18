@@ -99,7 +99,16 @@ async function addDetail(store: Store, items: ReviewItem[]): Promise<void> {
     if (item.kind === "edge" && typeof item.proposal?.proposes === "string") {
       const old = await store.graph.getEdge(item.proposal.proposes);
       if (old) {
-        item.original = { id: old.id, type: old.type, from: old.from, to: old.to, state: old.state, confidence: old.confidence, evidence: old.evidence };
+        item.original = {
+          id: old.id,
+          type: old.type,
+          from: old.from,
+          to: old.to,
+          state: old.state,
+          confidence: old.confidence,
+          evidence: old.evidence,
+          ...(old.type === "DESCRIBES" ? { role: old.props.role === "primary" ? "primary" : "supporting" } : {}),
+        };
         item.previous_confidence = old.confidence;
         const p = item.proposal;
         if (old.valid_to === null && (old.type !== p.type || old.from !== p.from || old.to !== p.to)) item.replaces = { id: old.id, type: old.type, from: old.from, to: old.to };
@@ -290,6 +299,8 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           confidence: edge.confidence,
           ...(proposes ? { proposes } : {}),
           ...(supersedes ? { supersedes } : {}),
+          ...(edge.props.retire === true ? { retire: true } : {}),
+          ...(edge.type === "DESCRIBES" ? { role: edge.props.role === "primary" ? "primary" : "supporting" } : {}),
         },
       });
     }

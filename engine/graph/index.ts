@@ -1,5 +1,5 @@
 // Graph write rules (FEAT-010, FEAT-011, FEAT-060): edges with confidence and reconciliation, proposals, and realization.
-export { acceptEdge, convertLegacyQueue, editEdgeProposal, proposeEdgeChange, type EdgeProposalEdit, ProposalEditRefused, type CatalogFinding, checkCoreEdge, closeEdge, EdgeError, type EdgeOutcome, type EdgeProposal, type EdgeResult, proposeEdge, rejectEdge, supersedeEdge, wouldSupersede } from "./edges.ts";
+export { acceptEdge, checkPrimary, convertLegacyQueue, editEdgeProposal, proposeEdgeChange, type EdgeChangeValues, type EdgeProposalEdit, ProposalEditRefused, type CatalogFinding, checkCoreEdge, closeEdge, EdgeError, type EdgeOutcome, type EdgeProposal, type EdgeResult, proposeEdge, rejectEdge, supersedeEdge, wouldSupersede } from "./edges.ts";
 export { mintId, union } from "./ids.ts";
 export {
   type ClassifierSettings,
