@@ -1,13 +1,17 @@
 // caid handlers for graph writes (FEAT-010, FEAT-035; 05 · HTTP API and MCP tools):
 // `edges.set` (`PUT /nodes/{id}/edges`, set_edges), `nodes.create` (`POST /nodes`),
 // `sources.create` (`POST /sources`, create_source; FEAT-071), `nodes.retire` (`POST /nodes/{id}/retire`), and the proposals of FEAT-060: `proposals.change`
-// (`POST /proposals`, propose_change) and `proposals.edit` (`PATCH /proposals/{id}`, edit_proposal).
+// (`POST /proposals`, propose_change) and `proposals.edit` (`PATCH /proposals/{id}`, edit_proposal), and the agent
+// change set of FEAT-073 (`POST /proposals/set`, propose_change_set).
 // An edge that would supersede a current core edge is also checked as `edge.supersede`.
 // Requests are already checked against their schemas (FEAT-016). caid checks create and retire
 // against the autonomy levels (FEAT-006) before they run; edges check each step here.
 import { ApiError } from "../../api/index.ts";
+import { MAX_CHANGE_SET_ITEMS } from "../../api/ops/graph.ts";
 import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
+import { EngineError } from "../../errors.ts";
 import {
+  type CatalogFinding,
   checkPrimary,
   createEntity,
   createSource,
@@ -28,6 +32,7 @@ import {
 } from "../../graph/index.ts";
 import type { ModelLoadResult } from "../../model/load.ts";
 import type { Store } from "../../store/index.ts";
+import { newReviewRun, stampReviewRun } from "../../review/index.ts";
 import { vaultRoot, writeBackNoteLinks } from "../../ingest/writeback.ts";
 import { gate, type Route } from "../dispatch.ts";
 
@@ -166,35 +171,49 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
     },
     "proposals.change": async (ctx) => {
       const { body } = ctx;
-      const target = body.target as string;
-      const values = body.values as Record<string, unknown>;
-      const evidence = body.evidence as string[] | undefined;
       const rationale = typeof body.rationale === "string" && body.rationale.trim() !== "" ? body.rationale.trim() : undefined;
-      const created_by = ctx.actor;
-      const edge = await store.graph.getEdge(target);
-      if (edge) {
-        for (const k of ["title", "summary", "props"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to an edge.`);
-        const r = await proposeEdgeChange(store, model, settings, {
-          id: target,
-          values: values as EdgeChangeValues,
-          ...(evidence ? { evidence } : {}),
-          created_by,
-          ...(rationale ? { rationale } : {}),
+      return proposeChange(store, model, settings, {
+        target: body.target as string,
+        values: body.values as Record<string, unknown>,
+        evidence: body.evidence as string[] | undefined,
+        rationale,
+        created_by: ctx.actor,
+      });
+    },
+    "proposals.set": async (ctx) => {
+      const { body } = ctx;
+      const nodes = (body.nodes ?? []) as Record<string, unknown>[];
+      const changes = (body.changes ?? []) as Record<string, unknown>[];
+      const edges = (body.edges ?? []) as Record<string, unknown>[];
+      const total = nodes.length + changes.length + edges.length;
+      if (total === 0) throw new ApiError("bad-param", "A change set needs at least one new node, change or new edge.");
+      if (total > MAX_CHANGE_SET_ITEMS) throw new ApiError("bad-param", `A change set holds at most ${MAX_CHANGE_SET_ITEMS} items (new nodes, changes and new edges together); this one has ${total}. Split it into sets of related changes.`);
+      const rationale = (body.rationale as string).trim();
+      const run = newReviewRun({ title: (body.title as string).trim(), source_kind: "agent", source: "", created_by: ctx.actor, rationale });
+      const stamped = stampReviewRun(store, run);
+      const request = { nodes, changes, edges, evidence: body.evidence as string[] | undefined, rationale, created_by: ctx.actor };
+      const dryRun = body.dry_run === true;
+      let filed: ChangeSetReport;
+      try {
+        // One transaction: a refused item or a dry run rolls back every write of the set.
+        filed = await stamped.graph.atomic(async () => {
+          const report = await fileChangeSet(stamped, model, settings, request);
+          if (dryRun || report.items.some((i) => i.outcome === "refused")) throw new RolledBack(report);
+          return report;
         });
-        return {
-          kind: "edge",
-          outcome: r.outcome,
-          reason: r.reason,
-          ...(r.edge_id ? { id: r.edge_id } : {}),
-          ...(r.proposes ? { proposes: r.proposes } : {}),
-          ...(r.replaced ? { replaced: r.replaced } : {}),
-          ...(r.finding ? { finding: r.finding } : {}),
-        };
+      } catch (e) {
+        if (!(e instanceof RolledBack)) throw e;
+        // A dry run's proposal IDs were rolled back, so they are left out.
+        if (dryRun) return { dry_run: true, run_id: null, refs: {}, items: e.report.items.map(({ id, ...item }) => (item.outcome === "proposed" || id === undefined ? item : { ...item, id })) };
+        const refused = e.report.items.filter((i) => i.outcome === "refused");
+        throw new ApiError(
+          "conflict",
+          `The change set was refused: ${refused.length} of ${total} items cannot be filed. Nothing was written.`,
+          refused.map((i) => ({ path: `/${i.list}/${i.index}`, rule: i.rule ?? "refused", message: i.reason })),
+        );
       }
-      if (values.retire !== undefined) throw new ApiError("bad-param", '"retire" does not apply to a node; retire_node retires an entity.');
-      for (const k of ["type", "from", "to", "role"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
-      const r = await proposeNodeChange(store, model, { id: target, values: values as NodeProposalValues, ...(evidence ? { evidence } : {}), created_by, ...(rationale ? { rationale } : {}) });
-      return { kind: "node", id: r.node_id, proposes: r.proposes, outcome: "update", reason: `A change to ${r.proposes} waits in the review queue.` };
+      const proposed = filed.items.some((i) => i.outcome === "proposed");
+      return { dry_run: false, run_id: proposed ? run.id : null, refs: filed.refs, items: filed.items };
     },
     "proposals.edit": async (ctx) => {
       const id = ctx.params.id!;
@@ -246,6 +265,205 @@ async function noteLinkRole(store: Store, p: EdgeProposal, role: "primary" | "su
   if (want === "primary") await checkPrimary(store, p, []);
   return want;
 }
+
+/**
+ * One proposed change to a current core edge or entity (FEAT-060, FEAT-072): `propose_change`, and each change
+ * of a change set (FEAT-073). Refuses values that do not apply to the target's kind.
+ */
+async function proposeChange(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  request: { target: string; values: Record<string, unknown>; evidence?: string[]; rationale?: string; created_by: string },
+): Promise<{ kind: "edge" | "node"; outcome: string; reason: string; id?: string; proposes?: string; replaced?: string[]; finding?: CatalogFinding }> {
+  const { target, values, evidence, rationale, created_by } = request;
+  const edge = await store.graph.getEdge(target);
+  if (edge) {
+    for (const k of ["title", "summary", "props"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to an edge.`);
+    const r = await proposeEdgeChange(store, model, settings, {
+      id: target,
+      values: values as EdgeChangeValues,
+      ...(evidence ? { evidence } : {}),
+      created_by,
+      ...(rationale ? { rationale } : {}),
+    });
+    return {
+      kind: "edge",
+      outcome: r.outcome,
+      reason: r.reason,
+      ...(r.edge_id ? { id: r.edge_id } : {}),
+      ...(r.proposes ? { proposes: r.proposes } : {}),
+      ...(r.replaced ? { replaced: r.replaced } : {}),
+      ...(r.finding ? { finding: r.finding } : {}),
+    };
+  }
+  if (values.retire !== undefined) throw new ApiError("bad-param", '"retire" does not apply to a node; retire_node retires an entity.');
+  for (const k of ["type", "from", "to", "role"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
+  const r = await proposeNodeChange(store, model, { id: target, values: values as NodeProposalValues, ...(evidence ? { evidence } : {}), created_by, ...(rationale ? { rationale } : {}) });
+  return { kind: "node", id: r.node_id, proposes: r.proposes, outcome: "update", reason: `A change to ${r.proposes} waits in the review queue.` };
+}
+
+/** The outcome of one item of a change set (FEAT-073), named by its list and its position in it. */
+interface ChangeSetItem {
+  list: "nodes" | "changes" | "edges";
+  index: number;
+  outcome: "proposed" | "unchanged" | "refused";
+  id?: string;
+  ref?: string;
+  proposes?: string;
+  replaced?: string[];
+  rule?: string;
+  reason: string;
+}
+
+interface ChangeSetReport {
+  items: ChangeSetItem[];
+  /** Each new node's ref and the ID of its node proposal. */
+  refs: Record<string, string>;
+}
+
+/** Thrown inside the change set's transaction to roll it back: a refused item, or a dry run. */
+class RolledBack extends Error {
+  readonly report: ChangeSetReport;
+  constructor(report: ChangeSetReport) {
+    super("The change set was rolled back.");
+    this.name = "RolledBack";
+    this.report = report;
+  }
+}
+
+const REF = "ref:";
+
+const merged = (shared: string[] | undefined, own: unknown): string[] | undefined => {
+  const all = [...(shared ?? []), ...(Array.isArray(own) ? (own as string[]) : [])];
+  return all.length > 0 ? [...new Set(all)] : undefined;
+};
+
+/** The rule and message of a refusal thrown by a graph write or a check. */
+function refusalOf(e: unknown): { rule: string; reason: string } {
+  if (e instanceof EngineError) return { rule: e.code, reason: e.message };
+  throw e;
+}
+
+/**
+ * File every item of a change set as a proposal on `store` (FEAT-073, D63): new nodes first, so changes and edges
+ * can name them as `ref:<ref>`, then changes, then new edges. Every item is a proposal, whatever the caller's
+ * `core.write` level. A refused item is reported and the rest are still checked, so the answer names every
+ * refusal; the caller rolls the transaction back when any item is refused.
+ */
+async function fileChangeSet(
+  store: Store,
+  model: ModelLoadResult,
+  settings: GraphSettings,
+  request: { nodes: Record<string, unknown>[]; changes: Record<string, unknown>[]; edges: Record<string, unknown>[]; evidence?: string[]; rationale: string; created_by: string },
+): Promise<ChangeSetReport> {
+  const { evidence, rationale, created_by } = request;
+  const items: ChangeSetItem[] = [];
+  const refs = new Map<string, string>();
+  const refusedRefs = new Set<string>();
+  const refuse = (list: ChangeSetItem["list"], index: number, rule: string, reason: string, extra: Partial<ChangeSetItem> = {}) =>
+    items.push({ list, index, outcome: "refused", rule, reason, ...extra });
+  /** A node ID, or the node proposal a `ref:<ref>` names. */
+  const resolve = (value: string): { id: string } | { rule: string; reason: string } => {
+    if (!value.startsWith(REF)) return { id: value };
+    const ref = value.slice(REF.length);
+    const id = refs.get(ref);
+    if (id) return { id };
+    return { rule: "unknown-ref", reason: refusedRefs.has(ref) ? `The new node ${value} is refused, so nothing can name it.` : `No new node in this change set has ref "${ref}".` };
+  };
+
+  for (const [index, n] of request.nodes.entries()) {
+    const ref = n.ref as string;
+    if (refs.has(ref) || refusedRefs.has(ref)) {
+      refuse("nodes", index, "duplicate-ref", `Another new node in this change set has ref "${ref}".`, { ref });
+      continue;
+    }
+    try {
+      const r = await createEntity(store, model, settings, {
+        type: n.type as string,
+        title: n.title as string,
+        summary: n.summary as string | undefined,
+        state: n.state as "baseline" | "target" | undefined,
+        confidence: n.confidence as number | undefined,
+        evidence: merged(evidence, n.evidence),
+        props: n.props as Record<string, unknown> | undefined,
+        created_by,
+        propose: true,
+      });
+      refs.set(ref, r.node_id);
+      items.push({ list: "nodes", index, outcome: "proposed", id: r.node_id, ref, reason: "The new node waits in the review queue." });
+    } catch (e) {
+      refusedRefs.add(ref);
+      const { rule, reason } = refusalOf(e);
+      refuse("nodes", index, rule, reason, { ref });
+    }
+  }
+
+  for (const [index, c] of request.changes.entries()) {
+    const target = c.target as string;
+    if (target.startsWith(REF)) {
+      refuse("changes", index, "not-current", `A change names a current entity or edge; set the values of ${target} in its nodes entry instead.`);
+      continue;
+    }
+    const values = { ...(c.values as Record<string, unknown>) };
+    const ends = (["from", "to"] as const).filter((k) => typeof values[k] === "string").map((k) => [k, resolve(values[k] as string)] as const);
+    const bad = ends.find(([, r]) => !("id" in r));
+    if (bad) {
+      const r = bad[1] as { rule: string; reason: string };
+      refuse("changes", index, r.rule, r.reason);
+      continue;
+    }
+    for (const [k, r] of ends) values[k] = (r as { id: string }).id;
+    try {
+      const ownRationale = typeof c.rationale === "string" && c.rationale.trim() !== "" ? c.rationale.trim() : undefined;
+      const r = await proposeChange(store, model, settings, { target, values, evidence: merged(evidence, c.evidence), rationale: ownRationale ?? rationale, created_by });
+      if (r.outcome === "refused") refuse("changes", index, r.finding?.rule ?? "refused", r.reason);
+      else if (r.outcome === "ignore") items.push({ list: "changes", index, outcome: "unchanged", ...(r.id ? { id: r.id } : {}), reason: r.reason });
+      else items.push({ list: "changes", index, outcome: "proposed", ...(r.id ? { id: r.id } : {}), ...(r.proposes ? { proposes: r.proposes } : {}), ...(r.replaced ? { replaced: r.replaced } : {}), reason: r.reason });
+    } catch (e) {
+      const { rule, reason } = refusalOf(e);
+      refuse("changes", index, rule, reason);
+    }
+  }
+
+  for (const [index, e] of request.edges.entries()) {
+    const from = resolve(e.from as string);
+    const to = resolve(e.to as string);
+    if (!("id" in from) || !("id" in to)) {
+      const r = (!("id" in from) ? from : to) as { rule: string; reason: string };
+      refuse("edges", index, r.rule, r.reason);
+      continue;
+    }
+    const type = e.type as string;
+    const role = e.role as "primary" | "supporting" | undefined;
+    if (role !== undefined && type !== "DESCRIBES") {
+      refuse("edges", index, "bad-param", `role applies to a note link (DESCRIBES), not to ${type}.`);
+      continue;
+    }
+    const state = (e.state as "baseline" | "target" | undefined) ?? "baseline";
+    const confidence = e.confidence as number | undefined;
+    const proposal: EdgeProposal = { type, from: from.id, to: to.id, state, evidence: merged(evidence, e.evidence) ?? [], created_by, propose: true, ...(confidence !== undefined ? { confidence } : {}) };
+    try {
+      if (type === "DESCRIBES") proposal.props = { role: await noteLinkRole(store, proposal, role) };
+      // The same edge holds already at the same strength: nothing to propose (AC-073.5).
+      const same = (await store.graph.findEdges({ from: from.id, to: to.id, type, layer: "core", state, current: true }))[0];
+      if (same && (confidence === undefined || confidence === same.confidence)) {
+        items.push({ list: "edges", index, outcome: "unchanged", id: same.id, reason: `${same.id} holds already with these values.` });
+        continue;
+      }
+      const r = await proposeEdge(store, model, settings, proposal);
+      if (r.outcome === "refused") refuse("edges", index, r.finding?.rule ?? "refused", r.reason);
+      else if (!r.queued || r.outcome === "ignore") items.push({ list: "edges", index, outcome: "unchanged", ...(r.edge_id ? { id: r.edge_id } : {}), reason: r.reason });
+      else items.push({ list: "edges", index, outcome: "proposed", id: r.edge_id!, ...(r.proposes ? { proposes: r.proposes } : {}), reason: r.reason });
+    } catch (err) {
+      const { rule, reason } = refusalOf(err);
+      refuse("edges", index, rule, reason);
+    }
+  }
+  return { items: items.sort((a, b) => LIST_ORDER[a.list] - LIST_ORDER[b.list] || a.index - b.index), refs: Object.fromEntries(refs) };
+}
+
+const LIST_ORDER: Record<ChangeSetItem["list"], number> = { nodes: 0, changes: 1, edges: 2 };
 
 /**
  * True when an earlier edge of this same request will be written and `proposal` would supersede it

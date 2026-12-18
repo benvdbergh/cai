@@ -17,6 +17,7 @@ export interface JsonSchema {
   maximum?: number;
   minLength?: number;
   maxLength?: number;
+  maxItems?: number;
   default?: unknown;
 }
 
@@ -82,6 +83,9 @@ export function validate(schema: JsonSchema, value: unknown, path = ""): SchemaI
       issues.push({ path, rule: "minLength", message: schema.minLength === 1 ? `${at} must not be empty.` : `${at} must have at least ${schema.minLength} characters.` });
     }
     if (schema.maxLength !== undefined && value.length > schema.maxLength) issues.push({ path, rule: "maxLength", message: `${at} must have at most ${schema.maxLength} characters.` });
+  }
+  if (Array.isArray(value) && schema.maxItems !== undefined && value.length > schema.maxItems) {
+    issues.push({ path, rule: "maxItems", message: `${at} must have at most ${schema.maxItems} items.` });
   }
   if (Array.isArray(value) && schema.items) value.forEach((item, i) => issues.push(...validate(schema.items!, item, pointer(path, i))));
   if (typeOf(value) === "object") {

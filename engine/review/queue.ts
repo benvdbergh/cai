@@ -2,7 +2,7 @@
 // Confirm, reject, and merge call the existing graph operations. This module does not store a second queue.
 import type { ModelLoadResult } from "../model/load.ts";
 import { acceptEdge, acceptNode, type GraphSettings, realize, rejectEdge, rejectNode } from "../graph/index.ts";
-import type { Store, StoredEdge, StoredNode } from "../store/index.ts";
+import { PROPOSED, REJECTED, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
 import { mergeWorking, promote, rejectPromotion } from "../working/index.ts";
 import { EngineError } from "../errors.ts";
 import { isIgnoredNote } from "../ingest/parse.ts";
@@ -518,6 +518,27 @@ export function checkReviewDecision(item: ReviewItem, decision: ReviewDecision):
   }
 }
 
+/**
+ * The end of an edge item that is not a current node yet: a node proposal (or a rejected one) that the edge
+ * names, such as a new node of the same agent change set (FEAT-073).
+ */
+async function pendingEnd(store: Store, item: ReviewItem): Promise<StoredNode | undefined> {
+  const ends = [item.proposal?.from, item.proposal?.to].filter((v): v is string => typeof v === "string");
+  const nodes = ends.length > 0 ? await store.graph.getNodes(ends) : [];
+  return nodes.find((n) => n.status === PROPOSED || n.status === REJECTED);
+}
+
+function pendingEndError(item: ReviewItem, end: StoredNode): ReviewError {
+  return end.status === PROPOSED
+    ? new ReviewError("conflict", `${item.id} names ${end.id}, which is still a node proposal; decide node:${end.id} first.`)
+    : new ReviewError("conflict", `${item.id} names ${end.id}, which a person rejected.`);
+}
+
+/** Accept order (FEAT-073 AC-073.14): node proposals before edge proposals, so an edge's new end exists when it is accepted. */
+function nodesFirst(items: ReviewItem[]): ReviewItem[] {
+  return [...items.filter((i) => i.kind === "node"), ...items.filter((i) => i.kind !== "node")];
+}
+
 async function confirmItem(
   store: Store,
   model: ModelLoadResult,
@@ -526,6 +547,8 @@ async function confirmItem(
   onEdgeAccepted?: EdgeAccepted,
 ): Promise<DecideResult["results"][number]> {
   if (item.kind === "edge") {
+    const end = await pendingEnd(store, item);
+    if (end) throw pendingEndError(item, end);
     const accepted = await acceptEdge(store, item.target_id);
     onEdgeAccepted?.(accepted.edge_id, accepted.superseded);
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
@@ -564,15 +587,38 @@ async function confirmItem(
   throw new ReviewError("conflict", "No graph operation confirms an unlinked note.");
 }
 
-async function rejectItem(store: Store, settings: GraphSettings, item: ReviewItem): Promise<DecideResult["results"][number]> {
+/**
+ * Reject a node proposal and the open edge proposals of its batch that name it (FEAT-073 AC-073.16): those
+ * edges cannot apply without the node. Returns the queue ids of the edges it rejected.
+ */
+async function rejectNodeWithEdges(store: Store, id: string): Promise<string[]> {
+  return store.graph.atomic(async () => {
+    const node = await store.graph.getNode(id);
+    await rejectNode(store, id);
+    const run = runOf(node?.props)?.id;
+    if (!run) return [];
+    const naming = [
+      ...(await store.graph.findEdges({ from: id, layer: "core", current: true, proposals: "only" })),
+      ...(await store.graph.findEdges({ to: id, layer: "core", current: true, proposals: "only" })),
+    ].filter((e, i, all) => all.findIndex((x) => x.id === e.id) === i && runOf(e.props)?.id === run);
+    for (const e of naming) await rejectEdge(store, e.id);
+    return naming.map((e) => edgeId(e.id));
+  });
+}
+
+async function rejectItem(store: Store, settings: GraphSettings, item: ReviewItem): Promise<DecideResult["results"]> {
   if (item.kind === "edge") {
     await rejectEdge(store, item.target_id);
-    return { id: item.id, kind: item.kind, outcome: "rejected" };
+    return [{ id: item.id, kind: item.kind, outcome: "rejected" }];
   }
   if (item.kind === "node") {
-    await rejectNode(store, item.target_id);
-    return { id: item.id, kind: item.kind, outcome: "rejected" };
+    const edges = await rejectNodeWithEdges(store, item.target_id);
+    return [{ id: item.id, kind: item.kind, outcome: "rejected" }, ...edges.map((id) => ({ id, kind: "edge" as const, outcome: "rejected" as const }))];
   }
+  return [await rejectOther(store, item)];
+}
+
+async function rejectOther(store: Store, item: ReviewItem): Promise<DecideResult["results"][number]> {
   if (item.kind === "promotion") {
     await rejectPromotion(store, item.target_id);
     return { id: item.id, kind: item.kind, outcome: "rejected" };
@@ -638,10 +684,24 @@ async function decideMany(
   return store.graph.atomic(async () => {
     const want = new Set(ids);
     const open = (await listReviewItems(store, settings)).filter((item) => want.has(item.id));
-    const chosen = open.filter((item) => bulkDecidable(item, decision));
+    const chosen = nodesFirst(open.filter((item) => bulkDecidable(item, decision)));
     const results: DecideResult["results"] = [];
-    for (const item of chosen) results.push(decision === "reject" ? await rejectItem(store, settings, item) : await confirmItem(store, model, settings, item, onEdgeAccepted));
-    const done = new Set(chosen.map((item) => item.id));
+    const done = new Set<string>();
+    for (const item of chosen) {
+      if (done.has(item.id)) continue;
+      if (decision === "reject") {
+        for (const r of await rejectItem(store, settings, item)) {
+          if (done.has(r.id)) continue;
+          done.add(r.id);
+          results.push(r);
+        }
+        continue;
+      }
+      // An edge whose new end stays a proposal (its node is not in this decision) stays open.
+      if (item.kind === "edge" && (await pendingEnd(store, item))) continue;
+      results.push(await confirmItem(store, model, settings, item, onEdgeAccepted));
+      done.add(item.id);
+    }
     const skipped = ids.filter((id) => !done.has(id));
     return { id: BULK_REVIEW_ID, decision, applied: results.length > 0, results, ...(skipped.length > 0 ? { skipped } : {}) };
   });
@@ -662,9 +722,12 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
     checkShare(request.minConfidence, "min_confidence");
     const min = request.minConfidence;
     return store.graph.atomic(async () => {
-      const chosen = (await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= min && BULK_KINDS.has(item.kind));
+      const chosen = nodesFirst((await listReviewItems(store, settings)).filter((item) => item.confidence !== null && item.confidence >= min && BULK_KINDS.has(item.kind)));
       const results: DecideResult["results"] = [];
-      for (const item of chosen) results.push(await confirmItem(store, model, settings, item, request.onEdgeAccepted));
+      for (const item of chosen) {
+        if (item.kind === "edge" && (await pendingEnd(store, item))) continue;
+        results.push(await confirmItem(store, model, settings, item, request.onEdgeAccepted));
+      }
       return { id: BULK_REVIEW_ID, decision: "confirm" as const, applied: results.length > 0, results };
     });
   }
@@ -675,8 +738,8 @@ export async function decideReviewItem(store: Store, model: ModelLoadResult, set
     const outcome = await reassignItem(store, model, item, request.domain);
     return { id: item.id, decision: request.decision, applied: true, results: [outcome] };
   }
-  const outcome = await (request.decision === "reject" ? rejectItem(store, settings, item) : confirmItem(store, model, settings, item, request.onEdgeAccepted));
+  const results = request.decision === "reject" ? await rejectItem(store, settings, item) : [await confirmItem(store, model, settings, item, request.onEdgeAccepted)];
   // Confirm of a merge proposal is the same write as merge. Both call mergeWorking.
-  if (request.decision === "confirm" && item.kind === "merge") outcome.outcome = "merged";
-  return { id: item.id, decision: request.decision, applied: true, results: [outcome] };
+  if (request.decision === "confirm" && item.kind === "merge") results[0]!.outcome = "merged";
+  return { id: item.id, decision: request.decision, applied: true, results };
 }

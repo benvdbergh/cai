@@ -531,7 +531,8 @@ export async function proposeEdgeChange(
     };
     const cleaned = (): Record<string, unknown> => {
       const props: Record<string, unknown> = { ...original.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
-      for (const k of [...VERSION_PROPS, "previous_confidence", "superseded_by", "supersedes", "replaces"]) delete props[k];
+      // review_run: the original's batch is not the proposal's; a change set stamps its own.
+      for (const k of [...VERSION_PROPS, "previous_confidence", "superseded_by", "supersedes", "replaces", "review_run"]) delete props[k];
       return props;
     };
     if (v.retire) {

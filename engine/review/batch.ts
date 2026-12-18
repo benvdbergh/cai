@@ -1,4 +1,4 @@
-// Review batches (FEAT-069): the proposals one ingest run made, reviewed together.
+// Review batches (FEAT-069, FEAT-073): the proposals one ingest run or one agent change set made, reviewed together.
 // The queue stays a query over the graph (01 · Review queue). A run stamps `review_run` on what it
 // proposes, and the list groups open items by that stamp, in parts of at most the batch size.
 import type { EdgeInput, NodeInput, NodePatch, Store } from "../store/index.ts";
@@ -13,12 +13,14 @@ export interface ReviewRun {
   id: string;
   /** Short title from the source, such as the note's title or the folder. */
   title: string;
-  /** What produced it: note extraction, folder plan, inbox. */
-  source_kind: "note" | "folder_plan" | "inbox";
-  /** Vault path or folder of the source. */
+  /** What produced it: note extraction, folder plan, inbox, or an agent change set (FEAT-073). */
+  source_kind: "note" | "folder_plan" | "inbox" | "agent";
+  /** Vault path or folder of the source. Empty for an agent change set. */
   source: string;
   created_by: string | null;
   created_at: string;
+  /** Why the agent filed the change set (FEAT-073). */
+  rationale?: string;
 }
 
 /** One batch as `GET /review` returns it. */
@@ -33,6 +35,8 @@ export interface ReviewBatch {
   source: string;
   created_by: string | null;
   created_at: string;
+  /** The change set's rationale; left out for other runs. */
+  rationale?: string;
   /** Queue ids of its open items, in the order the run made them. */
   items: string[];
 }
@@ -94,7 +98,7 @@ function asRun(v: unknown): ReviewRun | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const r = v as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.title !== "string") return undefined;
-  const kind = r.source_kind === "folder_plan" || r.source_kind === "inbox" ? r.source_kind : "note";
+  const kind = r.source_kind === "folder_plan" || r.source_kind === "inbox" || r.source_kind === "agent" ? r.source_kind : "note";
   return {
     id: r.id,
     title: r.title,
@@ -102,6 +106,7 @@ function asRun(v: unknown): ReviewRun | undefined {
     source: typeof r.source === "string" ? r.source : "",
     created_by: typeof r.created_by === "string" ? r.created_by : null,
     created_at: typeof r.created_at === "string" ? r.created_at : "",
+    ...(typeof r.rationale === "string" && r.rationale !== "" ? { rationale: r.rationale } : {}),
   };
 }
 
@@ -170,6 +175,7 @@ export function groupBatches(items: ReviewItem[], maxSize: number = DEFAULT_MAX_
         source: run.source,
         created_by: run.created_by,
         created_at: run.created_at,
+        ...(run.rationale ? { rationale: run.rationale } : {}),
         items: part.map((x) => x.id),
       });
     });
