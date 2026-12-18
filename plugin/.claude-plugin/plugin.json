@@ -1,6 +1,7 @@
 {
   "name": "cai",
   "displayName": "CAI",
+  "version": "0.2.0",
   "description": "Use your CAI knowledge graph from Claude Code: the agent skill and the cai-mcp server.",
   "author": {
     "name": "benvdbergh",
