@@ -340,6 +340,13 @@
             "scope": "resource",
             "description": "Apply ingest items without a person deciding. At level auto, items at or above classifier.auto_apply_score are applied."
           },
+          "cai.autonomy.ingest.run": {
+            "type": "string",
+            "enum": ["auto", "notify", "propose", "blocked"],
+            "default": "propose",
+            "scope": "resource",
+            "description": "Re-read vault notes for an agent (run_ingest). At propose, the graph changes go to the review queue as one batch. At notify or auto, an agent can write them directly when you ask it to; notify also tells you. Blocked refuses the call."
+          },
           "cai.autonomy.review.decide": {
             "type": "string",
             "enum": ["auto", "notify", "propose", "blocked"],

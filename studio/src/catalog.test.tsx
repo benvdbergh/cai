@@ -113,4 +113,13 @@ describe("studio catalog", () => {
     expect(properties["cai.embedding.provider"]?.default).toBe("local");
     expect(properties["cai.ports.caid"]?.default).toBe(7421);
   });
+
+  it("offers the four levels for an agent's ingest run, with propose as the default (AC-075.8)", () => {
+    const manifest = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      contributes: { configuration: { properties: Record<string, { default: unknown; enum?: string[] }> }[] };
+    };
+    const properties = Object.assign({}, ...manifest.contributes.configuration.map((section) => section.properties)) as Record<string, { default: unknown; enum?: string[] }>;
+    expect(properties["cai.autonomy.ingest.run"]?.enum).toEqual(["auto", "notify", "propose", "blocked"]);
+    expect(properties["cai.autonomy.ingest.run"]?.default).toBe("propose");
+  });
 });

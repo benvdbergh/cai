@@ -25,6 +25,7 @@ describe("autonomy-level enforcement (FEAT-006)", () => {
       "working.write": "auto/execute",
       "proposals.queue": "auto/execute",
       "ingest.apply": "propose/queue",
+      "ingest.run": "propose/queue",
       "review.decide": "notify/execute",
       "edge.supersede": "propose/queue",
       "working.promote": "propose/queue",

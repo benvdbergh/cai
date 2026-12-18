@@ -9,7 +9,7 @@ export interface ReviewBatch {
   part: number;
   parts: number;
   title: string;
-  source_kind: "note" | "folder_plan" | "inbox";
+  source_kind: "note" | "folder_plan" | "inbox" | "agent_ingest";
   source: string;
   created_by: string | null;
   created_at: string;
@@ -61,7 +61,7 @@ const PLURAL: Record<ReviewKind, [string, string]> = {
   model_proposal: ["model proposal", "model proposals"],
 };
 
-export const SOURCE_LABELS: Record<ReviewBatch["source_kind"], string> = { note: "Note", folder_plan: "Folder plan", inbox: "Inbox" };
+export const SOURCE_LABELS: Record<ReviewBatch["source_kind"], string> = { note: "Note", folder_plan: "Folder plan", inbox: "Inbox", agent_ingest: "Agent ingest run" };
 
 export function isFilterActive(f: QueueFilter): boolean {
   return f.kinds.length + f.domains.length + f.nodes.length + f.by.length > 0 || f.min > 0 || f.max < 1 || f.text.trim() !== "";

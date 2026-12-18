@@ -117,7 +117,7 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
           <p className="rq-outcome-head">Reject batch</p>
           <ul className="rq-outcome">
             <li>All {items.length} open changes are kept as rejected</li>
-            <li>The source and its ingest commit stay</li>
+            <li>{batch.source_kind === "agent_ingest" ? "The notes and their front matter stay as they are" : "The source and its ingest commit stay"}</li>
           </ul>
         </div>
       </div>

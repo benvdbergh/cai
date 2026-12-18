@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkVault, readVaultConfig, readVaultFile, type VaultChange, VaultError } from "./index.ts";
+import { checkVault, readVaultConfig, readVaultFile, type VaultChange, VaultError, VaultPathError, vaultPaths } from "./index.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -182,6 +182,38 @@ describe.each(["git", "hash"] as const)("%s mode", { timeout: 20_000 }, (mode) =
     const same = await checkVault(ws, checkOpts);
     expect(same.full).toBe(false);
     expect(same.changes).toEqual([]);
+  });
+
+  it("AC-075.3 a paths check lists only the given files and leaves the cursor where it was", async () => {
+    const ws = make();
+    put(ws, "a.md", "A");
+    put(ws, "b.md", "B");
+    put(ws, "c.md", "C");
+    settle(ws);
+    await cycle(ws, opts);
+    put(ws, "a.md", "A2");
+    put(ws, "b.md", "B2");
+    put(ws, "c.md", "C2");
+    mkdirSync(join(ws, "vault", "folder"));
+    const r = await checkVault(ws, { ...(opts ? { mode: opts } : {}), paths: ["b.md", "./a.md", "a.md", "gone.md", "folder"] });
+    expect(r.mode).toBe(mode);
+    expect(r.full).toBe(false);
+    expect(brief(r.changes)).toEqual(["added a.md", "added b.md"]);
+    expect(r.missing).toEqual(["folder", "gone.md"]);
+    await r.save();
+    expect(brief((await cycle(ws, opts)).changes)).toEqual(["modified a.md", "modified b.md", "modified c.md"]);
+  });
+
+  it("AC-075.4 a paths check refuses a path outside the vault or in an excluded or dot folder", async () => {
+    const ws = make();
+    writeFileSync(join(ws, "workspace.yaml"), "excluded_folders: [archive]\n");
+    put(ws, "a.md", "A");
+    put(ws, "archive/old.md", "old");
+    const checkOpts = opts ? { mode: opts } : {};
+    for (const path of ["../workspace.yaml", "sub/../../x.md", join(ws, "vault", "a.md"), "archive/old.md", ".obsidian/app.json", " "]) {
+      await expect(checkVault(ws, { ...checkOpts, paths: [path] })).rejects.toBeInstanceOf(VaultPathError);
+    }
+    expect(vaultPaths(ws, ["a.md", "./a.md", "sub\\b.md"])).toEqual(["a.md", "sub/b.md"]);
   });
 });
 
