@@ -161,7 +161,7 @@ This table is the single authority on what happens automatically (D4). Every act
 | Write to the core through MCP | propose: the write is stored as a proposal in the review queue |
 | Write working items; classify and queue proposals | auto |
 | Apply ingest items without a person deciding | propose |
-| Re-read vault notes as an agent; a direct run when the user asks | propose: the run's new note links wait in review as one batch |
+| Re-read vault notes as an agent; a direct run when the user asks | propose: the run's new note links and entities wait in review as one batch; a direct run needs notify or auto (FEAT-075, product owner, Dec 17, 2026) |
 | Decide queued edges; retire a node; edit a viewpoint | notify |
 | Supersede a core edge | propose |
 | Promote a working item; realize a target element; model changes; hard delete; bulk changes above the limit | propose |

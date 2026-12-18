@@ -38,7 +38,7 @@ An agent that edits the text of a note has no MCP tool to make CAI read the chan
 The product owner's rule is that an agent proposes graph changes by default. A batch run therefore separates the graph shape from the index of the file.
 
 - **Proposals.** A new note link and a new entity change the shape of the graph. They wait in the review queue as one batch, so a person accepts or rejects the run in one step (FEAT-069).
-- **Direct writes.** The note node (text, path, front matter snapshot), its chunks and vectors, and the title and summary of the entity that the note defines. These mirror the file. They add no link and remove no link. An agent may already edit notes at `auto` (01), and the entity text follows its defining note (03 · Front matter).
+- **Direct writes.** The note node (text, path, front matter snapshot), its chunks and vectors, and the title and summary of the entity that the note defines. A new file gets a new note node. These writes mirror the file, so they are a mechanical refresh of the index. They add no link and remove no link, and they create no entity. An agent may already edit notes at `auto` (01), and the entity text follows its defining note (03 · Front matter).
 - **Not applied.** A dropped link, a changed role, the archive of a deleted note, and a link that a person rejected. The answer lists each one in `not_applied`, with the reason. There is no proposal form for a close or a role change yet, so the run does not fall back to a direct write.
 - **Cursor.** A batch run does not move the change cursor. The next run that a person starts reads the same changes, and applies what the batch run left. Front matter is authoritative for that run (D18).
 
@@ -46,9 +46,14 @@ A batch run that finds no link change creates no review run.
 
 ## Rejected link proposals
 
-A rejected link proposal stays rejected. A later batch run does not propose it again, and lists it as not applied, with the reason. The run does not edit the note: rejecting a proposal does not remove its key from the front matter. A person removes the key, or makes the link. This keeps both sides visible and needs no file write from the review queue.
+Front matter is authoritative (D18), but a person's rejection is a decision too. When a person rejects a link that an agent's run proposed, the note still declares the key, and the graph does not hold the link. This feature takes the smallest answer that hides neither side:
 
-Today, a person's run also leaves a declared link as it is while a proposal for it is open or rejected. The FEAT-013 write-back amendment may change how a person's run treats these links. This feature does not depend on it.
+1. The rejection stands. A later batch run does not propose the link again (D53: only a person revives a rejected link).
+2. Each batch run that reads the note lists the link in `not_applied`, with the reason, so the agent sees the disagreement and tells the user.
+3. Nothing edits the note. Rejecting a proposal does not remove its key from the front matter, and the review queue writes no file. The Studio says so on the batch's reject action.
+4. A person settles it: remove the key from the note, or make the link.
+
+Today, a person's run also leaves a declared link as it is while a rejected copy of it is open. The FEAT-013 write-back amendment may change how a person's run treats these links. This feature does not depend on it.
 
 ## Known limits
 
@@ -79,6 +84,10 @@ Today, a person's run also leaves a declared link as it is while a proposal for 
 - 07 § Phase task checklists: the Phase 2 line for this feature.
 
 ## Decided
+
+| # | Decision |
+| --- | --- |
+| Q18 (first plan) | `ingest.run` defaults to `propose` for agents. Agents create proposals, or one review batch, by default. They get direct graph writes when the user asks for them: the user raises `ingest.run` to `notify` or `auto` in the settings, and the agent sets `direct: true`. A user's run (Studio, CLI) is not gated (product owner, 2026-12-17; AC-075.1, AC-075.2, AC-075.8, AC-075.9, AC-075.12) |
 
 - **Agent ingest proposes by default (product owner, Dec 17, 2026).** A run that an agent starts files its new note links and new entities as one review batch. A direct run needs `direct: true` and `ingest.run` at `notify` or `auto`. Agents use it only when the user asks, and only the user raises the level, in the settings. Limits: front matter stays authoritative, so a later run by a person, or caid's catch-up, still applies the declared links of the notes it reads. Rejecting a link proposal does not remove its key from the note. The guide therefore keeps "do not edit link keys" (D62). This replaces the first plan's open question (should an agent-started ingest turn link-key edits into proposals?). D64 states the general rule.
 
