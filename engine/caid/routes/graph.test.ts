@@ -412,6 +412,34 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     expect((await call(caid, "POST", "/proposals", { target: retire.body.id, values: { retire: true } })).status).toBe(409);
   });
 
+  it("AC-073.3, AC-073.4, AC-073.13: on LadybugDB a refused or dry-run change set rolls back; a valid one files one batch", async () => {
+    const dir = await workspaceWith(["PR-1", "TM-1"]);
+    const caid = await start(dir);
+    const set = {
+      title: "Billing platform",
+      rationale: "The sync note names the ledger and its owner",
+      nodes: [{ ref: "ledger", type: "App", title: "Ledger" }],
+      edges: [
+        { from: "PR-1", type: "RUNS_ON", to: "ref:ledger" },
+        { from: "ref:ledger", type: "OWNED_BY", to: "TM-1" },
+      ],
+    };
+    const refused = await call(caid, "POST", "/proposals/set", { ...set, edges: [...set.edges, { from: "PR-1", type: "RUNS_ON", to: "TM-1" }] });
+    expect(refused).toMatchObject({ status: 409, body: { error: { code: "conflict", details: [{ path: "/edges/2", rule: "endpoint-not-allowed" }] } } });
+    const dry = await call(caid, "POST", "/proposals/set", { ...set, dry_run: true });
+    expect(dry).toMatchObject({ status: 200, body: { dry_run: true, run_id: null } });
+    expect((await call(caid, "GET", "/review", undefined, "user")).body.items).toEqual([]);
+
+    const filed = await call(caid, "POST", "/proposals/set", set);
+    expect(filed.status).toBe(200);
+    const queue = await call(caid, "GET", `/review?batch=${filed.body.run_id}`, undefined, "user");
+    expect(queue.body.items).toHaveLength(3);
+    expect(queue.body.batches).toEqual([expect.objectContaining({ source_kind: "agent", title: "Billing platform", rationale: set.rationale })]);
+    expect((await call(caid, "GET", `/node/${filed.body.refs.ledger}`)).body.node.status).toBe("proposed");
+    const log = readFileSync(join(dir, ".state", "logs", "actions.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(log.filter((l) => l.class === "proposals.queue").map((l) => l.outcome)).toEqual(["execute", "execute", "execute"]);
+  });
+
   it("AC-012.13: invalid resolution or promotion settings stop caid at the workspace step", async () => {
     const dir = await workspaceWith([]);
     writeFileSync(join(dir, "workspace.yaml"), "name: graph-test\npromotion:\n  min_evidence: 0\n");

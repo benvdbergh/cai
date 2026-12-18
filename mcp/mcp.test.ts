@@ -312,4 +312,17 @@ describe("feature tools in the cai-mcp list", () => {
     expect(validate(revert.inputSchema, { id: "batch-harbor" })).toEqual([]);
     expect(validate(revert.inputSchema, {})).not.toEqual([]);
   });
+
+  it("AC-073.1, AC-073.17: propose_change_set maps to POST /proposals/set and is not read-only", () => {
+    // covers: AC-073.1, AC-073.17
+    const set = tool("propose_change_set")!;
+    expect(set.annotations.readOnlyHint).toBe(false);
+    expect(set.description).toContain("default way for an agent to change the core");
+    const { op } = call("propose_change_set", { title: "t", rationale: "r", edges: [] });
+    expect([op.id, op.method, op.path, op.actionClass]).toEqual(["proposals.set", "POST", "/proposals/set", "proposals.queue"]);
+    expect(validate(set.inputSchema, { title: "t", rationale: "r", nodes: [{ ref: "a", type: "App", title: "Ledger" }], edges: [{ from: "PR-1", type: "RUNS_ON", to: "ref:a" }] })).toEqual([]);
+    expect(validate(set.inputSchema, { title: "t", rationale: "r", edges: Array.from({ length: 101 }, () => ({ from: "PR-1", type: "RUNS_ON", to: "AP-1" })) })).toEqual([
+      expect.objectContaining({ path: "/edges", rule: "maxItems" }),
+    ]);
+  });
 });
