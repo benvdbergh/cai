@@ -140,6 +140,26 @@ describe("Review batches (FEAT-069)", () => {
     });
   });
 
+  it("AC-073.10: an agent change set shows its kind, title and rationale, and offers no open-note action", async () => {
+    // covers: AC-073.10
+    const agent: ReviewBatch = { ...BATCH, id: "RUN-33333333-4444", run_id: "RUN-33333333-4444", title: "Ledger ownership", source_kind: "agent", source: "", created_by: "agent", rationale: "The sync note moves the ledger to the platform team" };
+    const items = [edge("EDG-33333333-0001", "Ledger owned by Platform", 0.8, agent.id), edge("EDG-33333333-0002", "Billing runs on Ledger", null, agent.id)];
+    agent.items = items.map((i) => i.id);
+    const caller: ReviewCaller = {
+      list: async () => items,
+      listQueue: async () => ({ items, batches: [agent] }),
+      decide: vi.fn(async () => ({ applied: true })),
+      domains: async () => ["systems"],
+    };
+    render(<View caller={caller} onOpenNote={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Agent change set/ }));
+    const panel = await screen.findByLabelText("Batch");
+    expect(within(panel).getByText("Batch · Agent change set")).toBeTruthy();
+    expect(within(panel).getByRole("heading", { name: "Ledger ownership" })).toBeTruthy();
+    expect(within(panel).getByText(agent.rationale!)).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Open the note" })).toBeNull();
+  });
+
   it("draws the batch's changes together as one change graph", async () => {
     // covers: AC-069.7
     setup();

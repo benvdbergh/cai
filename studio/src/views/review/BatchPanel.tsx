@@ -74,14 +74,21 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
           {batch.created_by ? ` · by ${batch.created_by}` : ""}
         </p>
       </header>
-      <div className="rq-batch-source">
-        <span className="rq-mono">{batch.source || "Source not recorded"}</span>
-        {batch.source_kind === "note" && batch.source && onOpenNote ? (
-          <button type="button" className="cai-button" onClick={() => onOpenNote(batch.source)}>
-            Open the note
-          </button>
-        ) : null}
-      </div>
+      {batch.source_kind === "agent" ? (
+        // An agent change set has no source file: it shows why the agent filed it (FEAT-073).
+        <div className="rq-batch-source">
+          <span>{batch.rationale || "No rationale recorded"}</span>
+        </div>
+      ) : (
+        <div className="rq-batch-source">
+          <span className="rq-mono">{batch.source || "Source not recorded"}</span>
+          {batch.source_kind === "note" && batch.source && onOpenNote ? (
+            <button type="button" className="cai-button" onClick={() => onOpenNote(batch.source)}>
+              Open the note
+            </button>
+          ) : null}
+        </div>
+      )}
       <div className="rq-well">
         <p className="rq-muted rq-small">What this batch changes in the graph. Select a node to review the change that names it.</p>
         <ChangeGraph change={change} onOpen={openFirstNaming} />
@@ -117,7 +124,7 @@ export function BatchPanel({ batch, items, hits, models, busy, onOpenItem, onAcc
           <p className="rq-outcome-head">Reject batch</p>
           <ul className="rq-outcome">
             <li>All {items.length} open changes are kept as rejected</li>
-            <li>The source and its ingest commit stay</li>
+            <li>{batch.source_kind === "agent" ? "The current graph stays as it is" : "The source and its ingest commit stay"}</li>
           </ul>
         </div>
       </div>
