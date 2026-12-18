@@ -33,6 +33,7 @@ Rules for the contract:
 - Confidence can be left out or set to empty on entities and core edges; the item is then unrated (FEAT-070). Tool descriptions call it strength on an edge and relevance on an entity. Impact, search and expectations take their own minimum confidence, with defaults under `minimum_confidence.*` in `workspace.yaml`. `get_node` returns current edges unless asked for history; then a closed edge has `valid_to`. `get_node` and review items return `replaces` and `superseded_by` on an edge (FEAT-074).
 - One call and MCP tool (`create_source`) add a source for a title, a source kind and a locator, and return the existing source or open proposal for the same locator. Evidence can cite NOTE- and SRC- node IDs. A source can have typed catalog relations; only HAS_SOURCE records whether its content is pulled or link-only (FEAT-071).
 - `propose_change` can propose to retire a current core edge, or a note link's new role; `set_edges` can propose a note link with its role. caid writes the note's front matter when a note-link change applies (FEAT-072).
+- One call and MCP tool (`propose_change_set`) files new nodes, changes and new edges as proposals in one review batch, all or nothing. It is the default agent write path; the tools that write directly say to use them only when the user asks (D64). `list_review_items` filters by node, proposer and batch; `resolve_review_item` decides a list of items (FEAT-073).
 
 ## Operational CLI
 

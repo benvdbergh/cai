@@ -239,6 +239,7 @@ The vault can also be opened as an Obsidian vault.
 - **Retire a node:** set a node to deprecated or archived and supersede its edges.
 - **Retire an edge:** close an edge with `valid_to` and add no successor. The edge stays.
 - **Note link:** a DESCRIBES edge from a note to an entity, primary (`entity_id`) or supporting (`related_entity_ids`).
+- **Change set:** a list of proposals that an agent files in one call: new nodes, changes and new edges. It is reviewed as one batch.
 - **Supersede:** close an edge with `valid_to` and add its successor, which names the old edge in `replaces`.
 - **Strength:** the confidence of a core edge.
 - **Relevance:** the confidence of an entity.

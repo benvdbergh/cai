@@ -3,7 +3,7 @@ id: FEAT-069
 title: Review queue batches, filters and filtered bulk accept
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-17
 docs: [01, 02, 05, 07]
 source: Product owner request in the project thread "Redesign review queue with batches" (Dec 16, 2026); design in `design/studio/CAI Studio.html` · Review queue
 ---
@@ -75,7 +75,7 @@ One ingest, such as a meeting note, usually proposes several changes that belong
 - **Splitting.** When a run is split, should a new node always stay in the same part as the edges that need it? The proposal keeps them together, even if a part then ends up slightly over the limit.
 - **Bulk reject.** Should a filtered set also be rejectable in one step?
 - **Batch and ingest batch.** Should a review batch reuse the FEAT-026 ingest batch id where one exists, so that Ingest and the Review queue name the same thing?
-- **Agents.** Should agents get the batch decisions as MCP tools, under the same `review.decide` autonomy level?
+- **Decided: agents and batches (D63).** Agents list batches with the batch filter of `list_review_items` and decide them with `resolve_review_item` (id `bulk` with `ids`) under `review.decide`. An agent change set is a batch too (FEAT-073).
 
 ## Implementation notes
 
