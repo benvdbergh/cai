@@ -25,23 +25,23 @@ A domain with no hierarchy relation is flat.
 
 An application, a platform and an interface can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a system note under its parent platform when the hierarchy says so.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 A system can link to a process, a business object, a team or an offer.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete system names the process it supports when an expectation says so.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 

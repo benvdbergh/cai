@@ -3,7 +3,7 @@ id: "07"
 title: Roadmap & Delivery
 status: proposed
 owner: Product management
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # 07 — Roadmap & Delivery
@@ -16,7 +16,7 @@ The active tracker: where the build stands, what is next, what is still undecide
 
 - **Current phase:** Phase 2 (Model and ingest) is in progress; its exit gate is not met. Phase 3 (Studio) runs alongside it.
 - **Phase 1 exit gate met:** caid search scores 83 of 90 on the synthetic benchmark after a backup restore, against the keyword baseline's 80.
-- **Still open from Phase 0:** set up the first real workspace, move the CAI skill's guidance into `methods/`, pick the first three stakeholder questions (D39), draft the first model.
+- **Still open from Phase 0:** set up the first real workspace, pick the first three stakeholder questions (D39), draft the first model.
 - **Fix on the next pass:** `npm run lint:deps` warns that dependency-cruiser does not support TypeScript 7.0, so the import-boundary check may miss TypeScript dependencies. Move to a TypeScript version it supports, or a dependency-cruiser release that supports 7.0.
 - **Revisit before real vault data enters this repository:** there is no automated guard against company strings in the engine (D46, D47).
 
@@ -35,13 +35,15 @@ Each default applies until the product owner decides.
 | Q12 | Should a diagram viewpoint export as an image? | Not in v1 | After v1 |
 | Q13 | Which domains get a dashboard other than the default? | The default dashboard | Phase 3 |
 | Q14 | When the open folder's caid does not answer, should the Studio attach to another running caid? | Yes | Phase 3 |
+| Q18 | Should `review.decide` and `node.retire` default to `propose` for agents? | No change yet: `edit_proposal` shares `review.decide`, and a node retire has no proposal form; the guide and the tool descriptions say to use them only when the user asks (D64) | Phase 2 |
 ## Open gaps
 
 | # | Gap | Needed by |
 | --- | --- | --- |
 | G3 | Connector retry, rate limits and mapping syntax | Phase 4 |
 | G4 | Empty, error and loading states, and accessibility criteria, in the Studio | Phase 3 |
-| G5 | Endpoints no task builds yet: graph traversal, node update and hard delete, note rename and move, the event stream (spec FEAT-058, proposed), workspace activation. Placement needs the product owner | Phase 2 |
+| G5 | Endpoints no task builds yet: node update and hard delete, note rename and move, the event stream (spec FEAT-058, proposed), workspace activation. Graph traversal has the `neighborhood`, `related` and `domain_tree` tools (FEAT-075). Placement needs the product owner | Phase 2 |
+| G6 | Retiring an entity leaves it in the front matter of the notes that declare it. An agent's ingest run does not archive a deleted note; the next run by a person does. Rejecting a link proposal leaves its key in the note. The Studio cannot edit a link role | Phase 2 |
 
 ## Phases
 
@@ -51,7 +53,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 | --- | --- | --- | --- |
 | 0. Separate | Platform repository, first workspace, methods, first model, synthetic benchmark and keyword baseline (D43) | Benchmark baseline recorded (model review moved to Phase 2, D48) | Gate met; model tasks open |
 | 1. Engine | caid, storage, model loader, named queries, autonomy, vault connector, hybrid search, backups, edge model, state and impact, working layer, ingestion, embeddings, API, MCP server, CLI | caid search after a backup restore at least matches the keyword baseline | Gate met; confirming impact defaults is open |
-| 2. Model and ingest | Model proposal, scan/plan/apply, domain-first classifier, meeting and email extraction, batches with revert, review queue, session recorder, inbox, per-folder enforcement, domain skills | Every in-scope note of the real vault resolved under a reviewed model; first email replay recorded | In progress |
+| 2. Model and ingest | Model proposal, scan/plan/apply, domain-first classifier, meeting and email extraction, batches with revert, review queue, session recorder, inbox, per-folder enforcement, the agent skill | Every in-scope note of the real vault resolved under a reviewed model; first email replay recorded | In progress |
 | 3. Studio v1 | All Studio views, status bar and diagnostics, caid lifecycle | Fewer than 50 open review items and no failed health check | In progress |
 | 4. Connectors and automations | Connector interface, Jira, Confluence links, org chart, source link integrity, automation runner and first automations | A Jira project in the graph and Confluence pages linked, both from the platform | Not started |
 | 5. Portability proof | A second, fictional workspace with a different model; a second agent's adapters | The second workspace runs with zero engine changes | Not started |
@@ -63,7 +65,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 
 - [x] Platform repository and toolchain (D45)
 - [ ] First workspace, with the real vault inside its repository (D36)
-- [ ] Move the CAI skill's generic guidance into `methods/`
+- [x] Move the CAI skill's generic guidance into `methods/` (the agent guide, FEAT-031)
 - [ ] Pick the first three stakeholder questions (D39)
 - [ ] Draft the first model (D13)
 - [x] Review the first model (D48)
@@ -97,6 +99,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
 - [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
 - [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)
+- [x] One CAI agent skill replaces the domain skills and the intent router, and the domain methods become examples; Claude Code installs it as the CAI plugin (FEAT-031 revision, FEAT-076, D65)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate
@@ -165,7 +168,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 ### Phase 5 — Portability proof
 
 - [ ] Second fictional workspace end to end
-- [ ] Agent adapters from `cai sync-agents`, for two agents
+- [ ] Agent adapters for two agents (Claude Code done: the CAI plugin, FEAT-076)
 - [x] npm package for `cai` and `cai-mcp`, and a vsix that uses it (D52); a version tag publishes both (D61)
 - [ ] First public release: npm and GitHub release (D61)
 - [x] Versioning and release cadence (G2, closed by D61)
@@ -199,6 +202,12 @@ The Studio design canvas (`design/studio/`), deployment diagram and functional m
 
 Newest first. One line per milestone.
 
+- **Dec 18, 2026.** FEAT-031 revised and FEAT-076 built; D65 decided: one CAI agent skill from one guide, shipped to Claude Code as a plugin.
+- **Dec 18, 2026.** FEAT-073 built; D63 and D64 decided: agent change sets are one review batch, and agents propose by default.
+- **Dec 18, 2026.** FEAT-075 built: `run_ingest` files graph changes as one review batch; traversal query tools.
+- **Dec 18, 2026.** FEAT-072 built; D62 decided: agents change note links through the graph, and a retire is a proposal.
+- **Dec 18, 2026.** FEAT-013 amended: write-back removes closed and moved note links; ingest leaves open link proposals alone.
+- **Dec 17, 2026.** FEAT-074 built: `get_node` reads current links, with history on request.
 - **Dec 16, 2026.** D61 decided: CAI is public under MIT, released at one version from a tag to npm (`@benvdbergh/cai`) and a GitHub release with the Studio vsix (`benvdbergh.cai-studio`); G2 closed.
 - **Dec 16, 2026.** FEAT-071 built: the catalog can name `Note` and `Source` as relation ends, `create_source` adds a source once per locator, impact does not pass through notes or sources, and ingest proposes a note's one fitting catalog relation.
 - **Dec 16, 2026.** FEAT-070 built: D60 in effect; unrated items, no confidence on notes and sources, a one-time migration of existence flags, pipelines always propose, `minimum_confidence.*` per reader and `classifier.*` scores replace `confidence.*`, and a replacing edge names the edge it replaced.
@@ -298,3 +307,4 @@ Decisions keep their numbers. The rule each one set lives in the document that o
 | D62 | Agents change a note link through the graph, not the file: `set_edges` proposes a new link with its role, `propose_change` proposes a new end, a new role or a retire, and caid writes the front matter when the change applies. Editing notes at `auto` excludes the link keys. A retire is a proposal that closes the edge with no successor (product owner, Dec 17, 2026; resolves the 01 autonomy-table contradiction) |
 | D63 | An agent files related proposals as one change set: always proposals, all or nothing, one review batch with source kind agent, new nodes included. Agents get FEAT-069's batch decisions through `list_review_items` filters and `resolve_review_item` bulk ids under `review.decide` (product owner, Dec 17, 2026; closes the FEAT-069 agents question) |
 | D64 | Agents propose by default. An agent files changes to the core as proposals (related changes as one change set) and re-reads notes as one review batch (FEAT-075). It calls a tool that writes directly only when the user asks: `set_edges`, `create_node`, `create_source`, `retire_node`, `promote`, `resolve_review_item`, the ingest decide, apply and revert tools, and `run_ingest` with `direct`. The autonomy level still decides, and only the user raises it, in the settings or for a profile. No default level changes (product owner, Dec 17, 2026) |
+| D65 | Claude Code gets the CAI skill and the `cai-mcp` registration as a plugin from the cai repository's marketplace. The plugin runs the installed engine, and its skill is generated from the agent guide. Each release tag stamps the plugin version and moves the `release` branch that users install from (product owner, Dec 17, 2026) |

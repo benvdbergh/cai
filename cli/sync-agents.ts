@@ -1,4 +1,4 @@
-// CLI entry for domain-skill assembly (FEAT-031). `cai sync-agents` calls `runSyncAgents`.
+// CLI entry for the CAI agent skill (FEAT-031). `cai sync-agents` calls `runSyncAgents`.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncAgents } from "../engine/skills/sync-agents.ts";
@@ -7,7 +7,7 @@ import { commandHelp, EXIT, type Io, resolveWorkspace, wantsHelp } from "./share
 export type { Io };
 
 export const USAGE = "cai sync-agents [--workspace <folder>] [--out <folder>]";
-export const SUMMARY = "Write the domain skills and the intent-router skill. Skills are build output; the default folder is <workspace>/.cai/skills.";
+export const SUMMARY = "Write the CAI agent skill (cai/SKILL.md): the engine's agent guide with the workspace's domains. Skills are build output; the default folder is <workspace>/.cai/skills.";
 
 interface Parsed {
   workspace?: string;

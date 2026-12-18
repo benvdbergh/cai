@@ -2,7 +2,9 @@
 # - npm: `@benvdbergh/cai` (caid, `cai`, `cai-mcp`), bundled by tools/package/build.ts
 # - GitHub release: the Studio .vsix (`benvdbergh.cai-studio`) and the npm tarball
 # - Open VSX: the same .vsix, only when the OVSX_PAT secret is set (optional)
-# The repository keeps version 0.0.0; the version comes from the tag only.
+# - Claude Code plugin (D65): after npm publishes, the tagged tree with the plugin version stamped
+#   is force-pushed to the `release` branch, which users add as the marketplace (`benvdbergh/cai#release`)
+# The repository keeps version 0.0.0 and the plugin manifest keeps no version; the version comes from the tag only.
 # Versions are plain major.minor.patch (VS Code extensions allow no pre-release suffix), and there
 # are no release channels: every release is `latest`. CI must already be green on the tagged commit.
 #
@@ -101,6 +103,28 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish ./benvdbergh-cai-${{ needs.build.outputs.version }}.tgz --access public --provenance
+
+  # Runs only after npm publishes, so the plugin never names an engine that npm does not have.
+  # `release` always holds the latest release; it is not a release channel (D61). The force push is
+  # needed because each stamp commit sits on top of a new tag.
+  plugin:
+    needs: [build, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Stamp the plugin version
+        run: node tools/plugin/stamp-version.ts "${{ needs.build.outputs.version }}"
+      - name: Move the release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release ${GITHUB_REF_NAME}: plugin version"
+          git push --force origin HEAD:refs/heads/release
 
   # Optional. Holds only OVSX_PAT. ovsx comes pinned from studio/package-lock.json, never fetched by npx.
   openvsx:

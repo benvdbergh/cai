@@ -1,0 +1,43 @@
+{
+  "name": "cai",
+  "displayName": "CAI",
+  "description": "Use your CAI knowledge graph from Claude Code: the agent skill and the cai-mcp server.",
+  "author": {
+    "name": "benvdbergh",
+    "url": "https://github.com/benvdbergh"
+  },
+  "homepage": "https://github.com/benvdbergh/cai#readme",
+  "repository": "https://github.com/benvdbergh/cai",
+  "license": "MIT",
+  "keywords": [
+    "knowledge-graph",
+    "mcp",
+    "enterprise-architecture"
+  ],
+  "userConfig": {
+    "workspace": {
+      "type": "directory",
+      "title": "CAI workspace",
+      "description": "The workspace folder. Leave it empty to use CAI_WORKSPACE or the folder that Claude Code opens.",
+      "default": ""
+    },
+    "profile": {
+      "type": "string",
+      "title": "Autonomy profile",
+      "description": "An autonomy profile from workspace.yaml. Leave it empty for the general profile.",
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "cai": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/cai-mcp.mjs"
+      ],
+      "env": {
+        "CAI_PLUGIN_WORKSPACE": "${user_config.workspace}",
+        "CAI_PLUGIN_PROFILE": "${user_config.profile}"
+      }
+    }
+  }
+}

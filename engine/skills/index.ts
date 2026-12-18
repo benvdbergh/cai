@@ -1,10 +1,13 @@
-// Generated agent skills (FEAT-031).
+// The CAI agent skill (FEAT-031).
 export {
-  CROSS_REFERENCE_END,
   DATA_NOT_AUTHORITY,
-  DOMAIN_SECTIONS,
-  type Expectation,
   type GeneratedSkill,
+  GUIDE_FILE,
+  renderCaiSkill,
+  SKILL_DESCRIPTION,
+  SKILL_FILE,
+  SKILL_NAME,
+  type SkillDomain,
   type SyncAgentsOptions,
   type SyncAgentsResult,
   syncAgents,
