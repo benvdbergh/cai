@@ -4,6 +4,7 @@
 //
 // To add an endpoint: add an Operation to its component's file in engine/api/ops/, then its handler
 // in caid (engine/caid/routes/, keyed by the operation's id). A test fails while either side is missing.
+import { VOCABULARY } from "../model/load.ts";
 import { list, type JsonSchema } from "./schema.ts";
 import { includeTarget, nodeId } from "./ops/common.ts";
 import { graphOperations } from "./ops/graph.ts";
@@ -85,6 +86,52 @@ export const QUERY_TOOLS: QueryTool[] = [
     input: {
       type: "object",
       properties: { domain: { type: "string", minLength: 1, description: "Only this domain." } },
+      additionalProperties: false,
+    },
+  },
+  // FEAT-075: graph traversal in one call each, over current edges in effect.
+  {
+    name: "neighborhood",
+    query: "neighborhood",
+    description:
+      "The nodes one edge away from a node, in both directions: one row per edge with the neighbour's ID, title, kind, type, domain and layer, and the edge's ID, relation, confidence and direction (out or in). Reads current edges in effect only; closed edges and proposals are left out. Working-memory nodes and edges are left out unless include_working is true. Use it to walk the graph instead of many get_node calls.",
+    readOnly: true,
+    input: {
+      type: "object",
+      properties: {
+        node_id: nodeId,
+        include_working: { type: "boolean", default: false, description: "Also return working-memory neighbours and edges." },
+      },
+      required: ["node_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "related",
+    query: "related",
+    description:
+      "The nodes a node reaches over current edges of one relation vocabulary term, read from source to target (for example term assignment from a team gives what it is assigned to). One row per edge with the node's ID, title, type and domain, and the edge's ID, relation and confidence. Closed edges and proposals are left out. Call it again from the other node to read the other direction.",
+    readOnly: true,
+    input: {
+      type: "object",
+      properties: {
+        node_id: nodeId,
+        term: { type: "string", enum: VOCABULARY, description: "The relation vocabulary term to follow." },
+      },
+      required: ["node_id", "term"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "domain_tree",
+    query: "domain-tree",
+    description:
+      "Every entity of one domain with its parent over current edges of the domain's hierarchy relation (child to parent). A top-level entity has no parent. Proposals are left out. Use the domain IDs that get_model lists.",
+    readOnly: true,
+    input: {
+      type: "object",
+      properties: { domain: { type: "string", minLength: 1, description: "The domain ID." } },
+      required: ["domain"],
       additionalProperties: false,
     },
   },

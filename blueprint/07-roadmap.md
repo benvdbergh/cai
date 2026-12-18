@@ -85,6 +85,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [ ] Remaining fixes from the deep C4 review (`architecture/analysis/28112026_deep-C4-analysis.md`)
 - [x] In-memory store for logic tests, checked by a store contract suite against LadybugDB
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
+- [x] Agents re-read edited notes as one review batch (`run_ingest`, optional paths, a direct run on request) and walk the graph with the neighborhood, related and domain-tree queries (FEAT-075)
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
 - [x] Confidence means strength only: no confidence on notes and sources, unrated items, pipeline scores only in proposals, thresholds per view, a back link on replacement (FEAT-070)
 - [x] `get_node` reads current links by default, with history, note link IDs, a relation filter and paging on request (FEAT-074)

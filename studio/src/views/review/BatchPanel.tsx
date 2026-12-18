@@ -132,7 +132,13 @@ export function BatchPanel({ batch, items, queue = [], hits, models, busy, onOpe
                 {elsewhere} open {elsewhere === 1 ? "edge proposal" : "edge proposals"} in other parts that name a node proposal of this part {elsewhere === 1 ? "is" : "are"} rejected too
               </li>
             ) : null}
-            <li>{batch.source_kind === "agent" ? "The current graph stays as it is" : "The source and its ingest commit stay"}</li>
+            <li>
+              {batch.source_kind === "agent"
+                ? "The current graph stays as it is"
+                : batch.source_kind === "agent_ingest"
+                  ? "The notes and their front matter stay as they are"
+                  : "The source and its ingest commit stay"}
+            </li>
           </ul>
         </div>
       </div>

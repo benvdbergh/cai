@@ -12,12 +12,13 @@ export interface JsonSchema {
   /** false refuses unknown properties; a schema checks each of them. Unset allows any. */
   additionalProperties?: boolean | JsonSchema;
   items?: JsonSchema;
+  minItems?: number;
+  maxItems?: number;
   enum?: readonly (string | number | boolean | null)[];
   minimum?: number;
   maximum?: number;
   minLength?: number;
   maxLength?: number;
-  maxItems?: number;
   default?: unknown;
 }
 
@@ -84,10 +85,13 @@ export function validate(schema: JsonSchema, value: unknown, path = ""): SchemaI
     }
     if (schema.maxLength !== undefined && value.length > schema.maxLength) issues.push({ path, rule: "maxLength", message: `${at} must have at most ${schema.maxLength} characters.` });
   }
-  if (Array.isArray(value) && schema.maxItems !== undefined && value.length > schema.maxItems) {
-    issues.push({ path, rule: "maxItems", message: `${at} must have at most ${schema.maxItems} items.` });
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      issues.push({ path, rule: "minItems", message: schema.minItems === 1 ? `${at} must not be empty.` : `${at} must have at least ${schema.minItems} items.` });
+    }
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) issues.push({ path, rule: "maxItems", message: `${at} must have at most ${schema.maxItems} items.` });
+    if (schema.items) value.forEach((item, i) => issues.push(...validate(schema.items!, item, pointer(path, i))));
   }
-  if (Array.isArray(value) && schema.items) value.forEach((item, i) => issues.push(...validate(schema.items!, item, pointer(path, i))));
   if (typeOf(value) === "object") {
     const obj = value as Record<string, unknown>;
     for (const key of schema.required ?? []) {

@@ -325,4 +325,26 @@ describe("feature tools in the cai-mcp list", () => {
       expect.objectContaining({ path: "/edges", rule: "maxItems" }),
     ]);
   });
+
+  it("AC-075.7: run_ingest and the traversal tools are listed, and only run_ingest writes", () => {
+    // covers: AC-075.7
+    const ingest = tool("run_ingest")!;
+    expect(ingest.annotations.readOnlyHint).toBe(false);
+    expect(call("run_ingest", { paths: ["org/harbour-ops.md"] }).op.path).toBe("/ingest/run");
+    expect(validate(ingest.inputSchema, { paths: ["org/harbour-ops.md"], direct: true })).toEqual([]);
+    expect(validate(ingest.inputSchema, { paths: [] })).not.toEqual([]);
+    const traversal = [
+      ["neighborhood", "neighborhood", { node_id: "TM-1" }],
+      ["related", "related", { node_id: "TM-1", term: "assignment" }],
+      ["domain_tree", "domain-tree", { domain: "org" }],
+    ] as const;
+    for (const [name, query, args] of traversal) {
+      const t = tool(name)!;
+      expect(t.annotations.readOnlyHint).toBe(true);
+      expect(validate(t.inputSchema, args)).toEqual([]);
+      expect(call(name, args)).toMatchObject({ op: { id: "graph.query" }, args: { name: query, params: args } });
+    }
+    expect(validate(tool("related")!.inputSchema, { node_id: "TM-1", term: "hosting" })).not.toEqual([]);
+    expect(validate(tool("domain_tree")!.inputSchema, {})).not.toEqual([]);
+  });
 });

@@ -7,9 +7,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
-import { AutonomyGate, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
+import { type Action, AutonomyGate, decide, readAutonomySettings, type AutonomySettings } from "../autonomy/index.ts";
 import { backupSettingsFrom, type BackupSettings, CHECK_MS, DAY_MS, migrationBackupDir, startDailyBackups, takeBackup } from "../backup/index.ts";
-import { readVaultConfig } from "../../connectors/vault/index.ts";
+import { readVaultConfig, vaultPaths } from "../../connectors/vault/index.ts";
 import { type Embedder, type EmbeddingSettings, localEmbedder, readEmbeddingSettings } from "../embed/index.ts";
 import { ingestVault, type IngestReport } from "../ingest/index.ts";
 import { type ConfidenceMinimums, convertLegacyQueue, type GraphSettings, migrateConfidence, movedSettings, readGraphSettings } from "../graph/index.ts";
@@ -501,14 +501,16 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
   // FEAT-013: one ingestion run at a time; a request queued behind a run starts its own check after it.
   let ingestQueue: Promise<IngestReport | undefined> = Promise.resolve(undefined);
   let lastIngest: { report?: IngestReport; error?: string; finished_at: string } | undefined;
-  const ingest = (full: boolean): Promise<IngestReport> => {
+  // FEAT-075: `batch` names who started an agent's batch run; its new links wait in review as one batch.
+  const ingest = (full: boolean, paths?: string[], batch?: { created_by: string | null }): Promise<IngestReport> => {
     const run = ingestQueue.then(async () => {
       try {
         const report = await ingestVault(store, model, dir, {
           graph: config.graph,
           ranking: config.search.ranking,
-          ...(full ? { check: { full: true } } : {}),
+          ...(full ? { check: { full: true } } : paths ? { check: { paths } } : {}),
           ...(embedTexts ? { embed: embedTexts } : {}),
+          ...(batch ? { batch } : {}),
         });
         lastIngest = { report, finished_at: new Date().toISOString() };
         return report;
@@ -519,6 +521,36 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     });
     ingestQueue = run.catch(() => undefined);
     return run;
+  };
+  // FEAT-075: the notes a run re-reads by path, checked before the gate and the queue, so a refused path runs nothing.
+  const ingestPaths = (body: Record<string, unknown>): string[] | undefined => {
+    if (body.paths === undefined) return undefined;
+    if (body.full === true) throw new ApiError("bad-param", "Give full or paths, not both: full re-reads every file.");
+    return vaultPaths(dir, body.paths as string[]);
+  };
+  // FEAT-075 (product owner, Dec 17, 2026): an agent's run files a review batch. It writes as a person's run
+  // does only with `direct` and ingest.run at notify or auto. Blocked refuses. A user's run is direct (D18).
+  // The handler checks the level itself: at propose the run goes on as a batch, where the dispatcher would hold it.
+  const runIngest = async (ctx: RequestContext) => {
+    const paths = ingestPaths(ctx.body);
+    const full = ctx.body.full === true;
+    const where = paths ? (paths.length === 1 ? paths[0]! : `${paths.length} notes`) : full ? "every vault file" : "the vault changes";
+    const action: Action = { class: "ingest.run", actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}), ...(paths ? { targets: paths } : {}), summary: `re-read ${where}` };
+    let decision = decide(autonomy.settings, action);
+    const direct = ctx.body.direct === true;
+    const batch = ctx.actor === "agent" && decision.outcome !== "refuse" && !(direct && decision.outcome === "execute");
+    if (batch) {
+      const why = direct ? `ingest.run at ${decision.level} does not allow a direct run` : "The agent did not ask for a direct run";
+      decision = { ...decision, outcome: "queue", notify: false, reason: `${decision.reason} ${why}, so its note link changes wait in review as one batch.` };
+    }
+    autonomy.record(action, decision);
+    if (decision.outcome === "refuse") throw new ApiError("blocked", decision.reason);
+    const report = await ingest(full, paths, batch ? { created_by: ctx.actor } : undefined);
+    return {
+      ingest: report,
+      mode: batch ? "batch" : "direct",
+      ...(ctx.actor === "agent" ? { decision: { class: decision.class, level: decision.level, reason: decision.reason } } : {}),
+    };
   };
 
   const autonomy = new AutonomyGate(config.autonomy, join(dir, ".state", "logs", "actions.jsonl"));
@@ -605,7 +637,8 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
       return { backup: await takeBackup(store, backups, "manual") };
     },
     // FEAT-013: run the vault change check and ingest what changed; `full: true` re-reads every file.
-    "ingest.run": async ({ body }) => ({ ingest: await ingest(body.full === true) }),
+    // FEAT-075: `paths` re-reads only those notes; an agent's call is gated as ingest.run.
+    "ingest.run": runIngest,
     "ingest.last": async () => ({ ingest: lastIngest ?? null }),
     // FEAT-008; FEAT-019 adds the query vector, and full text alone while the provider is unavailable.
     search: async ({ body }) => search(store, body as never, { ...config.search, usage, ...(embedQuery ? { embed: embedQuery } : {}) }),

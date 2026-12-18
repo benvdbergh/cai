@@ -160,10 +160,10 @@ describe("named query catalog (FEAT-004)", () => {
       await store.graph.writeEdge({ id: "EDG-2", type: "RUNS_ON", from: "PR-1", to: "AP-1", layer: "core" });
       // The app serves the process (stored as process RUNS_ON app); the server serves the app.
       expect(await catalog.run(store.graph, "related", { node_id: "AP-1", term: "serving" })).toEqual([
-        { id: "PR-1", title: "Close the books", type: "Proc", domain: "ops", relation: "RUNS_ON" },
+        { id: "PR-1", title: "Close the books", type: "Proc", domain: "ops", relation: "RUNS_ON", edge_id: "EDG-2", confidence: null },
       ]);
       expect(await catalog.run(store.graph, "related", { node_id: "SV-1", term: "serving" })).toEqual([
-        { id: "AP-1", title: "Ledger", type: "App", domain: "systems", relation: "HOSTS" },
+        { id: "AP-1", title: "Ledger", type: "App", domain: "systems", relation: "HOSTS", edge_id: "EDG-1", confidence: null },
       ]);
       expect(await catalog.run(store.graph, "related", { node_id: "PR-1", term: "serving" })).toEqual([]);
     });
@@ -172,7 +172,7 @@ describe("named query catalog (FEAT-004)", () => {
       const { store, catalog } = await seeded(OTHER_RELATIONS);
       await store.graph.writeEdge({ id: "EDG-1", type: "SUPPORTS", from: "AP-1", to: "PR-1", layer: "core" });
       expect(await catalog.run(store.graph, "related", { node_id: "AP-1", term: "serving" })).toEqual([
-        { id: "PR-1", title: "Close the books", type: "Proc", domain: "ops", relation: "SUPPORTS" },
+        { id: "PR-1", title: "Close the books", type: "Proc", domain: "ops", relation: "SUPPORTS", edge_id: "EDG-1", confidence: null },
       ]);
     });
 
@@ -225,6 +225,35 @@ describe("named query catalog (FEAT-004)", () => {
         ["in", "HOSTS", "SV-1", "core"],
         ["in", "mentions", "MEM-1", "working"],
         ["out", "OWNED_BY", "TM-1", "core"],
+      ]);
+    });
+
+    it("AC-075.5: neighborhood and related return only current edges, with each edge's ID and confidence", async () => {
+      const { store, catalog } = await seeded();
+      await store.graph.writeEdge({ id: "EDG-1", type: "HOSTS", from: "SV-1", to: "AP-1", layer: "core", confidence: 0.8 });
+      await store.graph.writeEdge({ id: "EDG-2", type: "RUNS_ON", from: "PR-1", to: "AP-1", layer: "core" });
+      await store.graph.writeEdge({ id: "EDG-3", type: "RUNS_ON", from: "PR-1", to: "AP-1", layer: "core", valid_to: "2026-01-01T00:00:00.000Z" });
+      await store.graph.writeEdge({ id: "EDG-4", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", valid_to: "2026-01-01T00:00:00.000Z" });
+      const near = await catalog.run(store.graph, "neighborhood", { node_id: "AP-1" });
+      expect(near.map((r) => [r.direction, r.relation, r.id, r.edge_id, r.confidence])).toEqual([
+        ["in", "HOSTS", "SV-1", "EDG-1", 0.8],
+        ["in", "RUNS_ON", "PR-1", "EDG-2", null],
+      ]);
+      expect(await catalog.run(store.graph, "related", { node_id: "AP-1", term: "serving" })).toEqual([
+        { id: "PR-1", title: "Close the books", type: "Proc", domain: "ops", relation: "RUNS_ON", edge_id: "EDG-2", confidence: null },
+      ]);
+      expect(await catalog.run(store.graph, "related", { node_id: "AP-1", term: "assignment" })).toEqual([]);
+    });
+
+    it("AC-075.6: domain-tree gives each entity its parent over current hierarchy edges only", async () => {
+      const { store, catalog } = await seeded();
+      await store.graph.writeEdge({ id: "EDG-1", type: "PART_OF", from: "TM-2", to: "TM-1", layer: "core" });
+      await store.graph.writeEdge({ id: "EDG-2", type: "PART_OF", from: "TM-3", to: "TM-1", layer: "core", valid_to: "2026-01-01T00:00:00.000Z" });
+      await store.graph.writeEdge({ id: "EDG-3", type: "PART_OF", from: "TM-3", to: "TM-2", layer: "core" });
+      expect(await catalog.run(store.graph, "domain-tree", { domain: "org" })).toEqual([
+        { id: "TM-1", title: "Finance", type: "Team", parent_id: null },
+        { id: "TM-2", title: "Accounting", type: "Team", parent_id: "TM-1" },
+        { id: "TM-3", title: "Payables", type: "Team", parent_id: "TM-2" },
       ]);
     });
   });
