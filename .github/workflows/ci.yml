@@ -89,3 +89,8 @@ jobs:
       - run: npm run studio:typecheck
       - run: npm run studio:test
       - run: npm run studio:build
+      # The same check as the release build: vsce rejects @types/vscode newer than engines.vscode.
+      - name: Package the Studio
+        if: runner.os == 'Linux'
+        working-directory: studio
+        run: npx vsce package -o ../cai-studio-ci.vsix
