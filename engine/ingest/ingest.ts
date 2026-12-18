@@ -6,10 +6,11 @@ import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
-import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
+import { DEFAULT_GRAPH_SETTINGS, type EdgeResult, type GraphSettings, proposeEdge, proposeEdgeChange } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
+import { newReviewRun, runOf, stampReviewRun } from "../review/batch.ts";
 import { recomputePriorities, type RankingSettings } from "../search/index.ts";
-import { NOT_IN_EFFECT, type NodeInput, type Store, type StoredNode } from "../store/index.ts";
+import { NOT_IN_EFFECT, type NodeInput, PROPOSED, REJECTED, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
 import { isTextFile, isVaultOnly, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 import { domainRootOnDisk, relativeInside } from "../paths.ts";
 
@@ -52,7 +53,10 @@ function knownFrontMatterKey(key: string): boolean {
 }
 
 export interface IngestOptions {
-  /** Passed to the vault check: `full` re-reads every file, `mode: "hash"` forces the content-hash scan. */
+  /**
+   * Passed to the vault check: `full` re-reads every file, `mode: "hash"` forces the content-hash scan,
+   * and `paths` reads only those files and leaves the cursor where it was (FEAT-075).
+   */
   check?: CheckOptions;
   embed?: Embed;
   /** Graph settings for the edge rules that every DESCRIBES link goes through (FEAT-010). */
@@ -62,6 +66,23 @@ export interface IngestOptions {
   now?: () => Date;
   /** Reads one note's text. The default reads the file. A failure means that change was not written, so the cursor is not saved. */
   readNote?: (absolutePath: string) => Promise<string>;
+  /**
+   * FEAT-075: an agent's batch run. A new link, a new entity, a link close (retire) and a role change are
+   * proposals in one review run (source kind `agent_ingest`). A note archive and a link a person rejected are
+   * left as they are and listed in `not_applied`, and the cursor stays. Note nodes, chunks, vectors and the
+   * entity text that follows its defining note are written as usual.
+   */
+  batch?: { created_by: string | null };
+}
+
+/** A declared link change that an agent's batch run left as it is (FEAT-075). */
+export interface NotAppliedLink {
+  path: string;
+  /** The entity the link names. */
+  to: string;
+  /** The link in the graph that stays as it is. */
+  edge_id: string;
+  reason: string;
 }
 
 export type FindingSeverity = "error" | "warning";
@@ -93,6 +114,12 @@ export interface IngestReport {
   chunks: number;
   embedded: boolean;
   findings: IngestFinding[];
+  /** A batch run only (FEAT-075): the edges and entities it filed in the review queue. */
+  proposed?: string[];
+  /** A batch run only (FEAT-075): the review run of its proposals, when it filed any. */
+  review_batch?: string;
+  /** A batch run only (FEAT-075): link changes it left as they are, with the reason. */
+  not_applied?: NotAppliedLink[];
 }
 
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
@@ -120,6 +147,13 @@ export function typeForId(model: ModelLoadResult, id: string): EntityType | unde
   return model.types.find((t) => id.startsWith(`${t.prefix}-`));
 }
 
+/** The title and source of an agent's batch run (FEAT-075): the one note it reads, or how many. */
+function batchTitle(changes: VaultChange[]): { title: string; source: string } {
+  const read = changes.filter((c) => c.kind !== "deleted");
+  const where = read.length === 1 ? read[0]!.path : `${read.length} notes`;
+  return { title: `Agent ingest run: ${where}`, source: where };
+}
+
 /** The domain whose root folder holds the file at `abs`, if any (03 · Domains, rule 4). */
 function domainOfFile(model: ModelLoadResult, vaultRoot: string, workspace: string, abs: string): string | undefined {
   let best: { id: string; depth: number } | undefined;
@@ -134,8 +168,9 @@ function domainOfFile(model: ModelLoadResult, vaultRoot: string, workspace: stri
 
 /**
  * Run the vault change check and ingest what it lists (FEAT-013). The check's cursor is saved
- * only after every change is written, so a failed run is repeated in full next time. Stored
- * priority is recomputed after that save (03 · Priority), and not when the run fails first.
+ * only after every change is written, so a failed run is repeated in full next time, and a batch
+ * run (FEAT-075) does not save it. Stored priority is recomputed after that save (03 · Priority), and
+ * not when the run fails first.
  */
 export async function ingestVault(store: Store, model: ModelLoadResult, workspaceDir: string, options: IngestOptions = {}): Promise<IngestReport> {
   const workspace = resolve(workspaceDir);
@@ -160,8 +195,42 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
     chunks: 0,
     embedded: options.embed !== undefined,
     findings: [],
+    ...(options.batch ? { proposed: [], not_applied: [] } : {}),
   };
   const find = (path: string, severity: FindingSeverity, rule: string, message: string) => report.findings.push({ path, severity, rule, message });
+  // FEAT-075: a batch run writes its proposals through a store that stamps one review run on them.
+  const proposing = options.batch !== undefined;
+  const reviewRun = options.batch ? newReviewRun({ ...batchTitle(check.changes), source_kind: "agent_ingest", created_by: options.batch.created_by }) : undefined;
+  const batchStore = reviewRun ? stampReviewRun(store, reviewRun) : store;
+  const notApplied = (path: string, to: string, edge_id: string, reason: string) => report.not_applied!.push({ path, to, edge_id, reason });
+  const filed = (result: EdgeResult) => {
+    if (result.queued && result.outcome !== "ignore" && result.edge_id && !report.proposed!.includes(result.edge_id)) report.proposed!.push(result.edge_id);
+  };
+  // FEAT-075: a note's open and rejected link proposals. `adds` are keyed by entity, `changes` by the link they
+  // change. A batch run leaves an open one in its batch. A person's run leaves the ones an agent's ingest batch
+  // filed to the review queue, so a person decides that batch and the next ingest does not.
+  const pendingLinks = async (noteId: string, agentOnly: boolean) => {
+    const adds = new Map<string, StoredEdge>();
+    const changes = new Map<string, StoredEdge>();
+    for (const e of await store.graph.findEdges({ from: noteId, type: "DESCRIBES", current: true, proposals: "include" })) {
+      if (e.status !== PROPOSED && e.status !== REJECTED) continue;
+      if (agentOnly && runOf(e.props)?.source_kind !== "agent_ingest") continue;
+      const proposes = typeof e.props.proposes === "string" ? e.props.proposes : undefined;
+      if (proposes) changes.set(proposes, e);
+      else adds.set(e.to, e);
+    }
+    return { adds, changes };
+  };
+  // FEAT-075: a batch run proposes a link close as a retire and a role change as a role proposal (FEAT-072).
+  const proposeLinkChange = async (path: string, edgeId: string, to: string, values: { retire: true } | { role: "primary" | "supporting" }) => {
+    try {
+      const result = await proposeEdgeChange(batchStore, model, graphSettings, { id: edgeId, values, evidence: [path], created_by: WRITER });
+      if (result.outcome === "refused") notApplied(path, to, edgeId, `The change was not proposed: ${result.reason}`);
+      else filed(result);
+    } catch (e) {
+      notApplied(path, to, edgeId, `The change was not proposed: ${(e as Error).message}`);
+    }
+  };
   // FEAT-019: embeddings are derived, so a failing provider does not stop the run. The first failure
   // is reported once and the rest of the run goes on without vectors; a later full run fills them.
   let embedder = options.embed;
@@ -199,6 +268,15 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const archiveNote = async (path: string) => {
     const row = byPath.get(path);
     if (!row) return;
+    // FEAT-075: archiving a note has no proposal form, so a batch run reports the deletion instead.
+    if (proposing) {
+      if (row.status === "archived") return;
+      find(path, "warning", "note.not-archived", `${path} is gone from the vault. Its note stays until an ingest that a person starts archives it.`);
+      for (const e of await store.graph.findEdges({ from: row.id, type: "DESCRIBES", current: true })) {
+        notApplied(path, e.to, e.id, "The note file is deleted. The link stays until an ingest that a person starts archives the note and closes it.");
+      }
+      return;
+    }
     const open = await openDescribes(row.id, true);
     await store.graph.atomic(async () => {
       const node = await store.graph.getTypedNode(row.id);
@@ -236,6 +314,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   // The same holds for a file the check itself could not read.
   let unwritten = unreadable.size > 0;
   for (const path of check.unreadable) find(path, "warning", "file.unreadable", `Could not read ${path}`);
+  // FEAT-075: a listed path with no file is reported only. Its note is archived when a change check sees the deletion.
+  for (const path of check.missing ?? []) find(path, "warning", "path.not-file", `${path} is not a file in the vault, so it was not read.`);
   for (const c of changes) {
     if (!isTextFile(c.path)) {
       report.needs_text.push(c.path);
@@ -320,7 +400,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         // Entities embed from title and summary (04 · Embedding); a node of another kind is refused below.
         if (!existing) {
           // Status is a graph column (03 · §19.1). A new entity is active; the note's status is not copied.
-          await store.graph.writeNode({
+          // FEAT-075: a batch run proposes it, so it waits in the review queue with its primary link.
+          await batchStore.graph.writeNode({
             id: primary.id,
             kind: "entity",
             layer: "core",
@@ -329,14 +410,14 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
             title: parsed.title,
             summary: parsed.summary,
             // FEAT-070: a new entity starts unrated; nobody judged its relevance yet.
-            status: "active",
+            status: proposing ? PROPOSED : "active",
             evidence: [c.path],
             created_by: WRITER,
             created_at: now(),
             last_modified: mtime,
             ...(vector ? { embedding: vector } : {}),
           });
-          report.entities_created.push(primary.id);
+          (proposing ? report.proposed! : report.entities_created).push(primary.id);
           written.add(primary.id);
         } else if (existing.kind !== "entity") {
           find(c.path, "error", "entity-id.not-entity", `entity_id ${primary.id} is a ${existing.kind} node, not an entity.`);
@@ -491,6 +572,13 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       const current = await openDescribes(t.id);
       const vectors = chunkVectors.get(t.id) ?? [];
       const summary = lateSummaries.get(t.id);
+      const pending = await pendingLinks(t.id, !proposing);
+      // FEAT-075: a proposal that waits or was rejected is left alone. A batch run names a rejected one; a person's run warns.
+      const leave = (e: StoredEdge, to: string, what: string) => {
+        if (e.status !== REJECTED) return;
+        if (proposing) notApplied(t.path, to, e.id, `A person rejected this ${what}. It stays rejected, and the run does not propose it again. Change the front matter back, or ask a person to make the change.`);
+        else find(t.path, "warning", "link.rejected", `The front matter asks for a ${what} to ${to} that a person rejected from an agent's ingest run. Change the front matter back, or make the change in the graph.`);
+      };
 
       await store.graph.atomic(async () => {
         // Front matter is authoritative for the links it declares (03 · Front matter, D18). A link with
@@ -498,14 +586,31 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         const roleOf = (e: (typeof current)[number]) => e.role ?? "supporting";
         for (const e of current) {
           if (wanted.get(e.to) === roleOf(e)) continue;
+          const change = pending.changes.get(e.id);
+          if (change) {
+            leave(change, e.to, change.props.retire === true ? "link close" : "link change");
+            continue;
+          }
+          if (proposing) {
+            const want = wanted.get(e.to);
+            await proposeLinkChange(t.path, e.id, e.to, want ? { role: want } : { retire: true });
+            continue;
+          }
           await store.graph.updateEdge(e.id, { valid_to: now() });
           report.edges_closed++;
         }
         for (const [to, role] of wanted) {
           if (current.some((e) => e.to === to && roleOf(e) === role)) continue;
+          // FEAT-075: a role change of a current link was proposed above, or waits in review.
+          if (current.some((e) => e.to === to && (proposing || pending.changes.has(e.id)))) continue;
+          const add = pending.adds.get(to);
+          if (add) {
+            leave(add, to, "link");
+            continue;
+          }
           // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
           const target = await store.graph.getNode(to);
-          const result = await proposeEdge(store, model, graphSettings, {
+          const result = await proposeEdge(batchStore, model, graphSettings, {
             type: "DESCRIBES",
             from: t.id,
             to,
@@ -514,9 +619,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
             evidence: [t.path],
             created_by: WRITER,
             props: { role },
-            by_person: true,
+            // FEAT-075: a batch run is not a person, so a link a person rejected is not revived (D53).
+            ...(proposing ? { propose: true } : { by_person: true }),
           });
-          if (result.outcome === "add") report.edges_added++;
+          if (result.queued) filed(result);
+          else if (result.outcome === "add") report.edges_added++;
           else if (result.outcome === "refused" || result.outcome === "dropped") find(t.path, "warning", "link.refused", `The link to ${to} was not made: ${result.reason}`);
         }
 
@@ -560,9 +667,11 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
 
   // Behaviour 14: save the cursor only when every listed change was read and written. A file that
   // vanished is still a deletion on the next check; an unreadable file that is still there is tried again.
+  if (reviewRun && report.proposed!.length > 0) report.review_batch = reviewRun.id;
   if (unwritten) return report;
-  await check.save();
-  // The cursor moved, so this run landed. A throw before save leaves priority and the cursor alone.
+  // FEAT-075: a batch run leaves the cursor, so the next run a person starts reads the same changes and applies what it left.
+  if (!proposing) await check.save();
+  // The cursor moved (or a batch run finished), so this run landed. A throw before save leaves priority and the cursor alone.
   // C-3: only the nodes this run wrote; caid recomputes every node once a day.
   if (written.size > 0) {
     await recomputePriorities(store, {

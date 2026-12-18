@@ -16,6 +16,7 @@ export const DEFAULT_LEVELS = {
   "working.write": "auto",
   "proposals.queue": "auto",
   "ingest.apply": "propose",
+  "ingest.run": "propose", // FEAT-075: an agent's re-read files one review batch; a direct run needs notify or auto
   "review.decide": "notify",
   "edge.supersede": "propose", // FEAT-060: replacing a current edge waits for a person unless configured
   "working.promote": "propose",

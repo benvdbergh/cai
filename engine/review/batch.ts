@@ -13,8 +13,8 @@ export interface ReviewRun {
   id: string;
   /** Short title from the source, such as the note's title or the folder. */
   title: string;
-  /** What produced it: note extraction, folder plan, inbox. */
-  source_kind: "note" | "folder_plan" | "inbox";
+  /** What produced it: note extraction, folder plan, inbox, or an agent's ingest run (FEAT-075). */
+  source_kind: "note" | "folder_plan" | "inbox" | "agent_ingest";
   /** Vault path or folder of the source. */
   source: string;
   created_by: string | null;
@@ -94,7 +94,7 @@ function asRun(v: unknown): ReviewRun | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const r = v as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.title !== "string") return undefined;
-  const kind = r.source_kind === "folder_plan" || r.source_kind === "inbox" ? r.source_kind : "note";
+  const kind = r.source_kind === "folder_plan" || r.source_kind === "inbox" || r.source_kind === "agent_ingest" ? r.source_kind : "note";
   return {
     id: r.id,
     title: r.title,

@@ -24,9 +24,9 @@ The operation registry, `engine/api/operations.ts` (its entries grouped by compo
 
 Rules for the contract:
 
-- Agents get tools for search, nodes and edges, sources, working memory, review, model proposals, domains, viewpoints, notes, ingest, health and automations.
+- Agents get tools for search, traversal, nodes and edges, sources, working memory, review, model proposals, viewpoints, ingest and health. Automations get tools when Phase 4 builds them.
 - Tools that change settings, autonomy or the active workspace, apply a model change, or stop caid are never exposed to agents.
-- Every agent call is checked against its autonomy level: `propose` calls are queued and answered `queued`; `blocked` calls are refused.
+- Every agent call is checked against its autonomy level: `propose` calls are queued and answered `queued`; `blocked` calls are refused. An agent's `run_ingest` at `propose` runs, and files its graph changes as one review batch (FEAT-075).
 - Graph queries come only from the named, read-only catalog; result sizes are bounded.
 - Structural writes are dry-run by default where they act in bulk (ingest apply).
 - MCP tools return the same error codes as the HTTP API.

@@ -481,11 +481,15 @@ export interface CaidOperations {
       };
     };
   };
-  /** POST /ingest/run: Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). */
+  /** POST /ingest/run: Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). paths re-reads only the listed notes and leaves the change cursor where it is. An agent's run files its note link changes and new entities as one review batch, unless it sets direct and ingest.run is at notify or auto (FEAT-075). */
   "ingest.run": {
     args: {
-      /** Re-read every file instead of only the changes. */
+      /** Re-read every file instead of only the changes. Not together with paths. */
       full?: boolean;
+      /** Vault-relative paths of the notes to re-read, for example org/teams/harbour-ops.md. Only these files are read, and the change cursor stays, so the next change check still finds every other change. A path outside the vault or in an excluded folder is refused. A path that is not a file is reported as a finding, and no note is archived. */
+      paths?: string[];
+      /** Agents only. True writes the graph changes as a person's ingest does, instead of as one review batch. Set it only when the user explicitly asks for direct graph writes. It needs ingest.run at notify or auto; at propose the run files the batch. */
+      direct?: boolean;
     };
     response: {
       ingest: {
@@ -512,6 +516,24 @@ export interface CaidOperations {
           rule: string;
           message: string;
         }[];
+        /** An agent's batch run only (FEAT-075): the edges, link retires, role changes and entities it filed in the review queue. */
+        proposed?: string[];
+        /** An agent's batch run that filed proposals: its review run. The review queue lists it as one batch (in parts when it is large). */
+        review_batch?: string;
+        /** An agent's batch run only: link changes it did not propose (a deleted note, a change a person rejected, a change the edge rules refused), with the reason. */
+        not_applied?: {
+          path: string;
+          to: string;
+          edge_id: string;
+          reason: string;
+        }[];
+      };
+      /** batch: note link changes and new entities wait in review (an agent's default). direct: they apply at once. */
+      mode: "batch" | "direct";
+      decision?: {
+        class: string;
+        level: string;
+        reason: string;
       };
     };
   };
@@ -1105,7 +1127,7 @@ export interface CaidOperations {
         part: number;
         parts: number;
         title: string;
-        source_kind: "note" | "folder_plan" | "inbox";
+        source_kind: "note" | "folder_plan" | "inbox" | "agent_ingest";
         source: string;
         created_by: string | null;
         created_at: string;

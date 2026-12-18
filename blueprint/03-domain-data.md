@@ -163,6 +163,7 @@ Front matter describes the note and declares its links. It is an input to the gr
 
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
 - Front matter governs the links in effect. A proposal on a note link is not a declared link, and ingest leaves it open. When the front matter declares a link that waits as a proposal, ingest applies that proposal.
+- A note link proposal from an agent's ingest run waits for a person (FEAT-075). A later ingest, caid's catch-up too, does not apply it, and does not revive it when a person rejected it. A link change in the front matter that an agent's run proposed waits the same way.
 - An agent changes a declared link through the graph as a write or a proposal, never by editing the key; the front matter follows when the change applies (D62).
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
 - Links made, moved or closed in the graph are written back to the note: `entity_id` for a primary link, a `related_entity_ids` entry for any other. A closed link's entity ID is removed unless another current link to that entity remains.

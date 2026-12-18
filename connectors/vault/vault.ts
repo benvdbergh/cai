@@ -5,8 +5,9 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { isSkipped, readVaultConfig, type VaultConfig, VaultError } from "./config.ts";
+import { EngineError } from "../../engine/errors.ts";
 import { posixRelative, relativeInside, toPosix } from "../../engine/paths.ts";
 
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed";
@@ -35,6 +36,8 @@ export interface VaultCheck {
    * and does not save the cursor, so they are checked again (FEAT-013 behaviour 14).
    */
   unreadable: string[];
+  /** A paths check only: listed paths that are not a regular file in the vault (missing, a folder or a symbolic link), sorted. */
+  missing?: string[];
   /** Git mode: the commit the check indexed up to (HEAD), or null for a repository without commits. */
   commit: string | null;
   /** Save the cursor, so the next check reports only what changed after this one. */
@@ -46,6 +49,19 @@ export interface CheckOptions {
   mode?: "auto" | "hash";
   /** Ignore the saved cursor and list every file as added, for example after `excluded_folders` changed. */
   full?: boolean;
+  /**
+   * Check only these vault-relative paths (FEAT-075). As in a full check, each listed file is reported
+   * as added; nothing is reported as deleted, and `save()` leaves the cursor where it was.
+   */
+  paths?: readonly string[];
+}
+
+/** A listed path that the change check does not read: outside the vault, or in an excluded or dot folder (FEAT-075). */
+export class VaultPathError extends EngineError<"bad-path"> {
+  constructor(message: string) {
+    super("bad-path", message, "bad-param");
+    this.name = "VaultPathError";
+  }
 }
 
 export interface VaultFile {
@@ -491,12 +507,63 @@ async function gitCheck(config: VaultConfig, repo: GitRepo, full: boolean): Prom
   };
 }
 
+// ---------- paths check ----------
+
+function listedPaths(config: VaultConfig, paths: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const raw of paths) {
+    const given = toPosix(raw.trim());
+    if (given === "" || isAbsolute(given) || given.split("/").includes("..")) {
+      throw new VaultPathError(`${JSON.stringify(raw)} is not a path relative to the vault root.`);
+    }
+    const rel = relativeInside(config.root, resolve(config.root, given));
+    if (rel === undefined || rel === "") throw new VaultPathError(`${JSON.stringify(raw)} is not a file path inside the vault.`);
+    if (isSkipped(rel, config.excluded)) {
+      throw new VaultPathError(`${rel} is in an excluded folder or a dot folder, so the change check does not read it.`);
+    }
+    if (!out.includes(rel)) out.push(rel);
+  }
+  return out;
+}
+
+/**
+ * The vault paths a paths check reads (FEAT-075): relative to the vault root, with `/` separators,
+ * in the given order without repeats. A path outside the vault, or in an excluded or dot folder,
+ * is refused with a VaultPathError.
+ */
+export function vaultPaths(workspaceDir: string, paths: readonly string[]): string[] {
+  return listedPaths(readVaultConfig(workspaceDir), paths);
+}
+
+/** Only the listed files, read as they are now. There is no cursor to compare with or to save. */
+async function pathsCheck(config: VaultConfig, paths: readonly string[], mode: CheckMode): Promise<VaultCheck> {
+  const changes: VaultChange[] = [];
+  const unreadable: string[] = [];
+  const missing: string[] = [];
+  for (const path of listedPaths(config, paths)) {
+    // Symbolic links are never listed (FEAT-007 behaviour 2), so a linked path counts as no file.
+    if (!(await isRegular(config, path)) || (await reachedThroughLink(config, path))) {
+      missing.push(path);
+      continue;
+    }
+    const content = await readRegular(config, path);
+    if (content === null) unreadable.push(path);
+    else changes.push({ kind: "added", path, content_hash: sha256(content) });
+  }
+  changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return { mode, full: false, changes, unreadable: unreadable.sort(), missing: missing.sort(), commit: null, save: async () => undefined };
+}
+
 /**
  * Run the vault change check (FEAT-007). Reports what changed since the last saved check;
  * call `save()` on the result once the changes are handled.
  */
 export async function checkVault(workspaceDir: string, options: CheckOptions = {}): Promise<VaultCheck> {
   const config = readVaultConfig(workspaceDir);
+  if (options.paths !== undefined) {
+    const mode: CheckMode = options.mode !== "hash" && (await findRepo(config)) !== null ? "git" : "hash";
+    return pathsCheck(config, options.paths, mode);
+  }
   // Changing excluded_folders does not list the newly excluded files as deleted. The check is full,
   // and ingestion reconciles that list against the graph (FEAT-007 behaviour 4 and its open question).
   const forceFull = options.full === true || (await excludedFoldersChanged(config));

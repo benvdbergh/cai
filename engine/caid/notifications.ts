@@ -109,6 +109,7 @@ const CLASS_TITLE: Record<string, string> = {
   "working.write": "Working memory updated",
   "proposals.queue": "Proposal queued",
   "ingest.apply": "Ingest applied",
+  "ingest.run": "Notes re-read",
   "review.decide": "Review decided",
   "edge.supersede": "Edge superseded",
   "working.promote": "Working item promoted",

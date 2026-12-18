@@ -148,4 +148,22 @@ describe("Review batches (FEAT-069)", () => {
     expect(panel.querySelector(".react-flow")).toBeTruthy();
     expect(within(panel).getByRole("list", { name: "Changes in this batch" }).querySelectorAll("li")).toHaveLength(3);
   });
+
+  it("shows an agent's ingest run as its own batch kind, with no note to open (AC-075.1)", async () => {
+    // covers: AC-075.1
+    const run: ReviewBatch = { ...BATCH, title: "Agent ingest run: 2 notes", source_kind: "agent_ingest", source: "2 notes", created_by: "agent" };
+    const items = [edge("EDG-11111111-0001", "Note describes Ledger", null, run.id), edge("EDG-11111111-0002", "Note describes Kafka", null, run.id)];
+    const caller: ReviewCaller = {
+      list: async () => items,
+      listQueue: async () => ({ items, batches: [{ ...run, items: items.map((i) => i.id) }] }),
+      decide: vi.fn(async () => ({ applied: true })),
+      domains: async () => ["systems"],
+    };
+    render(<View caller={caller} onOpenNote={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Batch · Agent ingest run/ }));
+    const panel = await screen.findByLabelText("Batch");
+    expect(within(panel).getByText("Batch · Agent ingest run")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Open the note" })).toBeNull();
+    expect(within(panel).getByText("The notes and their front matter stay as they are")).toBeTruthy();
+  });
 });

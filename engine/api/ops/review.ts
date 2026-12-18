@@ -43,7 +43,7 @@ const REVIEW_BATCH: JsonSchema = object({
   part: { type: "integer", minimum: 1 },
   parts: { type: "integer", minimum: 1 },
   title: str,
-  source_kind: { type: "string", enum: ["note", "folder_plan", "inbox"] },
+  source_kind: { type: "string", enum: ["note", "folder_plan", "inbox", "agent_ingest"] },
   source: str,
   created_by: nullableStr,
   created_at: str,
