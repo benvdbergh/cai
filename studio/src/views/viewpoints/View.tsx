@@ -826,8 +826,11 @@ function Ready({ initial, run, initialId, initialCreate }: { initial: ViewpointB
                         onPointerDown={(event) => {
                           if (tool !== "select") return;
                           drag.current = { id: item.id, sx: event.clientX, sy: event.clientY, ox: point.x, oy: point.y };
-                          // jsdom has no pointer capture. The window listeners above end the drag there.
-                          event.currentTarget.setPointerCapture?.(event.pointerId);
+                          try {
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                          } catch {
+                            // jsdom throws NotFoundError unless the id is the mouse pointer. Window pointerup ends the drag.
+                          }
                           setSelectedEl(item.id);
                         }}
                       >
