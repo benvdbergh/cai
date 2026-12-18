@@ -110,8 +110,9 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         return out;
       });
       const current = results.filter((r) => !r.queued && r.edge_id && (r.outcome === "add" || r.outcome === "update" || r.outcome === "supersede")).map((r) => r.edge_id!);
-      const root = c.workspaceDir && current.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
-      const front_matter = root ? await writeBackNoteLinks(store, root, current) : [];
+      const closed = results.flatMap((r) => (r.queued ? [] : r.superseded));
+      const root = c.workspaceDir && current.length + closed.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
+      const front_matter = root ? await writeBackNoteLinks(store, root, [...closed, ...current]) : [];
       return front_matter.length > 0 ? { results, front_matter } : { results };
     },
 

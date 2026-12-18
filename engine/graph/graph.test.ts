@@ -166,6 +166,22 @@ describe("generic edge model with confidence and reconciliation (FEAT-010)", () 
     expect((await g.store.graph.getEdge(added.edge_id!))!.status).toBeNull();
   });
 
+  it("AC-060.4, AC-010.4: a write that applies an edge that waits as a new-edge proposal accepts the proposal instead of adding a second edge", async () => {
+    await entities(g.store, ["PR-1", "AP-1", "TM-1", "TM-2"]);
+    const waiting = await piped("RUNS_ON", "PR-1", "AP-1", 0.4);
+    // An unrated write keeps the proposal's confidence.
+    expect(await core("RUNS_ON", "PR-1", "AP-1", null, { by_person: true, evidence: ["vault/b.md"] })).toMatchObject({ outcome: "update", edge_id: waiting.edge_id, queued: false });
+    expect(await g.store.graph.getEdge(waiting.edge_id!)).toMatchObject({ status: null, confidence: 0.4, evidence: ["vault/a.md", "vault/b.md"] });
+    expect(await g.store.graph.findEdges({ from: "PR-1", to: "AP-1", proposals: "include" })).toHaveLength(1);
+
+    // On a cardinality-one relation it supersedes the current edge, as a new edge would.
+    const proposed = await piped("OWNED_BY", "PR-1", "TM-2", 0.6);
+    const old = await core("OWNED_BY", "PR-1", "TM-1");
+    expect(await core("OWNED_BY", "PR-1", "TM-2", 0.7, { by_person: true })).toMatchObject({ outcome: "supersede", edge_id: proposed.edge_id, superseded: [old.edge_id] });
+    expect((await g.store.graph.findEdges({ from: "PR-1", type: "OWNED_BY", current: true })).map((e) => e.to)).toEqual(["TM-2"]);
+    expect((await g.store.graph.getEdge(proposed.edge_id!))!.props.replaces).toBe(old.edge_id);
+  });
+
   it("realize refuses a rejected target edge, as accept and supersede do", async () => {
     await entities(g.store, ["PR-1", "TM-1"]);
     const plan = await core("OWNED_BY", "PR-1", "TM-1", 0.9, { state: "target" });

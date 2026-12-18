@@ -14,6 +14,7 @@ import {
   checkReviewDecision,
   decideReviewItem,
   type DecideResult,
+  type EdgeAccepted,
   kindFromReviewId,
   listReviewItems,
   REVIEW_DECISIONS,
@@ -152,13 +153,17 @@ function withModelChanges(workspaceDir: string, item: ReviewItem): ReviewItem {
   };
 }
 
-/** Decide, then write each note link the confirm made current back to its note (03 · Front matter, D18). */
-async function withWriteBack(c: ReviewRouteContext, run: (onEdgeAccepted: (edgeId: string) => void) => Promise<DecideResult>): Promise<DecideResult & { front_matter?: WriteBackFinding[] }> {
+/** Decide, then write each note link the confirm made current or closed back to its note (03 · Front matter, D18). */
+async function withWriteBack(c: ReviewRouteContext, run: (onEdgeAccepted: EdgeAccepted) => Promise<DecideResult>): Promise<DecideResult & { front_matter?: WriteBackFinding[] }> {
   const accepted: string[] = [];
-  const result = await run((edgeId) => accepted.push(edgeId));
-  const root = c.workspaceDir && accepted.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
+  const closed: string[] = [];
+  const result = await run((edgeId, superseded) => {
+    accepted.push(edgeId);
+    closed.push(...superseded);
+  });
+  const root = c.workspaceDir && accepted.length + closed.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
   if (!root) return result;
-  const front_matter = await writeBackNoteLinks(c.store, root, accepted);
+  const front_matter = await writeBackNoteLinks(c.store, root, [...closed, ...accepted]);
   return front_matter.length > 0 ? { ...result, front_matter } : result;
 }
 

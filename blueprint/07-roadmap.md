@@ -91,7 +91,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] `get_node` reads current links by default, with history, note link IDs, a relation filter and paging on request (FEAT-074)
 - [x] Typed relations for notes and sources, and creating a source by hand (FEAT-071)
 - [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
-- [x] Note links made in the graph are written back to the note's front matter (FEAT-013, AC-013.12)
+- [x] Note links made, moved or closed in the graph are written back to the note's front matter, and ingest leaves open link proposals alone (FEAT-013, AC-013.12 to AC-013.16)
 - [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
 - [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
 - [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)

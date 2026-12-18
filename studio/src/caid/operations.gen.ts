@@ -44,7 +44,7 @@ export interface CaidOperations {
           reason: string;
         };
       }[];
-      /** Note links this call made current, and how each was written back to its note's front matter. */
+      /** Note links this call made current or closed, and how each was written back to its note's front matter. */
       front_matter?: {
         edge_id: string;
         /** The note's vault path. */
@@ -52,6 +52,8 @@ export interface CaidOperations {
         to: string;
         /** primary writes entity_id; supporting adds to related_entity_ids. */
         role: "primary" | "supporting";
+        /** declare: the link is current; its entity ID goes under the key of its role. remove: the link was closed; its entity ID leaves the front matter unless another current link to it remains. */
+        change: "declare" | "remove";
         outcome: "written" | "unchanged" | "skipped";
         reason?: string;
       }[];
@@ -1037,7 +1039,7 @@ export interface CaidOperations {
       /** Bulk with ids: ids that were not decided. */
       skipped?: string[];
       status?: "queued";
-      /** Note links this call made current, and how each was written back to its note's front matter. */
+      /** Note links this call made current or closed, and how each was written back to its note's front matter. */
       front_matter?: {
         edge_id: string;
         /** The note's vault path. */
@@ -1045,6 +1047,8 @@ export interface CaidOperations {
         to: string;
         /** primary writes entity_id; supporting adds to related_entity_ids. */
         role: "primary" | "supporting";
+        /** declare: the link is current; its entity ID goes under the key of its role. remove: the link was closed; its entity ID leaves the front matter unless another current link to it remains. */
+        change: "declare" | "remove";
         outcome: "written" | "unchanged" | "skipped";
         reason?: string;
       }[];
