@@ -216,6 +216,7 @@ describe("agent re-ingest (FEAT-075)", { timeout: 60_000 }, () => {
   });
 
   it("AC-075.13: a person's run and caid's catch-up leave an agent batch's open and rejected link proposals to review", async () => {
+    // covers: AC-013.15, AC-075.1
     const { dir, caid } = await harborline();
     note(dir, "systems/berth-planner.md", "Berth planner", LINKED);
     note(dir, "systems/crane-feed.md", "Crane feed", "related_entity_ids: [TM-1]\n");
