@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type Caid, startCaid } from "../caid/index.ts";
 import { recordIngestBatch } from "../ingest/batch/batch.ts";
 import { loadModel } from "../model/load.ts";
-import { openStore } from "../store/index.ts";
+import { openStore, type Store } from "../store/index.ts";
 import { API_VERSION, ApiError, CaidClient, ERROR_STATUS, fillPath, matchPath, operation, OPERATIONS, QUERY_TOOLS, toolInputSchema, validate } from "./index.ts";
 
 describe("FEAT-016 schemas and registry", () => {
@@ -89,7 +89,7 @@ function workspace(): string {
 }
 
 /** Seed a small graph, then start caid on it (the store allows one writer, so seeding comes first). */
-async function seeded(): Promise<{ dir: string; caid: Caid }> {
+async function seeded(extra?: (g: Store["graph"]) => Promise<void>): Promise<{ dir: string; caid: Caid }> {
   const dir = workspace();
   const store = await openStore(dir, loadModel(dir), STORE);
   const g = store.graph;
@@ -115,6 +115,7 @@ async function seeded(): Promise<{ dir: string; caid: Caid }> {
   await g.writeEdge({ id: "EDG-3", type: "HAS_SOURCE", from: "AP-1", to: "SRC-1", layer: "core", props: { direction: "linked" } });
   await g.writeEdge({ id: "EDG-4", type: "MENTIONS", from: "MEM-1", to: "AP-1", layer: "working" });
   await g.writeEdge({ id: "EDG-5", type: "OWNED_BY", from: "AP-9", to: "TM-1", layer: "core", state: "target" });
+  await extra?.(g);
   await store.close();
   const caid = await startCaid(dir, { port: 0, store: STORE, dailyBackups: false, dailyPriority: false });
   running.push(caid);
@@ -240,7 +241,9 @@ describe("FEAT-016 on caid", () => {
     const node = operation("node.get");
     const plain = (await client.call(node, { id: "AP-1" })).body as any;
     expect(plain.node).toMatchObject({ id: "AP-1", type: "App", domain: "systems", layer: "core" });
-    expect(plain.notes).toEqual([{ id: "NOTE-1", title: "Ticketing portal", path: "vault/systems/ticketing.md", role: "primary" }]);
+    expect(plain.notes).toEqual([
+      { id: "NOTE-1", title: "Ticketing portal", path: "vault/systems/ticketing.md", role: "primary", edge_id: "EDG-2", confidence: null, valid_from: expect.any(String), valid_to: null },
+    ]);
     expect(plain.sources).toEqual([{ id: "SRC-1", title: "Wiki page", source_kind: "confluence_page", locator: "https://wiki.example/p/1", direction: "linked" }]);
     expect(plain.edges.map((e: any) => [e.id, e.type, e.direction, e.node.id, e.flagged])).toEqual([["EDG-1", "OWNED_BY", "out", "TM-1", true]]);
     const all = (await client.call(node, { id: "TM-1", include_target: true })).body as any;
@@ -264,5 +267,27 @@ describe("FEAT-016 on caid", () => {
     expect(typeof planned.valid_from).toBe("string"); // the store stamps the write time when none is given
     expect(planned.node).toMatchObject({ id: "AP-9", state: "target" });
     expect(validate(operation("node.get").response, body)).toEqual([]);
+  });
+
+  // covers: AC-074.1, AC-074.2, AC-074.5, AC-074.6
+  it("AC-074.1, AC-074.5, AC-074.6: GET /node/{id} reads current links; include_history, relation, limit and offset come from the query string", async () => {
+    const { caid } = await seeded(async (g) => {
+      // The edge EDG-1 replaced: closed, so it is history.
+      await g.writeEdge({ id: "EDG-0", type: "OWNED_BY", from: "AP-1", to: "TM-1", layer: "core", valid_from: "2026-10-01T00:00:00.000Z", valid_to: "2026-11-01T00:00:00.000Z", props: { superseded_by: "EDG-1" } });
+    });
+    const current = (await raw(caid, "GET", "/node/AP-1")).body;
+    expect([current.edges.map((e: any) => [e.id, e.valid_to, e.role]), current.totals]).toEqual([[["EDG-1", null, null]], { notes: 1, sources: 1, edges: 1 }]);
+    const history = (await raw(caid, "GET", "/node/AP-1?include_history=true")).body;
+    expect(history.edges.map((e: any) => [e.id, e.valid_to, e.superseded_by])).toEqual([
+      ["EDG-0", "2026-11-01T00:00:00.000Z", "EDG-1"],
+      ["EDG-1", null, null],
+    ]);
+    expect(validate(operation("node.get").response, history)).toEqual([]);
+    const links = (await raw(caid, "GET", "/node/AP-1?relation=DESCRIBES")).body;
+    expect([links.notes.map((n: any) => [n.id, n.edge_id, n.role]), links.sources, links.edges, links.totals]).toEqual([[["NOTE-1", "EDG-2", "primary"]], [], [], { notes: 1, sources: 0, edges: 0 }]);
+    const paged = (await raw(caid, "GET", "/node/AP-1?include_history=true&limit=1&offset=1")).body;
+    expect([paged.edges.map((e: any) => e.id), paged.totals.edges, paged.notes]).toEqual([["EDG-1"], 2, []]);
+    const bad = await raw(caid, "GET", "/node/AP-1?limit=0");
+    expect([bad.status, bad.body.error.code, bad.body.error.details[0].path]).toEqual([400, "bad-param", "/limit"]);
   });
 });

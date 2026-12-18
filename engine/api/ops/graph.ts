@@ -120,12 +120,30 @@ export const graphOperations: Operation[] = [
     id: "node.get",
     method: "GET",
     path: "/node/{id}",
-    summary: "One node with the notes that describe it, its sources and its other edges.",
+    summary: "One node with the notes that describe it, its sources and its other edges: current links unless history is asked for, filtered by relation and paged per list (FEAT-074).",
     pathParams: { id: nodeId },
-    query: { include_working: includeWorking, include_target: includeTarget },
+    query: {
+      include_working: includeWorking,
+      include_target: includeTarget,
+      include_history: { type: "boolean", default: false, description: "Also return closed links: edges and note links that an accepted change, a successor or a retire ended. A closed link has a valid_to." },
+      relation: { type: "string", minLength: 1, description: "Only links of this relation: DESCRIBES for note links, HAS_SOURCE for source links, or a catalog relation or working phrase for edges." },
+      limit: { type: "integer", minimum: 1, maximum: 500, description: "The most rows to return per list (notes, sources and edges). Default: all. totals counts every row." },
+      offset: { type: "integer", minimum: 0, default: 0, description: "Rows to skip per list before limit, in the stable order: relation, then the other end's ID." },
+    },
     response: object({
       node: NODE,
-      notes: list(object({ id: str, title: str, path: nullableStr, role: nullableStr })),
+      notes: list(
+        object({
+          id: str,
+          title: str,
+          path: nullableStr,
+          role: { ...nullableStr, description: "primary (the note's entity_id) or supporting (related_entity_ids)." },
+          edge_id: { ...str, description: "The note's DESCRIBES edge: the target for propose_change." },
+          confidence: nullableNum,
+          valid_from: nullableStr,
+          valid_to: { ...nullableStr, description: "When the link stopped holding; null while it is current." },
+        }),
+      ),
       sources: list(object({ id: str, title: str, source_kind: nullableStr, locator: nullableStr, direction: nullableStr })),
       edges: list(
         object({
@@ -137,8 +155,10 @@ export const graphOperations: Operation[] = [
           confidence: nullableNum,
           flagged: bool,
           status: nullableStr,
+          role: { ...nullableStr, description: "A note link's role on a DESCRIBES edge: primary or supporting. Null on other relations." },
           evidence: { ...list(str), description: "Vault paths, source locators, or NOTE- and SRC- node IDs that support the edge." },
           valid_from: { ...nullableStr, description: "When the edge started to hold, or null when unknown." },
+          valid_to: { ...nullableStr, description: "When the edge stopped holding; null while it is current." },
           replaces: { ...nullableStr, description: "The edge this one replaced, when an accepted change or a cardinality-one successor closed it (FEAT-070)." },
           superseded_by: { ...nullableStr, description: "The edge that replaced this one, when it was closed by a replacement." },
           node: object({
@@ -156,11 +176,12 @@ export const graphOperations: Operation[] = [
           }, ["id", "kind", "layer", "type", "type_label", "title", "domain", "state"]),
         }),
       ),
+      totals: object({ notes: { type: "integer" }, sources: { type: "integer" }, edges: { type: "integer" } }, undefined, { description: "Rows per list after the visibility rules and the relation filter, before limit and offset." }),
     }),
     tool: {
       name: "get_node",
       description:
-        "Get one node by ID: its columns (type, domain, layer, state, confidence, priority, properties), the notes that describe it with their vault paths, its source links, and its edges to other nodes with the relation type and direction; a catalog relation to a note or a source carries the note's path or the source's locator. An entity's confidence is its relevance to the organization and an edge's is the relation's strength; null means unrated, and notes and sources have none. An edge names the edge it replaced (replaces). Use it to follow a search hit or a cited ID.",
+        "Get one node by ID: its columns (type, domain, layer, state, confidence, priority, properties), the notes that describe it with their vault paths, its source links, and its edges to other nodes with the relation type and direction; a catalog relation to a note or a source carries the note's path or the source's locator. Only links that hold now are returned; set include_history to add closed ones, which carry valid_to. Each note row carries its link's edge_id, role (primary or supporting) and confidence, so you can pass the edge_id to propose_change without another call. An entity's confidence is its relevance to the organization and an edge's is the relation's strength; null means unrated, and notes and sources have none. An edge names the edge it replaced (replaces). For a node with many links, filter by relation (DESCRIBES for note links) and page each list with limit and offset; totals counts every row. Use it to follow a search hit or a cited ID.",
       readOnly: true,
     },
   },

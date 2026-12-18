@@ -55,7 +55,7 @@ describe("FEAT-017 MCP server", () => {
     }
     const search = tools.find((t: { name: string }) => t.name === "search_context");
     expect(search.inputSchema.required).toEqual(["text"]);
-    expect(Object.keys(tools.find((t: { name: string }) => t.name === "get_node").inputSchema.properties).sort()).toEqual(["id", "include_target", "include_working"]);
+    expect(Object.keys(tools.find((t: { name: string }) => t.name === "get_node").inputSchema.properties).sort()).toEqual(["id", "include_history", "include_target", "include_working", "limit", "offset", "relation"]);
   });
 
   it("AC-017.3: tools/call proxies to the operation and returns caid's answer as text and structured content", async () => {

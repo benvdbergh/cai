@@ -3,7 +3,7 @@ id: FEAT-070
 title: Confidence means strength only; thresholds belong to views
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-17
 docs: [00, 01, 03, 05, 07]
 source: Product owner comments of Dec 16, 2026 after an audit of how confidence is documented and used (project thread "Confidence system investigation"), and the blueprint alignment check of Dec 16, 2026
 ---
@@ -168,3 +168,4 @@ Status alone says if an item exists or waits for review. There is no rubric. An 
 - **Default minimums.** Should each view start at the current 0.7, or at 0? Proposed: 0.7 for impact, the search flag and the health check, and 0 elsewhere. Decided (product owner, Dec 16, 2026): as proposed; the explorer starts at 0.
 - **Old keys.** How long does caid keep reading the old `confidence.*` keys? Proposed: until the next minor version.
 - **Primary links.** Should a primary DESCRIBES link also start unrated? Proposed: yes, because no rubric sets a start value.
+- **AC-070.21.** Since FEAT-074, `get_node` lists the closed edge only with `include_history` (product owner, Dec 17, 2026).

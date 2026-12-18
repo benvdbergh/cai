@@ -49,7 +49,8 @@ describe("confidence as strength and relevance (FEAT-070)", () => {
     expect((await g.store.graph.getNode(r.node_id))!.confidence).toBeNull();
   });
 
-  it("AC-070.21: an accepted change of end closes the old edge; the new edge names it, and get_node returns both links", async () => {
+  // covers: AC-070.21, AC-074.2
+  it("AC-070.21: an accepted change of end closes the old edge; the new edge names it, and get_node with history returns both links", async () => {
     await entities(g.store, ["PR-1", "AP-1", "AP-2"]);
     const old = await proposeEdge(g.store, g.model, S, { type: "RUNS_ON", from: "PR-1", to: "AP-1", confidence: 0.7, by_person: true });
     const change = await proposeEdgeChange(g.store, g.model, S, { id: old.edge_id!, values: { to: "AP-2" } });
@@ -60,9 +61,9 @@ describe("confidence as strength and relevance (FEAT-070)", () => {
     expect(next.props.replaces).toBe(old.edge_id);
     expect(closed).toMatchObject({ props: { superseded_by: change.edge_id } });
     expect(closed.valid_to).not.toBeNull();
-    const view = await nodeView(g.store, "PR-1", { flagBelow: 0.7 });
-    expect(view.edges.find((e) => e.id === change.edge_id)).toMatchObject({ replaces: old.edge_id, superseded_by: null });
-    expect(view.edges.find((e) => e.id === old.edge_id)).toMatchObject({ replaces: null, superseded_by: change.edge_id });
+    const view = await nodeView(g.store, "PR-1", { flagBelow: 0.7, include_history: true });
+    expect(view.edges.find((e) => e.id === change.edge_id)).toMatchObject({ replaces: old.edge_id, superseded_by: null, valid_to: null });
+    expect(view.edges.find((e) => e.id === old.edge_id)).toMatchObject({ replaces: null, superseded_by: change.edge_id, valid_to: closed.valid_to });
   });
 
   it("AC-070.22: get_node does not flag an unrated edge", async () => {
