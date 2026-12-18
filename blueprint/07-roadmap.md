@@ -87,6 +87,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Search and ingest throughput from the Dec 11 optimization review: search usage buffered, priority set-based, embeds and chunk writes batched, ingest writes grouped into transactions per note, batch Git calls async
 - [x] Proposals as proposed copies; confidence as strength (FEAT-060)
 - [x] Confidence means strength only: no confidence on notes and sources, unrated items, pipeline scores only in proposals, thresholds per view, a back link on replacement (FEAT-070)
+- [x] `get_node` reads current links by default, with history, note link IDs, a relation filter and paging on request (FEAT-074)
 - [x] Typed relations for notes and sources, and creating a source by hand (FEAT-071)
 - [x] The front matter tag `cai/vault-only` counts as ignored (FEAT-021, AC-021.4)
 - [x] Note links made, moved or closed in the graph are written back to the note's front matter, and ingest leaves open link proposals alone (FEAT-013, AC-013.12 to AC-013.16)

@@ -743,7 +743,7 @@ export interface CaidOperations {
       } | null;
     };
   };
-  /** GET /node/{id}: One node with the notes that describe it, its sources and its other edges. */
+  /** GET /node/{id}: One node with the notes that describe it, its sources and its other edges: current links unless history is asked for, filtered by relation and paged per list (FEAT-074). */
   "node.get": {
     args: {
       /** A node ID, for example a prefixed entity ID or NOTE-… */
@@ -752,6 +752,14 @@ export interface CaidOperations {
       include_working?: boolean;
       /** Also return target-state nodes and edges. */
       include_target?: boolean;
+      /** Also return closed links: edges and note links that an accepted change, a successor or a retire ended. A closed link has a valid_to. */
+      include_history?: boolean;
+      /** Only links of this relation: DESCRIBES for note links, HAS_SOURCE for source links, or a catalog relation or working phrase for edges. */
+      relation?: string;
+      /** The most rows to return per list (notes, sources and edges). Default: all. totals counts every row. */
+      limit?: number;
+      /** Rows to skip per list before limit, in the stable order: relation, then the other end's ID. */
+      offset?: number;
     };
     response: {
       node: {
@@ -780,7 +788,14 @@ export interface CaidOperations {
         id: string;
         title: string;
         path: string | null;
+        /** primary (the note's entity_id) or supporting (related_entity_ids). */
         role: string | null;
+        /** The note's DESCRIBES edge: the target for propose_change. */
+        edge_id: string;
+        confidence: number | null;
+        valid_from: string | null;
+        /** When the link stopped holding; null while it is current. */
+        valid_to: string | null;
       }[];
       sources: {
         id: string;
@@ -798,10 +813,14 @@ export interface CaidOperations {
         confidence: number | null;
         flagged: boolean;
         status: string | null;
+        /** A note link's role on a DESCRIBES edge: primary or supporting. Null on other relations. */
+        role: string | null;
         /** Vault paths, source locators, or NOTE- and SRC- node IDs that support the edge. */
         evidence: string[];
         /** When the edge started to hold, or null when unknown. */
         valid_from: string | null;
+        /** When the edge stopped holding; null while it is current. */
+        valid_to: string | null;
         /** The edge this one replaced, when an accepted change or a cardinality-one successor closed it (FEAT-070). */
         replaces: string | null;
         /** The edge that replaced this one, when it was closed by a replacement. */
@@ -823,6 +842,12 @@ export interface CaidOperations {
           locator?: string | null;
         };
       }[];
+      /** Rows per list after the visibility rules and the relation filter, before limit and offset. */
+      totals: {
+        notes: number;
+        sources: number;
+        edges: number;
+      };
     };
   };
   /** POST /nodes: Create a core entity of a declared type, without a note (02 · Domains). */
@@ -1507,7 +1532,7 @@ export const OPERATION_ROUTES: Record<OperationId, OperationRoute> = {
   "model.apply": {"method":"POST","path":"/model/apply","query":[],"body":true},
   "model.get": {"method":"GET","path":"/model","query":[],"body":false},
   "model.propose": {"method":"POST","path":"/model/propose","query":[],"body":true},
-  "node.get": {"method":"GET","path":"/node/{id}","query":["include_working","include_target"],"body":false},
+  "node.get": {"method":"GET","path":"/node/{id}","query":["include_working","include_target","include_history","relation","limit","offset"],"body":false},
   "nodes.create": {"method":"POST","path":"/nodes","query":[],"body":true},
   "nodes.retire": {"method":"POST","path":"/nodes/{id}/retire","query":[],"body":true},
   "notifications.list": {"method":"GET","path":"/notifications","query":["limit"],"body":false},
