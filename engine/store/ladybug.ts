@@ -904,6 +904,9 @@ class LadybugStore implements Store, GraphStore, VectorStore {
         if (g.layer === "core") {
           const params: Params = { id };
           const sets = this.setClauses("e", common, values, params, "t_");
+          // The relationship row's own columns follow their props: role on DESCRIBES, direction on HAS_SOURCE.
+          const own = g.type === "DESCRIBES" ? DESCRIBES_COLUMNS : g.type === "HAS_SOURCE" ? HAS_SOURCE_COLUMNS : [];
+          if (patch.props) sets.push(...this.setClauses("e", own, patch.props, params, "t_"));
           if (sets.length > 0) await this.run(`MATCH ()-[e:${ident(g.type as string)} {id: $id}]->() SET ${sets.join(", ")}`, params);
         }
         const params: Params = { id };
