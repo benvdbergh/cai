@@ -97,6 +97,7 @@ v1 is the scope of Phases 0 to 5. Each phase ends with something usable and an e
 - [x] Apply files a linked note outside its domain root at that root, keeps a note already in its type's placement folder where it is, and scan, plan and apply select single notes by path (FEAT-023, AC-023.13 to AC-023.15)
 - [ ] Element kinds (D54), spec first: an optional element kind per type in the model schema (its field name must not clash with the node `kind`), the engine's element-kind vocabulary with the vocabulary terms each element kind allows, the relation-check warning, and the two model quality checks in 01
 - [ ] `propose_model_change` sets a type's description and element kind, and can add a type (spec first)
+- [ ] One CAI agent skill replaces the domain skills and the intent router; the domain methods become examples (FEAT-031 revision, proposed; a local trial skill runs first)
 - [ ] Tune defaults on the real vault (A8); A5 is verified (FEAT-033)
 - [ ] Email replay on the real vault (D43): the harness scores a draft from a local file (FEAT-032); the user runs the first replay privately
 - [ ] Exit gate

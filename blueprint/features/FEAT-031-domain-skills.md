@@ -1,52 +1,51 @@
 ---
 id: FEAT-031
-title: Domain methods and generated domain skills
-status: implemented
+title: CAI agent skill
+status: proposed
 owner: Ben (product owner)
-last_reviewed: 2026-12-09
-docs: [01, 03, 04, 05]
-source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07)
+last_reviewed: 2026-12-17
+docs: [01, 02, 04, 05, 07]
+source: Phase 2 task "Domain methods, cross-reference method and generated domain skills" (07); revised on the product owner's request of Dec 17, 2026 to one CAI agent skill
 ---
 
-# FEAT-031 · Domain methods and generated domain skills
+# FEAT-031 · CAI agent skill
 
 ## Problem & outcome
 
-Agents need one skill per domain. The engine ships the method. The workspace ships the company facts. `cai sync-agents` assembles the skill.
+The first slice of this feature (implemented Dec 9, 2026) generates one skill per domain and an intent-router skill from eleven method files. The files repeat the same rules. Not every company fills every reference domain. Much of the text says how CAI works, not how an agent uses it. Agents now reason well from short guidance, and long skills take the context they need to think.
 
-Outcome: generic methods live in `methods/`. A run writes one domain skill per domain and one intent-router skill. The skills are build output. They grant no permissions.
+**Outcome.** `methods/` holds one agent guide: how an agent uses CAI through `cai-mcp`. `cai sync-agents` writes one CAI agent skill from that guide and a short header from the workspace model. The reference domain methods stay as examples for a person or an agent who models a domain. They are not assembled into skills. The skill grants no permissions.
 
 ## Scope
 
 **In:**
 
-- Add `methods/modeling.md`, `methods/from-input-to-model.md`, `methods/cross-references.md` and `methods/intent-router.md`.
-- Add one method in `methods/domains/` for each reference domain in 03.
-- Add `methods/domains/template.md` for a domain the workspace invents.
-- Assemble each skill in `engine/skills/sync-agents.ts` from the method, the overlay and a header.
-- Read the header from `domains.yaml`, `types.yaml`, `relations.yaml` and `expectations.yaml`.
-- Call the generator from `cli/sync-agents.ts`. Tests call that entry.
-- `cli/commands.ts` calls `sync-agents`.
+- **One guide.** Merge `modeling.md`, `from-input-to-model.md`, `cross-references.md` and `intent-router.md` into one guide. It keeps only what an agent does: orient, read, answer, remember, link, propose, model, and keep notes and structure apart (01 § Agent work). It leaves out what `get_model`, the tool descriptions and the autonomy levels already say.
+- **Domain methods become examples.** `methods/domains/` stays, with the template. The guide points to it for modeling work only.
+- **One skill.** `cai sync-agents` writes one skill file, named `cai`. The header lists the workspace's domains with their roots and the path of each domain overlay that exists. The agent reads an overlay when it works in that domain. Types, relations and expectations come from `get_model`, not the header.
+- **Blueprint.** 01 § Domain skills and § Methods, 02 principle 9, 04 (methods row) and 05 § Agent adapters describe one skill instead of domain skills and an intent router.
 
 **Out:**
 
-- Do not generate Claude Code, Cursor or MCP adapter files.
-- Do not add a company model or a company fact.
-- Do not copy text from a vault skill.
+- Native skill files for each agent (Claude Code, Cursor). 05 lists them as later work (Phase 5).
+- Company facts and company practices. They stay in the workspace model and overlays.
+- New MCP tools.
 
 ## Acceptance criteria
 
-- AC-031.1: Given the methods folder, when the files are read, then the four root methods and the seven domain methods exist. The template exists. The cross-reference method has eight steps. No method names a fixture company.
-- AC-031.2: Given a fictional workspace, when sync runs, then each domain skill has the eight sections. The skill includes the header facts. It includes the overlay when one exists. It includes the authority sentence. It ends with the cross-reference sentence.
-- AC-031.3: Given a method file, when sync runs, then the skill uses that method. An id with a matching file uses that file. A domain with no file uses the template. A missing method name uses the template.
-- AC-031.4: Given that workspace, when sync runs, then the intent router picks the domain first. It looks for a viewpoint. It lists the domain ids. It does not name the workspace company. A workspace with no domains writes only the intent router.
+AC-031.1 to AC-031.4 and AC-031.6 of the first slice are retired; the tests that cover them change with this revision. AC-031.5 stays.
+
 - AC-031.5: Given an invalid model, when the CLI entry runs, then it exits 1 and writes no skill. A missing workspace exits 2. A bad argument exits 2.
-- AC-031.6: Given a second run after an overlay edit, when sync runs, then the skill text changes. A removed domain loses its skill file. An output folder inside `methods/` is refused.
+- AC-031.7: Given the methods folder, when the files are read, then it holds one agent guide and the domain examples with the template. No method names a company.
+- AC-031.8: Given a fictional workspace, when `cai sync-agents` runs, then the output folder holds exactly one skill. The skill holds the guide, the workspace's domains with their roots, and the path of each overlay that exists.
+- AC-031.9: Given a workspace with no domains, when `cai sync-agents` runs, then it writes the skill without a domain list.
+- AC-031.10: Given a second run after the model or an overlay path changes, when sync runs, then the skill changes, and skill files from an earlier run that are not the skill are removed. An output folder inside `methods/` is refused.
+- AC-031.11: Given the operation registry, when the guide is checked, then every MCP tool it names is a registered tool.
 
 ## Open questions
 
 The defaults below stand until the product owner decides otherwise.
 
-- **Output folder.** Skills go to `<workspace>/.cai/skills` unless `--out` is set. The folder is not git-ignored in this slice.
-- **Dispatcher.** `cli/commands.ts` calls `sync-agents`. Adapter files stay out of this slice.
-- **Adapters.** 05 also names Claude Code, Cursor and MCP registration files. This slice does not write them.
+- **Installation.** Until native adapters exist, how does the skill reach Cursor and Claude Code? Default: it is written to `<workspace>/.cai/skills`, and the user links that folder.
+- **Trial.** A local trial skill (`~/.claude/skills/cai`) runs first. The guide takes its text when the product owner accepts the trial.
+- **Seen while revising (not fixed here):** `methods/intent-router.md` names `where_does_this_belong`, which is not an MCP tool. No MCP tool proposes to close a current edge. Agent proposals through MCP have no batch (FEAT-069 open question).
