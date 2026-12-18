@@ -3,7 +3,7 @@ id: "04"
 title: Architecture & Technology
 status: approved
 owner: Architecture
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-18
 ---
 
 # 04 — Architecture & Technology
@@ -32,7 +32,8 @@ How the system is structured and why. Detailed mechanics live in the code; this 
 | Connectors (`connectors/`) | Pull or link knowledge from company platforms, behind one interface, running inside caid |
 | Session recorder | Agent hooks that log which notes a session read or edited, as context for classification |
 | Embedding model | Local, Ollama-compatible, started on demand; replaceable by a hosted API |
-| Methods (`methods/`) | Agent-neutral skills: the modeling method, input-to-model, domain methods, cross-references |
+| Methods (`methods/`) | Agent-neutral guidance: one agent guide, and domain methods as modeling examples |
+| Claude Code plugin (`plugin/`, `.claude-plugin/`) | The CAI skill, generated from the agent guide, and the `cai-mcp` registration |
 
 **Typical flow.** A note changes or a source updates; the ingestion pipeline parses it, decides its domain, links or classifies it with a confidence, reconciles the result with the graph and updates the indexes. Ambiguous items land in the review queue. The next agent query sees the new context.
 
@@ -58,7 +59,7 @@ The platform repository (`cai`) is portable and never contains company data; a w
 | --- | --- | --- |
 | Domains, types, relations, prefixes, templates, expectations, viewpoints | Never | `model/` |
 | How this company works in a domain | Never | `model/domains/<domain>.md` |
-| Modeling, input-to-model, domain and cross-reference methods | `methods/` | Never |
+| The agent guide and the domain examples | `methods/` | Never |
 | Notes, folder structure, org chart, products | Never | Always |
 | Nodes, edges, review decisions, working memory | Never | `.state/db/` |
 | Connector configuration and all settings | Defaults only | `workspace.yaml` |

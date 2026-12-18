@@ -3,7 +3,7 @@ id: "05"
 title: Interfaces & Integrations
 status: approved
 owner: API / Engineering
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # 05 — Interfaces & Integrations
@@ -63,7 +63,7 @@ v1 runs local only: no hosted provider is configured until the employer approves
 
 ## Agent adapters and hooks
 
-The platform ships agent-neutral instructions (`methods/`, `automations/`, and the workspace's `model/`). `cai sync-agents` assembles one skill per domain and an intent-router skill from them. Generating each agent's native format (skills and commands for Claude Code and Cursor) comes later. Generated files are build output, never edited by hand.
+The platform ships agent-neutral instructions (`methods/`, `automations/`, and the workspace's `model/`). `cai sync-agents` writes one CAI agent skill from the agent guide and a header from the model (FEAT-031). Claude Code installs the CAI plugin instead: the same guide as a skill, and `cai-mcp` registered (FEAT-076). Native formats for other agents come later. Generated files are build output, never edited by hand.
 
 - Git hooks that trigger the change check after commits, merges and checkouts, and a pre-commit hook that validates staged notes (`cai check --staged`), come later.
 - caid's own batch commits and reverts run without the workspace hooks.

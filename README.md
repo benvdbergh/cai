@@ -25,6 +25,7 @@ Everything runs on your own machine. There are no accounts and no cloud service.
 | **cai** | The command line: start caid, check the model, ingest, back up and restore | Same package |
 | **cai-mcp** | MCP server over stdio for any agent. Starts caid when it isn't running | Same package |
 | **CAI Studio** | VS Code extension: dashboards, graph explorer, review queue, settings and service controls | The `.vsix` on each [GitHub release](https://github.com/benvdbergh/cai/releases) |
+| **CAI plugin** | Claude Code plugin: the `cai` agent skill and the `cai-mcp` registration | This repository's [marketplace](plugin/README.md) |
 
 ## Install
 
@@ -58,9 +59,18 @@ Connect an agent, for example Claude Code:
 claude mcp add cai -- cai-mcp --workspace ~/workspaces/demo
 ```
 
+For Claude Code, the CAI plugin is the easier path: it adds the `cai` agent skill and registers `cai-mcp` for you. Run these in Claude Code after the npm install:
+
+```
+/plugin marketplace add benvdbergh/cai#release
+/plugin install cai@benvdbergh-cai
+```
+
+The `release` branch holds the latest release. It exists after the first release that includes the plugin; until then, add `benvdbergh/cai`. Use the plugin or `claude mcp add`, not both. [`plugin/README.md`](plugin/README.md) covers its settings and updates.
+
 Any other MCP client works the same way: run `cai-mcp --workspace <folder>` as a stdio server. In VS Code, the Studio registers the MCP server for the open workspace by itself.
 
-`cai sync-agents` writes one skill per domain and an intent-router skill from your model, for agents that read skills.
+`cai sync-agents` writes the CAI agent skill (`.cai/skills/cai/SKILL.md`) from the engine's agent guide and your model, for other agents that read skills.
 
 ## How it is built
 
@@ -86,7 +96,7 @@ npm run studio:preview           # the Studio in a browser, with sample data
 
 ## Releases
 
-Every component shares one version. Pushing a tag `v<version>` runs the [release workflow](.github/workflows/release.yml): it tests, publishes the npm package, and attaches the Studio's `.vsix` and the package to a GitHub release.
+Every component shares one version. Pushing a tag `v<version>` runs the [release workflow](.github/workflows/release.yml): it tests, publishes the npm package, attaches the Studio's `.vsix` and the package to a GitHub release, and moves the `release` branch, with the Claude Code plugin at that version.
 
 ## License
 

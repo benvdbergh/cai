@@ -3,7 +3,7 @@ id: "06"
 title: Deployment & Operations
 status: approved
 owner: Engineering / Operations
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-18
 ---
 
 # 06 — Deployment & Operations
@@ -44,7 +44,7 @@ All behavior is configured in the workspace's `workspace.yaml`, which caid reads
 
 ## Install and upgrade
 
-Install the engine once with `npm install -g @benvdbergh/cai`, which puts `cai` and `cai-mcp` on PATH. Install the Studio from the vsix on the GitHub release; it starts the installed `cai` (D52, D61). Updating is the same install at `@latest`, then `cai migrate`, which shows a dry-run diff before upgrading a workspace's schema. A checkout still runs everything from source for development.
+Install the engine once with `npm install -g @benvdbergh/cai`, which puts `cai` and `cai-mcp` on PATH. Install the Studio from the vsix on the GitHub release; it starts the installed `cai` (D52, D61). Updating is the same install at `@latest`, then `cai migrate`, which shows a dry-run diff before upgrading a workspace's schema. Claude Code users then add the CAI plugin from the repository's marketplace; it runs the installed `cai-mcp` (D65). A checkout still runs everything from source for development.
 
 ## Testing and release
 
@@ -53,7 +53,7 @@ Install the engine once with `npm install -g @benvdbergh/cai`, which puts `cai` 
 - CI runs typecheck and tests for the engine and the Studio on Windows and Linux for every pull request and on `main`, plus the engine on the minimum Node version. The search benchmark runs on `main` and on pull requests that touch search, storage, ingest or backup.
 - Each roadmap phase ends with an exit gate.
 - Distribution: `cai` and `cai-mcp` ship as one npm package, bundled, with the native database module kept external; the VS Code extension is a small vsix that starts the `cai` it finds on PATH (D52). Run from a checkout, the extension starts caid from the checkout next to it.
-- Release: one version for every component, set by a tag `v<major>.<minor>.<patch>`; the tag publishes the package to npm and both files to a GitHub release; publishing to Open VSX is optional and off until its token is set. No release channels (D61).
+- Release: one version for every component, set by a tag `v<major>.<minor>.<patch>`; the tag publishes the package to npm and both files to a GitHub release; publishing to Open VSX is optional and off until its token is set. The tag also moves the `release` branch, which carries the plugin at that version (D65). No release channels (D61).
 
 ## Observability
 

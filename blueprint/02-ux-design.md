@@ -3,7 +3,7 @@ id: "02"
 title: UX & Design
 status: approved
 owner: UX / Product
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-18
 ---
 
 # 02 — UX & Design
@@ -31,7 +31,7 @@ Agents read the graph through MCP, not through the Studio, so no view is designe
 6. **Every field earns its place.** A field is shown only if it helps the user decide or understand. Drop fields that are the same on every item, that are unknown, or that only CAI uses. Show names, not IDs; an ID is the fallback when caid cannot name a node.
 7. **Name data gaps; don't design around them.** When a view needs facts caid does not return, the feature spec names the gap and closes it in caid, or records it as an open question. A view does not invent, guess or hide the missing fact.
 8. **Domain first.** Navigation and health are organized by domain.
-9. **Hand-edited views are the agents' blueprint.** Domain dashboards and domain skills read the same data.
+9. **Hand-edited views are the agents' blueprint.** Domain dashboards and the agent skill read the same data.
 10. **Files stay files.** Model files and domain overlays are edited in the editor, with diagnostics.
 11. **Native look.** The Studio follows the VS Code theme (light, dark, high contrast) with one accent setting, `studio.highlight_color` (D34). Health is shown as ok, warn and fail everywhere. Studio text uses American spelling.
 

@@ -3,7 +3,7 @@ id: "01"
 title: Product
 status: approved
 owner: Product management
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # 01 — Product
@@ -53,7 +53,7 @@ Every entity can link to where its detail lives. v1 connectors only read.
 5. Traceability is the value: a cross-domain link is worth more than another attribute.
 6. Iterate in short cycles: question, ingest, check completeness, review, adjust the model.
 
-**Methods shipped with the engine** (`methods/`, agent-neutral, no company facts): modeling enterprise entities, from input to model, one generic method per reference domain plus a template, and the cross-reference procedure.
+**Methods shipped with the engine** (`methods/`, agent-neutral, no company facts): one agent guide (how an agent uses CAI), and one example method per reference domain plus a template.
 
 **Notes are nodes too.** Hub notes, meetings, decks and documents are note nodes linked by DESCRIBES to the entity they describe, not entities themselves. A note, and a source such as a dashboard or a web page, can also have typed catalog relations to entities where the catalog lists `Note` or `Source` (FEAT-071); these live only in the graph.
 
@@ -126,9 +126,9 @@ The starter catalog includes vault scan and front matter repair, session sync, q
 
 ### Contract
 
-Agents use one contract, `cai-mcp`, so the same skills work in any agent that speaks MCP.
+Agents use one contract, `cai-mcp`, so the same skill works in any agent that speaks MCP.
 
-- **Orient** by loading the domain's skill before working in a domain.
+- **Orient** by loading the CAI skill and reading the domain's overlay before working in a domain.
 - **Read** through search and traversal tools instead of grepping the vault.
 - **Answer** a stakeholder question from a viewpoint; if none fits, create one so the next person reuses it.
 - **Write notes** as plain files, except the link keys `entity_id` and `related_entity_ids`. **Write structure** (nodes, edges, note links, model changes) only through MCP tools.
@@ -137,9 +137,9 @@ Agents use one contract, `cai-mcp`, so the same skills work in any agent that sp
 - **Cite** node IDs, marked core or working.
 - Work without a running caid: the MCP server starts it on demand.
 
-### Domain skills
+### Agent skill
 
-Each domain has one top-down skill, assembled by `cai sync-agents` from three parts: the engine's generic **method** for that kind of domain, the workspace's **overlay** (how this company works in it) and a **header** generated from the model (root, hierarchy, types, cross-domain relations, expectations). An intent-router skill picks the domain first, loads its skill and looks for a fitting viewpoint. Skills guide agents but grant no permissions.
+One CAI agent skill holds the engine's agent guide. `cai sync-agents` writes it with a header from the model: domains, roots and overlay paths. Claude Code gets the guide from the CAI plugin and reads the domains through `get_model` (FEAT-076). Skills guide agents but grant no permissions.
 
 ### Cross-reference procedure
 
