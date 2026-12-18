@@ -1,5 +1,5 @@
 // Edit form for a proposed edge (FEAT-061): relation, both ends, direction, baseline or target, and
-// confidence. The view owns the draft; this form only changes it.
+// confidence. A note link's role shows read-only (FEAT-072). The view owns the draft; this form only changes it.
 import { useState } from "react";
 import { Field } from "../../ui/kit/index.tsx";
 import type { ReviewNodeRef } from "./fixture.ts";
@@ -178,6 +178,11 @@ export function EditEdgeForm({ draft, relations, onChange, search, refusal }: Ed
           />
         </Field>
       </div>
+      {draft.role && draft.type === "DESCRIBES" ? (
+        <p className="rq-muted rq-small" aria-label="Role">
+          Role: {draft.role}
+        </p>
+      ) : null}
     </div>
   );
 }
