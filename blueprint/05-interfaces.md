@@ -26,12 +26,13 @@ Rules for the contract:
 
 - Agents get tools for search, traversal, nodes and edges, sources, working memory, review, model proposals, viewpoints, ingest and health. Automations get tools when Phase 4 builds them.
 - Tools that change settings, autonomy or the active workspace, apply a model change, or stop caid are never exposed to agents.
-- Every agent call is checked against its autonomy level: `propose` calls are queued and answered `queued`; `blocked` calls are refused.
+- Every agent call is checked against its autonomy level: `propose` calls are queued and answered `queued`; `blocked` calls are refused. An agent's `run_ingest` at `propose` runs, and files its graph changes as one review batch (FEAT-075).
 - Graph queries come only from the named, read-only catalog; result sizes are bounded.
 - Structural writes are dry-run by default where they act in bulk (ingest apply).
 - MCP tools return the same error codes as the HTTP API.
 - Confidence can be left out or set to empty on entities and core edges; the item is then unrated (FEAT-070). Tool descriptions call it strength on an edge and relevance on an entity. Impact, search and expectations take their own minimum confidence, with defaults under `minimum_confidence.*` in `workspace.yaml`. `get_node` returns current edges unless asked for history; then a closed edge has `valid_to`. `get_node` and review items return `replaces` and `superseded_by` on an edge (FEAT-074).
 - One call and MCP tool (`create_source`) add a source for a title, a source kind and a locator, and return the existing source or open proposal for the same locator. Evidence can cite NOTE- and SRC- node IDs. A source can have typed catalog relations; only HAS_SOURCE records whether its content is pulled or link-only (FEAT-071).
+- `propose_change` can propose to retire a current core edge, or a note link's new role; `set_edges` can propose a note link with its role. caid writes the note's front matter when a note-link change applies (FEAT-072).
 
 ## Operational CLI
 

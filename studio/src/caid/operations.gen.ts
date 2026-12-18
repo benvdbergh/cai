@@ -18,6 +18,8 @@ export interface CaidOperations {
         state?: "baseline" | "target";
         /** Default core. */
         layer?: "core" | "working";
+        /** DESCRIBES from a note only: primary (the note's entity_id) or supporting (related_entity_ids). Default supporting. */
+        role?: "primary" | "supporting";
         /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
         evidence?: string[];
       }[];
@@ -44,7 +46,7 @@ export interface CaidOperations {
           reason: string;
         };
       }[];
-      /** Note links this call made current, and how each was written back to its note's front matter. */
+      /** Note links this call made current or closed, and how each was written back to its note's front matter. */
       front_matter?: {
         edge_id: string;
         /** The note's vault path. */
@@ -52,6 +54,8 @@ export interface CaidOperations {
         to: string;
         /** primary writes entity_id; supporting adds to related_entity_ids. */
         role: "primary" | "supporting";
+        /** declare: the link is current; its entity ID goes under the key of its role. remove: the link was closed; its entity ID leaves the front matter unless another current link to it remains. */
+        change: "declare" | "remove";
         outcome: "written" | "unchanged" | "skipped";
         reason?: string;
       }[];
@@ -477,7 +481,7 @@ export interface CaidOperations {
       };
     };
   };
-  /** POST /ingest/run: Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). paths re-reads only the listed notes and leaves the change cursor where it is. An agent's run files its new note links and entities as one review batch, unless it sets direct and ingest.run is at notify or auto (FEAT-075). */
+  /** POST /ingest/run: Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). paths re-reads only the listed notes and leaves the change cursor where it is. An agent's run files its note link changes and new entities as one review batch, unless it sets direct and ingest.run is at notify or auto (FEAT-075). */
   "ingest.run": {
     args: {
       /** Re-read every file instead of only the changes. Not together with paths. */
@@ -512,11 +516,11 @@ export interface CaidOperations {
           rule: string;
           message: string;
         }[];
-        /** An agent's batch run only (FEAT-075): the edges and entities it filed in the review queue. */
+        /** An agent's batch run only (FEAT-075): the edges, link retires, role changes and entities it filed in the review queue. */
         proposed?: string[];
         /** An agent's batch run that filed proposals: its review run. The review queue lists it as one batch (in parts when it is large). */
         review_batch?: string;
-        /** An agent's batch run only: link changes it left as they are (a dropped or re-roled link key, a deleted note, a link a person rejected), with the reason. */
+        /** An agent's batch run only: link changes it did not propose (a deleted note, a change a person rejected, a change the edge rules refused), with the reason. */
         not_applied?: {
           path: string;
           to: string;
@@ -524,7 +528,7 @@ export interface CaidOperations {
           reason: string;
         }[];
       };
-      /** batch: new note links and entities wait in review (an agent's default). direct: they apply at once. */
+      /** batch: note link changes and new entities wait in review (an agent's default). direct: they apply at once. */
       mode: "batch" | "direct";
       decision?: {
         class: string;
@@ -947,7 +951,7 @@ export interface CaidOperations {
       unseen: number;
     };
   };
-  /** POST /proposals: Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060). */
+  /** POST /proposals: Propose a change to a current core node or edge, or the retire of an edge: a proposed copy with the new values waits in the review queue (FEAT-060, FEAT-072). */
   "proposals.change": {
     args: {
       /** The ID of the current core entity or edge (EDG-…) to change. */
@@ -962,6 +966,10 @@ export interface CaidOperations {
         from?: string;
         /** Edges: another to node. */
         to?: string;
+        /** Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids). */
+        role?: "primary" | "supporting";
+        /** Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it. */
+        retire?: true;
         /** Nodes: a new title. */
         title?: string;
         /** Nodes: a new summary. */
@@ -978,6 +986,8 @@ export interface CaidOperations {
       kind?: "edge" | "node";
       id?: string;
       proposes?: string;
+      /** Your earlier open proposals for the same edge, which this one replaced. */
+      replaced?: string[];
       outcome?: string;
       reason?: string;
       finding?: Record<string, unknown>;
@@ -997,6 +1007,8 @@ export interface CaidOperations {
       state?: "baseline" | "target";
       /** An edge's strength or an entity's relevance. null clears it back to unrated. */
       confidence?: number | null;
+      /** Note links (DESCRIBES) only: primary (entity_id) or supporting (related_entity_ids). */
+      role?: "primary" | "supporting";
       /** Nodes. */
       title?: string;
       /** Nodes. */
@@ -1037,7 +1049,7 @@ export interface CaidOperations {
       /** Bulk with ids: ids that were not decided. */
       skipped?: string[];
       status?: "queued";
-      /** Note links this call made current, and how each was written back to its note's front matter. */
+      /** Note links this call made current or closed, and how each was written back to its note's front matter. */
       front_matter?: {
         edge_id: string;
         /** The note's vault path. */
@@ -1045,6 +1057,8 @@ export interface CaidOperations {
         to: string;
         /** primary writes entity_id; supporting adds to related_entity_ids. */
         role: "primary" | "supporting";
+        /** declare: the link is current; its entity ID goes under the key of its role. remove: the link was closed; its entity ID leaves the front matter unless another current link to it remains. */
+        change: "declare" | "remove";
         outcome: "written" | "unchanged" | "skipped";
         reason?: string;
       }[];

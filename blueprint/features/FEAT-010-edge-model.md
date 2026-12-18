@@ -3,7 +3,7 @@ id: FEAT-010
 title: Generic edge model with confidence and reconciliation
 status: implemented
 owner: Ben (product owner)
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-17
 docs: [01, 03, 04, 05]
 source: Phase 1 task "Generic edge model with confidence and reconciliation" (07)
 ---
@@ -32,7 +32,7 @@ Outcome: every engine write of an edge goes through one function. It applies the
 
 - The review queue itself (Phase 2): an edge stored below `confidence.trusted` is the queue entry, as 03 says, but listing and deciding entries comes with the review queue.
 - Ambiguity (`confidence.ambiguity_margin`): it concerns the classifier's choice between candidates, under Ingestion.
-- Removing edges that a `set_edges` call leaves out. `set_edges` proposes each edge it names; retiring an edge is a separate action.
+- Removing edges that a `set_edges` call leaves out. `set_edges` proposes each edge it names; retiring an edge is a separate action (FEAT-072).
 - `as_of` queries. The `set_edges` MCP tool comes from the operation registry (FEAT-016, FEAT-017).
 
 ## Acceptance criteria

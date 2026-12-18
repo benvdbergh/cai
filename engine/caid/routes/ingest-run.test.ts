@@ -75,6 +75,14 @@ async function harborline(yaml?: string): Promise<{ dir: string; caid: Caid }> {
 
 const LINKED = "entity_id: AP-1\nrelated_entity_ids: [TM-1]\n";
 
+async function waitFor(ready: () => Promise<boolean>, ms = 30_000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!(await ready())) {
+    if (Date.now() > until) throw new Error("Timed out waiting.");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 describe("agent re-ingest (FEAT-075)", { timeout: 60_000 }, () => {
   it("AC-075.1: at the default levels an agent's run indexes the text and files new links and entities as one batch", async () => {
     const { dir, caid } = await harborline();
@@ -185,7 +193,7 @@ describe("agent re-ingest (FEAT-075)", { timeout: 60_000 }, () => {
     expect((await queue(caid)).batches ?? []).toEqual([]);
   });
 
-  it("AC-075.11: a batch run leaves a dropped or re-roled link and a deleted note as they are, and lists them with the reason", async () => {
+  it("AC-075.11: a batch run proposes a dropped link's retire and a role change, and lists a deleted note as not applied", async () => {
     const { dir, caid } = await harborline();
     note(dir, "systems/berth-planner.md", "Berth planner", LINKED);
     note(dir, "systems/crane-feed.md", "Crane feed", "entity_id: AP-2\n");
@@ -195,19 +203,37 @@ describe("agent re-ingest (FEAT-075)", { timeout: 60_000 }, () => {
     rmSync(join(dir, "vault", "org", "harbour-ops.md"));
     const r = await run(caid);
     expect(r.body.mode).toBe("batch");
-    expect(r.body.ingest.edges_closed).toBe(0);
-    expect(r.body.ingest.archived).toEqual([]);
-    expect(r.body.ingest.proposed).toEqual([]);
+    expect(r.body.ingest).toMatchObject({ edges_closed: 0, edges_added: 0, archived: [] });
+    expect(r.body.ingest.proposed).toHaveLength(2);
+    const mine = (await queue(caid)).items.filter((i) => i.batch === r.body.ingest.review_batch);
+    expect(mine.map((i) => (i.proposal.retire ? `retire ${i.proposal.to}` : `role ${i.proposal.to} ${i.proposal.role}`)).sort()).toEqual(["retire TM-1", "role AP-2 supporting"]);
     const left = r.body.ingest.not_applied as { path: string; to: string; edge_id: string; reason: string }[];
-    expect(left.map((x) => `${x.path} ${x.to}`).sort()).toEqual(["org/harbour-ops.md TM-1", "systems/berth-planner.md TM-1", "systems/crane-feed.md AP-2"]);
-    expect(left.find((x) => x.path === "systems/berth-planner.md")!.reason).toMatch(/no longer declares this link/);
-    expect(left.find((x) => x.path === "systems/crane-feed.md")!.reason).toMatch(/declares the link as supporting, and it is primary/);
-    expect(left.find((x) => x.path === "org/harbour-ops.md")!.reason).toMatch(/note file is deleted/);
-    // The cursor stayed, so the next run that a person starts applies what the batch run left.
+    expect(left).toEqual([expect.objectContaining({ path: "org/harbour-ops.md", to: "TM-1", reason: expect.stringMatching(/note file is deleted/) })]);
+    // The cursor stayed: a person's run archives the deleted note, and leaves the batch's proposals to review.
     const person = await run(caid, {}, "user");
-    expect(person.body.ingest.archived).toEqual(["org/harbour-ops.md"]);
-    expect(person.body.ingest.edges_closed).toBe(3);
-    expect(person.body.ingest.edges_added).toBe(1);
+    expect(person.body.ingest).toMatchObject({ archived: ["org/harbour-ops.md"], edges_closed: 1, edges_added: 0 });
+    expect((await queue(caid)).items.filter((i) => i.batch === r.body.ingest.review_batch)).toHaveLength(2);
+  });
+
+  it("AC-075.13: a person's run and caid's catch-up leave an agent batch's open and rejected link proposals to review", async () => {
+    const { dir, caid } = await harborline();
+    note(dir, "systems/berth-planner.md", "Berth planner", LINKED);
+    note(dir, "systems/crane-feed.md", "Crane feed", "related_entity_ids: [TM-1]\n");
+    const batch = await run(caid);
+    expect(batch.body.ingest.proposed).toHaveLength(2);
+    const [berth, crane] = (await queue(caid)).items.filter((i) => i.kind === "edge").sort((a, b) => a.evidence[0].localeCompare(b.evidence[0]));
+    expect((await call(caid, "POST", `/review/${encodeURIComponent(crane.id)}/decide`, { decision: "reject" }, "user")).status).toBe(200);
+    const person = await run(caid, {}, "user");
+    expect(person.body.ingest.edges_added).toBe(0);
+    expect(person.body.ingest.findings).toEqual([expect.objectContaining({ path: "systems/crane-feed.md", rule: "link.rejected" })]);
+    expect((await queue(caid)).items.filter((i) => i.kind === "edge").map((i) => i.id)).toEqual([berth.id]);
+    await caid.stop();
+    note(dir, "systems/berth-planner.md", "Berth planner", LINKED, "Edited while caid was stopped.");
+    const restarted = await startCaid(dir, { port: 0, store: STORE_OPTIONS, embedder: false, dailyBackups: false, dailyPriority: false, ingestOnStart: true });
+    running.push(restarted);
+    await waitFor(async () => (await call(restarted, "GET", "/ingest/run", undefined, "user")).body.ingest !== null);
+    expect((await call(restarted, "GET", "/ingest/run", undefined, "user")).body.ingest.report).toMatchObject({ updated: ["systems/berth-planner.md"], edges_added: 0 });
+    expect((await queue(restarted)).items.filter((i) => i.kind === "edge").map((i) => i.id)).toEqual([berth.id]);
   });
 
   it("AC-075.11: a link a person rejected stays rejected when a batch run reads the note again, and is listed as not applied", async () => {

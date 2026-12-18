@@ -541,7 +541,7 @@ export async function startCaid(workspaceDir: string, options: CaidOptions = {})
     const batch = ctx.actor === "agent" && decision.outcome !== "refuse" && !(direct && decision.outcome === "execute");
     if (batch) {
       const why = direct ? `ingest.run at ${decision.level} does not allow a direct run` : "The agent did not ask for a direct run";
-      decision = { ...decision, outcome: "queue", notify: false, reason: `${decision.reason} ${why}, so new note links wait in review as one batch.` };
+      decision = { ...decision, outcome: "queue", notify: false, reason: `${decision.reason} ${why}, so its note link changes wait in review as one batch.` };
     }
     autonomy.record(action, decision);
     if (decision.outcome === "refuse") throw new ApiError("blocked", decision.reason);

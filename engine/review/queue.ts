@@ -99,7 +99,16 @@ async function addDetail(store: Store, items: ReviewItem[]): Promise<void> {
     if (item.kind === "edge" && typeof item.proposal?.proposes === "string") {
       const old = await store.graph.getEdge(item.proposal.proposes);
       if (old) {
-        item.original = { id: old.id, type: old.type, from: old.from, to: old.to, state: old.state, confidence: old.confidence, evidence: old.evidence };
+        item.original = {
+          id: old.id,
+          type: old.type,
+          from: old.from,
+          to: old.to,
+          state: old.state,
+          confidence: old.confidence,
+          evidence: old.evidence,
+          ...(old.type === "DESCRIBES" ? { role: old.props.role === "primary" ? "primary" : "supporting" } : {}),
+        };
         item.previous_confidence = old.confidence;
         const p = item.proposal;
         if (old.valid_to === null && (old.type !== p.type || old.from !== p.from || old.to !== p.to)) item.replaces = { id: old.id, type: old.type, from: old.from, to: old.to };
@@ -159,9 +168,14 @@ export interface DecideRequest {
   ids?: string[];
   /** Domain id for a reassign decision (01 · Review queue). */
   domain?: string;
-  /** Called with the current edge each confirmed edge item leaves, so the caller can write note links back to the vault. */
-  onEdgeAccepted?: (edgeId: string) => void;
+  /**
+   * Called with the current edge each confirmed edge item leaves and the edges the accept closed, so the
+   * caller can write note links back to the vault.
+   */
+  onEdgeAccepted?: EdgeAccepted;
 }
+
+export type EdgeAccepted = (edgeId: string, closed: readonly string[]) => void;
 
 export interface DecideResult {
   id: string;
@@ -285,6 +299,8 @@ export async function listReviewItems(store: Store, settings: GraphSettings, opt
           confidence: edge.confidence,
           ...(proposes ? { proposes } : {}),
           ...(supersedes ? { supersedes } : {}),
+          ...(edge.props.retire === true ? { retire: true } : {}),
+          ...(edge.type === "DESCRIBES" ? { role: edge.props.role === "primary" ? "primary" : "supporting" } : {}),
         },
       });
     }
@@ -507,11 +523,11 @@ async function confirmItem(
   model: ModelLoadResult,
   settings: GraphSettings,
   item: ReviewItem,
-  onEdgeAccepted?: (edgeId: string) => void,
+  onEdgeAccepted?: EdgeAccepted,
 ): Promise<DecideResult["results"][number]> {
   if (item.kind === "edge") {
     const accepted = await acceptEdge(store, item.target_id);
-    onEdgeAccepted?.(accepted.edge_id);
+    onEdgeAccepted?.(accepted.edge_id, accepted.superseded);
     return { id: item.id, kind: item.kind, outcome: "confirmed" };
   }
   if (item.kind === "node") {
@@ -613,7 +629,7 @@ async function decideMany(
   settings: GraphSettings,
   decision: ReviewDecision,
   ids: string[],
-  onEdgeAccepted?: (edgeId: string) => void,
+  onEdgeAccepted?: EdgeAccepted,
 ): Promise<DecideResult> {
   if (decision !== "confirm" && decision !== "reject") throw new ReviewError("bad-param", "A bulk decision with ids confirms or rejects.");
   if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === "string" && id !== "")) {

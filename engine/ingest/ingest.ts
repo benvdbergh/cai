@@ -6,11 +6,11 @@ import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { checkVault, type CheckOptions, readVaultConfig, type VaultChange } from "../../connectors/vault/index.ts";
-import { DEFAULT_GRAPH_SETTINGS, type GraphSettings, proposeEdge } from "../graph/index.ts";
+import { DEFAULT_GRAPH_SETTINGS, type EdgeResult, type GraphSettings, proposeEdge, proposeEdgeChange } from "../graph/index.ts";
 import type { EntityType, ModelLoadResult } from "../model/load.ts";
-import { newReviewRun, stampReviewRun } from "../review/batch.ts";
+import { newReviewRun, runOf, stampReviewRun } from "../review/batch.ts";
 import { recomputePriorities, type RankingSettings } from "../search/index.ts";
-import { NOT_IN_EFFECT, type NodeInput, PROPOSED, REJECTED, type Store, type StoredNode } from "../store/index.ts";
+import { NOT_IN_EFFECT, type NodeInput, PROPOSED, REJECTED, type Store, type StoredEdge, type StoredNode } from "../store/index.ts";
 import { isTextFile, isVaultOnly, type ParsedNote, parseNote, stringList, termsOf } from "./parse.ts";
 import { domainRootOnDisk, relativeInside } from "../paths.ts";
 
@@ -25,6 +25,8 @@ export const EMBED_BATCH = 16;
  */
 export const EMBED_WINDOW = 64;
 export const WRITER = "ingest";
+/** A DESCRIBES edge `e` in effect: not a proposal, a rejected edge or a superseded version (FEAT-060). */
+const IN_EFFECT = `(e.status IS NULL OR NOT e.status IN [${NOT_IN_EFFECT.map((s) => `'${s}'`).join(", ")}])`;
 /** Required front matter keys (03 · Front matter). */
 export const REQUIRED_KEYS = ["title", "note_kind", "status", "summary"] as const;
 const STATUSES = new Set(["draft", "active", "deprecated", "archived"]);
@@ -65,10 +67,10 @@ export interface IngestOptions {
   /** Reads one note's text. The default reads the file. A failure means that change was not written, so the cursor is not saved. */
   readNote?: (absolutePath: string) => Promise<string>;
   /**
-   * FEAT-075: an agent's batch run. A new link and a new entity are proposals in one review run (source kind
-   * `agent_ingest`). A link close, a role change and a note archive are left as they are and listed in
-   * `not_applied`, and the cursor stays. Note nodes, chunks, vectors and the entity text that follows its
-   * defining note are written as usual.
+   * FEAT-075: an agent's batch run. A new link, a new entity, a link close (retire) and a role change are
+   * proposals in one review run (source kind `agent_ingest`). A note archive and a link a person rejected are
+   * left as they are and listed in `not_applied`, and the cursor stays. Note nodes, chunks, vectors and the
+   * entity text that follows its defining note are written as usual.
    */
   batch?: { created_by: string | null };
 }
@@ -201,26 +203,32 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const reviewRun = options.batch ? newReviewRun({ ...batchTitle(check.changes), source_kind: "agent_ingest", created_by: options.batch.created_by }) : undefined;
   const batchStore = reviewRun ? stampReviewRun(store, reviewRun) : store;
   const notApplied = (path: string, to: string, edge_id: string, reason: string) => report.not_applied!.push({ path, to, edge_id, reason });
-  // FEAT-075: a batch run closes no link and changes no role, because neither has a proposal yet, and a link
-  // a person rejected stays rejected. Each is listed as not applied.
-  const notAppliedLinks = async (path: string, noteId: string, wanted: Map<string, "primary" | "supporting">) => {
+  const filed = (result: EdgeResult) => {
+    if (result.queued && result.outcome !== "ignore" && result.edge_id && !report.proposed!.includes(result.edge_id)) report.proposed!.push(result.edge_id);
+  };
+  // FEAT-075: a note's open and rejected link proposals. `adds` are keyed by entity, `changes` by the link they
+  // change. A batch run leaves an open one in its batch. A person's run leaves the ones an agent's ingest batch
+  // filed to the review queue, so a person decides that batch and the next ingest does not.
+  const pendingLinks = async (noteId: string, agentOnly: boolean) => {
+    const adds = new Map<string, StoredEdge>();
+    const changes = new Map<string, StoredEdge>();
     for (const e of await store.graph.findEdges({ from: noteId, type: "DESCRIBES", current: true, proposals: "include" })) {
-      const role = typeof e.props.role === "string" ? e.props.role : null;
-      const want = wanted.get(e.to);
-      if (e.status === REJECTED) {
-        if (want && typeof e.props.proposes !== "string") {
-          notApplied(path, e.to, e.id, "A person rejected this link. It stays rejected, and the run does not propose it again. Remove the ID from the front matter, or ask a person to make the link.");
-        }
-      } else if ((e.status === null || !NOT_IN_EFFECT.includes(e.status)) && want !== role) {
-        notApplied(
-          path,
-          e.to,
-          e.id,
-          want
-            ? `The front matter declares the link as ${want}, and it is ${role ?? "without a role"}. A role change has no proposal yet, so the link stays until an ingest that a person starts changes it.`
-            : "The front matter no longer declares this link. A link close has no proposal yet, so the link stays until an ingest that a person starts closes it.",
-        );
-      }
+      if (e.status !== PROPOSED && e.status !== REJECTED) continue;
+      if (agentOnly && runOf(e.props)?.source_kind !== "agent_ingest") continue;
+      const proposes = typeof e.props.proposes === "string" ? e.props.proposes : undefined;
+      if (proposes) changes.set(proposes, e);
+      else adds.set(e.to, e);
+    }
+    return { adds, changes };
+  };
+  // FEAT-075: a batch run proposes a link close as a retire and a role change as a role proposal (FEAT-072).
+  const proposeLinkChange = async (path: string, edgeId: string, to: string, values: { retire: true } | { role: "primary" | "supporting" }) => {
+    try {
+      const result = await proposeEdgeChange(batchStore, model, graphSettings, { id: edgeId, values, evidence: [path], created_by: WRITER });
+      if (result.outcome === "refused") notApplied(path, to, edgeId, `The change was not proposed: ${result.reason}`);
+      else filed(result);
+    } catch (e) {
+      notApplied(path, to, edgeId, `The change was not proposed: ${(e as Error).message}`);
     }
   };
   // FEAT-019: embeddings are derived, so a failing provider does not stop the run. The first failure
@@ -243,11 +251,14 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const rows = (await store.graph.readQuery("MATCH (n:Note) RETURN n.id AS id, n.path AS path, n.status AS status")) as unknown as NoteRow[];
   const byPath = new Map(rows.map((r) => [r.path, r]));
 
-  const openDescribes = async (noteId: string) =>
+  // The note's links in effect. A proposal or a rejected edge is not a declared link, so reconciliation
+  // leaves it open (03 · Front matter). Archiving a deleted note closes every open link, proposals too.
+  const openDescribes = async (noteId: string, withProposals = false) =>
     hasTypes
-      ? ((await store.graph.readQuery("MATCH (a:Note {id: $id})-[e:DESCRIBES]->(b) WHERE e.valid_to IS NULL RETURN e.id AS id, b.id AS to, e.role AS role", {
-          id: noteId,
-        })) as { id: string; to: string; role: string | null }[])
+      ? ((await store.graph.readQuery(
+          `MATCH (a:Note {id: $id})-[e:DESCRIBES]->(b) WHERE e.valid_to IS NULL${withProposals ? "" : ` AND ${IN_EFFECT}`} RETURN e.id AS id, b.id AS to, e.role AS role`,
+          { id: noteId },
+        )) as { id: string; to: string; role: string | null }[])
       : [];
   // A deleted note is archived, its links closed and its chunks removed. A full check lists only
   // the files still in the vault, so note nodes whose path is not in that list take the same path
@@ -257,7 +268,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
   const archiveNote = async (path: string) => {
     const row = byPath.get(path);
     if (!row) return;
-    // FEAT-075: archiving closes links, and a close has no proposal yet, so a batch run reports the deletion instead.
+    // FEAT-075: archiving a note has no proposal form, so a batch run reports the deletion instead.
     if (proposing) {
       if (row.status === "archived") return;
       find(path, "warning", "note.not-archived", `${path} is gone from the vault. Its note stays until an ingest that a person starts archives it.`);
@@ -266,7 +277,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       }
       return;
     }
-    const open = await openDescribes(row.id);
+    const open = await openDescribes(row.id, true);
     await store.graph.atomic(async () => {
       const node = await store.graph.getTypedNode(row.id);
       if (node && node.status !== "archived") {
@@ -366,7 +377,7 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
         find(c.path, "error", "entity-id.duplicate", `entity_id ${entityId} is already defined by ${claimed.get(entityId)}.`);
       } else {
         const holders = (await store.graph.readQuery(
-          "MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE b.id = $id AND e.valid_to IS NULL AND e.role = 'primary' AND a.id <> $note RETURN a.path AS path, a.status AS status",
+          `MATCH (a:Note)-[e:DESCRIBES]->(b) WHERE b.id = $id AND e.valid_to IS NULL AND ${IN_EFFECT} AND e.role = 'primary' AND a.id <> $note RETURN a.path AS path, a.status AS status`,
           { id: entityId, note: id },
         )) as { path: string; status: string | null }[];
         // A holder that this run rewrites without the ID has given it up.
@@ -561,17 +572,42 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
       const current = await openDescribes(t.id);
       const vectors = chunkVectors.get(t.id) ?? [];
       const summary = lateSummaries.get(t.id);
-      if (proposing) await notAppliedLinks(t.path, t.id, wanted);
+      const pending = await pendingLinks(t.id, !proposing);
+      // FEAT-075: a proposal that waits or was rejected is left alone. A batch run names a rejected one; a person's run warns.
+      const leave = (e: StoredEdge, to: string, what: string) => {
+        if (e.status !== REJECTED) return;
+        if (proposing) notApplied(t.path, to, e.id, `A person rejected this ${what}. It stays rejected, and the run does not propose it again. Change the front matter back, or ask a person to make the change.`);
+        else find(t.path, "warning", "link.rejected", `The front matter asks for a ${what} to ${to} that a person rejected from an agent's ingest run. Change the front matter back, or make the change in the graph.`);
+      };
 
       await store.graph.atomic(async () => {
-        // Front matter is authoritative for the links it declares (03 · Front matter, D18).
+        // Front matter is authoritative for the links it declares (03 · Front matter, D18). A link with
+        // no role is supporting, as write-back declares it.
+        const roleOf = (e: (typeof current)[number]) => e.role ?? "supporting";
         for (const e of current) {
-          if (wanted.get(e.to) === e.role || proposing) continue;
+          if (wanted.get(e.to) === roleOf(e)) continue;
+          const change = pending.changes.get(e.id);
+          if (change) {
+            leave(change, e.to, change.props.retire === true ? "link close" : "link change");
+            continue;
+          }
+          if (proposing) {
+            const want = wanted.get(e.to);
+            await proposeLinkChange(t.path, e.id, e.to, want ? { role: want } : { retire: true });
+            continue;
+          }
           await store.graph.updateEdge(e.id, { valid_to: now() });
           report.edges_closed++;
         }
         for (const [to, role] of wanted) {
-          if (current.some((e) => e.to === to && e.role === role)) continue;
+          if (current.some((e) => e.to === to && roleOf(e) === role)) continue;
+          // FEAT-075: a role change of a current link was proposed above, or waits in review.
+          if (current.some((e) => e.to === to && (proposing || pending.changes.has(e.id)))) continue;
+          const add = pending.adds.get(to);
+          if (add) {
+            leave(add, to, "link");
+            continue;
+          }
           // Every link goes through the edge rules (FEAT-010): catalog check, state and reconciliation.
           const target = await store.graph.getNode(to);
           const result = await proposeEdge(batchStore, model, graphSettings, {
@@ -586,9 +622,8 @@ export async function ingestVault(store: Store, model: ModelLoadResult, workspac
             // FEAT-075: a batch run is not a person, so a link a person rejected is not revived (D53).
             ...(proposing ? { propose: true } : { by_person: true }),
           });
-          if (result.queued) {
-            if (result.outcome !== "ignore" && result.edge_id && !report.proposed!.includes(result.edge_id)) report.proposed!.push(result.edge_id);
-          } else if (result.outcome === "add") report.edges_added++;
+          if (result.queued) filed(result);
+          else if (result.outcome === "add") report.edges_added++;
           else if (result.outcome === "refused" || result.outcome === "dropped") find(t.path, "warning", "link.refused", `The link to ${to} was not made: ${result.reason}`);
         }
 

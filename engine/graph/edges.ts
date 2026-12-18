@@ -56,11 +56,23 @@ export interface EdgeResult {
   pending_supersede?: string;
   /** The current edge a proposed change names (FEAT-060). */
   proposes?: string;
+  /** Open proposals from the same proposer for the same edge that this one replaced (FEAT-060). */
+  replaced?: string[];
   finding?: CatalogFinding;
   reason: string;
 }
 
-export type EdgeErrorCode = "bad-proposal" | "bad-request" | "unknown-type" | "not-core" | "not-found" | "not-target" | "endpoint-is-target" | "not-current" | "not-proposal";
+export type EdgeErrorCode =
+  | "bad-proposal"
+  | "bad-request"
+  | "unknown-type"
+  | "not-core"
+  | "not-found"
+  | "not-target"
+  | "endpoint-is-target"
+  | "not-current"
+  | "not-proposal"
+  | "primary-taken";
 
 /** Each edge rule refusal as the API error caid answers with. */
 const EDGE_API_CODES: Record<EdgeErrorCode, ErrorCode> = {
@@ -73,6 +85,7 @@ const EDGE_API_CODES: Record<EdgeErrorCode, ErrorCode> = {
   "endpoint-is-target": "conflict",
   "not-current": "conflict",
   "not-proposal": "conflict",
+  "primary-taken": "conflict",
 };
 
 export class EdgeError extends EngineError<EdgeErrorCode> {
@@ -139,6 +152,30 @@ export async function currentRivals(store: Store, e: { id?: string; type: string
   return edges.filter((x) => x.id !== e.id && !isRejected(x));
 }
 
+function checkRole(role: unknown, type: string): void {
+  if (role === undefined) return;
+  if (role !== "primary" && role !== "supporting") throw new EdgeError("bad-proposal", 'role must be "primary" or "supporting".');
+  if (type !== "DESCRIBES") throw new EdgeError("bad-proposal", `role applies to a note link (DESCRIBES), not to ${type}.`);
+}
+
+/**
+ * The current primary note link a primary role for `link` would clash with (03 · Front matter): a note
+ * has one primary entity, and an entity has one primary note. `skip` lists the edges the write replaces.
+ */
+export async function primaryRival(store: Store, link: { from: string; to: string }, skip: readonly (string | undefined)[]): Promise<StoredEdge | undefined> {
+  const byNote = await store.graph.findEdges({ from: link.from, type: "DESCRIBES", layer: "core", current: true });
+  const byEntity = await store.graph.findEdges({ to: link.to, type: "DESCRIBES", layer: "core", current: true });
+  return [...byNote, ...byEntity].find((e) => !skip.includes(e.id) && inEffect(e) && e.props.role === "primary");
+}
+
+/** Refuse a primary role for `link` while another current primary link holds the note or the entity (FEAT-072). */
+export async function checkPrimary(store: Store, link: { from: string; to: string }, skip: readonly (string | undefined)[]): Promise<void> {
+  const rival = await primaryRival(store, link, skip);
+  if (!rival) return;
+  const holds = rival.from === link.from ? `note ${link.from}` : `entity ${link.to}`;
+  throw new EdgeError("primary-taken", `${rival.id} (${rival.from} -> ${rival.to}) is the current primary link of ${holds}; change its role or retire it first.`);
+}
+
 function checkProposal(p: EdgeProposal): void {
   const bad = (m: string) => new EdgeError("bad-proposal", m);
   if (typeof p.type !== "string" || p.type.trim() === "") throw bad("An edge needs a type.");
@@ -195,7 +232,8 @@ async function reconcile(store: Store, model: ModelLoadResult, p: EdgeProposal):
     const evidence = union(same.evidence, p.evidence);
     if (isRejected(same)) {
       if (!p.by_person) return { ...none, outcome: "ignore", edge_id: same.id, reason: "A person rejected this edge; automated writes do not revive it." };
-      await store.graph.updateEdge(same.id, { status: null, confidence, evidence });
+      // The revived edge takes the person's props, such as a note link's role.
+      await store.graph.updateEdge(same.id, { status: null, confidence, evidence, ...(p.props ? { props: p.props } : {}) });
       return { ...none, outcome: "update", edge_id: same.id, reason: "A person wrote the rejected edge again, so it is current again." };
     }
     const current = same.confidence;
@@ -238,20 +276,34 @@ async function reconcile(store: Store, model: ModelLoadResult, p: EdgeProposal):
     return { ...none, outcome: "update", edge_id: id, queued: true, proposes: same.id, reason: `A change to ${same.id} (confidence ${shown(current)} to ${shown(confidence)}) waits in the review queue.` };
   }
 
-  if (propose) {
-    // The same new edge proposed again updates its open proposal instead of adding a second one.
-    const open = (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true, proposals: "only" })).find(
-      (e) => typeof e.props.proposes !== "string",
-    );
-    if (open) {
-      const evidence = union(open.evidence, p.evidence);
-      const next = confidence ?? open.confidence;
-      if (open.confidence === next && evidence.length === open.evidence.length) {
-        return { ...none, outcome: "ignore", edge_id: open.id, queued: true, reason: "The same proposal already waits in the review queue." };
-      }
-      await store.graph.updateEdge(open.id, { confidence: next, evidence });
-      return { ...none, outcome: "update", edge_id: open.id, queued: true, reason: "The open proposal for this edge was updated; it waits in the review queue." };
+  // The same new edge written again uses its open proposal instead of adding a second edge.
+  const open =
+    layer === "core"
+      ? (await store.graph.findEdges({ from: p.from, to: p.to, type: p.type, layer, state, current: true, proposals: "only" })).find((e) => typeof e.props.proposes !== "string")
+      : undefined;
+  if (open && propose) {
+    const evidence = union(open.evidence, p.evidence);
+    const next = confidence ?? open.confidence;
+    if (open.confidence === next && evidence.length === open.evidence.length) {
+      return { ...none, outcome: "ignore", edge_id: open.id, queued: true, reason: "The same proposal already waits in the review queue." };
     }
+    await store.graph.updateEdge(open.id, { confidence: next, evidence });
+    return { ...none, outcome: "update", edge_id: open.id, queued: true, reason: "The open proposal for this edge was updated; it waits in the review queue." };
+  }
+  if (open) {
+    // A write that applies, such as a note's front matter declaring the link, accepts the waiting proposal.
+    // On a cardinality-one relation it supersedes the current edge, as a new edge would.
+    const rivals = relationOf(model, p.type)?.cardinality === "one" ? await currentRivals(store, { id: open.id, type: p.type, from: p.from, state: state! }) : [];
+    const props = { ...p.props, ...(rivals[0] ? { supersedes: rivals[0].id } : {}) };
+    await store.graph.updateEdge(open.id, { confidence: confidence ?? open.confidence, evidence: union(open.evidence, p.evidence), props });
+    const accepted = await accept(store, open.id, new Date().toISOString(), false);
+    return {
+      ...none,
+      outcome: accepted.superseded.length > 0 ? "supersede" : "update",
+      edge_id: accepted.edge_id,
+      superseded: accepted.superseded,
+      reason: "The edge waited in the review queue as a proposal; this write applied it.",
+    };
   }
 
   const id = mintId("EDG");
@@ -332,11 +384,18 @@ const CLEARED: Record<string, null> = Object.fromEntries(PROPOSAL_PROPS.map((k) 
  * - A change of relation or end (`props.proposes`), or a successor of a cardinality-one edge
  *   (`props.supersedes`): the original is closed with a `valid_to` equal to the proposal's `valid_from`
  *   (03 · Supersede) and the proposal becomes current.
+ * - A retire (`props.retire`, FEAT-072): the original is closed with a `valid_to` and no successor, and
+ *   the proposal is deleted.
  * - A new edge becomes current.
+ * A proposed primary note link is checked again: another current primary link refuses the accept.
  * `props.accepted_at` records the moment. One transaction.
  * A current edge that is not a proposal (stored before FEAT-060) is accepted as it is.
  */
 export async function acceptEdge(store: Store, id: string, at = new Date().toISOString()): Promise<{ edge_id: string; superseded: string[] }> {
+  return accept(store, id, at, true);
+}
+
+async function accept(store: Store, id: string, at: string, primaryCheck: boolean): Promise<{ edge_id: string; superseded: string[] }> {
   return store.graph.atomic(async () => {
     const edge = await store.graph.getEdge(id);
     if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
@@ -345,6 +404,15 @@ export async function acceptEdge(store: Store, id: string, at = new Date().toISO
     }
     const originalId = typeof edge.props.proposes === "string" ? edge.props.proposes : undefined;
     const original = originalId ? await store.graph.getEdge(originalId) : undefined;
+    if (edge.props.retire === true) {
+      if (!original || original.valid_to !== null || !inEffect(original)) throw new EdgeError("not-current", `Edge "${originalId}", which the retire names, is no longer current.`);
+      await store.graph.updateEdge(original.id, { valid_to: at, evidence: union(original.evidence, edge.evidence), props: { retired_at: at } });
+      await store.graph.deleteEdge(edge.id);
+      return { edge_id: original.id, superseded: [original.id] };
+    }
+    if (primaryCheck && edge.status === PROPOSED && edge.type === "DESCRIBES" && edge.props.role === "primary") {
+      await checkPrimary(store, edge, [edge.id, originalId]);
+    }
     if (original && original.valid_to === null && original.type === edge.type && original.from === edge.from && original.to === edge.to && original.layer === edge.layer) {
       // Keep the version the proposal replaces, so the accept can be undone (00 · principle 9).
       const previousId = mintId("EDG");
@@ -370,7 +438,7 @@ export async function acceptEdge(store: Store, id: string, at = new Date().toISO
         confidence: edge.confidence,
         ...(edge.state ? { state: edge.state } : {}),
         evidence: union(original.evidence, edge.evidence),
-        props: { accepted_at: at, previous_version: previousId },
+        props: { accepted_at: at, previous_version: previousId, ...(edge.type === "DESCRIBES" && edge.props.role ? { role: edge.props.role } : {}) },
       });
       await store.graph.deleteEdge(edge.id);
       return { edge_id: original.id, superseded: [] };
@@ -415,16 +483,20 @@ export async function rejectEdge(store: Store, id: string, at = new Date().toISO
   }
 }
 
+/** The values `propose_change` takes for an edge: a new set of values, or a retire (FEAT-060, FEAT-072). */
+export type EdgeChangeValues = Omit<EdgeProposalEdit, "by"> & { retire?: boolean };
+
 /**
  * Propose a change to a current core edge (FEAT-060): a proposed edge with the full new set of values
  * that names the original. Accepting it applies the values; a new relation or end closes the original.
- * An open proposal from the same proposer for the same original is replaced.
+ * A retire (FEAT-072) is a proposed copy with `props.retire`; accepting it closes the original with no
+ * successor. An open proposal from the same proposer for the same original is replaced.
  */
 export async function proposeEdgeChange(
   store: Store,
   model: ModelLoadResult,
   _settings: GraphSettings,
-  request: { id: string; values: Omit<EdgeProposalEdit, "by">; evidence?: string[]; created_by?: string; rationale?: string },
+  request: { id: string; values: EdgeChangeValues; evidence?: string[]; created_by?: string; rationale?: string },
 ): Promise<EdgeResult> {
   return store.graph.atomic(async () => {
     const original = await store.graph.getEdge(request.id);
@@ -434,6 +506,11 @@ export async function proposeEdgeChange(
       throw new EdgeError("not-current", `Edge "${request.id}" is not a current core edge.`);
     }
     const v = request.values;
+    if (v.retire !== undefined) {
+      if (v.retire !== true) throw new EdgeError("bad-proposal", "retire is true, or left out.");
+      const others = (["type", "from", "to", "state", "confidence", "role"] as const).filter((k) => v[k] !== undefined);
+      if (others.length > 0) throw new EdgeError("bad-proposal", `A retire comes alone; leave out ${others.join(", ")}.`);
+    }
     checkConfidenceEdit(v.confidence);
     const next = {
       type: v.type ?? original.type,
@@ -443,7 +520,49 @@ export async function proposeEdgeChange(
       // null clears the value back to unrated (FEAT-070).
       confidence: v.confidence !== undefined ? v.confidence : original.confidence,
     };
+    checkRole(v.role, next.type);
     const none = { queued: false, superseded: [] as string[] };
+    const dropMine = async (): Promise<string[]> => {
+      const mine = (await store.graph.findEdges({ current: true, proposals: "only", layer: "core" })).filter(
+        (e) => e.props.proposes === original.id && e.created_by === (request.created_by ?? null),
+      );
+      for (const old of mine) await store.graph.deleteEdge(old.id);
+      return mine.map((e) => e.id);
+    };
+    const cleaned = (): Record<string, unknown> => {
+      const props: Record<string, unknown> = { ...original.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
+      for (const k of [...VERSION_PROPS, "previous_confidence", "superseded_by", "supersedes", "replaces"]) delete props[k];
+      return props;
+    };
+    if (v.retire) {
+      const replaced = await dropMine();
+      const id = mintId("EDG");
+      await store.graph.writeEdge({
+        id,
+        type: original.type,
+        from: original.from,
+        to: original.to,
+        layer: "core",
+        state: (original.state ?? "baseline") as State,
+        ...(original.confidence !== null ? { confidence: original.confidence } : {}),
+        status: PROPOSED,
+        evidence: union(original.evidence, request.evidence),
+        created_by: request.created_by,
+        recorded_at: new Date().toISOString(),
+        props: { ...cleaned(), retire: true },
+      });
+      return {
+        ...none,
+        outcome: "update",
+        edge_id: id,
+        queued: true,
+        proposes: original.id,
+        ...(replaced.length > 0 ? { replaced } : {}),
+        reason: `A retire of ${original.id} waits in the review queue; accepting it closes the edge with no successor.`,
+      };
+    }
+    // A link with no role is supporting (03 · Front matter).
+    const role = next.type === "DESCRIBES" ? (v.role ?? (original.props.role === "primary" ? "primary" : "supporting")) : undefined;
     const ends = await store.graph.getNodes([next.from, next.to]);
     const fromNode = ends.find((n) => n.id === next.from);
     const toNode = ends.find((n) => n.id === next.to);
@@ -453,17 +572,21 @@ export async function proposeEdgeChange(
     }
     const finding = checkCoreEdge(model, { type: next.type, state: next.state }, fromNode, toNode);
     if (finding) return { ...none, outcome: "refused", finding, reason: finding.message };
+    const sameRole = v.role === undefined || original.type !== "DESCRIBES" || v.role === (original.props.role === "primary" ? "primary" : "supporting");
     const unchanged =
-      next.type === original.type && next.from === original.from && next.to === original.to && next.state === (original.state ?? "baseline") && next.confidence === original.confidence;
+      next.type === original.type &&
+      next.from === original.from &&
+      next.to === original.to &&
+      next.state === (original.state ?? "baseline") &&
+      next.confidence === original.confidence &&
+      sameRole;
     if (unchanged) return { ...none, outcome: "ignore", edge_id: original.id, reason: "The proposed values are the edge as it is." };
-    const mine = (await store.graph.findEdges({ current: true, proposals: "only", layer: "core" })).filter(
-      (e) => e.props.proposes === original.id && e.created_by === (request.created_by ?? null),
-    );
-    for (const old of mine) await store.graph.deleteEdge(old.id);
+    if (role === "primary" && (v.role === "primary" || next.from !== original.from || next.to !== original.to)) await checkPrimary(store, next, [original.id]);
+    const replaced = await dropMine();
     const id = mintId("EDG");
-    const props: Record<string, unknown> = { ...original.props, proposes: original.id, ...(request.rationale ? { rationale: request.rationale } : {}) };
-    for (const k of [...VERSION_PROPS, "previous_confidence", "superseded_by", "supersedes", "replaces"]) delete props[k];
-    if (next.type !== "DESCRIBES") delete props.role;
+    const props = cleaned();
+    if (role) props.role = role;
+    else delete props.role;
     if (next.type !== "HAS_SOURCE") delete props.direction;
     await store.graph.writeEdge({
       id,
@@ -479,11 +602,19 @@ export async function proposeEdgeChange(
       recorded_at: new Date().toISOString(),
       props,
     });
-    return { ...none, outcome: "update", edge_id: id, queued: true, proposes: original.id, reason: `A change to ${original.id} waits in the review queue.` };
+    return {
+      ...none,
+      outcome: "update",
+      edge_id: id,
+      queued: true,
+      proposes: original.id,
+      ...(replaced.length > 0 ? { replaced } : {}),
+      reason: `A change to ${original.id} waits in the review queue.`,
+    };
   });
 }
 
-/** What a person may change on a proposed edge before accepting it (FEAT-060, FEAT-061). */
+/** What a person may change on a proposed edge before accepting it (FEAT-060, FEAT-061, FEAT-072). */
 export interface EdgeProposalEdit {
   type?: string;
   from?: string;
@@ -491,6 +622,8 @@ export interface EdgeProposalEdit {
   state?: State;
   /** A number from 0 to 1, or null to clear it back to unrated (FEAT-070). */
   confidence?: number | null;
+  /** A note link's role (DESCRIBES only): primary writes `entity_id`, supporting `related_entity_ids`. */
+  role?: "primary" | "supporting";
   /** Who edited it: recorded on the proposal. */
   by?: string;
 }
@@ -540,6 +673,9 @@ export async function editEdgeProposal(
     const edge = await store.graph.getEdge(id);
     if (!edge) throw new EdgeError("not-found", `Edge "${id}" does not exist.`);
     if (edge.status !== PROPOSED) throw new EdgeError("not-proposal", `Edge "${id}" is not a proposal.`);
+    if (edge.props.retire === true && (["type", "from", "to", "state", "confidence", "role"] as const).some((k) => edit[k] !== undefined)) {
+      throw new EdgeError("bad-proposal", "A retire proposal has no values to change; reject it, or propose another change.");
+    }
     checkConfidenceEdit(edit.confidence);
     if (edit.state !== undefined && edge.layer !== "core") throw new EdgeError("bad-proposal", "Working edges have no state.");
     const next = {
@@ -549,6 +685,8 @@ export async function editEdgeProposal(
       state: (edit.state ?? edge.state ?? undefined) as State | undefined,
       confidence: edit.confidence !== undefined ? edit.confidence : edge.confidence,
     };
+    checkRole(edit.role, next.type);
+    const role = next.type === "DESCRIBES" ? (edit.role ?? (edge.props.role === "primary" ? "primary" : "supporting")) : undefined;
     const ends = await store.graph.getNodes([next.from, next.to]);
     const fromNode = ends.find((n) => n.id === next.from);
     const toNode = ends.find((n) => n.id === next.to);
@@ -561,9 +699,11 @@ export async function editEdgeProposal(
       const finding = checkCoreEdge(model, { type: next.type, state: next.state ?? "baseline" }, fromNode, toNode);
       if (finding) throw new ProposalEditRefused(fieldOf(finding, edit, next.from, next.to), finding);
     }
+    const proposes = typeof edge.props.proposes === "string" ? edge.props.proposes : undefined;
+    if (role === "primary" && (edit.role === "primary" || next.from !== edge.from || next.to !== edge.to)) await checkPrimary(store, next, [id, proposes]);
     const editedBy = { edited_by: edit.by ?? null, edited_at: at };
     if (next.type === edge.type && next.from === edge.from && next.to === edge.to) {
-      await store.graph.updateEdge(id, { confidence: next.confidence, ...(next.state ? { state: next.state } : {}), props: editedBy });
+      await store.graph.updateEdge(id, { confidence: next.confidence, ...(next.state ? { state: next.state } : {}), props: { ...editedBy, ...(edit.role ? { role: edit.role } : {}) } });
       return { id, replaced: null };
     }
     const newId = mintId("EDG");
@@ -571,7 +711,8 @@ export async function editEdgeProposal(
     const keepSupersedes = typeof edge.props.supersedes === "string" && next.type === edge.type && next.from === edge.from;
     const props: Record<string, unknown> = { ...edge.props, ...editedBy };
     if (!keepSupersedes) delete props.supersedes;
-    if (next.type !== "DESCRIBES") delete props.role;
+    if (role) props.role = role;
+    else delete props.role;
     if (next.type !== "HAS_SOURCE") delete props.direction;
     await store.graph.writeEdge({
       id: newId,

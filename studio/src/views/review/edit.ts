@@ -32,6 +32,8 @@ export interface EdgeDraft {
   state: "baseline" | "target";
   /** The edge's strength, or null when it is unrated: an empty field clears it (FEAT-070). */
   confidence: number | null;
+  /** A note link's role (FEAT-072). The form shows it and does not change it. */
+  role?: "primary" | "supporting";
 }
 
 function rec(value: unknown): Record<string, unknown> | null {
@@ -87,15 +89,20 @@ export function relationChoice(relations: CatalogRelation[], from: ReviewNodeRef
   return { allowed, reversed, hint };
 }
 
-/** The draft the form starts from, or undefined when the item is not an edge with both ends named. */
+/**
+ * The draft the form starts from, or undefined when the item is not an edge with both ends named. A retire
+ * has no values to edit (FEAT-072), so it has no draft either.
+ */
 export function edgeDraftOf(item: ReviewItem): EdgeDraft | undefined {
   if (item.kind !== "edge") return undefined;
   const p = item.proposal ?? {};
+  if (p.retire === true) return undefined;
   const find = (id: unknown) => (typeof id === "string" ? (item.nodes ?? []).find((n) => n.id === id) : undefined);
   const from = find(p.from);
   const to = find(p.to);
   if (typeof p.type !== "string" || !from || !to) return undefined;
-  return { type: p.type, from, to, state: p.state === "target" ? "target" : "baseline", confidence: item.confidence };
+  const role = p.role === "primary" || p.role === "supporting" ? { role: p.role as EdgeDraft["role"] } : {};
+  return { type: p.type, from, to, state: p.state === "target" ? "target" : "baseline", confidence: item.confidence, ...role };
 }
 
 /** Swap the ends (AC-061.4). The relation stays only when it still fits; otherwise the first allowed one is taken. */

@@ -24,12 +24,12 @@ const INGEST_REPORT: JsonSchema = {
     chunks: { type: "integer" },
     embedded: bool,
     findings: list(object({ path: str, severity: { type: "string", enum: ["error", "warning"] }, rule: str, message: str })),
-    proposed: { type: "array", items: str, description: "An agent's batch run only (FEAT-075): the edges and entities it filed in the review queue." },
+    proposed: { type: "array", items: str, description: "An agent's batch run only (FEAT-075): the edges, link retires, role changes and entities it filed in the review queue." },
     review_batch: { type: "string", description: "An agent's batch run that filed proposals: its review run. The review queue lists it as one batch (in parts when it is large)." },
     not_applied: {
       type: "array",
       items: object({ path: str, to: str, edge_id: str, reason: str }),
-      description: "An agent's batch run only: link changes it left as they are (a dropped or re-roled link key, a deleted note, a link a person rejected), with the reason.",
+      description: "An agent's batch run only: link changes it did not propose (a deleted note, a change a person rejected, a change the edge rules refused), with the reason.",
     },
   },
 };
@@ -151,7 +151,7 @@ export const ingestOperations: Operation[] = [
     method: "POST",
     path: "/ingest/run",
     summary:
-      "Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). paths re-reads only the listed notes and leaves the change cursor where it is. An agent's run files its new note links and entities as one review batch, unless it sets direct and ingest.run is at notify or auto (FEAT-075).",
+      "Run the vault change check and ingest what changed; full re-reads every file (FEAT-013). paths re-reads only the listed notes and leaves the change cursor where it is. An agent's run files its note link changes and new entities as one review batch, unless it sets direct and ingest.run is at notify or auto (FEAT-075).",
     body: object(
       {
         full: { type: "boolean", default: false, description: "Re-read every file instead of only the changes. Not together with paths." },
@@ -175,7 +175,7 @@ export const ingestOperations: Operation[] = [
     response: object(
       {
         ingest: INGEST_REPORT,
-        mode: { type: "string", enum: ["batch", "direct"], description: "batch: new note links and entities wait in review (an agent's default). direct: they apply at once." },
+        mode: { type: "string", enum: ["batch", "direct"], description: "batch: note link changes and new entities wait in review (an agent's default). direct: they apply at once." },
         decision: object({ class: str, level: str, reason: str }),
       },
       ["ingest", "mode"],
@@ -183,7 +183,7 @@ export const ingestOperations: Operation[] = [
     tool: {
       name: "run_ingest",
       description:
-        "Re-read vault notes into the graph after you edit their text. Set paths to the notes you edited; only those files are read. Without paths, the run reads every change since the last ingest. The note text, chunks and vectors are indexed at once. New note links and new entities wait in the review queue as one batch (review_batch in the answer). A dropped or re-roled link key and a deleted note are not applied; the answer lists them in not_applied, with the reason. Set direct to true only when the user explicitly asks for direct graph writes. Do not edit entity_id or related_entity_ids to change links: propose link changes in the graph instead.",
+        "Re-read vault notes into the graph after you edit their text. Set paths to the notes you edited; only those files are read. Without paths, the run reads every change since the last ingest. The note text, chunks and vectors are indexed at once. New note links, new entities, link retires and role changes wait in the review queue as one batch (review_batch in the answer); a later ingest does not apply them. A deleted note and a change a person rejected are not applied; the answer lists them in not_applied, with the reason. Set direct to true only when the user explicitly asks for direct graph writes. Do not edit entity_id or related_entity_ids to change links: propose link changes in the graph instead.",
       readOnly: false,
     },
     actionClass: "ingest.run",

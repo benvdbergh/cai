@@ -209,6 +209,7 @@ export const graphOperations: Operation[] = [
             confidence: { ...confidence, description: "The relation's strength in the organization. Leave it out when you cannot judge it: the edge is then unrated." },
             state: { type: "string", enum: ["baseline", "target"], description: "Core edges only; default baseline." },
             layer: { ...layer, description: "Default core." },
+            role: { type: "string", enum: ["primary", "supporting"], description: "DESCRIBES from a note only: primary (the note's entity_id) or supporting (related_entity_ids). Default supporting." },
             evidence,
           },
           ["type", "to"],
@@ -219,7 +220,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "set_edges",
       description:
-        "Add typed relations from a node to other nodes. Use a catalog relation from get_model between the types it allows, with evidence. An end can be a note or a source only when the relation lists Note or Source (add a source for a URL with create_source); a note's DESCRIBES link to its entity comes from front matter, not from here. Confidence is the strength of the relation in the organization, set from the evidence: low when two topics are only mentioned together, near 1 for organization-wide practice. Leave it out when you cannot judge it; the edge is then unrated. Your autonomy level, never the confidence, decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
+        "Add typed relations from a node to other nodes. Use a catalog relation from get_model between the types it allows, with evidence. An end can be a note or a source only when the relation lists Note or Source (add a source for a URL with create_source). Propose a note's DESCRIBES link to an entity here, with its role (primary or supporting); caid writes the note's front matter when the link applies, so do not edit entity_id or related_entity_ids in the file. Confidence is the strength of the relation in the organization, set from the evidence: low when two topics are only mentioned together, near 1 for organization-wide practice. Leave it out when you cannot judge it; the edge is then unrated. Your autonomy level, never the confidence, decides whether an edge is written or stored as a proposal that waits in the review queue; an existing edge at another confidence gets a proposed change. Each edge answers its outcome. Free-text relations belong in remember, not here.",
       readOnly: false,
     },
     actionClass: "core.write",
@@ -310,7 +311,7 @@ export const graphOperations: Operation[] = [
     id: "proposals.change",
     method: "POST",
     path: "/proposals",
-    summary: "Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060).",
+    summary: "Propose a change to a current core node or edge, or the retire of an edge: a proposed copy with the new values waits in the review queue (FEAT-060, FEAT-072).",
     body: object(
       {
         target: { type: "string", minLength: 1, description: "The ID of the current core entity or edge (EDG-…) to change." },
@@ -326,6 +327,8 @@ export const graphOperations: Operation[] = [
             type: { type: "string", minLength: 1, description: "Edges: another catalog relation." },
             from: { ...nodeId, description: "Edges: another from node." },
             to: { ...nodeId, description: "Edges: another to node." },
+            role: { type: "string", enum: ["primary", "supporting"], description: "Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids)." },
+            retire: { type: "boolean", enum: [true], description: "Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it." },
             title: { type: "string", minLength: 1, description: "Nodes: a new title." },
             summary: { type: ["string", "null"], description: "Nodes: a new summary." },
             props: { type: "object", description: "Nodes: typed properties to set." },
@@ -337,11 +340,22 @@ export const graphOperations: Operation[] = [
       },
       ["target", "values"],
     ),
-    response: object({ kind: { type: "string", enum: ["edge", "node"] }, id: str, proposes: str, outcome: str, reason: str, finding: { type: "object" } }, []),
+    response: object(
+      {
+        kind: { type: "string", enum: ["edge", "node"] },
+        id: str,
+        proposes: str,
+        replaced: { ...list(str), description: "Your earlier open proposals for the same edge, which this one replaced." },
+        outcome: str,
+        reason: str,
+        finding: { type: "object" },
+      },
+      [],
+    ),
     tool: {
       name: "propose_change",
       description:
-        "Propose a change to an existing core entity or edge, for example a lower or higher confidence because new evidence came to light, another relation, or a new title. Give the full new value (not a difference), evidence and a short rationale. The change waits in the review queue; accepting it applies the values. Search or get_node first to find the item's ID.",
+        "Propose a change to an existing core entity or edge, for example a lower or higher confidence because new evidence came to light, another relation, or a new title. Give the full new value (not a difference), evidence and a short rationale. For an edge that no longer holds, send retire: true alone; accepting closes it with no successor (retire_node retires an entity). For a note link (DESCRIBES), role changes it between primary and supporting; caid writes the note's front matter when the change applies. The change waits in the review queue; accepting it applies the values. Search or get_node first to find the item's ID.",
       readOnly: false,
     },
     actionClass: "proposals.queue",
@@ -359,6 +373,7 @@ export const graphOperations: Operation[] = [
         to: { ...nodeId, description: "Edges: the to node." },
         state: { type: "string", enum: ["baseline", "target"] },
         confidence: { type: ["number", "null"], minimum: 0, maximum: 1, description: "An edge's strength or an entity's relevance. null clears it back to unrated." },
+        role: { type: "string", enum: ["primary", "supporting"], description: "Note links (DESCRIBES) only: primary (entity_id) or supporting (related_entity_ids)." },
         title: { type: "string", minLength: 1, description: "Nodes." },
         summary: { type: ["string", "null"], description: "Nodes." },
         props: { type: "object", description: "Nodes: typed properties to set." },
@@ -369,7 +384,7 @@ export const graphOperations: Operation[] = [
     tool: {
       name: "edit_proposal",
       description:
-        "Change a proposal in the review queue before a person accepts it: an edge's relation, ends, state or confidence, or a node's title, summary, state, confidence or properties. A refused relation or end leaves the proposal unchanged.",
+        "Change a proposal in the review queue before a person accepts it: an edge's relation, ends, state, confidence or note-link role, or a node's title, summary, state, confidence or properties. A refused relation or end leaves the proposal unchanged. A retire proposal has no values to change.",
       readOnly: false,
     },
     actionClass: "review.decide",

@@ -8,10 +8,12 @@
 import { ApiError } from "../../api/index.ts";
 import { decide, type Action, type AutonomyGate } from "../../autonomy/index.ts";
 import {
+  checkPrimary,
   createEntity,
   createSource,
   editEdgeProposal,
   editNodeProposal,
+  type EdgeChangeValues,
   type EdgeProposal,
   type EdgeProposalEdit,
   type GraphSettings,
@@ -55,9 +57,11 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
       let refusal: ActionBody | undefined;
       const withActor = (action: ActionBody): Action => ({ ...action, actor: ctx.actor, ...(ctx.profile ? { profile: ctx.profile } : {}) });
 
-      for (const e of edges) {
+      for (const { role, ...e } of edges) {
         // A user's write is a person's (03 · Front matter): it may revive an edge a person rejected.
         const proposal = { ...e, from: id, by_person: ctx.actor === "user" } as unknown as EdgeProposal;
+        if (role !== undefined && proposal.type !== "DESCRIBES") throw new ApiError("bad-param", `role applies to a note link (DESCRIBES), not to ${proposal.type}.`);
+        if (proposal.type === "DESCRIBES" && proposal.layer !== "working") proposal.props = { role: await noteLinkRole(store, proposal, role as "primary" | "supporting" | undefined) };
         const writeAction: ActionBody = {
           class: proposal.layer === "working" ? "working.write" : "core.write",
           domain: from.domain ?? undefined,
@@ -110,8 +114,9 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         return out;
       });
       const current = results.filter((r) => !r.queued && r.edge_id && (r.outcome === "add" || r.outcome === "update" || r.outcome === "supersede")).map((r) => r.edge_id!);
-      const root = c.workspaceDir && current.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
-      const front_matter = root ? await writeBackNoteLinks(store, root, current) : [];
+      const closed = results.flatMap((r) => (r.queued ? [] : r.superseded));
+      const root = c.workspaceDir && current.length + closed.length > 0 ? vaultRoot(c.workspaceDir) : undefined;
+      const front_matter = root ? await writeBackNoteLinks(store, root, [...closed, ...current]) : [];
       return front_matter.length > 0 ? { results, front_matter } : { results };
     },
 
@@ -171,14 +176,23 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
         for (const k of ["title", "summary", "props"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to an edge.`);
         const r = await proposeEdgeChange(store, model, settings, {
           id: target,
-          values: values as Omit<EdgeProposalEdit, "by">,
+          values: values as EdgeChangeValues,
           ...(evidence ? { evidence } : {}),
           created_by,
           ...(rationale ? { rationale } : {}),
         });
-        return { kind: "edge", outcome: r.outcome, reason: r.reason, ...(r.edge_id ? { id: r.edge_id } : {}), ...(r.proposes ? { proposes: r.proposes } : {}), ...(r.finding ? { finding: r.finding } : {}) };
+        return {
+          kind: "edge",
+          outcome: r.outcome,
+          reason: r.reason,
+          ...(r.edge_id ? { id: r.edge_id } : {}),
+          ...(r.proposes ? { proposes: r.proposes } : {}),
+          ...(r.replaced ? { replaced: r.replaced } : {}),
+          ...(r.finding ? { finding: r.finding } : {}),
+        };
       }
-      for (const k of ["type", "from", "to"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
+      if (values.retire !== undefined) throw new ApiError("bad-param", '"retire" does not apply to a node; retire_node retires an entity.');
+      for (const k of ["type", "from", "to", "role"]) if (values[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
       const r = await proposeNodeChange(store, model, { id: target, values: values as NodeProposalValues, ...(evidence ? { evidence } : {}), created_by, ...(rationale ? { rationale } : {}) });
       return { kind: "node", id: r.node_id, proposes: r.proposes, outcome: "update", reason: `A change to ${r.proposes} waits in the review queue.` };
     },
@@ -199,7 +213,7 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
           throw e;
         }
       }
-      for (const k of ["type", "from", "to"]) if (body[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
+      for (const k of ["type", "from", "to", "role"]) if (body[k] !== undefined) throw new ApiError("bad-param", `"${k}" does not apply to a node.`);
       const node = await store.graph.getNode(id);
       if (!node) throw new ApiError("not-found", `No proposal "${id}".`);
       const r = await editNodeProposal(store, model, id, { ...(body as NodeProposalValues), by });
@@ -214,6 +228,23 @@ export function graphHandlers(c: GraphRouteContext): Record<string, Route> {
       run: async ({ params, body }) => retireNode(store, params.id!, (body.status as RetireStatus | undefined) ?? "deprecated"),
     },
   };
+}
+
+/**
+ * The role a note link set here gets (FEAT-072): the one asked for, default supporting. A link that holds
+ * already keeps its role, because a role change is a proposal (`propose_change`). A primary role is refused
+ * while another current primary link holds the note or the entity.
+ */
+async function noteLinkRole(store: Store, p: EdgeProposal, role: "primary" | "supporting" | undefined): Promise<"primary" | "supporting"> {
+  const held = (await store.graph.findEdges({ from: p.from, to: p.to, type: "DESCRIBES", layer: "core", state: p.state ?? "baseline", current: true }))[0];
+  const want = role ?? (held?.props.role === "primary" ? "primary" : "supporting");
+  if (held) {
+    const has = held.props.role === "primary" ? "primary" : "supporting";
+    if (role !== undefined && role !== has) throw new ApiError("conflict", `${held.id} links ${p.from} to ${p.to} as ${has}; propose_change with role changes it.`);
+    return has;
+  }
+  if (want === "primary") await checkPrimary(store, p, []);
+  return want;
 }
 
 /**

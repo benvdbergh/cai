@@ -591,6 +591,12 @@ class MemoryStore implements Store, GraphStore, VectorStore {
         }
         if (e.evidence === null) e.evidence = [];
         if (patch.props) rec.props = { ...rec.props, ...structuredClone(patch.props) };
+        // The relationship row's own columns follow their props: role on DESCRIBES, direction on HAS_SOURCE.
+        const own = rec.edge.type === "DESCRIBES" ? "role" : rec.edge.type === "HAS_SOURCE" ? "direction" : undefined;
+        if (patch.props && rec.typed && own && patch.props[own] !== undefined) {
+          if (patch.props[own] === null) delete rec.typed[own];
+          else rec.typed[own] = patch.props[own];
+        }
         const moves = patch.valid_to !== undefined || patch.status !== undefined || patch.state !== undefined;
         if (rec.edge.layer === "core" && moves && this.hierarchyRelations.has(rec.edge.type)) this.refreshHierarchyLabels(rec.edge.from, rec.edge.type);
       });
