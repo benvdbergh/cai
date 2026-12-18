@@ -163,6 +163,7 @@ Front matter describes the note and declares its links. It is an input to the gr
 
 - Front matter is authoritative for the links it declares: removing a declared link supersedes its edge.
 - Front matter governs the links in effect. A proposal on a note link is not a declared link, and ingest leaves it open. When the front matter declares a link that waits as a proposal, ingest applies that proposal.
+- An agent changes a declared link through the graph as a write or a proposal, never by editing the key; the front matter follows when the change applies (D62).
 - Everything else about a node is edited in the graph; a primary note supplies the node's title and summary.
 - Links made, moved or closed in the graph are written back to the note: `entity_id` for a primary link, a `related_entity_ids` entry for any other. A closed link's entity ID is removed unless another current link to that entity remains.
 - A rejected proposal stays rejected (D53), like an edge rejected before proposals existed: automation never proposes it again, but a person re-adding the link revives it.
@@ -185,7 +186,7 @@ Enforcement is per folder (D19). A folder becomes enforced when it reaches its c
 
 ## Lifecycle
 
-- **Supersede, don't overwrite.** A fact that stops being true gets a `valid_to`, and its successor is added. Superseded edges stay. The successor names the edge it replaced (`replaces`), and the old edge keeps its earlier versions.
+- **Supersede, don't overwrite.** A fact that stops being true gets a `valid_to`, and its successor is added. Superseded edges stay. The successor names the edge it replaced (`replaces`), and the old edge keeps its earlier versions. A fact that stops holding with no successor is retired: a person accepts a retire proposal, and the edge gets a `valid_to`.
 - **Reconciliation.** A new edge compared with the graph is added, updates the matching edge (as a proposed change when it is a proposal), supersedes a conflicting edge of a `one` relation in the same state (a proposal waits in review), or is ignored as a duplicate.
 - **Retire versus delete.** Retiring (status deprecated or archived, edges superseded) is the normal removal (D2). Hard delete is an explicit action that agents can only propose.
 - **Promotion** creates a typed core node (the working ID goes into its aliases and the working node is archived) or merges the working node into an existing core node. Working edges follow: when both ends are core, the classifier maps the phrase to a catalog relation; otherwise the edge stays working.
@@ -235,7 +236,9 @@ The vault can also be opened as an Obsidian vault.
 - **Change graph:** the drawing of a change to the graph as before and after, with what is added, changed and retired or removed marked apart from what stays.
 - **Neighborhood snippet:** a drawing that starts from one node or one change and shows its direct context, outside the Graph explorer.
 - **Resolved:** a note that is linked to an entity, queued for review, or ignored by decision.
-- **Retire:** set a node to deprecated or archived and supersede its edges.
+- **Retire a node:** set a node to deprecated or archived and supersede its edges.
+- **Retire an edge:** close an edge with `valid_to` and add no successor. The edge stays.
+- **Note link:** a DESCRIBES edge from a note to an entity, primary (`entity_id`) or supporting (`related_entity_ids`).
 - **Supersede:** close an edge with `valid_to` and add its successor, which names the old edge in `replaces`.
 - **Strength:** the confidence of a core edge.
 - **Relevance:** the confidence of an entity.

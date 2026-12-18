@@ -20,6 +20,7 @@ export interface ReviewItem {
   cross_domain: boolean;
   title: string | null;
   path: string | null;
+  /** An edge proposal can carry `retire: true` and, on a note link, `role` (FEAT-072). */
   proposal: Record<string, unknown> | null;
   /** FEAT-059 detail. Optional so an older caid still renders. */
   proposed_by?: string | null;
@@ -28,7 +29,7 @@ export interface ReviewItem {
   previous_confidence?: number | null;
   replaces?: { id: string; type: string; from: string; to: string } | null;
   follows?: { id: string; relation: string; direction: "out" | "in"; other: string }[];
-  /** FEAT-060: the current item an edge or node proposal changes. Null for a new item. */
+  /** FEAT-060: the current item an edge or node proposal changes, with a note link's `role`. Null for a new item. */
   original?: Record<string, unknown> | null;
   /** FEAT-069: the review batch that holds the item, or null for a single change. Optional so an older caid still renders. */
   batch?: string | null;

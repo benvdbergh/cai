@@ -338,7 +338,36 @@ export function panelFor(item: ReviewItem, ctx: PanelContext): PanelModel {
     chips = fromRef?.domain && toRef?.domain ? [`${fromRef.domain} → ${toRef.domain}`] : [];
     if (item.cross_domain) chips.push("cross-domain");
     if (text(p.vocabulary)) chips.push(text(p.vocabulary)!);
-    if (item.replaces || text(p.supersedes)) {
+    const orig = rec(item.original);
+    const noteLink = relation === "DESCRIBES";
+    const oldRole = text(orig?.role);
+    const newRole = text(p.role);
+    if (p.retire === true) {
+      // FEAT-072: the original edge closes and nothing replaces it.
+      const originalId = text(orig?.id) ?? text(p.proposes) ?? item.target_id;
+      kindLabel = noteLink ? "Retire link" : "Retire edge";
+      title = from && to ? `Retire ${titleOf(item, from)} ${relation} ${titleOf(item, to)}` : `Retire ${relation}`;
+      change = endsAnd(item, from, to, labels, (a, b) => changeEdge(originalId, relation, a, b, "removed", labels, { note: "retired, no successor", confidence: item.confidence }));
+      onAccept = [
+        "The edge closes, the engine stamps valid_to",
+        "No edge replaces it; its earlier versions stay",
+        noteLink ? `The note's front matter no longer declares ${titleOf(item, to)}` : "Front matter stays unchanged",
+      ];
+      onReject = ["Kept as rejected", "The edge stays current"];
+    } else if (noteLink && oldRole && newRole && oldRole !== newRole) {
+      // FEAT-072: the link keeps its ID and takes the new role.
+      kindLabel = "Change role";
+      title = from && to ? `Make ${titleOf(item, to)} a ${newRole} entity of ${titleOf(item, from)}` : `Change the role to ${newRole}`;
+      change = endsAnd(item, from, to, labels, (a, b) =>
+        changeEdge(text(orig?.id) ?? item.target_id, relation, a, b, "changed", labels, { confidence: item.confidence, note: `role: ${oldRole} → ${newRole}` }),
+      );
+      onAccept = [
+        `The link's role becomes ${newRole}`,
+        "The old values are kept as a previous version",
+        `The note's front matter declares ${titleOf(item, to)} under ${newRole === "primary" ? "entity_id" : "related_entity_ids"}`,
+      ];
+      onReject = ["Kept as rejected", `The link stays ${oldRole}`];
+    } else if (item.replaces || text(p.supersedes)) {
       const old = item.replaces;
       kindLabel = "Supersede";
       const oldTo = old ? titleOf(item, old.to) : (text(p.supersedes) ?? "");
