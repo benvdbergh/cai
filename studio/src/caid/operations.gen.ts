@@ -18,6 +18,8 @@ export interface CaidOperations {
         state?: "baseline" | "target";
         /** Default core. */
         layer?: "core" | "working";
+        /** DESCRIBES from a note only: primary (the note's entity_id) or supporting (related_entity_ids). Default supporting. */
+        role?: "primary" | "supporting";
         /** References that justify it: vault file paths, source locators, NOTE- and SRC- node IDs, or session IDs. */
         evidence?: string[];
       }[];
@@ -927,7 +929,7 @@ export interface CaidOperations {
       unseen: number;
     };
   };
-  /** POST /proposals: Propose a change to a current core node or edge: a proposed copy with the new values waits in the review queue (FEAT-060). */
+  /** POST /proposals: Propose a change to a current core node or edge, or the retire of an edge: a proposed copy with the new values waits in the review queue (FEAT-060, FEAT-072). */
   "proposals.change": {
     args: {
       /** The ID of the current core entity or edge (EDG-…) to change. */
@@ -942,6 +944,10 @@ export interface CaidOperations {
         from?: string;
         /** Edges: another to node. */
         to?: string;
+        /** Note links (DESCRIBES) only: the new role, primary (entity_id) or supporting (related_entity_ids). */
+        role?: "primary" | "supporting";
+        /** Edges only: the relation no longer holds. Accepting closes the edge with no successor. Give no other value with it. */
+        retire?: true;
         /** Nodes: a new title. */
         title?: string;
         /** Nodes: a new summary. */
@@ -958,6 +964,8 @@ export interface CaidOperations {
       kind?: "edge" | "node";
       id?: string;
       proposes?: string;
+      /** Your earlier open proposals for the same edge, which this one replaced. */
+      replaced?: string[];
       outcome?: string;
       reason?: string;
       finding?: Record<string, unknown>;
@@ -977,6 +985,8 @@ export interface CaidOperations {
       state?: "baseline" | "target";
       /** An edge's strength or an entity's relevance. null clears it back to unrated. */
       confidence?: number | null;
+      /** Note links (DESCRIBES) only: primary (entity_id) or supporting (related_entity_ids). */
+      role?: "primary" | "supporting";
       /** Nodes. */
       title?: string;
       /** Nodes. */

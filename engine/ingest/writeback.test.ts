@@ -180,4 +180,56 @@ describe("note link write-back (FEAT-013)", () => {
       await g.cleanup();
     }
   });
+
+  it("AC-072.5: an accepted retire of a note link removes the entity from the front matter and reports it", async () => {
+    // covers: AC-072.5
+    const g = await openTestGraph();
+    try {
+      const file = await noteVault(g, "---\ntitle: App\nentity_id: AP-1\nrelated_entity_ids: [AP-2, AP-3]\n---\n# App\n");
+      await entities(g.store, ["AP-1", "AP-2", "AP-3"]);
+      await link(g, "EDG-P", "AP-1", "primary");
+      await link(g, "EDG-S", "AP-2", "supporting");
+      const path = "systems/app.md";
+
+      const supporting = await proposeEdgeChange(g.store, g.model, S, { id: "EDG-S", values: { retire: true }, created_by: "agent" });
+      expect((await decide(g, `edge:${supporting.edge_id}`, { decision: "confirm" })).front_matter).toEqual([
+        { edge_id: "EDG-S", path, to: "AP-2", role: "supporting", change: "remove", outcome: "written" },
+      ]);
+      expect(readFileSync(file, "utf8")).toBe("---\ntitle: App\nentity_id: AP-1\nrelated_entity_ids: [AP-3]\n---\n# App\n");
+
+      const primary = await proposeEdgeChange(g.store, g.model, S, { id: "EDG-P", values: { retire: true }, created_by: "agent" });
+      expect((await decide(g, `edge:${primary.edge_id}`, { decision: "confirm" })).front_matter).toEqual([
+        { edge_id: "EDG-P", path, to: "AP-1", role: "primary", change: "remove", outcome: "written" },
+      ]);
+      expect(readFileSync(file, "utf8")).toBe("---\ntitle: App\nrelated_entity_ids: [AP-3]\n---\n# App\n");
+    } finally {
+      await g.cleanup();
+    }
+  });
+
+  it("AC-072.7: an accepted role change moves the entity ID between the keys and declares it once", async () => {
+    // covers: AC-072.7
+    const g = await openTestGraph();
+    try {
+      const file = await noteVault(g, "---\ntitle: App\nentity_id: AP-1\nrelated_entity_ids: [AP-2]\n---\n# App\n");
+      await entities(g.store, ["AP-1", "AP-2"]);
+      await link(g, "EDG-P", "AP-1", "primary");
+      await link(g, "EDG-S", "AP-2", "supporting");
+      const path = "systems/app.md";
+
+      const demote = await proposeEdgeChange(g.store, g.model, S, { id: "EDG-P", values: { role: "supporting" }, created_by: "agent" });
+      expect((await decide(g, `edge:${demote.edge_id}`, { decision: "confirm" })).front_matter).toEqual([
+        { edge_id: "EDG-P", path, to: "AP-1", role: "supporting", change: "declare", outcome: "written" },
+      ]);
+      expect(readFileSync(file, "utf8")).toBe("---\ntitle: App\nrelated_entity_ids: [AP-2, AP-1]\n---\n# App\n");
+
+      const promote = await proposeEdgeChange(g.store, g.model, S, { id: "EDG-S", values: { role: "primary" }, created_by: "agent" });
+      expect((await decide(g, `edge:${promote.edge_id}`, { decision: "confirm" })).front_matter).toEqual([
+        { edge_id: "EDG-S", path, to: "AP-2", role: "primary", change: "declare", outcome: "written" },
+      ]);
+      expect(readFileSync(file, "utf8")).toBe("---\ntitle: App\nrelated_entity_ids: [AP-1]\nentity_id: AP-2\n---\n# App\n");
+    } finally {
+      await g.cleanup();
+    }
+  });
 });

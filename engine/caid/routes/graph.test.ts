@@ -355,6 +355,63 @@ describe("caid graph write endpoints and impact (FEAT-010, FEAT-011, FEAT-012)",
     ]);
   });
 
+  /** A workspace with entities AP-1 and AP-2 and notes NOTE-A and NOTE-B, without a vault connector. */
+  async function noteWorkspace(): Promise<string> {
+    const dir = await workspaceWith(["AP-1", "AP-2"]);
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    for (const [id, path] of [["NOTE-A", "systems/a.md"], ["NOTE-B", "systems/b.md"]] as const) {
+      await store.graph.writeNode({ id, kind: "note", layer: "core", title: id, status: "active", note: { path, note_kind: "note" } });
+    }
+    await store.close();
+    return dir;
+  }
+
+  it("AC-072.10, AC-072.9, AC-072.8: set_edges proposes a note link with its role, default supporting", async () => {
+    const caid = await start(await noteWorkspace());
+    const primary = await call(caid, "PUT", "/nodes/NOTE-A/edges", { edges: [{ type: "DESCRIBES", to: "AP-1", role: "primary", evidence: ["systems/a.md"] }] });
+    expect(primary.body.results[0]).toMatchObject({ outcome: "add", queued: true });
+    const plain = await call(caid, "PUT", "/nodes/NOTE-B/edges", { edges: [{ type: "DESCRIBES", to: "AP-2" }] });
+    expect(plain.body.results[0]).toMatchObject({ outcome: "add", queued: true });
+    const queue = await call(caid, "GET", "/review?kind=edge", undefined, "user");
+    const roles = Object.fromEntries(queue.body.items.map((i: { target_id: string; proposal: { role: string } }) => [i.target_id, i.proposal.role]));
+    expect(roles).toEqual({ [primary.body.results[0].edge_id]: "primary", [plain.body.results[0].edge_id]: "supporting" });
+
+    // covers: AC-072.9
+    const wrong = await call(caid, "PUT", "/nodes/NOTE-A/edges", { edges: [{ type: "MENTIONS", to: "AP-1", role: "primary" }] });
+    expect(wrong).toMatchObject({ status: 400, body: { error: { code: "bad-param" } } });
+
+    // covers: AC-072.8. Once the primary link applies, a second primary link for the note is refused.
+    expect((await call(caid, "POST", `/review/edge:${primary.body.results[0].edge_id}/decide`, { decision: "confirm" }, "user")).status).toBe(200);
+    const second = await call(caid, "PUT", "/nodes/NOTE-A/edges", { edges: [{ type: "DESCRIBES", to: "AP-2", role: "primary" }] });
+    expect(second).toMatchObject({ status: 409, body: { error: { code: "conflict" } } });
+    expect(second.body.error.message).toContain(primary.body.results[0].edge_id);
+  });
+
+  it("AC-072.1, AC-072.2: propose_change queues a retire or a role change, and refuses retire on a node", async () => {
+    const dir = await noteWorkspace();
+    const store = await openStore(dir, loadModel(dir), STORE_OPTIONS);
+    await store.graph.writeEdge({ id: "EDG-S", type: "DESCRIBES", from: "NOTE-A", to: "AP-1", layer: "core", state: "baseline", props: { role: "supporting" } });
+    await store.close();
+    const caid = await start(dir);
+    const retire = await call(caid, "POST", "/proposals", { target: "EDG-S", values: { retire: true }, evidence: ["vault/meeting.md"], rationale: "No longer about it" });
+    expect(retire).toMatchObject({ status: 200, body: { kind: "edge", outcome: "update", proposes: "EDG-S" } });
+    const role = await call(caid, "POST", "/proposals", { target: "EDG-S", values: { role: "primary" } }, "user");
+    expect(role).toMatchObject({ status: 200, body: { kind: "edge", proposes: "EDG-S" } });
+    const queue = await call(caid, "GET", "/review?kind=edge", undefined, "user");
+    const byId = new Map(queue.body.items.map((i: { target_id: string }) => [i.target_id, i]));
+    expect(byId.get(retire.body.id)).toMatchObject({ proposal: { retire: true, proposes: "EDG-S", role: "supporting" }, original: { id: "EDG-S", role: "supporting" }, replaces: null });
+    expect(byId.get(role.body.id)).toMatchObject({ proposal: { role: "primary", proposes: "EDG-S" }, original: { id: "EDG-S", role: "supporting" } });
+    expect((await call(caid, "GET", "/node/AP-1")).body.notes).toEqual([expect.objectContaining({ edge_id: "EDG-S", valid_to: null })]);
+
+    // covers: AC-072.2
+    const onNode = await call(caid, "POST", "/proposals", { target: "AP-1", values: { retire: true } });
+    expect(onNode).toMatchObject({ status: 400, body: { error: { code: "bad-param" } } });
+    expect(onNode.body.error.message).toContain("retire_node");
+    expect((await call(caid, "POST", "/proposals", { target: "EDG-S", values: { retire: false } })).status).toBe(400);
+    expect((await call(caid, "POST", "/proposals", { target: "EDG-S", values: { retire: true, confidence: 0.2 } })).status).toBe(400);
+    expect((await call(caid, "POST", "/proposals", { target: retire.body.id, values: { retire: true } })).status).toBe(409);
+  });
+
   it("AC-012.13: invalid resolution or promotion settings stop caid at the workspace step", async () => {
     const dir = await workspaceWith([]);
     writeFileSync(join(dir, "workspace.yaml"), "name: graph-test\npromotion:\n  min_evidence: 0\n");

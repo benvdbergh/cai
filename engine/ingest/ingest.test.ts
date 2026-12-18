@@ -332,6 +332,29 @@ describe("FEAT-013 ingestion on LadybugDB", () => {
     expect((await listReviewItems(store, DEFAULT_GRAPH_SETTINGS, { kind: "edge" })).map((i) => i.id)).toContain(`edge:${change.edge_id}`);
   });
 
+  it("AC-072.12: an open retire or role proposal on a note link stays open when the note is ingested again", async () => {
+    const ws = workspace();
+    const v = join(ws, "vault");
+    put(v, "org/one.md", team(1));
+    put(v, "org/two.md", team(2));
+    put(v, "systems/portal.md", portal(["TM-00000001-0001", "TM-00000001-0002"], "# Portal\n\nOld."));
+    const { store, model } = await open(ws);
+    await ingestVault(store, model, ws);
+    const n = (await noteByPath(store, "systems/portal.md"))!;
+    const links = await describesOf(store, n.id);
+    const one = links.find((e) => e.to === "TM-00000001-0001")!;
+    const two = links.find((e) => e.role === "primary")!;
+    const retire = await proposeEdgeChange(store, model, DEFAULT_GRAPH_SETTINGS, { id: one.id, values: { retire: true }, created_by: "agent" });
+    const role = await proposeEdgeChange(store, model, DEFAULT_GRAPH_SETTINGS, { id: two.id, values: { role: "supporting" }, created_by: "agent" });
+
+    put(v, "systems/portal.md", portal(["TM-00000001-0001", "TM-00000001-0002"], "# Portal\n\nNew."));
+    expect(await ingestVault(store, model, ws)).toMatchObject({ updated: ["systems/portal.md"], edges_added: 0, edges_closed: 0 });
+    for (const p of [retire, role]) expect(await store.graph.getEdge(p.edge_id!)).toMatchObject({ status: "proposed", valid_to: null });
+    for (const l of [one, two]) expect(await store.graph.getEdge(l.id)).toMatchObject({ status: null, valid_to: null });
+    const queued = (await listReviewItems(store, DEFAULT_GRAPH_SETTINGS, { kind: "edge" })).map((i) => i.id);
+    expect(queued).toEqual(expect.arrayContaining([`edge:${retire.edge_id}`, `edge:${role.edge_id}`]));
+  });
+
   it("AC-013.16: a current link with no role stays current while the note lists its entity as related", async () => {
     const ws = workspace();
     const v = join(ws, "vault");
