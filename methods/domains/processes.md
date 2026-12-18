@@ -24,23 +24,23 @@ Folders under the root mirror that hierarchy.
 
 A process, a step and an output can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a step note under its parent process.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 A process can link to a team, a system, a business object or a goal.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete process names its owner and the system it uses when an expectation says so.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 

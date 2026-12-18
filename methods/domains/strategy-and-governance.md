@@ -25,23 +25,23 @@ Folders under the root mirror that drill-down.
 
 A goal, an initiative, a policy, a risk and a compliance item can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a goal note under its parent goal.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 A goal can link to a portfolio item, a process or a team.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete goal states its parent or says that it is the top goal.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 

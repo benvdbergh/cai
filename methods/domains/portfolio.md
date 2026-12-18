@@ -24,23 +24,23 @@ Folders under the root mirror that breakdown.
 
 An offer and a functional part can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a part note under its parent offer.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 An offer can link to a segment, a process, a team or a system.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete offer names its owner or its customer when an expectation says so.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 

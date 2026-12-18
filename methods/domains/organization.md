@@ -26,23 +26,23 @@ Folders under the root mirror that hierarchy.
 
 A unit and a role can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a team note under its parent unit.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 A team can link to a process, an offer, a system or a goal.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete team names its parent unit when the domain has a hierarchy.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 

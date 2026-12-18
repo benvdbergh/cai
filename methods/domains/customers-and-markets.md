@@ -24,23 +24,23 @@ A domain with no hierarchy relation is flat.
 
 A segment, a persona, a partner and a competitor can be types.
 The workspace names the types.
-Read the header for the types in this workspace.
+Read the model for the types in this workspace.
 
 ## Placement
 
 Put a segment note under its market when the hierarchy says so.
-Use the placement hint in the header.
+Use the placement hint in the model.
 
 ## Connections
 
 A segment can link to an offer, a process or a channel system.
 Use a catalog relation for that link.
-Read the one-line reading in the header.
+Read the vocabulary reading of the relation in the model.
 
 ## Expectations
 
 A complete segment names the offer or the process it cares about when an expectation says so.
-Read the header for each expectation that applies.
+Read the model for each expectation that applies.
 
 ## Working memory
 
