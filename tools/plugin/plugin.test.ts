@@ -42,7 +42,7 @@ function stubCaiMcp(): string {
     writeFileSync(join(dir, "cai-mcp.cmd"), `@echo off\r\n"${process.execPath}" "%~dp0stub.mjs" %*\r\n`);
   } else {
     const file = join(dir, "cai-mcp");
-    writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/stub.mjs" "$@"\n`);
+    writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, "stub.mjs")}" "$@"\n`);
     chmodSync(file, 0o755);
   }
   return dir;
